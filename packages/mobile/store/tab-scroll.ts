@@ -53,5 +53,11 @@ export function useTabPage(tab: TabKey, scrollToTop: () => void) {
       useTabScroll.setState({ folded: !folded });
     }
   }, []);
-  return { compact, onScroll, scrollEventThrottle: 16 };
+  /** For a list that was replaced: the new one stands at its top and reports no scroll. */
+  const reset = useCallback(() => {
+    turn.current = 0;
+    setCompact(false);
+    unfoldTabs();
+  }, []);
+  return { compact, reset, scroll: { onScroll, scrollEventThrottle: 16 } };
 }

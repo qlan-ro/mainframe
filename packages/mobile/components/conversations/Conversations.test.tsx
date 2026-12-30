@@ -5,8 +5,8 @@ import ProjectScreen from '../../app/(tabs)/projects/[project]';
 import ProjectsScreen from '../../app/(tabs)/projects';
 import ConversationScreen from '../../app/conversation';
 import { router } from 'expo-router';
+import { Keyboard } from 'react-native';
 import { useChatsStore } from '../../store/chats';
-import { daemonClient } from '../../lib/daemon-client';
 import { useTokenRevisions } from '../../lib/token-store';
 import { useServersStore } from '../../store/servers';
 
@@ -48,12 +48,12 @@ it('keeps an open chat through a lost connection, and drops it after new pairing
   fireEvent.click(await screen.findByRole('button', { name: /Garden north, Iris/ }));
   view.rerender(<ConversationScreen />);
   const transcript = await screen.findByText('Transcript ideas');
+  const dismiss = vi.spyOn(Keyboard, 'dismiss');
   await status('north', 'unreachable');
-  expect(screen.getByText('north is offline. Iris opens when it reconnects.')).toBeVisible();
-  fireEvent.click(screen.getByText('Retry'));
-  expect(daemonClient.reconnect).toHaveBeenCalledOnce();
+  expect(screen.getByText('Transcript ideas')).toBe(transcript);
+  expect(screen.queryByText(/north is offline/)).toBeNull();
+  expect(dismiss).not.toHaveBeenCalled();
   await status('north', 'connecting');
-  expect(screen.queryByText('Retry')).toBeNull();
   await status('north', 'connected');
   expect(screen.getByText('Transcript ideas')).toBe(transcript);
   await act(async () => useTokenRevisions.setState({ north: 1 }));

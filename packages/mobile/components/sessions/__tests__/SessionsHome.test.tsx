@@ -1,6 +1,8 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { FlatList } from 'react-native';
+import { useTabScroll } from '../../../store/tab-scroll';
 import { SessionsHome, type SessionsHomeProps } from '../SessionsHome';
 
 const renderSession = vi.hoisted(() => vi.fn());
@@ -28,7 +30,7 @@ vi.mock('../../SessionRow', () => ({
   },
 }));
 vi.mock('../../ui/nav-bar', () => ({
-  NavBar: () => null,
+  NavBar: ({ compact }: { compact?: boolean }) => <h1>{compact ? 'small title' : 'large title'}</h1>,
   NavBarChrome: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock('expo-router', () => ({ useIsFocused: () => true, usePathname: () => '/' }));
@@ -113,4 +115,28 @@ it('keeps the words until Cancel', () => {
   expect(onSearchChange).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(onSearchChange).toHaveBeenCalledWith('');
+});
+
+it('shows the tabs and the large title again when search replaces the list, and goes to the top of what it shows', () => {
+  const lists = FlatList as unknown as {
+    lastProps: { onScroll: (event: object) => void };
+    scrolls: { kind: string }[];
+  };
+  const down = () =>
+    act(() =>
+      lists.lastProps.onScroll({
+        nativeEvent: { contentOffset: { y: 300 }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } },
+      }),
+    );
+  const found = { groups: [{ label: '', rows: [] }], reading: false, partial: false };
+  const { rerender } = render(<SessionsHome {...props} />);
+  down();
+  expect([useTabScroll.getState().folded, screen.getByRole('heading').textContent]).toEqual([true, 'small title']);
+  fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }));
+  rerender(<SessionsHome {...props} search="inv" found={found} />);
+  expect(useTabScroll.getState().folded).toBe(false);
+  useTabScroll.getState().toTop.sessions?.();
+  expect(lists.scrolls.at(-1)).toMatchObject({ kind: 'results' });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByRole('heading')).toHaveTextContent('large title');
 });

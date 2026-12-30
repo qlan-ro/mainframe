@@ -22,6 +22,7 @@ function noticeRequest(content: Content): PushedRequest | null {
   const command = allow?.command;
   return {
     chatId,
+    requestId: typeof data.requestId === 'string' && data.requestId ? data.requestId : undefined,
     session: title && title !== NAMELESS ? title : undefined,
     kind: body.startsWith('Asks') ? 'question' : body.startsWith('Has a plan') ? 'plan' : 'permission',
     title: command ? 'Run a command' : body.replace(/^Asks: /, ''),
@@ -40,7 +41,9 @@ function withDetails(request: PushedRequest, asked: ControlRequest): PushedReque
   const { text, options } = peekRequest(asked);
   const kind = KINDS[asked.toolName] ?? 'permission';
   const command = typeof asked.input.command === 'string' ? asked.input.command : undefined;
-  const other = kind !== request.kind || (request.command !== undefined && request.command !== command);
+  const other = request.requestId
+    ? request.requestId !== asked.requestId
+    : kind !== request.kind || (request.command !== undefined && request.command !== command);
   const [first = '', ...more] = text;
   return {
     ...request,

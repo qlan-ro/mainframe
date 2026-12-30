@@ -159,7 +159,7 @@ function AppearanceGroup() {
 export function SettingsScreen() {
   useFreshProviderInfo();
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
-  const { compact, ...scroll } = useTabPage('settings', () => list.current?.scrollTo({ y: 0 }));
+  const { compact, scroll } = useTabPage('settings', () => list.current?.scrollTo({ y: 0 }));
   return (
     <View className="flex-1 bg-mv-window-bg">
       <NavBar large compact={compact} title="Settings" testID="settings-nav-bar" />

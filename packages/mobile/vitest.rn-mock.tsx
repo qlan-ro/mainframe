@@ -1,7 +1,7 @@
 import React from 'react';
 import { touchGate } from './vitest.touch-gate';
 
-type BaseProps = {
+export type BaseProps = {
   children?: React.ReactNode;
   testID?: string;
   style?: unknown;
@@ -227,6 +227,8 @@ export const FlatList = Object.assign(FlatListImpl, {
   /** What `getNativeScrollRef()` returns: the node views are measured against. */
   scroller: { name: 'scroller' } as object,
 });
+
+export { SectionList } from './vitest.rn-section-list-mock';
 
 // Multiline maps to <textarea> so tests can drive a real selection range: set
 // `selectionStart`/`selectionEnd` on the node, then fire `select`.

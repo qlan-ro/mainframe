@@ -70,10 +70,20 @@ it.each([
 });
 
 it('takes no answer when the worker asks for something else by now', async () => {
-  worker.pending.mockResolvedValue({ ...bash, input: { command: 'rm -rf dist' } });
+  worker.pending.mockResolvedValue({ ...bash, requestId: 'r2', input: { command: 'rm -rf dist' } });
   open();
   expect(await screen.findByText('rm -rf dist')).toBeVisible();
   expect(screen.queryByText('Allow once')).toBeNull();
+  expect(screen.queryByText('Reject')).toBeNull();
+});
+
+it('takes no answer when the worker asks to edit another file by now', async () => {
+  const data = { ...notice.data, kind: 'other', command: undefined };
+  worker.pending.mockResolvedValue({ requestId: 'r2', toolName: 'Edit', input: { file_path: 'b.ts' } });
+  open({ ...notice, body: 'Wants to edit a.ts', categoryIdentifier: 'mfReview', data } as never);
+  expect(screen.getByText('Wants to edit a.ts')).toBeVisible();
+  expect(await screen.findByText('Needs your permission')).toBeVisible();
+  expect(screen.queryByText('Wants to edit a.ts')).toBeNull();
   expect(screen.queryByText('Reject')).toBeNull();
 });
 

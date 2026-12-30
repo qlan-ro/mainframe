@@ -95,7 +95,7 @@ export function SharedThread({ account, entry, bot, sessionId }: Props) {
               {readOnly}
             </Text>
           )}
-          {session?.rows.length ? (
+          {session && (session.rows.length > 0 || request) ? (
             <SharedTranscript
               key={session.id}
               botId={bot.id}

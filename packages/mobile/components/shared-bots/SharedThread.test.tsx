@@ -117,7 +117,7 @@ it('shows the initiator what the tool would run with, sends the answer given in 
     running: true,
     waiting: true,
     permission: { id: 'ask1', toolName: 'Bash' },
-    rows: [{ role: 'user', text: 'Clean up', complete: true }],
+    rows: [],
   });
   const view = await signIn();
   await openRow(/Consult · Started by you/);

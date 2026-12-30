@@ -223,7 +223,7 @@ The refresh token is kept in the device keychain. Access tokens and bot access t
 
 The phone follows these and answers what waits. It has no management screens.
 
-- A lost connection leaves the session list and the chats on screen. `hooks/useLostWorker.ts` gives the words above the message box and on the worker's card: nothing for a second, then "Reconnecting…", after ten seconds "Can’t reach" with the page about it a tap away. That page lists the other workers that answer.
+- A lost connection leaves the session list and the chats on screen, also a chat opened from Projects. `hooks/useLostWorker.ts` gives the words above the message box and on the worker's card: nothing for a second, then "Reconnecting…", after ten seconds "Can’t reach" with the page about it a tap away. The count starts again when the app comes back to the front. That page lists the other workers that answer.
 - The phone asks about notifications in the first chat whose agent works, never on connecting. "Not now" is kept in the settings store, and Settings offers it again.
 - `lib/fresh-provider-info.ts` gets usage older than 12 minutes and program versions older than an hour while Settings is open.
 - Tapping a notice about a request shows it at once, from the notice's own words (`lib/pushed-request.ts`). Only what the notice itself could answer has buttons before the chat has loaded: Reject, and Allow once for a short command. The chat's own card then takes its place.

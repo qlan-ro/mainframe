@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Pressable, FlatList, RefreshControl } from 'react-native';
 import { Text } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ import { NavBar } from '../ui/nav-bar';
 import type { SessionRowVM } from '../SessionRow';
 import { FilterPills } from '../FilterPills';
 import { DaemonSelectorCard } from '../daemon/DaemonSelectorCard';
-import { SessionResults, SessionSearchBar } from './SessionSearch';
+import { SessionResults, SessionSearchBar, type ResultsList } from './SessionSearch';
 import type { FoundGroup } from '../../lib/session-search';
 import { useTabPage } from '../../store/tab-scroll';
 import { SessionsEmpty } from './SessionsEmpty';
@@ -97,7 +97,14 @@ export function SessionsHome({
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const [searchOpen, setSearchOpen] = useState(false);
   const list = useRef<FlatList<ListRow>>(null);
-  const { compact, ...scroll } = useTabPage('sessions', () => list.current?.scrollToOffset({ offset: 0 }));
+  const results = useRef<ResultsList>(null);
+  const { compact, reset, scroll } = useTabPage('sessions', () => {
+    list.current?.scrollToOffset({ offset: 0 });
+    results.current?.getScrollResponder()?.scrollTo({ y: 0 });
+  });
+  const shown = searchOpen && search.trim() ? found : undefined;
+  const searching = shown !== undefined;
+  useEffect(reset, [searching, reset]);
   const [answer, setAnswer] = useState<string | null>(null);
   const [held, setHeld] = useState<string | null>(null);
   const rows = useMemo(
@@ -162,8 +169,15 @@ export function SessionsHome({
           </View>
         </>
       )}
-      {searchOpen && found && search.trim() ? (
-        <SessionResults testID={testID} query={search} {...found} onPress={onSessionPress} onLongPress={setHeld} />
+      {shown ? (
+        <SessionResults
+          ref={results}
+          testID={testID}
+          query={search}
+          {...shown}
+          onPress={onSessionPress}
+          onLongPress={setHeld}
+        />
       ) : (
         <FlatList
           ref={list}

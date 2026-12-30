@@ -30,7 +30,7 @@ function Answer({ unit, turnKey }: { unit: TurnUnit; turnKey: string }) {
     useHeldAnswer.setState((held) => ({ turnKey: held.turnKey === turnKey ? undefined : turnKey })),
   );
   return (
-    <div {...hold} data-testid="bot-answer" className="-ml-(--mf-tr-outset) flex min-w-0">
+    <div {...hold} data-testid="bot-answer" className="-ml-(--mf-tr-outset) flex min-w-0 not-first:mt-1.5">
       <div className="mf-bot-bubble max-w-[80%] min-w-0 rounded-[16px] px-4 py-2 wrap-anywhere">
         <TextUnit unit={unit} />
       </div>

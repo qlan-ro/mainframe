@@ -1,9 +1,25 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { AppState } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('../ui/spin', () => ({ Spin: () => null }));
 
+vi.mock('../../lib/daemon-client', () => ({
+  daemonClient: {
+    connected: false,
+    connect: async () => {},
+    disconnect() {},
+    onEvent: () => () => {},
+    onConnectionChange: () => () => {},
+    pause() {},
+    wake: () => useServersStore.getState().setStatus('s1', 'connecting'),
+  },
+}));
+vi.mock('../../lib/switch-server', () => ({ loadInitialData() {}, refreshSettings() {} }));
+vi.mock('../../lib/push-registration', () => ({ keepPushRegistered: () => () => {} }));
+
+import { useAppInit } from '../../hooks/useAppInit';
 import { useWorkerPage } from '../../hooks/useLostWorker';
 import { useServersStore } from '../../store/servers';
 import { ConnectionLine } from './ConnectionLine';
@@ -40,4 +56,26 @@ it('says that it reconnects, then which worker is gone, and goes when the worker
   expect(useWorkerPage.getState().open).toBe(true);
   status('connected');
   expect(container.textContent).toBe('');
+});
+
+it.each([
+  ['the phone was away', () => (AppState as unknown as { emit: (state: string) => void }).emit('active')],
+  [
+    'the person had disconnected it',
+    () => {
+      useServersStore.getState().setDisconnected('s1', true);
+      useServersStore.getState().setDisconnected('s1', false);
+      useServersStore.getState().setStatus('s1', 'connecting');
+    },
+  ],
+])('waits again before it says anything when %s', (_, comeBack) => {
+  renderHook(() => useAppInit());
+  const { container } = render(<ConnectionLine />);
+  status('unreachable');
+  wait(300_000);
+  expect(container.textContent).toBe('Can’t reach Studio Mac');
+  act(comeBack);
+  expect(container.textContent).toBe('');
+  wait(1_100);
+  expect(container.textContent).toBe('Reconnecting…');
 });

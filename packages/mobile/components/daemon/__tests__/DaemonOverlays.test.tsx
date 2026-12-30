@@ -110,21 +110,15 @@ describe('DaemonOverlays', () => {
     expect(queryByTestId('daemon-overlays')).toBeNull();
   });
 
-  it.each([
-    '/welcome',
-    '/settings',
-    '/projects',
-    '/settings/worker/s2',
-    '/conversation',
-    '/cloud',
-    '/invite',
-    '/shared-bot',
-  ])('keeps %s usable when the worker is offline', (path) => {
-    pathname.value = path;
-    useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
-    const { queryByTestId } = render(<DaemonOverlays />);
-    expect(queryByTestId('daemon-overlays')).toBeNull();
-  });
+  it.each(['/welcome', '/settings', '/projects', '/settings/worker/s2', '/cloud', '/invite', '/shared-bot'])(
+    'keeps %s usable when the worker is offline',
+    (path) => {
+      pathname.value = path;
+      useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
+      const { queryByTestId } = render(<DaemonOverlays />);
+      expect(queryByTestId('daemon-overlays')).toBeNull();
+    },
+  );
 
   it('lets the user browse Projects when the active worker needs repair', () => {
     useServersStore.setState({ status: { s1: 'needs-repair', s2: 'connected' } });
@@ -196,24 +190,38 @@ describe('DaemonOverlays', () => {
     expect(getByTestId('daemon-sheet-row-s2')).toBeTruthy();
   });
 
-  it.each(['/sessions', '/chat/c1'])('leaves %s and its keyboard alone until its line is tapped', (path) => {
-    pathname.value = path;
-    const dismiss = vi.spyOn(Keyboard, 'dismiss');
-    const { queryByTestId, getByTestId } = render(<DaemonOverlays />);
-    act(() => void useServersStore.getState().setStatus('s1', 'unreachable'));
-    expect(queryByTestId('daemon-overlays')).toBeNull();
-    expect(dismiss).not.toHaveBeenCalled();
+  it.each([
+    ['needs-repair', { status: { s1: 'needs-repair' as const } }],
+    ['disconnected', { disconnected: ['s1'] }],
+  ])('leaves %s to the conversation opened from Projects, which says it itself', (_, state) => {
+    pathname.value = '/conversation';
+    useServersStore.setState(state);
+    const { queryByTestId } = render(<DaemonOverlays />);
     act(openWorkerPage);
-    act(() => void useServersStore.getState().setStatus('s1', 'connecting'));
-    expect(getByTestId('daemon-overlays-unreachable')).toBeTruthy();
-    fireEvent.click(getByTestId('daemon-overlays-close'));
     expect(queryByTestId('daemon-overlays')).toBeNull();
-    act(openWorkerPage);
-    act(() => void useServersStore.getState().setStatus('s1', 'connected'));
-    act(() => void useServersStore.getState().setStatus('s1', 'unreachable'));
-    expect(queryByTestId('daemon-overlays')).toBeNull();
-    dismiss.mockRestore();
   });
+
+  it.each(['/sessions', '/chat/c1', '/conversation'])(
+    'leaves %s and its keyboard alone until its line is tapped',
+    (path) => {
+      pathname.value = path;
+      const dismiss = vi.spyOn(Keyboard, 'dismiss');
+      const { queryByTestId, getByTestId } = render(<DaemonOverlays />);
+      act(() => void useServersStore.getState().setStatus('s1', 'unreachable'));
+      expect(queryByTestId('daemon-overlays')).toBeNull();
+      expect(dismiss).not.toHaveBeenCalled();
+      act(openWorkerPage);
+      act(() => void useServersStore.getState().setStatus('s1', 'connecting'));
+      expect(getByTestId('daemon-overlays-unreachable')).toBeTruthy();
+      fireEvent.click(getByTestId('daemon-overlays-close'));
+      expect(queryByTestId('daemon-overlays')).toBeNull();
+      act(openWorkerPage);
+      act(() => void useServersStore.getState().setStatus('s1', 'connected'));
+      act(() => void useServersStore.getState().setStatus('s1', 'unreachable'));
+      expect(queryByTestId('daemon-overlays')).toBeNull();
+      dismiss.mockRestore();
+    },
+  );
 
   it('lists the workers that answer with what waits there, and opens the sessions of one', async () => {
     const session = (chatId: string, status: string) => ({ kind: 'session', chatId, status });

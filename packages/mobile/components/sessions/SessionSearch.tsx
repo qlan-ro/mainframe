@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type Ref } from 'react';
 import { Pressable, SectionList, View } from 'react-native';
 import { Search } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
@@ -119,7 +119,10 @@ const FoundRow = memo(function FoundRow({
   );
 });
 
+export type ResultsList = SectionList<FoundSession, FoundGroup>;
+
 interface ResultsProps {
+  ref?: Ref<ResultsList>;
   groups: FoundGroup[];
   query: string;
   /** Chats are still being read for the words. */
@@ -146,10 +149,11 @@ function Status({ groups, reading, partial }: Pick<ResultsProps, 'groups' | 'rea
   ) : null;
 }
 
-export function SessionResults({ groups, query, onPress, onLongPress, testID, ...status }: ResultsProps) {
+export function SessionResults({ ref, groups, query, onPress, onLongPress, testID, ...status }: ResultsProps) {
   const term = query.trim().toLowerCase();
   return (
     <SectionList
+      ref={ref}
       testID={`${testID}-results`}
       sections={groups.map(({ label, rows }) => ({ label, rows, data: rows }))}
       keyExtractor={(row) => row.id}

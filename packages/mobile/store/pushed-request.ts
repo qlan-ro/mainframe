@@ -3,6 +3,8 @@ import { create } from 'zustand';
 
 export interface PushedRequest {
   chatId: string;
+  /** The one the notice was about, when it says. */
+  requestId?: string;
   /** The session's name, when the notice may say it. */
   session?: string;
   kind: 'permission' | 'question' | 'plan';

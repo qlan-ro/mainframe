@@ -32,6 +32,8 @@ interface ServersState {
   removeServer: (id: string) => void;
   setActive: (id: string | null) => void;
   setStatus: (id: string, status: ServerStatus) => void;
+  /** Counts the wait for a lost worker from now: it is asked again after a pause. */
+  restartLoss: (id: string) => void;
   setDisconnected: (id: string, disconnected: boolean) => void;
 }
 
@@ -124,10 +126,12 @@ export const useServersStore = create<ServersState>()(
           };
         }),
 
+      restartLoss: (id) => set((s) => (id in s.lostAt ? { lostAt: { ...s.lostAt, [id]: Date.now() } } : s)),
+
       setDisconnected: (id, disconnected) =>
         set((s) => {
           const others = s.disconnected.filter((item) => item !== id);
-          return { disconnected: disconnected ? [...others, id] : others };
+          return { disconnected: disconnected ? [...others, id] : others, lostAt: without(s.lostAt, id) };
         }),
     }),
     {

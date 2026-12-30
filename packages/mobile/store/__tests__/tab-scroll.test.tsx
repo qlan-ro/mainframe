@@ -11,7 +11,7 @@ it('folds the tabs on the way down, brings them back on the way up and at the to
   const { result } = renderHook(() => useTabPage('sessions', () => {}));
   const scroll = (y: number) =>
     act(() =>
-      result.current.onScroll({
+      result.current.scroll.onScroll({
         nativeEvent: { contentOffset: { y }, contentSize: { height: 1000 }, layoutMeasurement: { height: 600 } },
       } as NativeSyntheticEvent<NativeScrollEvent>),
     );

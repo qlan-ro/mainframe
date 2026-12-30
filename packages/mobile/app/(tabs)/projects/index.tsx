@@ -55,7 +55,7 @@ export default function ProjectsScreen() {
   const select = (project: string) => router.push({ pathname: '/(tabs)/projects/[project]', params: { project } });
   const ended = useCloudAccount((s) => s.ended);
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
-  const { compact, ...scroll } = useTabPage('projects', () => list.current?.scrollTo({ y: 0 }));
+  const { compact, scroll } = useTabPage('projects', () => list.current?.scrollTo({ y: 0 }));
   const retry = retryCopy(workers, incomplete);
   return (
     <View className="flex-1 bg-mv-window-bg">

@@ -26,7 +26,7 @@ type BlockingStatus = Extract<ConnStatus, 'unreachable' | 'needs-repair' | 'disc
 const BLOCKING: readonly string[] = ['unreachable', 'needs-repair', 'disconnected'] satisfies BlockingStatus[];
 
 /** Screens that don't read the active worker, or name its state themselves. */
-const EXEMPT = ['/welcome', '/settings', '/projects', '/conversation', '/cloud', '/invite', '/shared-bot'];
+const EXEMPT = ['/welcome', '/settings', '/projects', '/cloud', '/invite', '/shared-bot'];
 
 function Frame({ onClose, children }: { onClose?: () => void; children: ReactNode }) {
   const insets = useSafeAreaInsets();
@@ -81,7 +81,8 @@ function Frame({ onClose, children }: { onClose?: () => void; children: ReactNod
 }
 
 /** Screens that stay while the worker doesn't answer: a line on them says so and opens the page. */
-const reads = (pathname: string) => pathname === '/sessions' || pathname.startsWith('/chat/');
+const reads = (pathname: string) =>
+  pathname === '/sessions' || pathname === '/conversation' || pathname.startsWith('/chat/');
 
 const isBlocking = (status?: ConnStatus): status is BlockingStatus => BLOCKING.includes(status ?? '');
 
@@ -189,7 +190,11 @@ export function DaemonOverlays({ force = false }: { force?: boolean } = {}) {
 
   const routeExempt =
     !force &&
-    (EXEMPT.includes(pathname) || pathname.startsWith('/settings/worker/') || pathname.startsWith('/gallery'));
+    (EXEMPT.includes(pathname) ||
+      // It names every other state itself.
+      (pathname === '/conversation' && !lost) ||
+      pathname.startsWith('/settings/worker/') ||
+      pathname.startsWith('/gallery'));
   const stays = !force && lost && reads(pathname);
   // "Retry now" dials again: the page it was pressed on stays meanwhile.
   const status = stays && opened ? 'unreachable' : activeStatus;
