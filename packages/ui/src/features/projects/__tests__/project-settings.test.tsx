@@ -16,7 +16,7 @@ const openSettings = async () => {
   await screen.findByTestId('bot-workspace');
   act(() => useProjectSettings.getState().open('p'));
 };
-const leave = () => fireEvent.click(screen.getByRole('button', { name: 'Northwind' }));
+const leave = () => fireEvent.click(screen.getByRole('button', { name: 'Back to Northwind' }));
 const instructions = () => screen.getByRole('textbox', { name: 'Project instructions' });
 const showTab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
 

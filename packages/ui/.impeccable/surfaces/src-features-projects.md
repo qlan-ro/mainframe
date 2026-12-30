@@ -23,18 +23,19 @@ The coordinator's name in the chat's header opens a menu with its model, permiss
 
 ## Home
 
+- Only space parts the groups of the Overview, each under a small grey name. A link to the full view is blue and stands right behind the name. Needs you lies on a pale amber ground while something is in it.
 - Overview starts with Needs you, which is left out while nothing waits. Then come News, Today, Assigned to me and the latest artifacts of every project. The sidebar counts what Needs you lists.
 - A row under Needs you says what is asked in one line and which project it belongs to, and opens the question itself. Point at a long command to read all of it.
 - News holds what teammates did that asks nothing: a session shared, an artifact published, access that ended. Each row stays until it is opened or dismissed, and none of them count. It is left out while empty.
-- Today keeps personal items on this device. Checking a team task marks it done for everyone. Checked items stay below the open ones. Click a personal title to edit it. Typing a new item lists matching open tasks over the rows below, each with whose it is and its project.
+- Today keeps personal items on this device. Checking a team task marks it done for everyone. Checked items stay below the open ones. Click a personal title to edit it. Add an item is the last row of the list. Typing there lists matching open tasks over the rows below, each with whose it is and its project.
 - Chat is the personal assistant. It never shows as a session.
 
 ## A project's page
 
-- Overview lists Needs you, Working now, New for you, Up next and artifacts. Failed sessions come before unread answers. What you haven’t seen under New for you is bold with a blue dot. Activity folds below them, leaves out your own sessions and quotes the latest comment on a task where there is room. A shared session is listed once, under New for you, and then stays in the sidebar. All open leads to Tasks, narrowed to the project.
+- Overview lists Needs you, Working now, New for you, Up next and artifacts. Failed sessions come before unread answers. What you haven’t seen under New for you is bold with a blue dot. Activity folds below them, leaves out your own sessions and quotes the latest comment on a task where there is room. A shared session is listed once, under New for you, and then stays in the sidebar. All tasks leads to Tasks, narrowed to the project.
 - Chat is the person's own conversation with the coordinator. The line under the message box says it is private and where it runs.
 - Choose the worker before linking folders or cloning a repository. A folder can supply the project name. Typing a name suggests matching folders and says which project already links one. Join with a link sits in the same dialog. Pick several folders, or paste a path. The initial home folder starts unselected. The picker keeps checked folders on each worker until you add them.
-- Settings open over the page as General, Members and Bots, with Workers once the project is shared. What each tab holds is in the Settings brief.
+- The back arrow stands right before the title, in the settings and on each bot's page. Settings open over the page as General, Members and Bots, with Workers once the project is shared. What each tab holds is in the Settings brief.
 
 ## Bots
 

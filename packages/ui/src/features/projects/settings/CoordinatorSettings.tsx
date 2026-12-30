@@ -217,7 +217,7 @@ export function CoordinatorSettings(props: Props) {
   const runsOn = usePlacement((p) => coordinatorWorker(p, origin));
   const elsewhere = runsOn === origin.workerId ? undefined : choiceLabel(choices, runsOn);
   return (
-    <div data-testid="coordinator-settings" className="divide-y divide-border">
+    <div data-testid="coordinator-settings">
       {elsewhere ? <KeptElsewhere {...props} worker={elsewhere} /> : <MyInstructions {...props} />}
       <Memory key={props.memoryKey} {...props} elsewhere={elsewhere} />
       <RunsOn {...props} />

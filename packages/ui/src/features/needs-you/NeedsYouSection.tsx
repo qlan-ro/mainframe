@@ -60,6 +60,7 @@ export function NeedsYouSection({ items, acrossProjects = false }: Props) {
     <OverviewSection
       title={TITLE}
       testId="needs-you"
+      waiting={items.length > 0}
       detail={
         items.length > 0 && (
           <>

@@ -98,7 +98,7 @@ export function NoteList({ label, notes, edit, ask }: Props) {
   const focus = useReturnFocus();
   if (!notes.length) return null;
   return (
-    <ul aria-label={label} className="divide-y divide-border">
+    <ul aria-label={label}>
       {notes.map((note, index) => (
         <li
           key={note.id}
