@@ -17,6 +17,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { useComposerDraft } from '@/features/chat/runtime/use-composer-draft';
 import { CHAT_ATTACHMENT_ADAPTER } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { ActiveDaemonProvider, useActiveDaemon } from '@/features/daemon/active-daemon-context';
+import { OfflineLine } from '@/features/daemon/OfflineLine';
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
 import { useRecentChatNavigation } from '@/features/recent-chats/use-recent-chats';
 import { useShortcutDispatcher } from '@/features/shortcuts/use-shortcut-dispatcher';
@@ -127,6 +128,9 @@ const workerAt = (url: string) => {
   return Object.values(workers).find((worker) => new URL(worker.baseUrl).host === host);
 };
 
+/** What the site that is asked about the internet answers. */
+export const internet = { on: true };
+
 class FakeSocket {
   static readonly OPEN = 1;
   readyState = 0;
@@ -227,6 +231,7 @@ function Shell({ port, extra }: { port: number; extra: ReactNode }) {
     <SidebarProvider>
       <AssistantRuntimeProvider runtime={runtime}>
         <SessionSidebar />
+        <OfflineLine />
         <Column />
         <Runtime />
         {extra}
@@ -262,10 +267,12 @@ export async function installWorkers() {
     Object.assign(worker, { online: true, projects: [], chats: [], bots: [], changes: [], reads: 0 });
     worker.sockets.clear();
   }
+  internet.on = true;
   useLastSessionStore.setState({ lastSessionId: null });
   useNewThreadSwitchPending.setState({ count: 0, targetProjectId: undefined });
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    if (url.startsWith('https://github.com/')) return internet.on ? new Response() : Promise.reject(new TypeError());
     const worker = workerAt(url);
     if (!worker) throw new TypeError('Failed to fetch');
     return worker.answer(init.method ?? 'GET', new URL(url).pathname, init.body as string | undefined);

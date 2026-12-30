@@ -18,7 +18,7 @@ import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
 import { useSessionListLoadState } from './list-load-state';
 import { useThreadItems } from './use-thread-items';
 import { followWorker } from './worker-feed';
-import { keepWorkers, recordWorker, useWorkerSessions, type WorkerBot } from './worker-sessions';
+import { keepWorkers, markOffline, recordWorker, useWorkerSessions, type WorkerBot } from './worker-sessions';
 
 /** Every paired worker, this Mac first. The order never depends on which one is active. */
 export function useWorkerIds(): string[] {
@@ -59,6 +59,9 @@ function useRecordActive(workerId: string): void {
         if (chatId && !removedAt) bots[chatId] = { name, coordinator };
     recordWorker(workerId, { items, projects: underOwnNames(projects), bots });
   }, [ready, connected, workerId, threads, projects, directories]);
+  useEffect(() => {
+    if (!connected && workerId !== LOCAL_WORKER) markOffline(workerId);
+  }, [connected, workerId]);
 }
 
 /** A session picked on another worker has arrived once it is the open one. */

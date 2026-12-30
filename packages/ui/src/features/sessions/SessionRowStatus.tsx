@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import { limitStop, limitWord } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
 import type { MovedTo } from '@qlan-ro/mainframe-types';
-import { ClockIcon, CloudOffIcon, PencilIcon } from 'lucide-react';
+import { ClockIcon, PencilIcon } from 'lucide-react';
 import { ShortcutIndexBadge } from '@/features/shortcuts/ShortcutIndexBadge';
 import { StateIcon } from '../shared/StateWord';
 import { cn } from '@/lib/utils';
@@ -83,8 +83,20 @@ function Value(value: ValueProps) {
   const { move, waitingReason, failed, state, offline, updatedAt, person, moved, projectId = '' } = value;
   const now = useNow();
   const limit = limitStop(value.stoppedBy, now);
+  const time = (
+    <span data-testid="sessions-row-relative-time" className="tabular-nums">
+      {Number.isFinite(updatedAt) && formatCompactTime(updatedAt, now)}
+    </span>
+  );
   if (move === 'moving') return <Moving />;
-  if (offline) return <Glyph label="Offline" icon={<CloudOffIcon aria-hidden />} />;
+  // What an unreachable worker last said is not what happens there now.
+  if (offline)
+    return (
+      <>
+        {time}
+        <span className="sr-only">, offline</span>
+      </>
+    );
   if (state === 'running') return <Glyph label="Running" icon={<Spinner aria-hidden className="mx-px size-3" />} />;
   if (state === 'needs-you') return <StateIcon state={waitingReason ?? 'needs-you'} />;
   if (limit) return <Limit word={limitWord(limit, now)} byItself={limit.byItself} />;
@@ -94,11 +106,6 @@ function Value(value: ValueProps) {
   if (moved?.to.startsWith(MEMBER_LINK)) return <Holder projectId={projectId} link={moved.to} />;
   if (moved) return <Moving />;
   if (person) return <FadeLabel>{person}</FadeLabel>;
-  const time = (
-    <span data-testid="sessions-row-relative-time" className="tabular-nums">
-      {Number.isFinite(updatedAt) && formatCompactTime(updatedAt, now)}
-    </span>
-  );
   if (!value.unsent) return time;
   // The open session shows the text itself.
   return (

@@ -11,7 +11,7 @@ import { useRecentChats } from '../../recent-chats/recent-chats';
 import { endTurn } from '../navigation-turn';
 import { resetWorkerRetries } from '../runtime/worker-feed';
 import { useWorkerSessions } from '../runtime/worker-sessions';
-import { chat, installWorkers, project, show, workers } from './workers-fixture';
+import { chat, installWorkers, internet, project, show, workers } from './workers-fixture';
 
 const { local, studio, den } = workers;
 
@@ -154,16 +154,13 @@ it.each([
   expect(status(await rowOf('local', 'own'))).toBe(says);
 });
 
-it('asks no worker anything while the window is hidden', async () => {
+it('follows the workers while the window is hidden, for their banners', async () => {
   await ready();
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
   act(() => void document.dispatchEvent(new Event('visibilitychange')));
-  const reads = studio.reads + den.reads;
-  await pass(300_000);
-  expect(studio.reads + den.reads).toBe(reads);
-  hidden.mockReturnValue(false);
-  act(() => void document.dispatchEvent(new Event('visibilitychange')));
-  await waitFor(() => expect(studio.reads + den.reads).toBe(reads + 2));
+  const reads = den.reads;
+  await pass(60_000);
+  expect(den.reads).toBeGreaterThan(reads);
   hidden.mockRestore();
 });
 
@@ -213,13 +210,22 @@ it('opens nothing when the worker no longer has the session in that project', as
 
 it('gives a session on an offline worker its page, and opens the session when the worker is back', async () => {
   const said = vi.spyOn(mfToast, 'error');
+  den.chats[1]!.displayStatus = 'working';
   await ready();
   act(() => den.goOffline());
   await waitFor(async () => expect(statusOf(await rowOf('den', 'c1'))).toBe('offline'));
   fireEvent.click(await rowOf('den', 'c1'));
   expect(await screen.findByTestId('away-session')).toHaveTextContent(
-    'Den is offlineThis session stays there and opens again when Den is back.',
+    /^Den hasn’t answered since \d.*1 agent was working then\. It may be asleep, switched off or without internet\.$/,
   );
+  expect(screen.getByTestId('sidebar-offline')).toHaveTextContent('Den is offline');
+  internet.on = false;
+  await pass(60_000);
+  expect(screen.getByTestId('away-session')).toHaveTextContent(
+    'This Mac has no internet1 agent was working on Den, and can go on without you. This opens when you are back online.',
+  );
+  expect(screen.getByTestId('sidebar-offline')).toHaveTextContent('No internet');
+  internet.on = true;
   expect(selected()).toHaveTextContent('Den research');
   expect(getActiveDaemon().id).toBe('local');
   den.online = true;
@@ -300,6 +306,6 @@ it('offers no change to a session whose worker is offline', async () => {
   act(() => den.goOffline());
   await waitFor(async () => expect(statusOf(await rowOf('den', 'c1'))).toBe('offline'));
   fireEvent.contextMenu(await rowOf('den', 'c1'));
-  expect(await screen.findByText('Den is offline')).toBeInTheDocument();
+  expect(await screen.findByRole('menu')).toHaveTextContent('Den is offline');
   expect(screen.queryAllByTestId(/^worker-session-ctx-(pin|rename|tags|archive)$/)).toEqual([]);
 });

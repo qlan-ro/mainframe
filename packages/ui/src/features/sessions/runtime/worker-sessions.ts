@@ -8,8 +8,10 @@ import { create } from 'zustand';
 import type { Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import { NO_PROJECT } from '../../projects/no-project';
 import type { SessionRef } from '../navigation-turn';
+import { checkInternet } from '@/lib/internet';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { sameData } from '../view-model/same-data';
+import { sessionStatus } from '../view-model/session-status';
 
 const KEY = 'mf:worker-sessions';
 const VERSION = 1;
@@ -28,7 +30,14 @@ export interface WorkerList {
 export interface WorkerEntry extends WorkerList {
   /** The worker answered the last time it was asked. */
   online: boolean;
+  /** Kept from an earlier run, and not asked yet in this one. */
+  unasked?: boolean;
+  /** When it last answered, while it is offline. */
+  answeredAt?: number;
 }
+
+/** When each worker last answered. Outside the store: it moves with every read, and nothing shows it until one is lost. */
+const answered = new Map<string, number>();
 
 type Entries = Readonly<Record<string, WorkerEntry>>;
 
@@ -41,7 +50,9 @@ function readSaved(): Entries {
     const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     if (!isRecord(saved) || saved.version !== VERSION || !isRecord(saved.workers)) return {};
     return Object.fromEntries(
-      Object.entries(saved.workers).flatMap(([id, list]) => (isList(list) ? [[id, { ...list, online: false }]] : [])),
+      Object.entries(saved.workers).flatMap(([id, list]) =>
+        isList(list) ? [[id, { ...list, online: false, unasked: true }]] : [],
+      ),
     );
   } catch {
     return {};
@@ -68,9 +79,9 @@ function lean(item: SessionItem): SessionItem {
 
 function save(): void {
   const workers = Object.fromEntries(
-    Object.entries(useWorkerSessions.getState().workers).map(([id, { online: _online, ...list }]) => {
-      const latest = [...list.items].sort((a, b) => b.custom.updatedAt - a.custom.updatedAt).slice(0, KEPT);
-      return [id, { ...list, items: latest.map(lean) }];
+    Object.entries(useWorkerSessions.getState().workers).map(([id, { items, projects, bots, answeredAt }]) => {
+      const latest = [...items].sort((a, b) => b.custom.updatedAt - a.custom.updatedAt).slice(0, KEPT);
+      return [id, { items: latest.map(lean), projects, bots, answeredAt: answered.get(id) ?? answeredAt }];
     }),
   );
   try {
@@ -111,6 +122,8 @@ function put(workerId: string, change: (entry: WorkerEntry | undefined) => Worke
 const same = <T>(next: T, before: T | undefined): T => (before !== undefined && sameData(next, before) ? before : next);
 
 export function recordWorker(workerId: string, list: WorkerList): void {
+  answered.set(workerId, Date.now());
+  saveSoon();
   put(workerId, (before) => {
     const next: WorkerEntry = {
       items: settled(list.items, before?.items),
@@ -124,8 +137,17 @@ export function recordWorker(workerId: string, list: WorkerList): void {
   });
 }
 
-export const markOffline = (workerId: string) =>
-  put(workerId, (entry) => (entry?.online ? { ...entry, online: false } : entry));
+export function markOffline(workerId: string): void {
+  void checkInternet();
+  put(workerId, (entry) => {
+    if (!entry || (!entry.online && !entry.unasked)) return entry;
+    return { ...entry, online: false, unasked: false, answeredAt: answered.get(workerId) ?? entry.answeredAt };
+  });
+}
+
+/** The agents that worked on a worker the last time it answered. */
+export const workingOn = (entry: WorkerEntry | undefined): number =>
+  entry?.items.filter(({ custom }) => sessionStatus(custom) === 'running').length ?? 0;
 
 const lists = (entry: WorkerEntry | undefined, chatId: string) => entry?.items.some(({ id }) => id === chatId);
 
