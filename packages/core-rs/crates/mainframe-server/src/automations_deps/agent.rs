@@ -190,11 +190,6 @@ impl AgentPort for DaemonAgentPort {
                     "ask_agent auto-approve scope is not supported by the chat manager yet (R6); option ignored"
                 );
             }
-            if !request.attachments.is_empty() {
-                tracing::warn!(
-                    "ask_agent attachments have no storage path yet (A9 authoring-only); ignored"
-                );
-            }
 
             let branch_name = request.worktree.as_ref().map(|w| w.branch_name.as_str());
             let chat_id = self

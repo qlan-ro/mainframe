@@ -134,7 +134,6 @@ fn request(project_id: Option<&str>) -> AgentRequest {
         auto_approve: None,
         timeout_minutes: None,
         expects: vec![],
-        attachments: vec![],
     }
 }
 

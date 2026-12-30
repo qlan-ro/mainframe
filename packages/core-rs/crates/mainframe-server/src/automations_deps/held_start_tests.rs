@@ -49,7 +49,6 @@ async fn a_step_refused_by_a_restart_leaves_no_empty_chat_behind() {
         auto_approve: None,
         timeout_minutes: None,
         expects: Vec::new(),
-        attachments: Vec::new(),
     };
     let refused = port.start(request).await.unwrap_err();
 

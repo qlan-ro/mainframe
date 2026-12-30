@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use super::form::AutomationFormField;
@@ -80,9 +81,9 @@ pub struct AskAgentStep {
     pub timeout_minutes: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expects: Option<Vec<ExpectedOutput>>,
-    /// Image/file paths handed to the agent session alongside the prompt.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attachments: Option<Vec<String>>,
+    /// Older editors saved file names here that no run ever used. Read, so those automations still load, and dropped.
+    #[serde(default, rename = "attachments", skip_serializing)]
+    pub(crate) unused_attachments: IgnoredAny,
     /// The variable-name ordinal the editor minted for this step (M1). Stored
     /// rather than derived from position, so inserting a producer above this
     /// one cannot steal `$agent_result` from it.
