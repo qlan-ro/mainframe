@@ -163,20 +163,12 @@ describe('the search of Files', () => {
   });
 
   it('looks only in the folder it is limited to', async () => {
-    searchFiles.mockResolvedValue([found('src/foo.ts'), found('srcs/foo.ts'), found('src/sub/foo.ts')]);
+    searchFiles.mockResolvedValue([found('src/foo.ts'), found('src/sub/foo.ts')]);
     render(<Find query="foo" folder="src" />);
     await debounce();
     expect(rows()).toEqual(['match-src/foo.ts', 'match-src/sub/foo.ts']);
+    expect(searchFiles.mock.lastCall?.[5]).toBe('src');
     expect(searchContent.mock.lastCall?.[3]).toBe('src');
-  });
-
-  it('says when a folder’s files may be missing from the names, and not that there are none', async () => {
-    searchFiles.mockResolvedValue(Array.from({ length: 200 }, (_, i) => found(`lib/${i}/index.ts`)));
-    render(<Find query="index" folder="src" />);
-    await debounce();
-    expect(rows()).toEqual([]);
-    expect(screen.getByText('Too many files match. Type more of the name.')).toBeVisible();
-    expect(screen.queryByText(/^No file has/)).toBeNull();
   });
 
   it('keeps the marked name when the text arrives below it, and starts at the top for the next word', async () => {

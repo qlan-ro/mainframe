@@ -20,10 +20,10 @@ const { getFileTree, emit, copy, reveal, daemon } = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/api/files', () => ({
   getFileTree,
-  searchFiles: async () => [
-    { name: 'index.ts', path: 'docs/index.ts' },
-    { name: 'index.ts', path: 'src/index.ts' },
-  ],
+  searchFiles: async (...[, , , , , folder = '']: (string | undefined)[]) =>
+    ['docs/index.ts', 'src/index.ts']
+      .filter((path) => path.startsWith(folder))
+      .map((path) => ({ name: 'index.ts', path })),
   searchContent: async () => [],
 }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: emit }));

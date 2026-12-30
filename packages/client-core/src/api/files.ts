@@ -100,8 +100,11 @@ function fileDiscovery(http: Http, createQuery: CreateQuery) {
     query: string,
     scope?: string | GitScope,
     limit = 30,
+    /** Looks only in this folder. */
+    path?: string,
   ): Promise<FileResult[]> => {
     const qs = createQuery({ q: query, limit: String(limit) });
+    if (path) qs.set('path', path);
     setScope(qs, scope);
     return http.request<FileResult[]>(
       'GET',
