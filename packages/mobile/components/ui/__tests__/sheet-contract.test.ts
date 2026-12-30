@@ -4,10 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-const REPO_ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], {
-  cwd: __dirname,
-  encoding: 'utf8',
-}).trim();
+const MOBILE_ROOT = path.resolve(__dirname, '../../..');
 
 const BANNED_RN_SCROLL_IMPORTS = ['ScrollView', 'FlatList', 'SectionList', 'VirtualizedList'];
 
@@ -29,17 +26,17 @@ const GORHOM_SCROLLABLE_ALLOWLIST = new Set([
 function listTrackedTsxFiles(): string[] {
   const output = execFileSync(
     'git',
-    ['ls-files', '--cached', '--others', '--exclude-standard', '--', 'app', 'components'],
-    { cwd: REPO_ROOT, encoding: 'utf8' },
+    ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'app', 'components'],
+    { cwd: MOBILE_ROOT, encoding: 'utf8' },
   );
   return output
-    .split('\n')
+    .split('\0')
     .filter((line) => line.endsWith('.tsx'))
     .filter((line) => !line.includes('__tests__/') && !line.includes('.test.'));
 }
 
 function readSource(file: string): string {
-  return readFileSync(path.join(REPO_ROOT, file), 'utf8');
+  return readFileSync(path.join(MOBILE_ROOT, file), 'utf8');
 }
 
 /** Named (non type-only) import specifiers a file pulls from the given module. */
@@ -77,6 +74,12 @@ function isSheetFile(file: string): boolean {
 
 describe('sheet sizing/scrolling contract', () => {
   const sheetFiles = allTsxFiles.filter(isSheetFile);
+
+  it('includes the sheet primitive and the screens that use it', () => {
+    expect(sheetFiles).toContain('components/ui/sheet.tsx');
+    expect(sheetFiles.some((file) => file !== 'components/ui/sheet.tsx')).toBe(true);
+    expect(allTsxFiles.some((file) => file.startsWith('app/'))).toBe(true);
+  });
 
   it('never nests a plain React Native scroll container in a sheet file', () => {
     const violations = sheetFiles
