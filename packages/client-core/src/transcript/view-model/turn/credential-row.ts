@@ -4,6 +4,7 @@ import type { ToolPart, ToolStatus } from './types';
 import { displayText, record } from './values';
 
 const CREDENTIAL_REQUEST_TOOL = 'mcp__mainframe__credential_request';
+export const ENV_KEY_TOOL = 'mcp__mainframe__env_key_request';
 
 /** The service knows the key no more (401), or doesn't let it do this (403). */
 const REFUSED: readonly unknown[] = [401, 403];
@@ -41,7 +42,15 @@ function receiptOf(part: ToolPart, status: ToolStatus): string | undefined {
   return code >= 400 ? `answered with an error, ${code}` : 'answered';
 }
 
-export function credentialWords(part: ToolPart, status: ToolStatus) {
+export function credentialWords(
+  part: ToolPart,
+  status: ToolStatus,
+): { verb: string; target: string; receipt?: string } | undefined {
+  if (part.toolName === ENV_KEY_TOOL) {
+    const asking = status === 'running' || status === 'awaiting-approval';
+    const name = displayText(record(part.args)?.name) || 'a key';
+    return { verb: asking ? 'Asking for' : status === 'failed' ? 'Failed to ask for' : 'Asked for', target: name };
+  }
   if (part.toolName !== CREDENTIAL_REQUEST_TOOL) return undefined;
   const open = status === 'running' || status === 'awaiting-approval';
   return {

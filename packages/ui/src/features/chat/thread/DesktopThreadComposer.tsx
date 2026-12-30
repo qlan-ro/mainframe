@@ -1,4 +1,5 @@
 import { RestoreSession } from '@/features/sessions/RestoreSession';
+import { EnvKeyCards } from '@/features/credentials/EnvKeyCards';
 import { RefusedKeys } from '@/features/credentials/RefusedKeys';
 import { SessionRequests } from '@/features/credentials/SessionRequests';
 import { useContext } from 'react';
@@ -36,11 +37,18 @@ export function DesktopThreadComposer({ variant, readOnly }: { variant: ChatThre
     s.threadListItem?.status === 'archived' ? s.threadListItem.remoteId : undefined,
   );
   // The line under a task's tab says that it is read-only, and its branch.
-  if (readOnly && second) return <SessionRequests chatId={chatId} />;
+  if (readOnly && second)
+    return (
+      <>
+        <SessionRequests chatId={chatId} />
+        <EnvKeyCards chatId={chatId} />
+      </>
+    );
   if (archived && variant === 'main' && !readOnly) return <RestoreSession key={archived} chatId={archived} />;
   return (
     <div className="flex min-h-0 flex-col">
       <SessionRequests chatId={chatId} />
+      <EnvKeyCards chatId={chatId} />
       {!readOnly && <RefusedKeys chatId={chatId} />}
       {readOnly ? (
         <p data-testid="chat-read-only-note" className="py-2 text-center text-xs text-muted-foreground">

@@ -106,6 +106,12 @@ impl ChatAttention for WaitingChats {
         }
     }
 
+    fn needs_key(&self, chat_id: &str, name: &str) {
+        if let Some(chats) = self.0.upgrade() {
+            chats.announce_env_key(chat_id, name);
+        }
+    }
+
     fn settled(&self, chat_id: &str) {
         if let Some(chats) = self.0.upgrade() {
             chats.emit_chat_updated(chat_id);
@@ -128,6 +134,14 @@ impl CredentialUse for DaemonCredentialUse {
     fn send(&self, chat_id: &str, call: CredentialCall) -> BoxFuture<'_, Result<Sent, PortError>> {
         let chat_id = chat_id.to_string();
         Box::pin(async move { self.send_as(&chat_id, call).await })
+    }
+
+    fn ask_env_key(&self, chat_id: &str, name: &str) -> BoxFuture<'_, Result<(), PortError>> {
+        let (chat_id, name) = (chat_id.to_string(), name.to_string());
+        Box::pin(async move {
+            let asked = self.service.ask_env_key(&chat_id, &name).await;
+            asked.map_err(not_asked)
+        })
     }
 
     fn ask(

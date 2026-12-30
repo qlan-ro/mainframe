@@ -6,16 +6,16 @@ import type { TranscriptMessage } from '../view-model/transcript-message';
 
 export interface ContinueMessage {
   /** `switch` hands the chat to another provider, whose own divider says so. */
-  readonly after: 'limit' | 'restart' | 'sign-in' | 'switch' | 'key';
+  readonly after: 'limit' | 'restart' | 'sign-in' | 'switch' | 'key' | 'env' | 'env-skipped';
   readonly at: number;
   readonly byItself: boolean;
   readonly told: string;
-  /** The credential whose value was replaced, after `key`. */
+  /** The credential whose value was replaced after `key`, the variable's name after `env` and `env-skipped`. */
   readonly key?: string;
 }
 
 const CONTINUE_RE =
-  /^<mainframe-continue after="(limit|restart|sign-in|switch|key)" at="(\d+)" by="(itself|person)"(?: key="([^"]*)")?>\n([\s\S]*)\n<\/mainframe-continue>$/;
+  /^<mainframe-continue after="(limit|restart|sign-in|switch|key|env|env-skipped)" at="(\d+)" by="(itself|person)"(?: key="([^"]*)")?>\n([\s\S]*)\n<\/mainframe-continue>$/;
 
 export function parseContinue(text: string): ContinueMessage | null {
   const match = CONTINUE_RE.exec(text.trim());

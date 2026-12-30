@@ -49,7 +49,7 @@ pub(super) fn definition() -> ToolDef {
 
 fn properties() -> Value {
     json!({
-        "credential": string_schema(NAME_MAX, "The credential's name, from credential_list."),
+        "credential": string_schema(NAME_MAX, "The credential's name, from credential_list or from `@key:Name` in a message."),
         "url": string_schema(URL_MAX, "The full https:// address."),
         "method": { "enum": METHODS, "description": "Default GET." },
         "headers": {

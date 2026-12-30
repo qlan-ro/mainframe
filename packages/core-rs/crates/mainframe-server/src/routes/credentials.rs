@@ -29,18 +29,21 @@ use crate::routes::delegated_tasks::run_to_completion;
 
 type Answer = Result<Response, CredentialFailure>;
 
-fn service(ctx: &AppCtx) -> Result<Arc<CredentialService>, CredentialFailure> {
+pub(super) fn service(ctx: &AppCtx) -> Result<Arc<CredentialService>, CredentialFailure> {
     let service = ctx.services.credentials.clone();
     service.ok_or(CredentialFailure::NotRunning)
 }
 
 /// The parsed body. serde's own message could quote a value, so a body that
 /// does not parse is only called invalid.
-fn body<T>(parsed: RequestJson<T>) -> Result<T, CredentialFailure> {
+pub(super) fn body<T>(parsed: RequestJson<T>) -> Result<T, CredentialFailure> {
     parsed.0.map_err(|_| CredentialFailure::InvalidBody)
 }
 
-fn check_transport(peer: SocketAddr, headers: &HeaderMap) -> Result<(), CredentialFailure> {
+pub(super) fn check_transport(
+    peer: SocketAddr,
+    headers: &HeaderMap,
+) -> Result<(), CredentialFailure> {
     if is_private_transport(peer, headers) {
         Ok(())
     } else {
@@ -193,7 +196,7 @@ async fn remove_grant(
     Ok(ok_empty())
 }
 
-async fn app_origins_only(request: Request, next: Next) -> Response {
+pub(super) async fn app_origins_only(request: Request, next: Next) -> Response {
     match check_origin(request.headers()) {
         Ok(()) => next.run(request).await,
         Err(refused) => refused.into_response(),

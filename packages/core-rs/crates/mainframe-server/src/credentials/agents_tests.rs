@@ -137,6 +137,8 @@ async fn a_declined_request_is_told_once_and_then_asked_again() {
 struct Told(Mutex<Vec<(&'static str, String)>>);
 
 impl ChatAttention for Told {
+    fn needs_key(&self, _: &str, _: &str) {}
+
     fn asked(&self, chat_id: &str) {
         self.0.lock().unwrap().push(("asked", chat_id.into()));
     }

@@ -4,6 +4,7 @@ import type {
   CredentialGrant,
   CredentialRequest,
   CredentialStatus,
+  EnvKeyRequest,
 } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
@@ -17,7 +18,14 @@ export function createCredentialsApi(
   const root = () => `${http.apiBase()}/api/credentials`;
   const one = (id: string) => `${root()}/${encodeURIComponent(id)}`;
   const requestUrl = (id: string) => `${root()}/requests/${encodeURIComponent(id)}`;
+  const envKeys = () => `${http.apiBase()}/api/env-keys`;
   return {
+    envKeys: (chatId: string) =>
+      http.request<EnvKeyRequest[]>('GET', `${envKeys()}?chatId=${encodeURIComponent(chatId)}`),
+    /** Writes the key into the session's `.env.local`, and the agent goes on. */
+    fillEnvKey: (id: string, value: string) =>
+      http.requestEmpty('POST', `${envKeys()}/${encodeURIComponent(id)}`, { value }),
+    skipEnvKey: (id: string) => http.requestEmpty('DELETE', `${envKeys()}/${encodeURIComponent(id)}`),
     list: () => http.request<Credential[]>('GET', root()),
     status: () => http.request<CredentialStatus>('GET', `${root()}/status`),
     acceptPlaintext: (accepted: boolean) => http.request<CredentialStatus>('PUT', `${root()}/plaintext`, { accepted }),

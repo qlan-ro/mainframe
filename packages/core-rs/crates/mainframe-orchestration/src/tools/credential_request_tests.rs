@@ -22,6 +22,7 @@ struct State {
     on_ask: Option<(usize, OnAsk)>,
     approved: bool,
     end: Option<Approval>,
+    env_keys: Vec<(String, String)>,
     asked: usize,
     sent: Vec<(String, CredentialCall)>,
 }
@@ -62,6 +63,14 @@ impl CredentialUse for FakeStore {
         }
         let approval = state.end.unwrap_or(Approval::Waiting);
         Box::pin(async move { Ok(approval) })
+    }
+
+    fn ask_env_key(&self, chat: &str, name: &str) -> BoxFuture<'_, Result<(), PortError>> {
+        self.0
+            .lock_recover()
+            .env_keys
+            .push((chat.into(), name.into()));
+        Box::pin(async { Ok(()) })
     }
 }
 
@@ -235,4 +244,16 @@ async fn the_list_shows_names_hosts_and_rules() {
             "approved": null,
         }] })
     );
+}
+
+#[tokio::test]
+async fn a_program_s_key_is_asked_for_by_name_and_the_call_does_not_wait() {
+    let (svc, ctx, _port, store) = setup();
+    let ask = |name: &str| Tool::EnvKeyRequest.run(&svc, &ctx, json!({ "name": name }));
+    assert_eq!(ask("POSTBOX_KEY").await.unwrap()["status"], "asked");
+    for name in ["", "1KEY", "A=B", "A B"] {
+        assert_eq!(ask(name).await.unwrap_err().code, ErrorCode::InvalidRequest);
+    }
+    let asked = [("caller".to_string(), "POSTBOX_KEY".to_string())];
+    assert_eq!(store.0.lock_recover().env_keys, asked);
 }

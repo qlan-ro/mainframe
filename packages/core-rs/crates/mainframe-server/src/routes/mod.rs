@@ -45,6 +45,7 @@ pub mod context;
 pub mod credentials;
 pub mod delegated_tasks;
 pub mod device;
+pub mod env_keys;
 #[cfg(test)]
 pub(crate) mod expo_test_support;
 pub mod external_sessions;

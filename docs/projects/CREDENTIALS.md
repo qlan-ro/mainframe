@@ -271,6 +271,20 @@ An agent can also guess. It sees whether a text was removed, so if a server repe
 
 The log has the chat, the credential's name, the host, the method and the status. It never has the path, the query, the headers or the body.
 
+## Keys a program reads
+
+`env_key_request {name}` is for a key that tests or a server read from their environment. It returns at once with `asked`, and the agent ends its turn. The person types the key into one field above the message box, on the Mac or the phone.
+
+| Route | Answer |
+|---|---|
+| `GET /api/env-keys?chatId=` | `EnvKeyRequest[]`: `{id, chatId, name, git}` |
+| `POST /api/env-keys/{id}` with `{value}` | Writes the key, then sends the agent on. Needs loopback or HTTPS. |
+| `DELETE /api/env-keys/{id}` | Sends the agent on without the key. |
+
+The daemon writes only `.env.local` in the session's own folder, taken from the database. It refuses a file that Git tracks. If no rule ignores the file, it adds one to `.git/info/exclude` and checks again. It refuses a link or anything else that isn't an ordinary file, keeps the other lines byte for byte and makes the file readable by its owner only. No answer, error, log line or message has the value or the file's content. The message to the agent says only that the key is there.
+
+This is weaker than a stored credential: every program and agent that runs as the same user can open the file, and the card says so. The requests live in memory. After a restart the agent has to ask again.
+
 ## Using a value inside the daemon
 
 `CredentialService::resolve(Lookup)` in `packages/core-rs/crates/mainframe-server/src/credentials/` is the only way to an agent value. The tools use it through `resolve_in`, which reads the bot and the project of a chat from the database, and send through `credential_http`. The caller passes the credential's id or name, the chat, its bot, its project, the full URL and the method. It gets a `SecretValue`, which prints as `[redacted]` and is wiped on drop, or a `Refusal`:
