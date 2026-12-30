@@ -35,7 +35,7 @@ async fn lists_the_start_scripts_of_every_package_first_then_the_rest_and_the_se
     );
     write(
         root,
-        "packages/ui/package.json",
+        "packages/kit/package.json",
         &scripts(r#""storybook":"x""#),
     );
     write(
@@ -59,10 +59,10 @@ async fn lists_the_start_scripts_of_every_package_first_then_the_rest_and_the_se
     let expected = vec![
         row("dev apps/web", true, "pnpm run dev", Some("apps/web")),
         row(
-            "storybook packages/ui",
+            "storybook packages/kit",
             true,
             "pnpm run storybook",
-            Some("packages/ui"),
+            Some("packages/kit"),
         ),
         row("build", false, "pnpm run build", None),
         row("start apps/web", false, "pnpm run start", Some("apps/web")),
