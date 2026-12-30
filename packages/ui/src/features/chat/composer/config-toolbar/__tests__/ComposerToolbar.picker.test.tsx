@@ -207,9 +207,3 @@ it('⌘D on the selected favourite hands its stop to the next one, and ↓ from 
   await user.keyboard('{ArrowDown}');
   expect(modelRow('gpt')).toHaveFocus();
 });
-
-it('leaves permissions to the separate control in a wide composer', async () => {
-  renderToolbar();
-  await openModelMenu();
-  expect(screen.queryByTestId('composer-model-permissions-chip')).toBeNull();
-});

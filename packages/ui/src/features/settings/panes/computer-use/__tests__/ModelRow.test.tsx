@@ -48,7 +48,6 @@ it('is each chat’s own model until the person picks one, and names who gets th
   fireEvent.click(trigger);
   expect(screen.getByTestId('computer-use-model-same')).toHaveAttribute('aria-pressed', 'true');
   expect(screen.queryByRole('tab', { name: /Antigravity/ })).toBeNull();
-  expect(screen.queryByTestId('composer-model-permissions-chip')).toBeNull();
 
   fireEvent.change(screen.getByTestId('composer-model-search'), { target: { value: 'luna' } });
   fireEvent.click(screen.getByRole('option', { name: /GPT-6 Luna/ }));

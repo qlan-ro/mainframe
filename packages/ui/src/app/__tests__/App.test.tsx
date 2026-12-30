@@ -144,10 +144,11 @@ it('never shows the startup card when the daemon answers inside the delay', asyn
 
 it('leaves the shell available while reconnecting', async () => {
   const view = await connect({ state: 'disconnected' });
-  expect(screen.queryByTestId('connection-overlay')).toBeNull();
+  await advance(STARTUP_CARD_DELAY_MS);
+  expect(startupCard()).toBeNull();
   expect(screen.getByTestId('sidebar')).toBeInTheDocument();
   await connect({ state: 'connected' }, view);
-  expect(screen.queryByTestId('connection-overlay')).toBeNull();
+  expect(startupCard()).toBeNull();
 });
 
 it.each<[string, boolean[], number]>([

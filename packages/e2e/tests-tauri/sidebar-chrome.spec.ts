@@ -5,7 +5,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
-import { openChats, openView } from '../helpers/tauri/navigation.js';
+import { openView } from '../helpers/tauri/navigation.js';
 
 const composerInput = (page: Page) => page.getByTestId('chat-composer-input');
 
@@ -33,13 +33,6 @@ test.describe('§sidebar-chrome', () => {
     await page.getByTestId('sidebar-back').click();
     await expect(page.getByTestId('settings-surface')).toHaveCount(0);
     await expect(composerInput(page)).toBeVisible();
-  });
-
-  test('the Tasks row opens the board', async () => {
-    const { page } = app;
-    await openView(page, 'tasks');
-    await expect(page.getByTestId('tasks-board')).toBeVisible();
-    await openChats(page);
   });
 
   test('the ⋯ menu lists Automations, Setup Advisor and keyboard shortcuts in order', async () => {

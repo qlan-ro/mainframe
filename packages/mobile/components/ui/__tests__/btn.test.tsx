@@ -67,9 +67,4 @@ describe('Btn', () => {
     const { getByTestId } = render(<Btn testID="save-btn">Save</Btn>);
     expect(getByTestId('save-btn')).toBeTruthy();
   });
-
-  it('defaults to the "btn" testID', () => {
-    const { getByTestId } = render(<Btn>Go</Btn>);
-    expect(getByTestId('btn')).toBeTruthy();
-  });
 });

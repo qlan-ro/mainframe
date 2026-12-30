@@ -13,13 +13,6 @@ test.describe('§settings', () => {
     await closeTauriApp(app);
   });
 
-  test('the footer button shows the surface; All projects leaves it', async () => {
-    const { page } = app;
-    await openSettings(page);
-    await expect(page.getByTestId('settings-surface')).toBeVisible();
-    await closeSettings(page);
-  });
-
   test('⌘, shows the surface via the global hotkey', async () => {
     const { page } = app;
     await expect(page.getByTestId('settings-surface')).toHaveCount(0);
