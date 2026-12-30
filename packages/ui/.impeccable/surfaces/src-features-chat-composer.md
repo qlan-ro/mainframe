@@ -1,8 +1,8 @@
 ---
 version: 1
-slug: "src-features-chat-composer"
-primary_target: "src/features/chat/composer"
-related_targets: ["src/features/chat/gates","src/features/chat/commands"]
+slug: 'src-features-chat-composer'
+primary_target: 'src/features/chat/composer'
+related_targets: ['src/features/chat/gates', 'src/features/chat/commands']
 ---
 
 # Composer & gates
@@ -71,6 +71,11 @@ If Claude exits before echo or no echo arrives in 30 seconds, mark the head Unce
 - Requests and failures from other sessions wait until the message is sent, the box is left or half a minute passes. One notice then says who waits and what failed. A finished task shows only its mark.
 - ⌘L goes to the box and, pressed there, to the request. Numbers press its answers in order. After an answer the caret is back in the box.
 - ⌘S or the + menu sets the message aside with its files and quotes, in one row above the field. It comes back after the next send, by its row or by ⌘S. There is one at a time.
+- The app's own terminal commands open its menus. They are offered at the start of a message, when what is typed begins their name. The keyboard is back in the box after the choice.
+- ⇧⌘↵ or the + menu sends the message to the side chat. It leaves the box once the side chat's copy is safe. Drafts, side chats and bot chats don't offer it.
+- A picture over 5 MB is made smaller, with its shape kept and its short side at least 1000 pixels where it was. The card says "Made smaller" until it has a note. Other files over 5 MB are refused.
+- Text copied in another session is pasted as a quote card that names the session, under the ⌘Z and ⇧⌘V rules of a long paste. One word, such as a path, stays text. The sent quote links to the message, unless the session is on another worker.
+- ⇧⌘T makes selected words a task, here and in the transcript. The words leave the box only after the task is saved, and Undo puts them back. With nothing selected it opens the quick task as before.
 
 ## Touch mode
 
