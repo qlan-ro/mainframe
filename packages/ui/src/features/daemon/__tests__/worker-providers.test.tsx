@@ -73,10 +73,12 @@ it('installs a missing provider on the stored worker only when asked', async () 
   expect(action('claude')).toHaveTextContent('Sign in');
 });
 
-it('signs in through a terminal on the worker, then checks the account again', async () => {
+it('sees by itself that the sign-in in the terminal worked', async () => {
   const { workers, close } = fixture([codexSignedOut, claudeMissing]);
   await waitFor(() => expect(action('codex')).toHaveTextContent('Sign in'));
-  expect(screen.getByTestId('worker-providers-done')).toHaveTextContent('Skip for now');
+  expect(screen.getByTestId('worker-providers-done')).toHaveTextContent('Done');
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
 
   fireEvent.click(action('codex'));
 
@@ -90,7 +92,6 @@ it('signs in through a terminal on the worker, then checks the account again', a
   );
   workers.providers.mockResolvedValue([{ ...codexSignedOut, account: 'signed-in' }, claudeMissing]);
   terminal.onExit?.();
-  fireEvent.click(await within(panel).findByRole('button', { name: 'Check sign-in' }));
 
   await waitFor(() => expect(status('codex')).toHaveTextContent('Ready · 0.177.3'));
   expect(terminal.killed).toHaveBeenCalledWith('term-signin');
@@ -99,11 +100,34 @@ it('signs in through a terminal on the worker, then checks the account again', a
   expect(close).toHaveBeenCalled();
 });
 
-it('offers no action for a provider the person did not choose', async () => {
-  fixture([claudeMissing, codexSignedOut]);
-  await waitFor(() => expect(action('claude')).toBeInTheDocument());
-  fireEvent.click(screen.getByTestId('worker-providers-claude-select'));
-  expect(screen.queryByTestId('worker-providers-claude-action')).toBeNull();
+it('keeps the terminal and its text when the sign-in ended without an account', async () => {
+  const { workers } = fixture([codexSignedOut]);
+  await waitFor(() => expect(action('codex')).toBeEnabled());
+  fireEvent.click(action('codex'));
+  await screen.findByTestId('xterm-term-signin');
+  expect(action('codex')).toHaveAttribute('aria-disabled', 'true');
+  terminal.onExit?.();
+  await waitFor(() => expect(workers.providers).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(action('codex')).not.toHaveAttribute('aria-disabled'));
+  expect(status('codex')).toHaveTextContent('Needs sign-in');
+  expect(screen.getByTestId('xterm-term-signin')).toBeInTheDocument();
+  expect(terminal.killed).not.toHaveBeenCalled();
+});
+
+it('offers Check again only after a check failed', async () => {
+  const { workers } = fixture([codexSignedOut]);
+  await waitFor(() => expect(action('codex')).toBeEnabled());
+  fireEvent.click(action('codex'));
+  await screen.findByTestId('xterm-term-signin');
+  workers.providers.mockRejectedValueOnce(new Error('offline'));
+  terminal.onExit?.();
+  const again = await screen.findByRole('button', { name: 'Check again' });
+  workers.providers.mockResolvedValue([{ ...codexSignedOut, account: 'signed-in' }]);
+  await waitFor(() => expect(again).toBeEnabled());
+  fireEvent.click(again);
+  await waitFor(() => expect(status('codex')).toHaveTextContent('Ready'));
+  expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+  expect(screen.queryByTestId('worker-providers-sign-in')).toBeNull();
 });
 
 it.each([
@@ -127,11 +151,11 @@ it.each([
     shown: 'Couldn’t check the providers on this worker.',
   },
 ])('shows only a $name', async ({ error, shown }) => {
-  const { workers } = fixture([]);
+  const { workers } = fixture([codexSignedOut]);
+  await waitFor(() => expect(action('codex')).toBeEnabled());
   workers.providers.mockRejectedValue(error);
-  const refresh = screen.getByTestId('worker-providers-refresh');
-  await waitFor(() => expect(refresh).toBeEnabled());
-  fireEvent.click(refresh);
+  fireEvent.click(action('codex'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close terminal' }));
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(shown));
   expect(screen.getByRole('alert')).not.toHaveTextContent('token=abc');
 });
