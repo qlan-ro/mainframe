@@ -78,19 +78,16 @@ beforeEach(() => {
 });
 afterEach(() => resetNewThreadDraft(ID));
 
-const SHOWN = { projectId: DRAFT.projectId, files: ['.env'], copy: true, commands: ['pnpm install'], run: false };
-it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
+it.each<[string, Partial<DraftCfg>, unknown[]]>([
   [
     'a task’s draft',
     { taskKey: 'todo:t1', requestId: 'start-1' },
     ['claude', { ...DRAFT, taskKey: 'todo:t1', requestId: 'start-1' }],
-    [],
   ],
   [
     'a mapped input on the worker’s default checkout',
     { inputFolders: ['/srv/stock'] },
     ['claude', { ...DRAFT, inputFolders: ['/srv/stock'] }],
-    [],
   ],
   [
     'an existing worktree',
@@ -99,43 +96,22 @@ it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
       'codex',
       { projectId: 'p2', worktree: { path: '/wt/feat', branchName: 'feat/x' }, model: 'gpt-5', permissionMode: 'plan' },
     ],
-    [],
-  ],
-  [
-    'a new worktree, made once the chat exists',
-    PENDING_WORKTREE,
-    ['claude', DRAFT],
-    [[PORT, 'chat-1', 'main', 'feat/new', undefined]],
-  ],
-  [
-    'a new worktree with what its form showed, less what was left unticked',
-    { ...PENDING_WORKTREE, worktreeContents: SHOWN },
-    ['claude', DRAFT],
-    [[PORT, 'chat-1', 'main', 'feat/new', { copyFiles: ['.env'], commands: [] }]],
-  ],
-  [
-    'a new worktree, not with what the form showed for another folder',
-    { ...PENDING_WORKTREE, worktreeContents: { ...SHOWN, folder: '/srv/other' } },
-    ['claude', DRAFT],
-    [[PORT, 'chat-1', 'main', 'feat/new', undefined]],
   ],
   [
     'no project, whatever worktree it still holds',
     { projectId: null, ...WORKTREE, ...PENDING_WORKTREE },
     ['claude', { model: 'snapshot-model', permissionMode: 'default' }],
-    [],
   ],
   [
     'a temporary session, whatever worktree it still holds',
     { temporary: true, ...WORKTREE, ...PENDING_WORKTREE },
     ['claude', { ...DRAFT, temporary: true }],
-    [],
   ],
-])('creates the chat for %s and retires the draft', async (_what, cfg, create, worktrees) => {
+])('creates the chat for %s and retires the draft', async (_what, cfg, create) => {
   stash(cfg);
   await expect(send()).resolves.toEqual({ remoteId: 'chat-1' });
   expect(vi.mocked(createAcpSession).mock.calls).toStrictEqual([[PORT, ...create]]);
-  expect(vi.mocked(enableWorktree).mock.calls).toEqual(worktrees);
+  expect(enableWorktree).not.toHaveBeenCalled();
   expect(draftState()).toEqual(COMMITTED);
 });
 

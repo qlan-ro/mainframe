@@ -9,6 +9,7 @@ import { getEffectiveModel } from '../../../lib/api/adapters';
 import { enableWorktree } from '../../../lib/api/git';
 import { selectedModel, supportsCliModel, withCliModel } from '../../../lib/cli-model';
 import { useAdaptersStore } from '../../../store/adapters';
+import { contentsHere } from '../new-thread/draft-place';
 import type { DraftCfg } from './draft-config';
 
 export type InitializedDraft = DraftCfg &
@@ -51,15 +52,13 @@ export async function applyDraftTuning(port: number, chatId: string, cfg: Initia
 export async function applyPendingWorktree(port: number, chatId: string, cfg: DraftCfg): Promise<void> {
   if (!cfg.pendingWorktree || cfg.projectId == null || cfg.temporary === true) return;
   const { baseBranch, branchName } = cfg.pendingWorktree;
-  const shown = cfg.worktreeContents;
-  // A form that was open for another folder says nothing about this one.
-  const contents = shown?.projectId === cfg.projectId &&
-    shown.folder === cfg.boundProjectPath && {
-      copyFiles: shown.copy ? shown.files : [],
-      commands: shown.run ? shown.commands : [],
-    };
+  const shown = contentsHere(cfg);
+  const contents = shown && {
+    copyFiles: shown.copy ? shown.files : [],
+    commands: shown.run ? shown.commands : [],
+  };
   try {
-    await enableWorktree(port, chatId, baseBranch, branchName, contents || undefined);
+    await enableWorktree(port, chatId, baseBranch, branchName, contents);
   } catch (err) {
     const reason = err instanceof Error && err.message ? err.message : String(err);
     throw new Error(`Couldn't create worktree "${branchName}": ${reason}`);

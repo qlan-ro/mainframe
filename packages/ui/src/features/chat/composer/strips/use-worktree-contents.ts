@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { keepWorktreeContents, readWorktreeContents } from '@/lib/api/worktree-setup';
 import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
+import { contentsHere } from '@/features/sessions/new-thread/draft-place';
 import {
   getDraftConfig,
   patchDraftConfig,
@@ -34,16 +35,12 @@ export function useWorktreeContents({ port, projectId, folder, localId }: Place)
       ({ files, commands, lockFile }) => {
         if (gone) return;
         setRead({ place, files: files.map((file) => file.path), lockFile });
-        const before = getDraftConfig(localId)?.worktreeContents;
+        const now = getDraftConfig(localId);
+        // Picked earlier in this session, and perhaps not kept for the project.
+        if (now && contentsHere(now)) return;
+        const copied = files.filter((file) => file.copied).map((file) => file.path);
         patchDraftConfig(localId, {
-          worktreeContents: {
-            projectId,
-            folder,
-            files: files.filter((file) => file.copied).map((file) => file.path),
-            commands,
-            copy: before?.copy ?? true,
-            run: before?.run ?? true,
-          },
+          worktreeContents: { projectId, folder, files: copied, commands, copy: true, run: true },
         });
       },
       (error: unknown) => console.warn('[composer] what new worktrees get was not read', error),

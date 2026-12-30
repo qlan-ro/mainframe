@@ -22,14 +22,17 @@ async function show(offered: object = {}) {
     lockFile: 'pnpm-lock.yaml',
     ...offered,
   });
-  render(<NewWorktreeContents port={31415} projectId="p1" folder="/repo" localId={ID} />, { wrapper: TooltipProvider });
+  const form = render(<NewWorktreeContents port={31415} projectId="p1" folder="/repo" localId={ID} />, {
+    wrapper: TooltipProvider,
+  });
   await screen.findByTestId('composer-worktree-contents');
+  return form;
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
   api.keepWorktreeContents.mockResolvedValue(undefined);
-  setDraftConfig(ID, { projectId: 'p1', adapterId: 'claude' });
+  setDraftConfig(ID, { projectId: 'p1', adapterId: 'claude', boundProjectPath: '/repo' });
 });
 
 it('shows what the new worktree gets, and the draft holds what is left ticked', async () => {
@@ -67,4 +70,18 @@ it('takes one command per line, and keeps them once the panel closes', async () 
     commands: 'make deps\n\nmake assets\n',
   });
   expect(screen.getByRole('checkbox', { name: 'Run make deps and 1 more first' })).toBeChecked();
+});
+
+it('shows what was picked when the menu opens again, also when the project could not keep it', async () => {
+  api.keepWorktreeContents.mockRejectedValue(new Error('read-only folder'));
+  const { unmount } = await show();
+  fireEvent.click(screen.getByRole('button', { name: 'Change… the files to copy' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'certs/dev.pem' }));
+  fireEvent.keyDown(screen.getByRole('checkbox', { name: 'certs/dev.pem' }), { key: 'Escape' });
+  fireEvent.click(screen.getByRole('checkbox', { name: /Run pnpm install first/ }));
+  unmount();
+  await show();
+  expect(screen.getByText('.env.local, certs/dev.pem')).toBeInTheDocument();
+  expect(screen.getByRole('checkbox', { name: /Run pnpm install first/ })).not.toBeChecked();
+  expect(contents()).toMatchObject({ files: ['.env.local', 'certs/dev.pem'], copy: true, run: false });
 });
