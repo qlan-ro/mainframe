@@ -10,7 +10,8 @@ import { rememberConsults, useConsultChats } from '../../projects/consults/consu
 import { endTurn } from '../navigation-turn';
 import { resetWorkerRetries } from '../runtime/worker-feed';
 import { useWorkerSessions } from '../runtime/worker-sessions';
-import { chat, installWorkers, project, show, workers, type FakeWorker } from './workers-fixture';
+import { type FakeWorker } from './fake-worker';
+import { chat, installWorkers, project, show, workers } from './workers-fixture';
 
 const { local, studio } = workers;
 

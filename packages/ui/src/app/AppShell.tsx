@@ -8,6 +8,9 @@ import { BranchHost } from '@/features/branch-view';
 import { VoiceHost } from '@/features/voice/VoiceHost';
 import { MoveHost } from '@/features/session-moves/MoveHost';
 import { WorkerSetupHost } from '@/features/worker-setup/WorkerSetupHost';
+import { BannerHost } from '@/features/banners/BannerHost';
+import { QuitQuestion } from '@/features/quit/QuitQuestion';
+import { SelectedTextHost } from '@/features/sessions/new-thread/SelectedTextHost';
 import { InvitationLinkHost } from '@/features/cloud/InvitationLinkHost';
 import { WorkerHost } from '@/features/daemon/WorkerHost';
 import { CloudSync } from '@/features/cloud/workspace';
@@ -260,6 +263,9 @@ function RuntimeBody({ port }: { port: number }) {
       <MoveHost />
       <WorkerSetupHost />
       <InvitationLinkHost />
+      <BannerHost />
+      <QuitQuestion />
+      <SelectedTextHost />
       <SharedArtifactHost />
       <ShellRuntime port={port} />
     </SidebarProvider>

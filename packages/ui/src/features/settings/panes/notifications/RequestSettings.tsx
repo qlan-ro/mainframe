@@ -41,12 +41,12 @@ function InMainframe({ kind }: { kind: GateKind }) {
   );
 }
 
-function PushToPhone(props: { disabled: boolean; checked: boolean; onChange: (on: boolean) => void; testId: string }) {
+function BannerOrPush(props: { disabled: boolean; checked: boolean; onChange: (on: boolean) => void; testId: string }) {
   const id = useId();
   return (
     <div className="grid w-24 justify-items-end gap-1.5">
       <Label htmlFor={id} className={columnLabel}>
-        Push to phone
+        Banner or push
       </Label>
       <div className="flex h-8 items-center">
         <Switch
@@ -68,13 +68,13 @@ function Request({ port, item }: { port: number; item: (typeof REQUESTS)[number]
     <SettingRow
       label={gateKinds[kind]}
       description={description}
-      keywords="In Mainframe In the session only Also as a toast Push to phone"
+      keywords="In Mainframe In the session only Also as a toast Banner or push"
       error={error}
-      kept={'push to phone is still ' + (control.checked ? 'on' : 'off')}
+      kept={'banner or push is still ' + (control.checked ? 'on' : 'off')}
     >
       <div role="group" aria-label={gateKinds[kind]} className="flex flex-wrap gap-4">
         <InMainframe kind={kind} />
-        <PushToPhone {...control} testId={'settings-notify-' + testId + '-toggle'} />
+        <BannerOrPush {...control} testId={'settings-notify-' + testId + '-toggle'} />
       </div>
     </SettingRow>
   );

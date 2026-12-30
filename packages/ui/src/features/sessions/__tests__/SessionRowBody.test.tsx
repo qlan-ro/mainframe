@@ -50,7 +50,7 @@ it.each<[string, Row]>([
   ],
   [
     'of an offline worker, whatever it last did',
-    { custom: { hasPending: true }, offline: true, status: 'offline', value: 'Offline', says: 'mainframe-ui' },
+    { custom: { hasPending: true }, offline: true, status: 'offline', value: '31m, offline', says: 'mainframe-ui' },
   ],
   ['without a project, whatever name it was handed', { custom: { noProject: true }, says: 'No project' }],
   ['of a project not known yet', { projectName: undefined, says: 'No project' }],

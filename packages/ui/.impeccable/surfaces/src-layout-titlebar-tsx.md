@@ -32,6 +32,10 @@ Match the native window's initial colour to the light `--sidebar` value. Keep bo
 
 Keep the avatar last in the footer. Describe account problems above it. Open a short menu to switch or pair workers and reach Settings. During a disconnect, disable Send and show Reconnecting… with a spinner in place of usage. After ten seconds put one line above the composer. Leave the conversation visible.
 
+## Quitting
+
+On a Mac, ⌘Q asks only when sessions would stop or an automation due within twelve hours would not run. Name up to five sessions, then “and 3 more”. Close window is the blue button and has the focus: it closes only the window, as the red button does, and the Dock brings it back. An update, a log-out and a shutdown never wait for the question.
+
 ## Updates
 
 Mainframe downloads updates automatically. Show progress and offer retry on failure. Allow restart now or after local sessions finish, each as its own row that says what it costs. CLI updates always need a click and do not make the button urgent.

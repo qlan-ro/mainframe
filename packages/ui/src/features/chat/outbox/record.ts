@@ -90,8 +90,8 @@ const CLOSED = 'Mainframe closed before it was confirmed.';
 function storedItem(item: DraftItem): DraftItem {
   const { id, note } = item;
   if (item.kind === 'quote') {
-    const { kind, quote, source, markdown, from } = item;
-    return { kind, id, note, quote, source, markdown, from };
+    const { kind, quote, source, markdown, from, app } = item;
+    return { kind, id, note, quote, source, markdown, from, app };
   }
   if (item.kind === 'note') return { kind: item.kind, id, note, on: item.on, name: item.name };
   if (item.kind === 'capture') {
