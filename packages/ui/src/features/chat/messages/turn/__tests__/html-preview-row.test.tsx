@@ -1,12 +1,13 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { HtmlPreviewFrame } from '@/features/chat/tools/html-preview/HtmlPreviewFrame';
 import { ConversationVisibility } from '@/features/chat/runtime/conversation-visibility';
 import { ApiRequestError } from '@/lib/api/http';
+import { getHost } from '@/lib/host';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { TurnFixture, assistant, chatWork, failed, running, stamps, text, tool, user } from './fixtures';
 
-const api = vi.hoisted(() => ({ getHtmlPreviewUrl: vi.fn() }));
+const api = vi.hoisted(() => ({ getHtmlPreviewUrl: vi.fn(), readHtmlPreview: vi.fn() }));
 vi.mock('@/lib/api/html-previews', () => api);
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 
@@ -123,6 +124,26 @@ it('keeps the borderless preview inline when the finished work folds', async () 
   fireEvent.click(toggle!);
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
   expect(frame()).toBe(iframe);
+});
+
+it('saves the page under its title from its … menu', async () => {
+  const save = vi.spyOn(getHost().fs, 'saveDownload').mockResolvedValue();
+  api.readHtmlPreview.mockResolvedValue(PAGE);
+  show();
+  act(() => report(true));
+  fireEvent.keyDown(await screen.findByRole('button', { name: 'Actions for Counter' }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Save to Downloads' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('Counter.html', PAGE));
+  expect(api.readHtmlPreview).toHaveBeenCalledWith(expect.any(String), 'hp_0123', 'hr');
+});
+
+it('offers no saving on the phone, which has no Downloads folder', async () => {
+  document.documentElement.dataset.transcriptDensity = 'touch';
+  onTestFinished(() => void delete document.documentElement.dataset.transcriptDensity);
+  show();
+  act(() => report(true));
+  expect(await screen.findByTitle('Counter')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Actions for Counter' })).toBeNull();
 });
 
 it('says in its place why a preview is not shown, and retries one that could not be fetched', async () => {

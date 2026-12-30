@@ -63,7 +63,7 @@ _Specs: `home.spec.ts`, `project-page.spec.ts`, `bots.spec.ts`, `hand-off.spec.t
 | PG1 | Home — Overview and Chat | P0 | app running | sidebar-action-home, sidebar-home-waiting | "N waiting" in the sidebar equals what Home lists as needing you |
 | PG2 | Project page | P0 | ≥1 project | project-row-${…}, chat-header-project-settings | sending from Overview opens the project's Chat; a draft survives switching between the two |
 | PG3 | Coordinator settings | P1 | a project page | chat-header-project-settings, project-settings-bots, bot-row-${…}-open, coordinator-settings | the coordinator’s instructions and memory survive a reload |
-| PG4 | Private bot | P0 | a project | project-view-bots-${…}, project-bots | created from the project, then answers in its own conversation |
+| PG4 | Private bot | P0 | a project | project-bots-${…}, project-bots | created from the project, then answers in its own conversation |
 | PG5 | Hand off | P1 | a session with work in it, a second worker | — | the review names what moves; a refused move says why in plain words |
 
 ## ★ Workspace surface + floating Files panel
@@ -180,10 +180,10 @@ _Specs: `editor.spec.ts`, `editor-diff.spec.ts`, `editor-comments-review.spec.ts
 | ED4 | Save-error banner | P1 | save fails | editor-tab-save-error | persists until the next successful save or the tab closes |
 | ED5 | Inline comment lifecycle | P0 | editor open | editor-comment-widget, editor-comment-widget-save | Escape closes the comment and keeps typed text. Closing a blank comment removes it |
 | ED6 | Comments across files | P1 | comment added | message-comments | list the comments in the draft, jump to a line or remove its comment |
-| ED7 | Right-click on a gutter line | P1 | editor with an LSP language mapping | editor-context-menu-copy, editor-context-menu-copy-ref, editor-context-menu-add-context, editor-context-menu-quote-ref | Copy reference writes `path:line (word)`; Add agent context adds the selected lines (or the cursor's) to the message as a code annotation, with a note; Quote reference quotes `path:line (word)` in it; Go to definition / Find all references are disabled for file types with no LSP mapping |
+| ED7 | Right-click on a gutter line | P1 | editor with an LSP language mapping | editor-context-menu-copy, editor-context-menu-copy-ref, editor-context-menu-add-context | Copy reference writes `path:line (word)`; Add agent context adds the selected lines (or the cursor's) to the message as a code annotation, with a note; Go to definition / Find all references are not offered for file types with no LSP mapping |
 | ED8 | Review modal — scope switch | P0 | review modal open | review-scope-${…} | Uncommitted / Branch / Session scopes swap the comparison line and file set independently; Session scope under the mock CLI lists no files and reports no totals |
 | ED11 | Review modal — notes | P0 | review modal open, file selected | editor-comment-widget-save, message-comments, review-notes-apart | notes stay on their lines when the modal closes; one message carries them all; a failed send keeps them; a note whose line changed or is gone is listed above the bar |
-| ED9 | Review modal — commit | P0 | review modal open, Uncommitted scope | review-commit-input, review-commit-submit, review-commit-suggestion-${…}, review-commit-unviewed-warning | submit disabled until a message is entered; a suggestion chip prefixes the message; unviewed files are flagged before commit; committing stages and commits every changed file |
+| ED9 | Review modal — commit | P0 | review modal open, Uncommitted scope | review-commit-input, review-commit-submit, review-commit-unviewed-warning | submit disabled until a message is entered; unviewed files are flagged before commit; committing stages and commits every changed file, closes the review and says how many files went in |
 | ED10 | Review modal — viewed toggle | P1 | file selected | review-viewed-toggle, review-viewed-counter | marks the file viewed and advances the header progress counter |
 
 ## Git & worktrees
@@ -253,7 +253,6 @@ _Specs: `viewers.spec.ts`, `preview.spec.ts` — thorough; rows below name the s
 | V2 | SVG preview/code toggle | P1 | svg file open | viewer-svg-source | opens in Preview mode by default; Code toggle shows the raw source |
 | V3 | CSV table | P1 | csv file open | viewer-csv-find, viewer-csv-find-field, viewer-csv-header-${…} | filter narrows rows and shows an empty-filter row when unmatched; clicking a column header cycles sort asc → desc → off |
 | V4 | Unsupported file | P2 | file type with no viewer | viewer-unsupported, viewer-unsupported-open, viewer-unsupported-reveal | offers open-externally and reveal-in-tree instead of a preview |
-| V5 | Reveal in tree | P1 | any viewer open | viewer-shell-reveal | highlights the open file in the Files panel (see WS5) |
 | P1 | Launch state machine | P0 | launch config exists | preview-body-starting, preview-body-running, preview-body-stopped, preview-body-failed | toolbar controls stay locked through Starting; unlock only once Running; a nonexistent executable reaches Failed, not a silent hang |
 | P2 | Phone width | P2 | preview running | preview-device-mobile | one toggle between the full width and at most 390 px |
 | P3 | Comment on the page | P0 | preview running | tab-comment | stays pressed as local UI state — there is no native element pick without a live webview |

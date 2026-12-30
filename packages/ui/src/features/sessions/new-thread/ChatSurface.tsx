@@ -26,7 +26,6 @@ import { ChatThread } from '../../chat/thread/ChatThread';
 
 import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
-import { BotEmptyState } from './BotEmptyState';
 import { ChatEmptyState } from './ChatEmptyState';
 import { useNoProjects } from './use-no-projects';
 import { useDraftConfigStore } from '../runtime/draft-config';
@@ -131,9 +130,7 @@ function OpenSession() {
   if (waiting) return <DraftInitializationView initialization={initialization} />;
   const empty = isNewLocal ? (
     <ChatEmptyState key={`welcome-${mainThreadId}`} variant={firstRun ? 'firstrun' : 'welcome'} />
-  ) : (
-    <BotEmptyState />
-  );
+  ) : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

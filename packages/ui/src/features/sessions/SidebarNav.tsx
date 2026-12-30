@@ -27,7 +27,8 @@ function NavRow({ icon: Icon, label, trailing, action, ...props }: NavRowProps) 
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        className="gap-2.5 pr-2 text-body group-hover/menu-item:bg-sidebar-accent data-active:bg-chrome-selected data-active:font-normal data-active:hover:bg-chrome-selected"
+        size="sm"
+        className="gap-2.25 pr-2 pl-2.25 text-body group-hover/menu-item:bg-sidebar-accent data-active:bg-chrome-selected data-active:font-normal data-active:hover:bg-chrome-selected"
         {...props}
       >
         <Icon className="text-ink-secondary" />

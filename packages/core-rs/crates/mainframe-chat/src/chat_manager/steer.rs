@@ -24,10 +24,10 @@ impl ChatManager {
     }
 
     /// Steers `content` as the provider input `input_id`, for a delivery that
-    /// must settle exactly once. The adapter's acceptance is the provider's
-    /// receipt when it answers the steer itself (Codex `turn/steer`). Claude
-    /// only queues the line on stdin; its receipt is the replay of
-    /// `input_id`, read later through [`Self::steer_receipt`].
+    /// must settle exactly once. Claude and Codex only hold the message until
+    /// the running step ends; their receipt is the echo of `input_id`, read
+    /// later through [`Self::steer_receipt`]. For any other adapter, taking
+    /// the steer is the receipt.
     pub async fn steer_task_input(
         &self,
         chat_id: &str,
@@ -35,7 +35,7 @@ impl ChatManager {
         input_id: &str,
     ) -> Result<SteerHandoff, SendError> {
         // A steer into a running turn is a queued line wherever the CLI
-        // acknowledges input by replaying it (`queued_message_metadata`).
+        // acknowledges input by echoing it (`queued_message_metadata`).
         let replayed = self
             .get_session_for_chat(chat_id)
             .is_some_and(|session| session.supports_replay_ack());

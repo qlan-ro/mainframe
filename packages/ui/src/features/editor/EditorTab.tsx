@@ -65,7 +65,7 @@ type EditorFileProps = EditorTabProps & {
 function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, readOnly: boolean, onSaved: () => void) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const setBuffer = useEditorStore((s) => s.setBuffer);
-  const promoteTab = useLayoutStore((s) => s.promoteFileTab);
+  const promoteTab = useLayoutStore((s) => s.keepTab);
   const port = useDaemonPort();
   const { projectId, chatId, draftFolder } = identity;
   const onChange = useCallback(

@@ -337,7 +337,6 @@ test.describe('§35 External session import', () => {
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
-    await unfoldProject(app.page, project.projectId);
 
     // Session ids must be UUID-shaped: the daemon's scanner (external-session-paths.ts
     // isUuidJsonl, matching real Claude CLI session file naming) filters out any <uuid>.jsonl
@@ -413,6 +412,7 @@ test.describe('§35 External session import', () => {
     await expect(page.getByTestId('sessions-import-dialog')).toHaveCount(0, { timeout: 10_000 });
 
     // Sessions list gains one row.
+    await unfoldProject(page, project.projectId);
     await expect(page.getByTestId('sessions-row')).toHaveCount(1, { timeout: 10_000 });
   });
 

@@ -25,7 +25,11 @@
 import type { SessionItem } from './chat-to-thread-custom';
 import { isNestedTaskChat, isReplaced, loadedChatIds } from './task-chats';
 
-export function pickInitialSession(items: readonly SessionItem[], preferredRemoteId?: string | null): string | null {
+export function pickInitialSession(
+  items: readonly SessionItem[],
+  preferredRemoteId?: string | null,
+  matches: (item: SessionItem) => boolean = () => true,
+): string | null {
   const here = items.filter((item) => !isReplaced(item.custom));
   if (preferredRemoteId != null) {
     const restored = here.find(
@@ -39,6 +43,7 @@ export function pickInitialSession(items: readonly SessionItem[], preferredRemot
   for (const item of here) {
     if (item.status === 'archived' || item.custom.hiddenAutomationChat || isNestedTaskChat(item.custom, loadedIds))
       continue;
+    if (!matches(item)) continue;
     if (best === null || item.custom.updatedAt > best.custom.updatedAt) {
       best = item;
     }

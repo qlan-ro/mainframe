@@ -61,7 +61,7 @@ function TabPill({
   tooltip,
 }: WorkspaceTabPillProps & { title: string; tooltip?: string }) {
   const activateRunTab = useLayoutStore((s) => s.activateRunTab);
-  const promoteFileTab = useLayoutStore((s) => s.promoteFileTab);
+  const keepTab = useLayoutStore((s) => s.keepTab);
   const isActive = tab.id === pane.active;
 
   // The config object is resolved so `onStop` hits the same daemon stop call the
@@ -88,7 +88,7 @@ function TabPill({
           emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
           if (tab.kind === 'terminal') requestTerminalFocus(tab.id);
         }}
-        onDoubleClick={() => promoteFileTab(tab.id)}
+        onDoubleClick={() => keepTab(tab.id)}
         className={tabShape(isActive, cn(isActive ? 'max-w-(--open-tab)' : 'max-w-48', (isActive || live) && 'pr-1'))}
         style={{
           ...tabGround(isActive),

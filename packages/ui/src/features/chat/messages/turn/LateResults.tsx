@@ -91,6 +91,7 @@ export function CompletedRow({ call }: { call: string }) {
 interface OpenerProps {
   end: TurnCompletion;
   fallback?: string;
+  stoppedByYou?: boolean;
   /** What came back, when no loaded row shows it. */
   children?: ReactNode;
 }
@@ -100,17 +101,23 @@ interface OpenerProps {
  * what it is called; without it (outside the loaded window), the end's stamp says, so the line reads the same before
  * and after the call loads.
  */
-function Opener({ end, fallback, children }: OpenerProps) {
+function Opener({ end, fallback, stoppedByYou, children }: OpenerProps) {
   const part = useTurnSelector(({ model }) => model.completions.get(end.call)?.part, undefined);
   const title = useWorkTitle(part) ?? end.label ?? fallback;
   const command = part ? isCommand(part) : end.kind === 'command';
-  const icon = command ? SquareTerminal : part && toolKind(part.toolName) === 'delegate' ? ListChecks : Bot;
+  const icon = stoppedByYou
+    ? CircleStop
+    : command
+      ? SquareTerminal
+      : part && toolKind(part.toolName) === 'delegate'
+        ? ListChecks
+        : Bot;
   return (
     <MarkerPill
       rowKey={`finished:${end.call}`}
       testId={`chat-finished-${end.call}`}
       icon={icon}
-      label={`${command ? 'Command' : 'Agent'} ${ENDED[end.status]}:`}
+      label={stoppedByYou ? 'You stopped' : `${command ? 'Command' : 'Agent'} ${ENDED[end.status]}:`}
       target={title}
       state={end.status === 'failed' ? 'failed' : 'done'}
       activityId={end.call}
@@ -138,9 +145,11 @@ function DeliveredResult({ result }: { result: TaskResultMarker }) {
   const chat = useChatTitle(result.chatId);
   const end = { call: call ?? `task:${result.taskId}`, status: resultStatus(result.status) };
   // With its task's row not loaded, the line keeps what came back.
+  // The main agent asks for its own cancellations, so only the person's Stop is delivered.
+  const stoppedByYou = result.status === 'cancelled';
   return (
-    <Opener end={end} fallback={chat ?? result.chatId}>
-      {!call && result.body ? <Prose text={result.body} /> : undefined}
+    <Opener end={end} fallback={chat ?? result.chatId} stoppedByYou={stoppedByYou}>
+      {!call && result.body && !stoppedByYou ? <Prose text={result.body} /> : undefined}
     </Opener>
   );
 }

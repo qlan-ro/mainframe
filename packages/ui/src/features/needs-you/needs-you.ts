@@ -2,6 +2,7 @@ import type { AutomationInteractionSummary, CredentialRequest } from '@qlan-ro/m
 import { shownProjectName } from '@/store/project-names';
 import type { CloudInvitation, CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
+import { isChanged } from '../artifact-library/own-draft';
 import type { OwnDraft } from '../projects/page/drafts';
 import type { SharedLibrary } from '../projects/page/shared-library';
 import type { WaitingBotChat } from '../shared-bots/listed-chats';
@@ -98,10 +99,11 @@ function waitingHandOffs({ offers, taken, devices, held }: WaitingHandOffs): Nee
   ];
 }
 
-/** Drafts whose artifact got a newer version since they were taken from it. */
+/** Drafts with the person's own changes whose artifact got a newer version since they were taken from it. */
 function outdatedDrafts(libraries: readonly SharedLibrary[], drafts: readonly OwnDraft[]): NeedsYouItem[] {
   return drafts.flatMap((own): NeedsYouItem[] => {
     const { base } = own.draft;
+    if (!isChanged(own.draft)) return [];
     const library = base && libraries.find(({ project }) => project.id === base.cloudProjectId);
     const latest = library?.artifacts.find((a) => a.id === base?.artifactId)?.latestVersion;
     if (!base || !library || latest === undefined || latest <= base.version) return [];

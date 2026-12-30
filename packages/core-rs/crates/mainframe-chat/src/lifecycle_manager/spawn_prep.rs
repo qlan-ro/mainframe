@@ -117,10 +117,16 @@ impl ChatLifecycleManager {
     }
 
     pub(crate) fn emit_start_error(&self, chat_id: &str, error: &LifecycleError) {
+        self.start_failures
+            .insert(chat_id.to_string(), error.to_string());
         self.shared.emit(DaemonEvent::Error {
             chat_id: Some(chat_id.to_string()),
             error: error.to_string(),
         });
+    }
+
+    pub(crate) fn take_start_failure(&self, chat_id: &str) -> Option<String> {
+        self.start_failures.remove(chat_id).map(|(_, error)| error)
     }
 
     /// Resolves `chat`'s effective spawn cwd (a non-project chat's scratch

@@ -9,6 +9,7 @@ import {
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { isFileTab } from '@/store/run-pane-file-tabs';
 import type { RunPane, RunTab } from '@/store/run-pane';
+import { useLayoutStore } from '@/store/layout';
 import { closeWorkspaceTabs } from '@/store/workspace-tab-actions';
 
 /** The Mac menu bar owns ⌘W, so no other platform has it and the shortcut list can't rebind it. */
@@ -20,10 +21,16 @@ export function WorkspaceTabMenu({ pane, tab, children }: { pane: RunPane; tab: 
   const others = pane.tabs.filter((t) => t.id !== tab.id);
   const files = pane.tabs.filter(isFileTab);
   const chord = closeTabChord(pane, tab);
+  const keepTab = useLayoutStore((s) => s.keepTab);
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent>
+        {tab.mode === 'preview' && (
+          <ContextMenuItem data-testid="workspace-keep-tab" onSelect={() => keepTab(tab.id)}>
+            Keep open
+          </ContextMenuItem>
+        )}
         <ContextMenuItem data-testid="workspace-close-tab" onSelect={() => void closeWorkspaceTabs(pane, [tab])}>
           Close
           {chord && <ContextMenuShortcut>{chord}</ContextMenuShortcut>}

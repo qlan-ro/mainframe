@@ -23,7 +23,8 @@ const COMPACT_AT = 95;
 const COMPACT_COMMAND = '/compact';
 const QUIET = 'text-muted-foreground!';
 
-export function ComposerContext() {
+/** `quiet`: only once the chat nears its limit. */
+export function ComposerContext({ quiet = false }: { quiet?: boolean }) {
   const reportedPercent = useContextPercent('raw');
   const state = useChatExtras()?.state;
   const empty = useAuiState(({ thread }) => thread.messages.length === 0);
@@ -31,7 +32,7 @@ export function ComposerContext() {
   const percent = reportedPercent ?? (draft ? 0 : null);
   const aui = useAui();
   const port = useKnownDaemonPort();
-  if (percent == null) return null;
+  if (percent == null || (quiet && percent < WARN_AT)) return null;
 
   const usage = state?.contextUsage;
   const tokens =

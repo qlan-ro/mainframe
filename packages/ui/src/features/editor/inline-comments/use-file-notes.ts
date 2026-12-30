@@ -4,6 +4,7 @@ import { useAddToDraft } from '@/features/chat/composer/draft-content/use-add-to
 import { useDraftContent, type DraftCodeNote } from '@/features/chat/composer/draft-content/draft-content-store';
 import { locateNote } from '@/features/review/locate-note';
 import { useActiveBasesStore } from '@/store/active-bases-store';
+import { hasQuestions, useLineQuestionsStore } from '../line-questions/line-questions-store';
 import { useMessageComments } from './message-notes';
 import { useNoteKey, usePendingNotes, usePendingNotesStore, type PendingNote } from './pending-notes-store';
 
@@ -33,7 +34,9 @@ export interface UseFileNotesResult {
   setText: (id: string, text: string) => void;
   /** False when there is no message to add to, or nothing to add. */
   addToMessage: (id: string) => boolean;
-  /** A blank note goes when its card closes, and a blank edit leaves the comment as it was. */
+  /** Empties the field: its words went elsewhere. A comment in the message stays as it is there. */
+  takeText: (id: string) => void;
+  /** A blank note without questions goes when its card closes, and a blank edit leaves the comment as it was. */
   closeNote: (id: string) => void;
   deleteNote: (id: string) => void;
   /** Takes away what was opened and never written; stable for one file and session. */
@@ -143,9 +146,11 @@ export function useFileNotes(options: UseFileNotesOptions): UseFileNotesResult {
         putBack(id);
         return true;
       },
-      closeNote: (id) => !typed(id)?.text.trim() && putBack(id),
+      takeText: (id) => (inMessage(id) ? putBack(id) : setComment(session, id, '')),
+      closeNote: (id) => !typed(id)?.text.trim() && (inMessage(id) || !hasQuestions(id)) && putBack(id),
       deleteNote: (id) => {
         putBack(id);
+        useLineQuestionsStore.getState().remove(id);
         if (thread) useDraftContent.getState().remove(thread, id);
       },
       dropBlank,

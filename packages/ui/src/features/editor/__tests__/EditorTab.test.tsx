@@ -20,7 +20,7 @@ vi.mock('@/lib/editor/file-types', () => ({
 }));
 
 vi.mock('@/store/layout', () => {
-  const layout = { promoteFileTab: vi.fn(), resolveHtmlTab: () => true };
+  const layout = { keepTab: vi.fn(), resolveHtmlTab: () => true };
   return { useLayoutStore: (select: (s: typeof layout) => unknown) => select(layout) };
 });
 vi.mock('@/features/viewers/viewer-router', () => ({

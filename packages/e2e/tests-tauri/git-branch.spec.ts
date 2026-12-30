@@ -292,9 +292,7 @@ test.describe('§git-branch — session branch popover', () => {
     project = await createTauriProject(app.page);
 
     // createTauriProject writes CLAUDE.md/index.ts but never commits them — commit
-    // now so the tree starts clean. Every UI checkout/merge/rebase gates on
-    // confirmDirtyTree() (a live `git status` read); a dirty tree would surface an
-    // unrelated "Uncommitted changes" confirm dialog on nearly every action below.
+    // now so the tree starts clean. Git refuses a rebase over uncommitted changes.
     git(project.projectPath, ['add', '-A']);
     gitCommit(project.projectPath, 'chore: seed fixture files');
 

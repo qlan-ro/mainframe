@@ -120,12 +120,14 @@ mod side_chat;
 mod source_move;
 mod state;
 mod steer;
+mod stopped;
 mod switch_api;
 mod switch_fork;
 mod tag_sync;
 mod tool_image;
 mod transcript_refresh;
 mod unarchive;
+mod unattended;
 mod update;
 mod worktree_users;
 
@@ -160,6 +162,8 @@ pub(crate) use state::{ChatShared, PendingChatUpdate};
 // own `use super::*`, so removing this line would break the glob for them.
 use shared::{apply_tuning_impl, enrich_chat, holds_turn_queue, now_ms, remap_history};
 pub use side_chat::is_side_chat;
+pub use stopped::ContinueWithError;
+pub(crate) use stopped::pause_of;
 
 pub type Registry = Arc<DashMap<String, Arc<Mutex<ActiveChat>>>>;
 /// Insertion-ordered (FIFO): `queue_state` snapshots render in the order we
@@ -177,6 +181,7 @@ pub struct ChatManager {
     config: ChatConfigManager,
     idle_scanner: Mutex<crate::idle_scanner::IdleSessionScanner>,
     compaction_scanner: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    limit_sweep: Mutex<Option<tokio::task::JoinHandle<()>>>,
     external_sessions: Option<Arc<dyn ExternalSessionFacade>>,
     worktree_offers: Arc<WorktreeOfferRegistry>,
     self_ref: Arc<std::sync::OnceLock<std::sync::Weak<ChatManager>>>,

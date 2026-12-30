@@ -162,12 +162,14 @@ it.each<[string, NewDraftItem, string, RegExp]>([
     /It runs at noon\.From the reply/,
   ],
   ['a capture', REGION, 'composer-capture-tile', /screenshot1 · Region 640 × 180/],
+  ['a whole page', { ...REGION, region: undefined }, 'composer-capture-tile', /screenshot1 · Whole page/],
 ])(
   'opens the note of %s picked without words, and Enter goes back to the message',
   async (_what, item, card, preview) => {
     strip();
     act(() => add(item));
     expect(screen.getByTestId(card)).toHaveTextContent('Add a note');
+    expect(screen.getByTestId(card)).not.toHaveTextContent('screenshot1');
     const input = await screen.findByTestId('composer-note-input');
     await waitFor(() => expect(input).toHaveFocus());
     expect(screen.getByRole('dialog')).toHaveTextContent(preview);

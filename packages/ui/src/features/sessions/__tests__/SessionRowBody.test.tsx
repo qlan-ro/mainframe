@@ -136,3 +136,16 @@ it.each<[string, Move['state'], string, string]>([
   expect(trailing).toHaveAttribute('data-status', status);
   expect(trailing).toHaveTextContent(value);
 });
+
+it.each([
+  ['goes on by itself', { resetsAt: Date.now() + 3_600_000, waitsForYou: false }, /^Continues \d/, 'continues at'],
+  ['waits for the person', { resetsAt: Date.now() + 3_600_000, waitsForYou: true }, /^Limit$/, 'resets at'],
+  ['has no known reset', { waitsForYou: false }, /^Limit$/, 'Limit reached'],
+])('says when a chat at its limit continues: it %s', (_, stop, value, card) => {
+  const item = rowItem('chat-1', { stoppedBy: { by: 'limit', ...stop }, failedAt: '2026-12-01T10:00:00Z' });
+  const row = { title: 'Fix', unread: true, failed: true, offline: false, renameSlot: null, actionsSlot: null };
+  render(<RowBody item={item} {...row} />);
+  expect(screen.getByTestId('sessions-row-status').textContent).toMatch(value);
+  const { container } = render(<SessionActivity custom={item.custom} unread />);
+  expect(container).toHaveTextContent(card);
+});

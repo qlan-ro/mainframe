@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { SessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
-import { pickArchiveFallback } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-fallback';
+import { pickArchiveFallback, pickNextNew } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-fallback';
 
 function item(
   id: string,
@@ -67,5 +67,34 @@ describe('pickArchiveFallback', () => {
   it('returns null when nothing non-archived remains', () => {
     const items = [item('a', 4000, 'p1', 'archived')];
     expect(pickArchiveFallback(items, new Set(), null)).toBeNull();
+  });
+});
+
+describe('pickNextNew', () => {
+  const waiting = item('waiting', 1000, 'p1');
+  waiting.custom.hasPending = true;
+  const working = item('working', 9000, 'p1');
+  working.custom.displayStatus = 'working';
+  const all = [
+    item('read', 8000, 'p1'),
+    working,
+    item('finished', 7000, 'p1'),
+    item('finished-before', 6000, 'p1'),
+    item('failed', 2000, 'p1'),
+    waiting,
+  ];
+  const news = {
+    failed: ({ id }: SessionItem) => id === 'failed',
+    unread: ({ id }: SessionItem) => id !== 'read',
+  };
+  const without = (...ids: string[]) => all.filter(({ id }) => !ids.includes(id));
+
+  it.each([
+    ['one that waits', [], 'waiting'],
+    ['then one that failed', ['waiting'], 'failed'],
+    ['then the last one that finished', ['waiting', 'failed'], 'finished'],
+    ['none that is only working or read', ['waiting', 'failed', 'finished', 'finished-before'], null],
+  ])('picks %s', (_what, gone, next) => {
+    expect(pickNextNew(without(...gone), news)).toBe(next);
   });
 });

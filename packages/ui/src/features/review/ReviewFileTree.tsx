@@ -6,7 +6,7 @@
  * badge on a file nobody classified, or a flat meter on a file nobody counted,
  * both state something the payload never said.
  */
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { SectionHeader } from '@/components/ui/section-header';
 import { StateRow } from '@/features/shared/StateRow';
 import { ChangeBadge } from '@/features/shared/ChangeBadge';
@@ -25,6 +25,8 @@ interface ReviewFileTreeProps {
   /** There is no branch to compare until the rebase in progress is finished. */
   comparisonWaits?: boolean;
   onRetry: () => void;
+  /** Stays in view under the list. */
+  footer?: ReactNode;
 }
 
 /** GitHub-style 5-square +/- proportion meter. */
@@ -117,8 +119,8 @@ function FileRow({ file, selected, viewed, onSelect }: FileRowProps) {
   );
 }
 
-const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
-const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+export const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+export const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 /** The file at the top of the list. */
 export const firstListed = (files: WorkingChangeFile[]) => files.find(({ path }) => !path.includes('/')) ?? files[0];
@@ -142,11 +144,12 @@ export function ReviewFileTree({
   failure,
   comparisonWaits,
   onRetry,
+  footer,
 }: ReviewFileTreeProps) {
   return (
     <div className="flex h-full flex-col">
       <SectionHeader className="shrink-0 px-3.5 pt-3 text-foreground">Changed files</SectionHeader>
-      {files.length === 0 ? (
+      {files.length === 0 && !footer ? (
         <div className="px-3.5 py-1">
           <NoFiles loading={loading} failure={failure} comparisonWaits={comparisonWaits} onRetry={onRetry} />
         </div>
@@ -176,6 +179,7 @@ export function ReviewFileTree({
           ))}
         </div>
       )}
+      {footer}
     </div>
   );
 }

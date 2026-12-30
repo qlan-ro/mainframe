@@ -13,7 +13,7 @@ use crate::collab_card;
 use crate::context_window::known_context_window;
 use crate::event_mapper::{Owner, resolve_owner};
 use crate::session_state::{CodexSessionState, CurrentTurnPlan, LastUsage};
-use crate::turn_error::explain_turn_error;
+use crate::turn_error::{cut_off, explain_turn_error};
 use crate::types::{
     PlanDeltaParams, TokenUsageUpdatedParams, TurnCompleted, TurnCompletedParams, TurnStartedParams,
 };
@@ -142,6 +142,7 @@ fn finish_parent(
         .take()
         .filter(|plan| params.turn.status == "completed" && !plan.text.trim().is_empty());
     state.current_turn_id = None;
+    state.settle_steers(sink.as_ref());
     state.turn_start_pending = false;
     state.running_tools.clear();
     // Any status (completed/failed/interrupted) ends the turn's
@@ -204,7 +205,6 @@ fn emit_parent_turn_result(
     state: &mut CodexSessionState,
 ) {
     let is_error = turn.status == "failed" || turn.status == "interrupted";
-
     if is_error {
         tracing::warn!(
             turn_id = %turn.id,
@@ -221,6 +221,7 @@ fn emit_parent_turn_result(
         cache_read_input_tokens: lu.cache_read_input_tokens,
     });
     sink.on_result(SessionResult {
+        cut_off: turn.error.as_ref().and_then(cut_off),
         total_cost_usd: Some(0.0),
         usage,
         // Codex has no distinct per-turn context total (#423 is Claude-only), so the

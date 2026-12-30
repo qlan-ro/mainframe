@@ -326,7 +326,10 @@ was already at the repo's 300-line file cap.
 Source: `routes/chats.rs`. Canonical types: `Chat`, `ChatMessage` in
 `packages/types/src/chat.ts`; `DisplayMessage` in `display.ts`. Reads route
 through the `ChatManager` facade (enriched with `displayStatus` /
-`isRunning` / `worktreeMissing`). A chat with a side chat also carries
+`isRunning` / `worktreeMissing`). `backgroundActivity` lists what runs apart
+from the turn and keeps `displayStatus` at `working`, except for a server: a
+shell task that listens on a TCP port and runs no tests or build. That one carries
+`server: { command, port }` and leaves an answered chat `idle`. A chat with a side chat also carries
 `sideChatRunning` (its delegated and background work included),
 `sideChatWaiting` and `sideChatUpdatedAt`; each change of the side chat sends
 the parent's `chat.updated` too.
@@ -380,6 +383,26 @@ card (missing transcript / missing worktree); each re-emits an enriched
 | `POST /api/chats/{id}/recreate-worktree` | Recreate a chat's missing worktree | `ok_empty` |
 | `POST /api/chats/{id}/continue-here` | Continue the session in its current (broken) location | `ok_empty` |
 | `POST /api/chats/{id}/continue-in-project-root` | Continue the session from the project root instead of the missing worktree | `ok_empty` |
+
+Source: `routes/chat_continue.rs`. A chat that a usage limit, a restart or a
+refused provider login stopped carries `stoppedBy` until it goes on.
+
+| Method & Path | Purpose | Body | Response |
+|---|---|---|---|
+| `POST /api/chats/{id}/continue` | Send the chat on, then its queued messages. A chat nothing stopped is left alone | None, or `SwitchProviderRequest` to go on with another provider | `ok_empty`; `409` when it can't go on, and the chat says why; `422` for a provider that isn't installed |
+| `POST /api/chats/{id}/wait-for-me` | Whether a chat at its usage limit waits for the person instead of continuing at the reset | `{ wait }` | `ok_empty`; `400` for a missing `wait` |
+
+Source: `routes/chat_unattended.rs`. In Unattended (`permissionMode: "yolo"`) a
+question the agent asks waits ten minutes. The chat's `questionClocks` gives the
+time each open one goes on, by request id. The daemon then answers with the
+options marked `(Recommended)`, or tells the agent to decide itself, and adds the
+question to the chat's `decidedAlone` until the person writes to the chat. It
+never answers a permission, a plan, a form of another program or a secret.
+
+| Method & Path | Purpose | Body | Response |
+|---|---|---|---|
+| `POST /api/chats/{id}/questions/{requestId}/wait` | Stop a question's clock, so it waits for the person | None | `ok_empty`; `404` when it has none |
+| `POST /api/chats/{id}/decisions/{decisionId}` | Send the agent another answer and take the decision off the list. It joins a running turn, else starts one | `{ answer }` | `ok_empty`; `400` for an empty answer; `404` when it is no longer listed; `409` when it could not be sent |
 
 ### Context and Mentions
 
@@ -480,7 +503,9 @@ the UI resolves the offer identically.
 ### Background Tasks
 
 Source: `routes/background_tasks.rs`. Backs the per-chat background-task
-panel (long-running bash/agent work started from a session).
+panel (long-running bash/agent work started from a session). A task that
+listens on a TCP port has `port`, which the daemon looks up every 5 to 30
+seconds; a change sends `background_task.updated`.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|

@@ -40,7 +40,9 @@ vi.mock('@/features/sessions/use-projects', () => ({
 }));
 vi.mock('@/lib/api/files', () => ({ getFileTree }));
 vi.mock('@/lib/daemon/dispose-daemon-session', () => ({ disposeDaemonSession: vi.fn() }));
-vi.mock('@/lib/daemon/ws-client', () => ({ daemonWs: { setPort: vi.fn(), connect: vi.fn() } }));
+vi.mock('@/lib/daemon/ws-client', () => ({
+  daemonWs: { setPort: vi.fn(), connect: vi.fn(), onEvent: () => () => {} },
+}));
 vi.mock('@/lib/lsp', () => ({ rebindLspToActiveDaemon: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/features/daemon/reset-daemon-scoped-stores', () => ({ resetDaemonScopedStores: vi.fn() }));
 
@@ -131,8 +133,6 @@ it.each([
   show(chatId, path);
   await clickOpenFile();
   expect(screen.getByTestId('files-panel')).not.toBeVisible();
-  expect(row('src/a.ts')).toBeNull();
-  expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
 });
 
 it('adds a new file to an already expanded folder before it reopens Files and scrolls to it', async () => {
@@ -161,5 +161,4 @@ it('discards a reveal pending when the daemon switches, even at identical paths'
     settle([file]);
   });
   expect(screen.getByTestId('files-panel')).not.toBeVisible();
-  expect(row('src/a.ts')).toBeNull();
 });

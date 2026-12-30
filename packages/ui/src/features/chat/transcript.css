@@ -301,3 +301,81 @@ sup > [data-footnote-ref] {
 [data-testid^='chat-provider-switch-marker-'].mf-tr-divider {
   margin-block: 10px;
 }
+
+/* The rhythm of a chat. Space alone shows where a turn ends: little between a message and its answer, much above the
+   next one. Text starts at 0 or 24 px. Touch keeps the older gaps. */
+.mf-tr-time {
+  margin-block: 4px -4px;
+}
+.mf-tr-last-turn {
+  padding-top: 12px;
+}
+:root:not([data-transcript-density='touch']) {
+  .mf-tr-time {
+    margin-block: 0 24px;
+  }
+  .mf-tr-last-turn {
+    padding-top: 0;
+  }
+  [data-tr-user] {
+    position: relative;
+    padding-block: 20px 4px;
+  }
+  [data-testid='chat-time-marker'] + [data-tr-user] {
+    padding-top: 0;
+  }
+  /* The record's line has the message's time and buttons at its right end. */
+  [data-tr-user='work-below'] {
+    padding-bottom: 8px;
+    > .mf-tr-footer {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      z-index: 1;
+      height: 28px;
+      margin: 0;
+      background: var(--background);
+    }
+    &:not(:hover, :focus-within) > .mf-tr-footer {
+      pointer-events: none;
+    }
+  }
+  .mf-tr-work-guide {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .mf-tr-note .mf-tr-step {
+    padding-left: 24px;
+    font-size: var(--text-control);
+    line-height: var(--text-control--line-height);
+    --mf-tr-ink: var(--ink-secondary);
+  }
+  .mf-tr-after-steps {
+    padding-top: 8px;
+  }
+  .aui-md > :is(ul, ol) {
+    padding-left: 24px;
+  }
+  .mf-tr-table {
+    border-radius: 0;
+    box-shadow: none;
+    & th {
+      background: none;
+      color: var(--muted-foreground);
+      font-size: var(--text-meta);
+      font-weight: 400;
+    }
+    & tbody tr:first-child td {
+      border-top: 0;
+    }
+    & :is(th, td):first-child {
+      padding-left: 0;
+    }
+  }
+  [data-testid='chat-user-attachments'] > [data-slot='attachment']:not(.border-0) {
+    border-color: transparent;
+    border-radius: 16px;
+    background: var(--mf-tr-bubble);
+  }
+}

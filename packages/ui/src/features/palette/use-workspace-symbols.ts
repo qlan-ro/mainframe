@@ -4,7 +4,7 @@ import { lspClientManager, initLspPort, getLspLanguage, type LspSymbol } from '@
 import { useLayoutStore } from '@/store/layout';
 import { activeFileTab } from '@/store/run-pane-file-tabs';
 import { placeKey } from '@/lib/place-key';
-import { useDebounce } from '@/features/files/use-file-search';
+import { useDebounce } from '@/features/files/use-search-answer';
 
 /** The active editor tab's LSP language, else 'typescript' (v1 default). */
 export function pickSymbolLanguage(): string {

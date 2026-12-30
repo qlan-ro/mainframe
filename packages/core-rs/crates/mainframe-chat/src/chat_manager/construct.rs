@@ -83,6 +83,7 @@ impl ChatManager {
             config: collab.config,
             idle_scanner: Mutex::new(idle_scanner),
             compaction_scanner: Mutex::new(None),
+            limit_sweep: Mutex::new(None),
             external_sessions: None,
             worktree_offers: collab.worktree_offers,
             self_ref,
@@ -127,6 +128,7 @@ impl ChatManager {
             let _ = self.shared.manager.set(Arc::downgrade(self));
         }
         self.start_compaction_scanner();
+        self.start_limit_sweep();
     }
 
     /// `ctx.chats.getExternalSessionService()` — `None` when the manager was
@@ -162,17 +164,13 @@ impl ChatManager {
             .and_then(|cell| cell.lock_recover().running_since_ms)
     }
 
-    /// On boot: reset orphaned `processState: 'working'` chats to idle.
-    pub fn recover_stale_working_state(&self) {
-        let count = storage_event!(self.shared, self.shared.deps.chats_reset_working_to_idle());
-        info!(count, "reset orphaned working chats to idle on boot");
-    }
-
     /// Stop background timers. Idempotent.
     pub fn dispose(&self) {
         self.idle_scanner.lock_recover().stop();
-        if let Some(handle) = self.compaction_scanner.lock_recover().take() {
-            handle.abort();
+        for timer in [&self.compaction_scanner, &self.limit_sweep] {
+            if let Some(handle) = timer.lock_recover().take() {
+                handle.abort();
+            }
         }
     }
 

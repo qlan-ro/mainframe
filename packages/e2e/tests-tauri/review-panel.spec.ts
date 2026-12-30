@@ -63,14 +63,12 @@
  *   review-notes-apart           — notes whose line changed or is gone, or whose file is
  *                                  not listed
  *   review-commit-input          — commit message textarea
- *   review-commit-suggestion-<word> — prefix chip (feat/fix/refactor/chore/docs)
  *   review-commit-unviewed-warning  — "{n} files not viewed"
  *   review-commit-submit         — Commit button (disabled until message + fileCount>0, or a merge
  *                                  that changes no files); "Continue rebase" while one is stopped
  *   review-commit-hint           — what a stopped rebase or a merge without files will do
  *   review-rebase-stopped        — the files of the next conflict the rebase stopped at
  *   review-commit-cancel         — Cancel button (pre-commit)
- *   review-commit-done           — "Done" button (post-commit success state)
  *   review-commit-error          — commit failure message
  *   chat-user-review-comment     — the parsed review-comment message card
  *   chat-user-review-comment-L<n> — a single comment section within that card
@@ -304,35 +302,23 @@ test.describe('§review-panel — commit rail', () => {
     await expect(page.getByTestId('review-commit-submit')).toBeDisabled();
   });
 
-  test('a suggestion chip prefixes the commit message and enables submit', async () => {
-    const { page } = app;
-    await page.getByTestId('review-commit-suggestion-feat').click();
-    await expect(page.getByTestId('review-commit-input')).toHaveValue('feat: ');
-    await expect(page.getByTestId('review-commit-submit')).toBeEnabled();
-  });
-
   test('unviewed files are flagged before commit', async () => {
     const { page } = app;
     // None of the 3 changed files have been marked Viewed in this describe.
     await expect(page.getByTestId('review-commit-unviewed-warning')).toContainText('3 files not viewed');
   });
 
-  test('committing stages and commits every changed file, showing the done state', async () => {
+  test('committing stages and commits every changed file, and closes the review', async () => {
     const { page } = app;
     await page.getByTestId('review-commit-input').fill('e2e: dirty-repo review commit');
     await page.getByTestId('review-commit-submit').click();
-    await expect(page.getByTestId('review-commit-done')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('review-modal')).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByText('Committed 3 files')).toBeVisible();
 
     // commitAll stages every changed file (git add -A + commit) — the
     // repository must be fully clean afterward.
     const status = execFileSync('git', ['status', '--porcelain'], { cwd: project.projectPath }).toString();
     expect(status.trim()).toBe('');
-  });
-
-  test('the Done button closes the review modal', async () => {
-    const { page } = app;
-    await page.getByTestId('review-commit-done').click();
-    await expect(page.getByTestId('review-modal')).toHaveCount(0);
   });
 });
 

@@ -8,6 +8,7 @@ import type { ExecutionMode, PermissionMode } from './settings.js';
 import type { LeafContent } from './content.js';
 import type { ComputerQuestion } from './computer.js';
 import type { TaskKey } from './task.js';
+import type { UnattendedQuestions } from './unattended.js';
 import type { AgentOutboxEntry, ChatDelegation } from './orchestration.js';
 import type { DiffHunk, ToolResultImage } from './tool-result.js';
 
@@ -52,7 +53,14 @@ export interface MovedTo {
   chatId?: string;
 }
 
-export interface Chat {
+/** Times are epoch ms. A chat at its limit goes on by itself at `resetsAt` unless it waits for the person. */
+export type StoppedBy =
+  | { by: 'limit'; resetsAt?: number; waitsForYou: boolean }
+  | { by: 'restart'; at: number }
+  /** The provider refused the login on the chat's computer. */
+  | { by: 'signedOut' };
+
+export interface Chat extends UnattendedQuestions {
   id: string;
   adapterId: string;
   projectId: string;
@@ -106,6 +114,8 @@ export interface Chat {
   failedAt?: string;
   /** Why it failed, in one plain line without raw output or secrets. Absent for a temporary chat. */
   failureReason?: string;
+  /** What cut the last run off, while the chat waits to go on. */
+  stoppedBy?: StoppedBy;
   lastAnswer?: string;
   isRunning?: boolean;
   /** Live background work (agents/bash/workflows) — derived per response, never persisted. */

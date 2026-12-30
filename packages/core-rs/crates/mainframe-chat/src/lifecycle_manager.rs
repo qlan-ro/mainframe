@@ -105,12 +105,12 @@ pub struct ChatLifecycleManager {
     worktree_offers: Arc<WorktreeOfferRegistry>,
     guards: Arc<Mutex<Guards>>,
     pub(crate) folder_locks: mainframe_runtime::sync::KeyedMutex,
-    /// Set post-construction via [`Self::set_chat_surface`] — mirrors
-    /// `EventHandler`'s identical `OnceLock` pattern so a manager built with
-    /// no surface attached (most unit tests) is a no-op, not a construction
-    /// obligation.
+    /// Set post-construction via [`Self::set_chat_surface`], as in
+    /// `EventHandler`: a manager without a surface (most unit tests) is a no-op.
     chat_surface: Arc<OnceLock<Arc<dyn ChatSurface>>>,
     titles: title_store::TitleRevisions,
+    /// Why each chat's last start failed.
+    start_failures: dashmap::DashMap<String, String>,
 }
 
 impl ChatLifecycleManager {
@@ -127,6 +127,7 @@ impl ChatLifecycleManager {
             folder_locks: Default::default(),
             chat_surface: Arc::new(OnceLock::new()),
             titles: Default::default(),
+            start_failures: Default::default(),
         }
     }
 

@@ -17,6 +17,7 @@ import {
 import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { errorMessage } from '../artifact-library/draft-files';
+import { SaveArtifactFile, type ArtifactFile } from '../artifact-library/SaveArtifactFile';
 import { copyArtifactLink } from './artifact-link';
 import { RenameDialog } from './RenameDialog';
 import { ReviewDialog } from './ReviewDialog';
@@ -34,6 +35,8 @@ interface Props extends ArtifactActions {
   /** The open version. A row's actions are about the latest one. */
   version?: number;
   className?: string;
+  /** The file on screen. A row in the list has none. */
+  file?: ArtifactFile;
 }
 
 async function toggleArchived({ api, artifact, onChanged }: Props) {
@@ -50,7 +53,7 @@ async function toggleArchived({ api, artifact, onChanged }: Props) {
 }
 
 export function ArtifactMenu(props: Props) {
-  const { artifact, version, members, membershipId, className } = props;
+  const { artifact, version, members, membershipId, className, file } = props;
   const [dialog, setDialog] = useState<'rename' | 'review'>();
   const reviewers = members.filter((member) => member.membershipId !== membershipId);
   const close = () => setDialog(undefined);
@@ -83,6 +86,7 @@ export function ArtifactMenu(props: Props) {
               Copy link to v{version}
             </DropdownMenuItem>
           )}
+          {file && <SaveArtifactFile {...file} testId={`${id}-save`} />}
           <DropdownMenuItem data-testid={`${id}-rename`} onSelect={() => setDialog('rename')}>
             <Pencil />
             Rename or move…

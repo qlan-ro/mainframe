@@ -91,7 +91,7 @@ export function useComposerStop(): ComposerStop {
         agentTasks.map((task) => task.id),
         running,
       ),
-      ...delegated.map((row) => cancelDelegatedTask(chatId, row.taskId).then(() => 1)),
+      ...delegated.map((row) => cancelDelegatedTask(chatId, row.taskId, { silent: true }).then(() => 1)),
     ];
     if (running) {
       const place = scope(chatId, extras.port);

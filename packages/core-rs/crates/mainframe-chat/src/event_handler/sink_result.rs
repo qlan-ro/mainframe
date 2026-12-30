@@ -1,6 +1,7 @@
 use super::failure_text::{error_text, failure_reason, pause_reason};
 use super::*;
 use mainframe_db::chats::TurnResult;
+use mainframe_types::stopped::StoppedBy;
 
 enum ResultSource {
     Claude(String),
@@ -51,13 +52,15 @@ impl SessionSinkImpl {
         };
         let text = self.completion_text.lock_recover().take();
         let reason = self.result_reason(&data);
-        if reason == ChatUpdatedReason::Error {
-            self.record_result_error(&data);
-        }
+        let stopped = self.record_failure(&cell, &data, reason, remaining);
+        let limited = matches!(stopped, Some((StoppedBy::Limit { .. }, _)));
         let temporary = cell.lock_recover().chat.temporary;
         let kept = reason == ChatUpdatedReason::Completed && !temporary;
         let answer = if kept { text.clone() } else { None };
         let turn = self.turn_result(&data, remaining, reason, answer, temporary);
+        let turn = stopped
+            .into_iter()
+            .fold(turn, super::sink_limit::stopped_by);
         let (update, cost) = self.persist_result(&cell, turn, source);
         self.deliver_handoff();
         let completed =
@@ -66,6 +69,7 @@ impl SessionSinkImpl {
         self.emit_result_state(update, &cell, reason);
         self.emit_turn_duration(&cell);
         match reason {
+            ChatUpdatedReason::Error if limited => self.notify_limit(&cell),
             ChatUpdatedReason::Error => self.notify_turn_error(),
             ChatUpdatedReason::Completed => self.notify_result_complete(text, cost),
             ChatUpdatedReason::Interrupted => {}
@@ -153,6 +157,7 @@ impl SessionSinkImpl {
             last_answer,
             failed_at: failed.then(now_iso8601),
             failure_reason: (failed && !temporary).then(|| failure_reason(error_text(data))),
+            stopped_by: None,
             updated_at: now_iso8601(),
         }
     }
@@ -193,6 +198,7 @@ impl SessionSinkImpl {
         chat.process_state = Some(Some(turn.process_state));
         chat.failed_at = turn.failed_at;
         chat.failure_reason = turn.failure_reason;
+        chat.stopped_by = turn.stopped_by;
         chat.last_answer = turn.last_answer;
         chat.updated_at = turn.updated_at;
         if let Some(totals) = totals {
@@ -224,7 +230,8 @@ impl SessionSinkImpl {
             let reason = if was_interrupted {
                 "Interrupted".into()
             } else {
-                pause_reason(data)
+                let pause = data.cut_off.as_ref().map(crate::chat_manager::pause_of);
+                pause.map_or_else(|| pause_reason(data), str::to_owned)
             };
             self.pause_held_queue(&reason);
         }

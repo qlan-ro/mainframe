@@ -34,7 +34,8 @@ import { ComposerTriggers } from './triggers/ComposerTriggers';
 import { ComposerField, useChipFieldBridge } from './composer-field';
 import { QueuedRows } from './queue/QueuedRows';
 import { BotMentionNotice } from './BotMentionNotice';
-import { useRecipient } from './use-recipient';
+import { useRecipientAsk } from './use-recipient';
+import { useBotLook } from '../messages/bot/bot-look';
 import { useSubmitBotMention } from './use-submit-bot-mention';
 import { useSubmitComposition } from './send/use-submit-composition';
 import { SendControls } from './send/SendControls';
@@ -55,7 +56,7 @@ const RecipientAsk = createContext<string | undefined>(undefined);
 
 /** Every project and worker change passes through here at boot, so only the text it ends in reaches the card. */
 function RecipientAskProvider({ children }: { children: ReactNode }) {
-  return <RecipientAsk value={useRecipient()?.ask}>{children}</RecipientAsk>;
+  return <RecipientAsk value={useRecipientAsk()}>{children}</RecipientAsk>;
 }
 
 const SECOND_CARD = 'rounded-tile bg-foreground/5 focus-within:bg-card';
@@ -71,9 +72,9 @@ function usePlaceholder(side: boolean): string {
   const ask = useContext(RecipientAsk);
   if (side && !waiting && !isRunning)
     return started ? 'Reply in the side chat…' : 'Ask on the side, @ to mention, / for actions';
-  if (waiting) return WAITING_HINT;
-  if (isRunning) return runningHint(enter, canSteer, isMacPlatform());
+  if (waiting && !ask) return WAITING_HINT;
   if (ask) return ask;
+  if (isRunning) return runningHint(enter, canSteer, isMacPlatform());
   return started ? 'Reply to the agent…' : 'Ask anything, @ to mention, / for actions';
 }
 
@@ -106,6 +107,8 @@ function ComposerCard({
   cardRef: (element: HTMLFormElement | null) => void;
 }) {
   const second = useContext(SecondChat);
+  // One line that grows. A workspace tab has no name to keep the model and permissions behind.
+  const line = useBotLook() !== null && !second;
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const threadId = useActiveThreadId();
   const canSend = useIsConnected() && !needsProject;
@@ -156,6 +159,7 @@ function ComposerCard({
     [isRunning, sendFromKeyboard],
   );
 
+  const addMenu = <ComposerAddMenu textareaRef={textareaRef} onOpenMention={chipField?.openMention} />;
   return (
     <ComposerTriggers textareaRef={textareaRef} lexical={chipField}>
       <ComposerPrimitive.Root
@@ -192,7 +196,10 @@ function ComposerCard({
             <InputGroupAddon
               align="block-start"
               focusControl={chipField?.focus}
-              className="block p-0 text-sm text-inherit font-normal [&_button]:cursor-default"
+              className={cn(
+                'block p-0 text-sm text-inherit font-normal [&_button]:cursor-default',
+                line && 'px-1 empty:hidden',
+              )}
             >
               {variant !== 'side' && <ComposerVoicePanel />}
               <QueuedRows />
@@ -200,57 +207,62 @@ function ComposerCard({
               <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
             </InputGroupAddon>
 
-            {/* Scroll-wrapper owns max-h + overflow so overlay and textarea wrap/scroll together. */}
-            <div
-              className={cn(
-                'relative grid max-h-48 min-w-0 overflow-y-auto @max-[400px]/composer:min-h-0',
-                !second && 'min-h-13 @min-[400px]/composer:-mx-1',
-              )}
-            >
-              {voice}
-              <div className="col-start-1 row-start-1 min-w-0">
-                <ComposerField
-                  bridge={chipField}
-                  textareaRef={textareaRef}
-                  placeholder={voice ? '' : placeholder}
-                  onKeyDown={handleInputKeyDown}
-                  onEnter={sendFromKeyboard}
-                  onShiftTab={cyclePermission}
-                />
-              </div>
-            </div>
-
             <BotMentionNotice bridge={chipField} pending={pending} failure={failure} />
-            <InputGroupAddon
-              align="block-end"
-              data-testid="chat-composer-toolbar"
-              focusControl={chipField?.focus}
-              className={cn(
-                'min-w-0 gap-0.5 p-0 text-sm text-inherit font-normal [&_button]:cursor-default @max-[321px]/composer:flex-wrap @max-[321px]/composer:gap-x-0 @max-[321px]/composer:gap-y-2',
-                second ? SECOND_TOOLBAR : '-ml-0.5 w-auto @min-[400px]/composer:-ml-1.5',
-              )}
-            >
-              <ComposerAddMenu textareaRef={textareaRef} onOpenMention={chipField?.openMention} />
-              <ComposerToolbar
-                ref={toolbarRef}
-                variant={variant}
-                context={<ComposerContext />}
-                actions={
-                  <>
-                    {second && variant !== 'side' && <BottomStrip inside />}
-                    {variant !== 'side' && <ComposerVoiceButton />}
-                    <SendControls
-                      live={canSend && variant !== 'side' && <ComposerVoiceButton live />}
-                      instead={variant !== 'side' && dictation}
-                      submit={submit}
-                      pending={pending}
-                      needsProject={needsProject}
-                      bridge={chipField}
-                    />
-                  </>
-                }
-              />
-            </InputGroupAddon>
+            <div className={line ? 'flex min-w-0 items-end gap-1' : 'contents'}>
+              {line && addMenu}
+              {/* Scroll-wrapper owns max-h + overflow so overlay and textarea wrap/scroll together. */}
+              <div
+                className={cn(
+                  'relative grid max-h-48 min-w-0 overflow-y-auto @max-[400px]/composer:min-h-0',
+                  line ? '-mb-1 flex-1 self-center pt-0.5' : !second && 'min-h-13 @min-[400px]/composer:-mx-1',
+                )}
+              >
+                {voice}
+                <div className="col-start-1 row-start-1 min-w-0">
+                  <ComposerField
+                    bridge={chipField}
+                    textareaRef={textareaRef}
+                    placeholder={voice ? '' : placeholder}
+                    onKeyDown={handleInputKeyDown}
+                    onEnter={sendFromKeyboard}
+                    onShiftTab={cyclePermission}
+                  />
+                </div>
+              </div>
+              <InputGroupAddon
+                align="block-end"
+                data-testid="chat-composer-toolbar"
+                focusControl={chipField?.focus}
+                className={cn(
+                  'min-w-0 gap-0.5 p-0 text-sm text-inherit font-normal [&_button]:cursor-default @max-[321px]/composer:flex-wrap @max-[321px]/composer:gap-x-0 @max-[321px]/composer:gap-y-2',
+                  second && SECOND_TOOLBAR,
+                  !second && !line && '-ml-0.5 w-auto @min-[400px]/composer:-ml-1.5',
+                  line && 'w-auto shrink-0 flex-nowrap',
+                )}
+              >
+                {!line && addMenu}
+                <ComposerToolbar
+                  ref={toolbarRef}
+                  variant={variant}
+                  bare={line}
+                  context={<ComposerContext quiet={line} />}
+                  actions={
+                    <>
+                      {second && variant !== 'side' && <BottomStrip inside />}
+                      {variant !== 'side' && <ComposerVoiceButton />}
+                      <SendControls
+                        live={canSend && variant !== 'side' && <ComposerVoiceButton live />}
+                        instead={variant !== 'side' && dictation}
+                        submit={submit}
+                        pending={pending}
+                        needsProject={needsProject}
+                        bridge={chipField}
+                      />
+                    </>
+                  }
+                />
+              </InputGroupAddon>
+            </div>
           </InputGroup>
         </ComposerPrimitive.AttachmentDropzone>
       </ComposerPrimitive.Root>

@@ -3,6 +3,8 @@ import { useAuiState } from '@assistant-ui/react';
 import { useRunElapsed } from '../../thread/use-run-elapsed';
 import { formatElapsedSeconds } from '../../format-duration';
 import { useChatExtrasSelector } from '../../runtime/chat-extras';
+import { BotWorking } from '../bot/BotWorking';
+import { useAnswersOnly } from '../bot/bot-look';
 import { TraceLine, TraceTitle } from '@/components/ui/trace';
 import { useTurnSelector } from './turn-context';
 import { useTurnProgress } from './use-turn-progress';
@@ -59,6 +61,8 @@ export function useStepThinking(stepKey: string) {
 
 export function TurnProgress() {
   const phase = useContext(TailPhase);
+  const live = useTurnLive();
+  if (useAnswersOnly()) return live ? <BotWorking phase={phase} /> : null;
   return phase ? <ProgressLine phase={phase} className="py-0.5" /> : null;
 }
 

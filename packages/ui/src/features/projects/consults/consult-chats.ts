@@ -19,7 +19,7 @@ import {
   type ThreadListEntry,
 } from '../../sessions/view-model/chat-to-thread-custom';
 import { sessionStatus } from '../../sessions/view-model/session-status';
-import { listedThreadItemsToSessionItems } from '../../sessions/view-model/task-chats';
+import { listedThreadItemsToSessionItems, withoutTaskChats } from '../../sessions/view-model/task-chats';
 import type { HomeRef } from '../placement/consult-links';
 import type { ConsultRow } from './ConsultReceipt';
 
@@ -64,23 +64,50 @@ function useAskers(asking: Asking, workerId: string) {
   return useMemo(() => new Map(named.map((id, i) => [id, items[i]])), [named, items]);
 }
 
+interface ListState {
+  archiving: ReadonlySet<string>;
+  asking: Asking;
+  /** What another worker lists. */
+  itemsOf: (workerId: string) => readonly SessionItem[] | undefined;
+}
+
 /** Drops the consults whose asking session is still there to open them from, except one that waits for the person. */
+function dropUnlisted(
+  { archiving, asking, itemsOf }: ListState,
+  workerId: string,
+  items: SessionItem[],
+  loaded: readonly SessionItem[],
+): SessionItem[] {
+  if (archiving.size) items = items.filter((item) => !archiving.has(keyOf(workerId, item.remoteId ?? item.id)));
+  if (Object.keys(asking).length === 0) return items;
+  const here = new Set(loaded.map(({ id, remoteId }) => remoteId ?? id));
+  return items.filter(({ id, remoteId, custom }) => {
+    const asked = asking[keyOf(workerId, remoteId ?? id)];
+    if (!asked || sessionStatus(custom) === 'needs-you') return true;
+    if (asked.workerId === workerId) return !here.has(asked.chatId);
+    return !itemsOf(asked.workerId)?.some((item) => item.id === asked.chatId);
+  });
+}
+
+/** The sessions of the active worker that the sidebar lists now, for a caller outside a render. */
+export function listedNow(loaded: readonly SessionItem[]): SessionItem[] {
+  const { workers } = useWorkerSessions.getState();
+  const state: ListState = {
+    archiving: useArchiving.getState(),
+    asking: useConsultChats.getState().asking,
+    itemsOf: (id) => workers[id]?.items,
+  };
+  const live = withoutTaskChats(loaded).filter(({ status }) => status !== 'archived');
+  return dropUnlisted(state, getActiveDaemon().id, live, loaded);
+}
+
 export function useWithoutConsults(workerId: string) {
   const archiving = useArchiving();
   const asking = useConsultChats((s) => s.asking);
   const askers = useAskers(asking, workerId);
   return useCallback(
-    (items: SessionItem[], loaded: readonly SessionItem[] = items): SessionItem[] => {
-      if (archiving.size) items = items.filter((item) => !archiving.has(keyOf(workerId, item.remoteId ?? item.id)));
-      if (Object.keys(asking).length === 0) return items;
-      const here = new Set(loaded.map(({ id, remoteId }) => remoteId ?? id));
-      return items.filter(({ id, remoteId, custom }) => {
-        const asked = asking[keyOf(workerId, remoteId ?? id)];
-        if (!asked || sessionStatus(custom) === 'needs-you') return true;
-        if (asked.workerId === workerId) return !here.has(asked.chatId);
-        return !askers.get(asked.workerId)?.some((item) => item.id === asked.chatId);
-      });
-    },
+    (items: SessionItem[], loaded: readonly SessionItem[] = items): SessionItem[] =>
+      dropUnlisted({ archiving, asking, itemsOf: (id) => askers.get(id) }, workerId, items, loaded),
     [asking, askers, workerId, archiving],
   );
 }

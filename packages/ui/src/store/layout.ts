@@ -18,7 +18,7 @@ import {
 } from './run-pane';
 import {
   openFileTab as openFileTabReducer,
-  promoteFileTab as promoteFileTabReducer,
+  keepTab as keepTabReducer,
   resolveHtmlTab as resolveHtmlTabReducer,
   type HtmlLocation,
   type OpenFileTarget,
@@ -74,7 +74,7 @@ export interface LayoutStore {
   setTopFrac: (frac: number) => void;
   /** Open (or focus) a file-backed tab in the workspace and light the surface; returns its id. */
   openFileTab: (target: OpenFileTarget, mode: TabMode, paneId?: string) => string;
-  promoteFileTab: (tabId: string) => void;
+  keepTab: (tabId: string) => void;
   resolveHtmlTab: (tabId: string, path: string, location: HtmlLocation | null) => boolean;
   /** False when an explicit pane no longer exists. */
   addRunTab: (tab: RunTab, paneId?: string) => boolean;
@@ -157,10 +157,10 @@ export const useLayoutStore = create<LayoutStore>()(
         return next.tabId === tab.id;
       },
 
-      promoteFileTab(tabId) {
+      keepTab(tabId) {
         const { layout, run } = get();
         if (!run) return;
-        const nextRun = promoteFileTabReducer(run, tabId);
+        const nextRun = keepTabReducer(run, tabId);
         if (nextRun !== run) writeWorkspace({ layout, run: nextRun });
       },
 

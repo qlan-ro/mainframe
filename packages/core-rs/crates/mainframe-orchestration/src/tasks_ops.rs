@@ -13,6 +13,7 @@ use crate::ports::BoxFuture;
 use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
+use crate::tasks::STOPPED_BY_PERSON;
 use crate::waiter::{WaitEnd, wait_for};
 
 /// Why a blocking task read returned.
@@ -130,29 +131,34 @@ impl OrchestrationService {
         if task.status.is_terminal() {
             return Ok(false);
         }
+        let told = reason.as_deref() == Some(STOPPED_BY_PERSON);
         task.cancel_reason = reason;
         let outcome = Outcome {
             status: TaskStatus::Cancelled,
             summary: task.summary.take(),
-            error: None,
+            error: told.then(|| STOPPED_BY_PERSON.to_owned()),
         };
         self.finalize(&guard, task, outcome).await?;
         Ok(true)
     }
 
     /// User-facing cancellation, scoped to the task's parent chat: false when
-    /// the task is not that chat's.
+    /// the task is not that chat's. The parent hears of it at once, unless the
+    /// person stopped everything (`silent`).
     pub async fn cancel_task_for_parent(
         &self,
         parent_chat_id: &str,
         task_id: &str,
+        silent: bool,
     ) -> Result<bool, PortError> {
         let task = match self.tasks.get(task_id).await? {
             Some(task) if task.parent_chat_id == parent_chat_id => task,
             _ => return Ok(false),
         };
         if !task.status.is_terminal() {
-            self.try_cancel_task(&task, None, &mut Vec::new()).await?;
+            let reason = (!silent).then(|| STOPPED_BY_PERSON.to_owned());
+            self.try_cancel_task(&task, reason, &mut Vec::new()).await?;
+            self.try_flush(parent_chat_id).await;
         }
         Ok(true)
     }

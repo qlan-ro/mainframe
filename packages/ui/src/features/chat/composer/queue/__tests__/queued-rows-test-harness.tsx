@@ -2,7 +2,7 @@ import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { createStore, useStore } from 'zustand';
-import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
+import type { QueuedMessageRef, StoppedBy } from '@qlan-ro/mainframe-types';
 import type { QueueTakeBack } from '@/lib/api/chats';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
@@ -19,7 +19,11 @@ export const fieldNow = () => {
   const { text, attachments } = field.getState();
   return { text, files: attachments.map(({ name }) => name) };
 };
-export const mockChat = { transcriptIds: [] as string[], queued: {} as Record<string, QueuedMessageRef> };
+export const mockChat = {
+  transcriptIds: [] as string[],
+  queued: {} as Record<string, QueuedMessageRef>,
+  stoppedBy: undefined as StoppedBy | undefined,
+};
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ composer }),
   useAuiState: (select: (s: object) => unknown) =>
@@ -44,6 +48,7 @@ vi.mock('../../../runtime/chat-extras', () => ({
     port: 4200,
     state: {
       chatId: 'chat-1',
+      chatConfig: { stoppedBy: mockChat.stoppedBy },
       loadState: { type: 'ready' },
       interactions: { queued: mockChat.queued },
       pendingUserMessages: {},
@@ -94,6 +99,7 @@ beforeEach(() => {
   localStorage.clear();
   resetOutbox();
   mockChat.queued = {};
+  mockChat.stoppedBy = undefined;
   mockChat.transcriptIds = [];
   composer.clear();
   getAttachment.mockImplementation(async (_port: number, _chat: string, id: string) => ({

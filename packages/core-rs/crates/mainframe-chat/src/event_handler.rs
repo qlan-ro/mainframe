@@ -35,6 +35,7 @@ use worktree_tool::{creates_worktree, moves_transcript};
 
 pub(crate) mod display_projection;
 mod failure_text;
+pub(crate) use failure_text::failure_reason;
 mod partial_overlay;
 mod resume_snapshot;
 mod worktree_tool;
@@ -240,8 +241,10 @@ use display_emission::emit_display_for;
 mod sink;
 mod sink_compaction;
 mod sink_exit;
+mod sink_limit;
 mod sink_messages;
 mod sink_metadata;
+pub(crate) use sink_limit::Limits;
 mod sink_notifications;
 mod sink_permissions;
 mod sink_queue;

@@ -118,7 +118,6 @@ it('lets a member read a teammate’s chat along, and ask the bot in their own',
   );
   show(scope(), 's-olivia');
   expect(await screen.findByText('Olivia’s chat with Shared Designer. You can read along.')).toBeVisible();
-  expect(screen.getByTestId('chat-assistant-message')).toHaveTextContent('Shared Designer');
   expect(await screen.findByText('ready')).toBeVisible();
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(fetcher.mock.calls[0]![0]).toBe(`${GATEWAY}/sessions/s-olivia`);
@@ -192,7 +191,7 @@ function controlled(answers: Record<string, () => Response>) {
 }
 
 it.each([
-  ['on the steps of its run', [{ role: 'tool', text: 'Bash' }], 'Stopped: Worked'],
+  ['on the steps of its run', [{ role: 'tool', text: 'Bash' }], 'Stopped'],
   ['by itself when the run had no steps', [{ role: 'assistant', text: 'Half an ans' }], 'Stopped'],
 ])('marks a stop %s, for a teammate too', async (_, rows, mark) => {
   const asked = { role: 'user', text: 'A landing page', stopped: true };

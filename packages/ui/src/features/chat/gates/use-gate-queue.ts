@@ -37,6 +37,8 @@ export interface PendingGate {
   adapterId: string | undefined;
   /** The asking chat's permission mode. */
   mode: ExecutionMode | undefined;
+  /** When the question goes on without an answer (epoch ms). */
+  goesOnAt?: number;
   from: GateSource | null;
   /** A delegated task's: its chat may work in another folder than this one. */
   elsewhere?: boolean;
@@ -72,7 +74,7 @@ function delegatedGates(
       title: gate.title,
       matches: (row) => row.delegated?.taskId === gate.topTaskId,
     };
-    const { reply, adapterId, mode, chatId: asker } = gate;
+    const { reply, adapterId, mode, clocks, chatId: asker } = gate;
     return gate.entries.map((entry) => ({
       key: `${asker}:${entry.requestId}`,
       chatId: asker,
@@ -80,6 +82,7 @@ function delegatedGates(
       reply,
       adapterId,
       mode,
+      goesOnAt: clocks?.[entry.request.requestId],
       from,
       elsewhere: true,
     }));
@@ -95,6 +98,7 @@ export function useGateQueue(): GateQueue {
   const chatId = extras?.state.chatId;
   const adapterId = extras?.state.chatConfig?.adapterId;
   const mode = extras?.state.chatConfig?.permissionMode;
+  const clocks = extras?.state.chatConfig?.questionClocks;
   const reply = extras?.replyToPermission;
   const history = extras?.state.historyWindow;
   const hasOlder = history?.hasMore === true || history?.detached !== undefined;
@@ -115,6 +119,7 @@ export function useGateQueue(): GateQueue {
           reply: reply ?? notReady,
           adapterId,
           mode,
+          goesOnAt: clocks?.[entry.request.requestId],
           from: agent && {
             name: agent.name,
             title: agent.title,
@@ -132,5 +137,5 @@ export function useGateQueue(): GateQueue {
       more: Math.max(0, queue.length - 1),
       waitingCalls: new Set(own.flatMap(({ agent }) => agent?.toolCallId ?? [])),
     };
-  }, [permissions, messages, hasOlder, reply, adapterId, mode, byTask, chatId, adapters]);
+  }, [permissions, messages, hasOlder, reply, adapterId, mode, clocks, byTask, chatId, adapters]);
 }

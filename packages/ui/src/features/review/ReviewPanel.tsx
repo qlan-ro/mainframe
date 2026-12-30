@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 // Fixed-width columns as in v1 — resizable panels land with the review
 // surface port.
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -7,7 +7,8 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
-import { firstListed, ReviewFileTree } from './ReviewFileTree';
+import { ReviewFileGroups, ReviewGroupPane } from './ReviewFileGroups';
+import { ReviewFileTree } from './ReviewFileTree';
 import { ReviewDiffPane } from './ReviewDiffPane';
 import { ReviewCommitRail } from './ReviewCommitRail';
 import { ReviewNotesBar } from './ReviewNotesBar';
@@ -15,7 +16,9 @@ import { ReviewPanelHeader } from './ReviewPanelHeader';
 import { useNoteSession } from '@/features/editor/inline-comments/use-file-notes';
 import { DEFAULT_SCOPE } from './review-scope-view';
 import { useReviewCommit } from './use-review-commit';
+import { useReviewFiles } from './use-review-files';
 import { useReviewNotes } from './use-review-notes';
+import { useReviewSelection } from './use-review-selection';
 import { useViewedFiles } from './use-viewed-files';
 import { useWorkingChanges, type ChangeScope } from './use-working-changes';
 import type { DiffSource } from './ReviewDiffView';
@@ -38,10 +41,17 @@ export function ReviewPanel() {
   const notesSession = useNoteSession();
 
   const [scope, setScope] = useState<ChangeScope>(DEFAULT_SCOPE);
+  const changes = useWorkingChanges({
+    port,
+    projectId,
+    chatId,
+    draftFolder,
+    scope,
+    enabled: reviewOpen,
+    noProject,
+  });
   const {
     files,
-    totalAdditions,
-    totalDeletions,
     branch,
     baseBranch,
     mergeBase,
@@ -51,12 +61,17 @@ export function ReviewPanel() {
     error: loadError,
     errorReason,
     refetch,
-  } = useWorkingChanges({ port, projectId, chatId, draftFolder, scope, enabled: reviewOpen, noProject });
+  } = changes;
+  const review = useReviewFiles(changes, { port, projectId, chatId, draftFolder, scope });
+  const { listed, moved, generated } = review;
 
   const notes = useReviewNotes({ files, open: reviewOpen });
 
-  const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const { viewed, viewedCount, toggleViewed, clearViewed } = useViewedFiles(files);
+  const { selectedFile, selected, group, selectFile, selectGroup, openGenerated, clearSelection } = useReviewSelection(
+    review,
+    reviewOpen,
+  );
+  const { viewed, viewedCount, toggleViewed, clearViewed } = useViewedFiles(listed);
   const [message, setMessage] = useState('');
   const { commit, continueRebase, ...attempt } = useReviewCommit({
     session: notesSession,
@@ -65,6 +80,7 @@ export function ReviewPanel() {
     projectId,
     chatId,
     draftFolder,
+    onFinished: handleClose,
   });
 
   // Reset transient state whenever the panel (re)opens or its session changes. The scope is
@@ -72,23 +88,14 @@ export function ReviewPanel() {
   useEffect(() => {
     if (!reviewOpen) return;
     setScope(DEFAULT_SCOPE);
-    setSelectedFile(null);
+    clearSelection();
     clearViewed();
     setMessage('');
-  }, [reviewOpen, notesSession, clearViewed]);
-
-  const selected = useMemo(() => files.find((f) => f.path === selectedFile), [files, selectedFile]);
-
-  // Auto-select the first file once the changed-file set loads (parity with the prototype, which
-  // opens on the first diff rather than an empty prompt), and when the selected one leaves it.
-  useEffect(() => {
-    const first = firstListed(files);
-    if (reviewOpen && !selected && first) setSelectedFile(first.path);
-  }, [reviewOpen, files, selected]);
+  }, [reviewOpen, notesSession, clearSelection, clearViewed]);
 
   const rebasing = activeOperation === 'rebase';
   const comparisonWaits = rebasing && scope === 'branch';
-  const fileCount = pending || loadError || comparisonWaits ? null : files.length;
+  const fileCount = pending || loadError || comparisonWaits ? null : review.count;
 
   function handleClose() {
     setReviewOpen(false);
@@ -98,7 +105,7 @@ export function ReviewPanel() {
   // meaning in the next; clearing it re-arms the auto-select above.
   function handleScopeChange(next: ChangeScope) {
     setScope(next);
-    setSelectedFile(null);
+    clearSelection();
   }
 
   function openInWorkspace() {
@@ -110,8 +117,7 @@ export function ReviewPanel() {
   function handleSubmit() {
     if (treeState === undefined) return;
     if (rebasing) return continueRebase(treeState);
-    const totalLines = (totalAdditions ?? 0) + (totalDeletions ?? 0);
-    commit(message.trim(), treeState, { fileCount: files.length, totalLines });
+    commit(message.trim(), treeState, review.count);
   }
 
   return (
@@ -133,23 +139,29 @@ export function ReviewPanel() {
           baseBranch={baseBranch}
           mergeBase={mergeBase}
           fileCount={fileCount}
-          totalAdditions={totalAdditions}
-          totalDeletions={totalDeletions}
+          totalAdditions={review.totalAdditions}
+          totalDeletions={review.totalDeletions}
           viewedCount={viewedCount}
+          toView={listed.length}
           onClose={handleClose}
         />
 
         <div className="flex min-h-0 flex-1">
           <div className="w-[264px] shrink-0 @max-[1000px]/review:w-[190px] border-r border-border bg-card">
             <ReviewFileTree
-              files={files}
+              files={listed}
               selectedFile={selectedFile}
-              onSelectFile={setSelectedFile}
+              onSelectFile={selectFile}
               viewedFiles={viewed}
               loading={pending}
               failure={errorReason}
               comparisonWaits={comparisonWaits}
               onRetry={refetch}
+              footer={
+                moved.length + generated.length > 0 && (
+                  <ReviewFileGroups moved={moved} generated={generated} selected={group} onSelect={selectGroup} />
+                )
+              }
             />
           </div>
 
@@ -159,27 +171,31 @@ export function ReviewPanel() {
               file
               resetKey={JSON.stringify([notesSession, scope, selectedFile])}
             >
-              <ReviewDiffPane
-                port={port}
-                projectId={projectId ?? ''}
-                chatId={chatId}
-                draftFolder={draftFolder}
-                file={selectedFile}
-                source={diffSource(scope, mergeBase, selected?.oldPath)}
-                files={files}
-                additions={selected?.additions}
-                deletions={selected?.deletions}
-                viewed={selectedFile ? viewed.has(selectedFile) : false}
-                onToggleViewed={() => selected && toggleViewed(selected)}
-                onOpenInWorkspace={openInWorkspace}
-              />
+              {group && !selectedFile ? (
+                <ReviewGroupPane group={group} moved={moved} generated={generated} onOpenFile={openGenerated} />
+              ) : (
+                <ReviewDiffPane
+                  port={port}
+                  projectId={projectId ?? ''}
+                  chatId={chatId}
+                  draftFolder={draftFolder}
+                  file={selectedFile}
+                  source={diffSource(scope, mergeBase, selected?.oldPath)}
+                  files={files}
+                  additions={selected?.additions}
+                  deletions={selected?.deletions}
+                  viewed={selectedFile ? viewed.has(selectedFile) : false}
+                  onToggleViewed={group ? undefined : () => selected && toggleViewed(selected)}
+                  onOpenInWorkspace={openInWorkspace}
+                />
+              )}
             </MfErrorBoundary>
           </div>
 
           {scope === 'uncommitted' && (
             <ReviewCommitRail
               fileCount={fileCount}
-              unviewedCount={files.length - viewedCount}
+              unviewedCount={listed.length - viewedCount}
               ready={treeState !== undefined}
               activeOperation={activeOperation}
               message={message}

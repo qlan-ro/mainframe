@@ -59,6 +59,11 @@ export function useThreadMessagesSelector<T>(select: (messages: readonly Transcr
   return useAuiState((s) => select(fromAuiMessages(s.thread.messages)));
 }
 
+/** Something read off the message after this row's, or off nothing at the end of the list. */
+export function useNextMessageSelector<T>(select: (next: TranscriptMessage | undefined) => T): T {
+  return useAuiState((s) => select(fromAuiMessages(s.thread.messages)[s.message.index + 1]));
+}
+
 /** The thread's messages: a stable array, replaced when the list changes. */
 export function useThreadMessages(): readonly TranscriptMessage[] {
   return useAuiState((s) => fromAuiMessages(s.thread.messages));

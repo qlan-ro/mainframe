@@ -22,6 +22,7 @@ export function workflowAgentTab({ chatId, taskId, agentIndex, title }: Workflow
   return {
     id: `workflow-agent-${taskId}-${agentIndex}`,
     kind: 'agent',
+    mode: 'preview',
     title,
     chatId,
     workflowAgent: { taskId, agentIndex },

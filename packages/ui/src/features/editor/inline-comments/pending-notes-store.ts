@@ -1,3 +1,4 @@
+import { hasQuestions } from '@/features/editor/line-questions/line-questions-store';
 import { scope } from '@/features/chat/outbox/scope';
 import { getDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
 import { useSyncExternalStore } from 'react';
@@ -89,7 +90,9 @@ export const usePendingNotesStore = create<PendingNotesState>((set) => {
       ),
     remove: (session, id) => update(session, (notes) => notes.filter((note) => note.id !== id)),
     removeBlank: (session, filePath) =>
-      update(session, (notes) => notes.filter((note) => note.filePath !== filePath || note.text.trim())),
+      update(session, (notes) =>
+        notes.filter((note) => note.filePath !== filePath || note.text.trim() || hasQuestions(note.id)),
+      ),
     clearThread: (threadId) =>
       set((s) => ({
         bySession: Object.fromEntries(Object.entries(s.bySession).filter(([key]) => !isOf(key, threadId))),

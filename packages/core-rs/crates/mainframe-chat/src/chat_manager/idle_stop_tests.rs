@@ -31,6 +31,7 @@ fn running_shell() -> BackgroundTask {
         foreground: false,
         workflow_name: None,
         run_id: None,
+        port: None,
     }
 }
 

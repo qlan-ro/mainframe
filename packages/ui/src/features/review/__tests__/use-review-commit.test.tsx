@@ -9,7 +9,8 @@ vi.mock('@/lib/api/git', () => ({ gitCommit, gitContinueRebase }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 
 type Panel = Parameters<typeof useReviewCommit>[0];
-const place = { port: 31415, projectId: 'proj-1', chatId: 'chat-1', draftFolder: undefined };
+const onFinished = vi.fn();
+const place = { onFinished, port: 31415, projectId: 'proj-1', chatId: 'chat-1', draftFolder: undefined };
 const chat1: Panel = { ...place, session: 'one', open: true };
 const chat2: Panel = { ...chat1, session: 'two', chatId: 'chat-2' };
 const closed: Panel = { ...chat1, open: false };
@@ -23,7 +24,7 @@ beforeEach(() => {
 });
 
 const OUTCOMES = {
-  success: { answer: { commit: 'abc' }, said: ['Committed “fix: the page”'] },
+  success: { answer: { commit: 'abc' }, said: ['Committed 2 files', { description: 'fix: the page' }] },
   error: {
     answer: new Error('hook failed'),
     said: ['Couldn’t commit “fix: the page”', { description: 'hook failed' }],
@@ -38,14 +39,15 @@ it.each<[keyof typeof OUTCOMES, string, Panel[]]>([
   ['success', 'switching the session under it', [chat2]],
 ])('tells the %s of a commit in a toast, not in the panel, after %s', async (outcome, _after, steps) => {
   const { result, rerender } = renderHook((panel: Panel) => useReviewCommit(panel), { initialProps: chat1 });
-  act(() => result.current.commit('fix: the page\n\nWhy it broke.', 'tree-1', { fileCount: 2, totalLines: 25 }));
+  act(() => result.current.commit('fix: the page\n\nWhy it broke.', 'tree-1', 2));
   expect(result.current.busy).toBe(true);
   for (const step of steps) rerender(step);
 
   const { answer, said } = OUTCOMES[outcome];
   await act(async () => settle[outcome](answer));
   expect(toast[outcome]).toHaveBeenCalledExactlyOnceWith(...said);
-  expect(result.current).toMatchObject({ finished: null, error: null });
+  expect(result.current.error).toBeNull();
+  expect(onFinished).not.toHaveBeenCalled();
 });
 
 it.each([

@@ -1,5 +1,6 @@
 import { useNativeMessageActions } from './useNativeMessageActions';
 import { setComposerQuote } from '../../../store/composer-quote';
+import { useTakenBack } from '../../../store/taken-back';
 import { receiveSessionLists } from './session-lists';
 import { composerDraftKey, earlierSends } from '../../../store/composer-drafts';
 import { useServersStore } from '../../../store/servers';
@@ -156,6 +157,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
     router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
   }
   if (event.type === 'quote' && current && event.chatId === chatId) setComposerQuote(event.text);
+  if (event.type === 'take-back' && current && event.chatId === chatId) useTakenBack.setState({ message: event });
   if (event.type === 'open-link' && current && chatId && endpoint.current)
     openEmbedLink(event.url, document, endpoint.current);
   return event;

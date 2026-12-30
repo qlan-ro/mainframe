@@ -39,6 +39,7 @@ fn image(seed: u8) -> Value {
 
 fn ok_result() -> SessionResult {
     SessionResult {
+        cut_off: None,
         total_cost_usd: Some(0.0),
         usage: None,
         context_tokens: None,

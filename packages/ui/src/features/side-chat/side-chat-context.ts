@@ -5,7 +5,8 @@ import { mainChatHeading } from './main-chat-quote';
 import { readMainChat } from './main-chat-text';
 import { knownSideChats } from './side-chat-ids';
 
-async function mainQuote(parentId: string) {
+/** The main chat for a side chat that isn't there yet; null once it is. */
+export async function mainQuote(parentId: string) {
   const controller = chatControllerRegistry.get(parentId);
   if (!controller || controller.getState().chatConfig?.sideChatId) return null;
   try {

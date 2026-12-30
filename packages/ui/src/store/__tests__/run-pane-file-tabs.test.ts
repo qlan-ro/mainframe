@@ -5,7 +5,7 @@ import {
   findOpenFileTab,
   moveTabToPaneEdge,
   openFileTab,
-  promoteFileTab,
+  keepTab,
   resolveHtmlTab,
   type OpenFileTarget,
 } from '../run-pane-file-tabs';
@@ -53,7 +53,7 @@ describe('openFileTab — preview slot', () => {
     expect(paneTabs(again.run, 0).some((t) => t.path === '/b.ts')).toBe(false);
     expect(again.run.panes[1]!.active).toBe(b.tabId);
 
-    expect(promoteFileTab(b.run, b.tabId).panes[1]!.tabs.find((t) => t.id === b.tabId)!.mode).toBe('permanent');
+    expect(keepTab(b.run, b.tabId).panes[1]!.tabs.find((t) => t.id === b.tabId)!.mode).toBe('permanent');
     const fallback = openFileTab(b.run, code('/c.ts'), 'permanent', 'pane-gone');
     expect(paneTabs(fallback.run, 0).map((t) => t.id)).toEqual(['term', a.tabId, fallback.tabId]);
   });
@@ -124,10 +124,10 @@ describe('openFileTab — diff tabs', () => {
   });
 });
 
-it('promoteFileTab makes a preview tab permanent under the same id', () => {
+it('keepTab makes a preview tab permanent under the same id', () => {
   const { run, tabId } = openFileTab(null, code('/a.ts'), 'preview');
-  expect(paneTabs(promoteFileTab(run, tabId))[0]).toMatchObject({ id: tabId, mode: 'permanent' });
-  expect(promoteFileTab(run, 'nope')).toBe(run);
+  expect(paneTabs(keepTab(run, tabId))[0]).toMatchObject({ id: tabId, mode: 'permanent' });
+  expect(keepTab(run, 'nope')).toBe(run);
 });
 
 it('findOpenFileTab reads a closed workspace as nothing open', () => {
