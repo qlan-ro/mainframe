@@ -3,7 +3,7 @@ import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
-import { workspace } from '../helpers/tauri/page-objects.js';
+import { hideRightColumn, workspace } from '../helpers/tauri/page-objects.js';
 
 // ─── Segments line up with the columns below (W1) ─────────────────────────────
 
@@ -204,6 +204,8 @@ test.describe('§title-bar — segments at their limits', () => {
       expect((await workspace(page).tab(file).boundingBox())!.width).toBeGreaterThanOrEqual(60);
     }
 
+    // Beside a right column in its own place the workspace keeps 480 px.
+    await hideRightColumn(page);
     await dragDivider(page, 1790);
     await expect(workspace(page).tabs()).toHaveCount(1);
     await expect(workspace(page).activeTab()).toContainText('SidebarUsage.tsx');
