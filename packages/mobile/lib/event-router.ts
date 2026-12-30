@@ -34,6 +34,7 @@ const eventDisposition = {
   'launch.tunnel': 'native',
   'launch.tunnel.failed': 'native',
   'launch.port.timeout': 'native',
+  'launch.page': 'none',
   'launch.scopeReleased': 'none',
   'sessions.external.count': 'none',
   'chat.notification': 'native',

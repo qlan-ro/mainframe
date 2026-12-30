@@ -15,6 +15,7 @@ import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
 import { LAUNCH_ROW, LAUNCH_VALUE_AWAY, LaunchStop } from '@/features/run/LaunchStop';
+import { LaunchName, useLaunchList } from '@/features/run/launch-list';
 import { useLaunchActions } from '@/features/run/use-launch-actions';
 import {
   SET_UP_LAUNCH_ICON,
@@ -30,7 +31,7 @@ import { useRecentFiles } from '@/features/files/use-recent-files';
 interface RowProps {
   testid: string;
   icon: React.ReactNode;
-  label: string;
+  label: React.ReactNode;
   hint?: string;
   shortcut?: string | null;
   path?: string;
@@ -115,7 +116,7 @@ function LaunchConfigRow({ config, status, onActivate, onStop }: LaunchConfigRow
         ref={rowRef}
         testid={`workspace-picker-launch-${config.name}`}
         icon={<Icon className="text-muted-foreground" />}
-        label={config.name}
+        label={<LaunchName config={config} />}
         onClick={onActivate}
       >
         <LaunchState status={status} className={LAUNCH_VALUE_AWAY} />
@@ -139,6 +140,7 @@ function LaunchRows() {
   const { configs, configsState, configsFailure, scopeStatuses, handleActivate, handleStop, refetch } =
     useLaunchActions(useDaemonPort(), projectId, chatId, draftFolder);
   const setUp = useSetUpLaunchConfigs();
+  const list = useLaunchList(configs, scopeStatuses);
   if (projectId == null)
     return (
       <div className={NOTICE}>
@@ -159,7 +161,7 @@ function LaunchRows() {
   if (configs.length > 0) {
     return (
       <>
-        {configs.map((config) => (
+        {list.shown.map((config) => (
           <LaunchConfigRow
             key={config.name}
             config={config}
@@ -168,6 +170,9 @@ function LaunchRows() {
             onStop={() => handleStop(config)}
           />
         ))}
+        {list.more && (
+          <PickerRow testid="workspace-picker-launch-all" icon={null} label={list.more} onClick={list.toggle} />
+        )}
         {failure}
       </>
     );

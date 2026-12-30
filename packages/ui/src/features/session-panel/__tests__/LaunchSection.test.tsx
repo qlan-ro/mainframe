@@ -19,6 +19,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { resetConsoleDrawers } from '@/features/run/console-drawer';
 import { ConsoleDrawer } from '@/features/run/ConsoleDrawer';
 import { useLayoutStore } from '@/store/layout';
+import { closeLaunchPage, openLaunchPage } from '@/store/launch-pages';
 import { useSandboxStore } from '@/store/sandbox';
 import { LaunchSection } from '../LaunchSection';
 
@@ -249,4 +250,41 @@ it('still lists and stops a live server whose configurations were deleted with i
   fireEvent.click(button);
   await waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'web', 'chat-9'));
   expect(await screen.findByText('Couldn’t load the launches')).toBeInTheDocument();
+});
+
+const script = (title: string, start: boolean, folder?: string): LaunchConfiguration => ({
+  ...config(folder ? `${title} ${folder}` : title),
+  source: { file: 'package.json', title, folder, start },
+});
+
+it('lists what starts something in a project without a launch file, and every script on request', async () => {
+  const service = {
+    ...config('postgres compose.yaml'),
+    source: { file: 'compose.yaml', title: 'postgres', start: true },
+  };
+  const scripts = [script('dev', true, 'apps/web'), script('build', false), script('test', false)];
+  fake.api.fetchLaunchConfigs.mockResolvedValue([...scripts, service]);
+  await renderRows({ test: 'failed' });
+  const names = () => screen.getAllByTestId(/launch-row/).map((each) => each.getAttribute('aria-label'));
+  const short = ['Start dev apps/web', 'Open console of test, failed', 'Start postgres compose.yaml'];
+  expect(names()).toEqual(short);
+  expect(screen.getByText('From package.json and compose.yaml')).toBeInTheDocument();
+  expect(start).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'All 3 scripts…' }));
+  expect(names()).toContain('Start build');
+  fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+  expect(names()).toEqual(short);
+});
+
+it('turns the console of a script into its page once it prints an address, and back for the next run', async () => {
+  fake.api.fetchLaunchConfigs.mockResolvedValue([script('dev', true)]);
+  await renderRows();
+  fireEvent.click(row('dev'));
+  await waitFor(() => expect(start).toHaveBeenCalled());
+  report({ dev: 'running' });
+  expect(tabs()).toMatchObject([{ kind: 'console', config: 'dev' }]);
+  act(() => openLaunchPage(SCOPE, 'dev', 5173));
+  expect(tabs()).toMatchObject([{ kind: 'preview', config: 'dev', port: 5173 }]);
+  act(() => closeLaunchPage(SCOPE, 'dev'));
+  expect(tabs()).toMatchObject([{ kind: 'console', config: 'dev' }]);
 });

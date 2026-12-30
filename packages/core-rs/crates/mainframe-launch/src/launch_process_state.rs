@@ -35,6 +35,7 @@ struct State {
     statuses: HashMap<String, LaunchProcessStatus>,
     output_buffers: HashMap<String, VecDeque<LaunchOutputEntry>>,
     generations: HashMap<String, u64>,
+    pages: HashMap<String, u16>,
 }
 
 /// Durable status + output store, cloneable (`Arc`) so the manager's spawned
@@ -63,6 +64,7 @@ impl LaunchProcessState {
         state
             .output_buffers
             .insert(name.to_string(), VecDeque::new());
+        state.pages.remove(name);
         let generation = state.generations.entry(name.to_string()).or_default();
         *generation += 1;
         *generation
@@ -74,7 +76,28 @@ impl LaunchProcessState {
     }
 
     pub fn set_status(&self, name: &str, status: LaunchProcessStatus) {
-        self.lock().statuses.insert(name.to_string(), status);
+        let mut state = self.lock();
+        if matches!(
+            status,
+            LaunchProcessStatus::Stopped | LaunchProcessStatus::Failed
+        ) {
+            state.pages.remove(name);
+        }
+        state.statuses.insert(name.to_string(), status);
+    }
+
+    /// `false` when a newer run of `name` has begun.
+    pub(crate) fn set_page(&self, name: &str, generation: u64, port: u16) -> bool {
+        let mut state = self.lock();
+        let current = state.generations.get(name) == Some(&generation);
+        if current {
+            state.pages.insert(name.to_string(), port);
+        }
+        current
+    }
+
+    pub fn pages(&self) -> HashMap<String, u16> {
+        self.lock().pages.clone()
     }
 
     pub fn get_status(&self, name: &str) -> LaunchProcessStatus {

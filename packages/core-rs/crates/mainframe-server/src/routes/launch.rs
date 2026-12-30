@@ -1,5 +1,6 @@
 //! Launch controls retain the stored scope path so deleted worktrees remain stoppable.
 
+mod configs;
 mod terminal;
 
 use std::collections::HashMap;
@@ -10,7 +11,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use mainframe_launch::{LaunchError, parse_launch_config, preview_tunnel_label};
+use mainframe_launch::{LaunchError, preview_tunnel_label};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -138,6 +139,7 @@ async fn get_status(
     ok(json!({
         "statuses": statuses,
         "tunnelUrls": tunnel_urls,
+        "pages": manager.pages(),
         "effectivePath": path,
         "outputBuffer": output_buffer,
     }))
@@ -152,25 +154,10 @@ async fn get_configs(
         Ok(path) => path,
         Err(error) => return error.into_response(),
     };
-    let launch_json_path = std::path::Path::new(&path)
-        .join(".mainframe")
-        .join("launch.json");
-    let raw = match tokio::fs::read_to_string(&launch_json_path).await {
-        Ok(raw) => raw,
-        // launch.json may not exist → empty list, not an error.
-        Err(_) => return ok(json!([])),
-    };
-    let parsed: serde_json::Value = match serde_json::from_str(&raw) {
-        Ok(value) => value,
-        Err(err) => {
-            tracing::warn!(error = %err, "invalid launch.json");
-            return ok(json!([]));
-        }
-    };
-    let env = load_project_env(&path).await;
-    match parse_launch_config(&parsed, &env) {
-        Ok(config) => ok(json!(config.configurations)),
-        Err(error) => fail(StatusCode::BAD_REQUEST, error.to_string()),
+    match configs::read(&path).await {
+        Ok(configs) => ok(json!(configs)),
+        Err(configs::Unusable::Invalid) => ok(json!([])),
+        Err(unusable) => unusable.response(),
     }
 }
 
@@ -184,30 +171,15 @@ async fn start(
         Err(error) => return error.into_response(),
     };
 
-    // Read + validate the launch config from disk — never trust the client body.
-    let launch_json_path = std::path::Path::new(&path)
-        .join(".mainframe")
-        .join("launch.json");
-    let raw = match tokio::fs::read_to_string(&launch_json_path).await {
-        Ok(raw) => raw,
-        Err(_) => return fail(StatusCode::NOT_FOUND, "No launch.json found for project"),
+    // From disk: never trust the client body.
+    let configs = match configs::read(&path).await {
+        Ok(configs) => configs,
+        Err(unusable) => return unusable.response(),
     };
-    let parsed_json: serde_json::Value = match serde_json::from_str(&raw) {
-        Ok(value) => value,
-        Err(err) => {
-            tracing::warn!(error = %err, "invalid launch.json");
-            return fail(StatusCode::BAD_REQUEST, "Invalid launch.json");
-        }
-    };
-    let env = load_project_env(&path).await;
-    let parsed = match parse_launch_config(&parsed_json, &env) {
-        Ok(config) => config,
-        Err(error) => return fail(StatusCode::BAD_REQUEST, error.to_string()),
-    };
-    let Some(config) = parsed.configurations.into_iter().find(|c| c.name == name) else {
+    let Some(config) = configs.into_iter().find(|c| c.name == name) else {
         return fail(
             StatusCode::NOT_FOUND,
-            format!("Configuration \"{name}\" not found in launch.json"),
+            format!("\"{name}\" is not among the launches of this folder"),
         );
     };
     let manager = ctx.infra.launch_registry.get_or_create(&project_id, &path);

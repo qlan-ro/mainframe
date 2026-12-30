@@ -97,6 +97,7 @@ async fn start(ctx: &AppCtx, project: &str, path: &str) {
         .launch_registry
         .get_or_create(project, path)
         .start(&LaunchConfiguration {
+            source: None,
             name: "web".into(),
             runtime_executable: "/usr/bin/python3".into(),
             runtime_args: vec!["-c".into(), serve],

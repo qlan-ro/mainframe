@@ -614,14 +614,15 @@ out-of-palette value fails to parse and 400s.
 ### Launch (Per-Project Process Control)
 
 Source: `routes/launch.rs`. Runs whatever a project's `.mainframe/launch.json`
-declares (dev servers, watchers, ...) as supervised child processes. The
+declares (dev servers, watchers, ...) as supervised child processes, or what its
+`package.json` and compose files offer when it has no such file. The
 config is always read fresh from disk on every call — a client's request body
 is never trusted as the source of truth for what to run.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/projects/{id}/launch/status` | Status of every configured launch process, plus buffered output and any preview tunnel URLs | `?chatId=` or `?folder=` (worktree-aware; a removed folder still answers if something was launched there) | `{ statuses, tunnelUrls, effectivePath, outputBuffer }` |
-| `GET /api/projects/{id}/launch/configs` | The parsed `launch.json` configurations | `?chatId=` or `?folder=` | Configuration list, `[]` if no `launch.json` |
+| `GET /api/projects/{id}/launch/status` | Status of every configured launch process, plus buffered output and any preview tunnel URLs | `?chatId=` or `?folder=` (worktree-aware; a removed folder still answers if something was launched there) | `{ statuses, tunnelUrls, effectivePath, outputBuffer, pages }` |
+| `GET /api/projects/{id}/launch/configs` | The parsed `launch.json` configurations. Without that file, the scripts of the `package.json` files and the services of the compose file, each with a `source` | `?chatId=` or `?folder=` | Configuration list, `[]` if there is nothing to launch |
 | `POST /api/projects/{id}/launch/{name}/start` | Start a named configuration | `?chatId=` or `?folder=`, or `?unsentSession=true` with an optional `?folder=` from a session with no saved chat yet, whose server then outlives the folder's last saved chat | `ok_empty`; 409 when something already listens on the configuration's port, and nothing is started |
 | `POST /api/projects/{id}/launch/{name}/stop` | Stop a named configuration | `?chatId=` or `?folder=` | `ok_empty` |
 
@@ -914,6 +915,7 @@ reaches everyone.
 | `launch.tunnel` | `projectId`, `effectivePath`, `name`, `url` |
 | `launch.tunnel.failed` | `projectId`, `effectivePath`, `name`, `error` |
 | `launch.port.timeout` | `projectId`, `effectivePath`, `name`, `port` |
+| `launch.page` | `projectId`, `effectivePath`, `name`, `port`. Sent once per run, when a launch with a `source` prints a local address |
 | `launch.scopeReleased` | `projectId`, `effectivePath` |
 | `sessions.external.count` | `projectId`, `count` |
 | `chat.notification` (connection-global) | `title`, `body`, `level`, `kind?` |

@@ -37,6 +37,7 @@ impl DaemonEvent {
             | Self::LaunchTunnel { .. }
             | Self::LaunchTunnelFailed { .. }
             | Self::LaunchPortTimeout { .. }
+            | Self::LaunchPage { .. }
             | Self::LaunchScopeReleased { .. }
             | Self::SessionsExternalCount { .. }
             | Self::AdapterModelsUpdated { .. }

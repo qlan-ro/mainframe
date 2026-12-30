@@ -20,6 +20,7 @@ import {
 import { Hint } from '@/components/ui/hint';
 import { workspaceFileActions } from '@/features/files/workspace-file-actions';
 
+import { LaunchName, useLaunchList } from '@/features/run/launch-list';
 import type { LaunchConfigsState } from '@/features/run/use-launch-configs';
 import {
   SET_UP_LAUNCH_ICON,
@@ -43,6 +44,7 @@ interface LaunchItemsProps extends Pick<
 
 function LaunchItems({ paneId, projectId, configs, configsState, scopeStatuses, onLaunch, ...rest }: LaunchItemsProps) {
   const { configsFailure, refetch, onSetUp } = rest;
+  const list = useLaunchList(configs, scopeStatuses);
   if (projectId == null)
     return (
       <div className={NOTICE}>
@@ -69,7 +71,7 @@ function LaunchItems({ paneId, projectId, configs, configsState, scopeStatuses, 
       </DropdownMenuItem>
     );
   }
-  return configs.map((cfg) => {
+  const items = list.shown.map((cfg) => {
     const status = scopeStatuses[cfg.name];
 
     return (
@@ -80,11 +82,30 @@ function LaunchItems({ paneId, projectId, configs, configsState, scopeStatuses, 
         onSelect={() => onLaunch(cfg)}
       >
         {cfg.preview ? <Eye /> : <Terminal />}
-        <FadeLabel className="max-w-60 flex-1">{cfg.name}</FadeLabel>
+        <FadeLabel className="max-w-60 flex-1">
+          <LaunchName config={cfg} />
+        </FadeLabel>
         <LaunchState status={status} />
       </DropdownMenuItem>
     );
   });
+  return (
+    <>
+      {items}
+      {list.more && (
+        <DropdownMenuItem
+          data-testid={`workspace-pane-launch-all-${paneId}`}
+          className="text-muted-foreground"
+          onSelect={(event) => {
+            event.preventDefault();
+            list.toggle();
+          }}
+        >
+          {list.more}
+        </DropdownMenuItem>
+      )}
+    </>
+  );
 }
 
 interface WorkspaceAddMenuProps {

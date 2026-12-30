@@ -42,6 +42,7 @@ pub(crate) fn web_server(port: i64) -> LaunchConfiguration {
         "import socket, time; server = socket.create_server(('127.0.0.1', {port})); time.sleep(100)"
     );
     LaunchConfiguration {
+        source: None,
         name: "web".to_string(),
         runtime_executable: "/usr/bin/python3".to_string(),
         runtime_args: vec!["-c".to_string(), script],

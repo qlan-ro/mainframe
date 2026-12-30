@@ -8,9 +8,10 @@ use crate::automation::{
     AutomationCompletedStatus, AutomationInteractionSummary, AutomationNotificationLinks,
     AutomationRunSummary,
 };
+use crate::launch::{LaunchPort, LaunchProcessStatus};
 use crate::worktree_offer::{WorktreeOfferOutcome, WorktreeSwitchOffer};
 use crate::{background_task::BackgroundTask, chat::Chat, claude_workflow::ClaudeWorkflowRun};
-use crate::{cli_update::ProviderCliStatus, launch::LaunchProcessStatus, plugin::UiZone};
+use crate::{cli_update::ProviderCliStatus, plugin::UiZone};
 use crate::{orchestration::DelegatedTask, provider_setup::LocalProviderStatus};
 use serde::{Deserialize, Serialize};
 
@@ -140,12 +141,10 @@ pub enum DaemonEvent {
         error: String,
     },
     #[serde(rename = "launch.port.timeout")]
-    LaunchPortTimeout {
-        project_id: String,
-        effective_path: String,
-        name: String,
-        port: i64,
-    },
+    LaunchPortTimeout(LaunchPort),
+    /// The run printed the address of its page.
+    #[serde(rename = "launch.page")]
+    LaunchPage(LaunchPort),
     #[serde(rename = "launch.scopeReleased")]
     LaunchScopeReleased {
         project_id: String,

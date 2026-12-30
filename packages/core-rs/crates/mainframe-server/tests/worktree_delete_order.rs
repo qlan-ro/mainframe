@@ -125,6 +125,7 @@ async fn start_alias_launch(
     let launch = server.ctx.infra.launch_registry.get_or_create(project, raw);
     launch
         .start(&LaunchConfiguration {
+            source: None,
             name: "alias-only".into(),
             runtime_executable: "/bin/sh".into(),
             runtime_args: vec!["-c".into(), r#"trap 'test -d "$1" && printf present > "$2"; exit 0' TERM; printf ready > "$3"; while :; do sleep 1; done"#.into(), "launch".into(), path.to_string_lossy().into_owned(), stopped_while_present.to_string_lossy().into_owned(), ready.to_string_lossy().into_owned()],

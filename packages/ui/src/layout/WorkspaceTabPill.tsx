@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { TAB_CLOSE_ATTR, TAB_CLOSE_BUTTON, TAB_CLOSE_OVERLAY, TAB_KEYS_ATTR, tabGround, tabShape } from './tab-shape';
 import { useLayoutStore } from '@/store/layout';
 import { closeWorkspaceTabs } from '@/store/workspace-tab-actions';
+import { LaunchName } from '@/features/run/launch-list';
 import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
 import { requestTerminalFocus } from '@/features/terminal/terminal-focus';
 import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
@@ -105,7 +106,7 @@ function TabPill({
             tooltip={tooltip}
             className={cn(cuttable ? !isActive && 'flex-1' : 'shrink-0', tab.mode === 'preview' && 'italic')}
           >
-            {title}
+            {config?.source ? <LaunchName config={config} /> : title}
           </FadeLabel>
         )}
         {tab.config && scopeStatuses[tab.config] === 'failed' && <StateWord state="failed" />}

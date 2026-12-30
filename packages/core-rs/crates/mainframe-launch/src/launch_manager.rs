@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
 use mainframe_types::events::{DaemonEvent, LaunchStream};
-use mainframe_types::launch::{LaunchConfiguration, LaunchProcessStatus};
+use mainframe_types::launch::{LaunchConfiguration, LaunchPort, LaunchProcessStatus};
 use pty_process::Command;
 use tokio::sync::{oneshot, watch};
 use tokio::time::sleep;
@@ -172,6 +172,7 @@ pub struct LaunchManager {
 #[path = "launch_manager_tests.rs"]
 mod tests;
 
+mod address;
 mod construction;
 mod env;
 mod lifecycle;

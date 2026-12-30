@@ -21,6 +21,7 @@ import { useLayoutStore } from '@/store/layout';
 import { setConsoleDrawerOpen } from './console-drawer';
 import { isLaunchStatusLive } from './derive-launch-control';
 import { useLaunchConfigs, type LaunchConfigsState } from './use-launch-configs';
+import { useLaunchPages, withPage } from '@/store/launch-pages';
 import { runTabForConfig } from './run-tab-for-config';
 
 export interface UseLaunchActionsResult {
@@ -57,8 +58,9 @@ export function useLaunchActions(
   draftFolder: string | undefined,
 ): UseLaunchActionsResult {
   const read = useLaunchConfigs(port, projectId, chatId, draftFolder);
-  const { configs, configsState, configsFailure, isLastChats, statusData, refetch } = read;
+  const { configsState, configsFailure, isLastChats, statusData, refetch } = read;
   const processStatuses = useSandboxStore((s) => s.processStatuses);
+  const pages = useLaunchPages((s) => s.pages);
   const selectedConfigByScope = useSandboxStore((s) => s.selectedConfigByScope);
   const setSelectedConfig = useSandboxStore((s) => s.setSelectedConfig);
   const addRunTab = useLayoutStore((s) => s.addRunTab);
@@ -66,6 +68,11 @@ export function useLaunchActions(
   const scopeKey =
     projectId && statusData?.effectivePath ? buildLaunchScope(projectId, statusData.effectivePath) : null;
   const scopeStatuses: Record<string, LaunchProcessStatus> = scopeKey ? (processStatuses[scopeKey] ?? {}) : {};
+
+  const configs = read.configs.map((config) => {
+    const live = isLaunchStatusLive(scopeStatuses[config.name]);
+    return withPage(config, live && scopeKey ? pages[scopeKey]?.[config.name] : undefined);
+  });
 
   // Effective selection: the active scope's stored config IF it still exists in
   // the current project's configs, else the first config. This guarantees the
