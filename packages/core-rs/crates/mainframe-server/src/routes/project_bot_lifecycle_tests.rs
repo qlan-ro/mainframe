@@ -36,6 +36,7 @@ impl Bots {
                 route,
                 message_id: None,
                 turn_context: None,
+                read_only: false,
             };
             let Err(error) = manager.submit_prompt(chat, submission).await else {
                 panic!("{route:?} reached a removed bot");

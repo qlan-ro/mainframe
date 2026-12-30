@@ -1,5 +1,6 @@
 import { CenteredState } from '@/features/shared/CenteredState';
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { KeptFile } from '@/features/viewers/kept-file';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import { openSearchPanel } from '@codemirror/search';
 import type { EditorView } from '@codemirror/view';
@@ -167,27 +168,29 @@ function EditorFile(props: EditorFileProps) {
       </div>
     );
   }
-  const outsideProject = state.external && props.identity.projectId !== undefined;
+  const outsideProject = state.external && !state.keptAt && props.identity.projectId !== undefined;
   return (
-    <div data-testid="editor-tab" className="flex h-full flex-col overflow-hidden">
-      {saveError !== null && <SaveErrorBanner message={saveError} />}
-      {watch.deletedOnDisk && <DeletedOnDiskBanner />}
-      {watch.diskConflict !== null && <DiskConflictBanner onReload={watch.reload} onKeepMine={watch.keepMine} />}
-      <ViewerRouter
-        path={path}
-        renderCode={() => (
-          <SourceEditor
-            path={path}
-            value={state.value}
-            outsideProject={outsideProject}
-            editor={editor}
-            view={view}
-            start={start}
-            onStarted={onStarted}
-          />
-        )}
-      />
-    </div>
+    <KeptFile value={state.keptAt}>
+      <div data-testid="editor-tab" className="flex h-full flex-col overflow-hidden">
+        {saveError !== null && <SaveErrorBanner message={saveError} />}
+        {watch.deletedOnDisk && <DeletedOnDiskBanner />}
+        {watch.diskConflict !== null && <DiskConflictBanner onReload={watch.reload} onKeepMine={watch.keepMine} />}
+        <ViewerRouter
+          path={path}
+          renderCode={() => (
+            <SourceEditor
+              path={path}
+              value={state.value}
+              outsideProject={outsideProject}
+              editor={editor}
+              view={view}
+              start={start}
+              onStarted={onStarted}
+            />
+          )}
+        />
+      </div>
+    </KeptFile>
   );
 }
 

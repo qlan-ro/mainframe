@@ -31,6 +31,7 @@ pub(in super::super) async fn ask_once(
         route: PromptRoute::Hold,
         message_id: Some(message_id),
         turn_context: Some(turn_context),
+        read_only: false,
     };
     ctx.chat
         .chat_manager

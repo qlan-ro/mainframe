@@ -74,7 +74,7 @@ impl ChatManager {
         self.search_cacheable(id).then_some(entry.index)
     }
 
-    async fn search_history(
+    pub(super) async fn search_history(
         &self,
         id: &str,
     ) -> Result<(SharedHistory, Option<HistoryValidation>), AdapterError> {

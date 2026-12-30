@@ -88,9 +88,27 @@ impl ChatManager {
         self.keep_decisions(chat_id, |kept| kept.retain(|decision| decision.id != id));
     }
 
-    /// The person wrote to the chat, so they have seen the list.
-    pub fn person_is_back(&self, chat_id: &str) {
+    /// The person wrote to the chat, so they have seen the list. A side chat has no
+    /// row of its own: writing in it counts for its parent.
+    pub fn person_wrote(&self, chat_id: &str, at: &str) {
         self.keep_decisions(chat_id, Vec::clear);
+        let Some(chat) = self.get_chat(chat_id) else {
+            return;
+        };
+        let parent = chat.parent_chat_id.clone().flatten();
+        let row = parent.filter(|_| super::side_chat::is_side_chat(&chat));
+        let row = row.unwrap_or_else(|| chat_id.to_owned());
+        let patch = ChatPatch {
+            last_written_at: Some(at.to_owned()),
+            ..Default::default()
+        };
+        let update = self.shared.prepare_live_update(&row, &patch);
+        if let Some(cell) = self.get_active(&row) {
+            cell.lock_recover().chat.last_written_at = Some(at.to_owned());
+        }
+        if let Some(chat) = self.get_chat(&row) {
+            update.emit(chat, None);
+        }
     }
 
     fn keep_decisions(&self, chat_id: &str, change: impl FnOnce(&mut Vec<DecidedAlone>)) {

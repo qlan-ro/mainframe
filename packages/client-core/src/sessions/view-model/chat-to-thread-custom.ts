@@ -42,6 +42,7 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
     noProject: chat.noProject,
     createdAt: new Date(chat.createdAt).getTime(),
     importedAt: chat.importedAt,
+    lastWrittenAt: chat.lastWrittenAt ? Date.parse(chat.lastWrittenAt) : undefined,
     updatedAt: new Date(chat.updatedAt).getTime(),
     parentChatId: chat.parentChatId,
     directoryMissing: chat.directoryMissing ?? false,

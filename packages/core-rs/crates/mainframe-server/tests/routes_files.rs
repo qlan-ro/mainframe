@@ -1,6 +1,4 @@
-//! Integration tests for `routes/files.rs`. Real spawned app + real in-memory
-//! DB + real tempdir project (no mocks); the project is a real row, and no chat
-//! exists.
+//! Integration tests for `routes/files.rs` with a real project and no chat.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -254,6 +252,23 @@ async fn search_files_returns_matching_files_in_envelope() {
         .map(|e| e["name"].as_str().unwrap())
         .collect();
     assert!(names.contains(&"hello.txt"));
+}
+
+#[tokio::test]
+async fn search_files_keeps_to_a_folder_before_it_counts() {
+    let (server, id, dir) = project_server().await;
+    for folder in ["lib", "src/sub", "srcs"] {
+        std::fs::create_dir_all(dir.path().join(folder)).unwrap();
+    }
+    let many = (0..210).map(|index| format!("lib/index{index}.ts"));
+    for file in many.chain(["src/sub/index.ts", "srcs/index.ts"].map(String::from)) {
+        std::fs::write(dir.path().join(file), "").unwrap();
+    }
+
+    let path = format!("/api/projects/{id}/search/files?q=index&limit=1&path=src");
+    let (_, body) = get(&server, &path).await;
+    assert_eq!(body["data"].as_array().unwrap().len(), 1, "{body}");
+    assert_eq!(body["data"][0]["path"], "src/sub/index.ts");
 }
 
 #[tokio::test]

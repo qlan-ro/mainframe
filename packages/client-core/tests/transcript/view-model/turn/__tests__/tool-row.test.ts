@@ -132,6 +132,13 @@ describe('verb and receipt by status', () => {
     expect(row(bash('x', { result: 'Exit code 2\nboom', isError: true }), 'failed').receipt).toBe('exit 2');
   });
 
+  it('says the disk is full instead of a code that explains nothing', () => {
+    const result = 'Exit code 101\nerror: No space left on device (os error 28)';
+    expect(row(bash('x', { result, isError: true }), 'failed').receipt).toBe('the disk is full');
+    const write = call('Write', {}, { result: 'ENOSPC: no space left on device, write', isError: true });
+    expect(row(write, 'failed').receipt).toBe('the disk is full');
+  });
+
   it('says once that a call failed: in the verb, or behind a name that leaves it out', () => {
     const failed = (part: Parameters<typeof row>[0]) => {
       const { verb, receipt } = row(part, 'failed');

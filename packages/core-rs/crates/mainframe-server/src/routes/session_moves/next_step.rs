@@ -50,6 +50,7 @@ async fn send(ctx: &AppCtx, chat_id: &str, move_id: &str, step: &str) -> Result<
         route: PromptRoute::Hold,
         message_id: Some(crate::acp_ws::keyed_message_id(chat_id, &key)),
         turn_context: None,
+        read_only: false,
     };
     ctx.chat
         .chat_manager

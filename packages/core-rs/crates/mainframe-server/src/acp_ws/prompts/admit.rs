@@ -189,6 +189,7 @@ fn submission(
         },
         message_id,
         turn_context: send.turn_context.clone(),
+        read_only: send.read_only,
     }
 }
 

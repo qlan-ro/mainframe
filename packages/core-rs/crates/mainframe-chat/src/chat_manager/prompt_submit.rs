@@ -37,6 +37,8 @@ pub struct PromptSubmission {
     pub message_id: Option<String>,
     /// The worker holds this turn’s private context in memory while it waits.
     pub turn_context: Option<TurnContext>,
+    /// The agent can read to answer it, and change nothing.
+    pub read_only: bool,
 }
 
 /// Where a submitted prompt's message stands.
@@ -150,7 +152,9 @@ impl ChatManager {
             blocks: Some(&submission.content),
             context: submission.turn_context.as_ref(),
             unheld: submission.route == PromptRoute::Now,
+            read_only: submission.read_only,
         };
+        self.check_read_only(chat_id, submission.read_only)?;
         match (submission.route, &submission.invocation) {
             (PromptRoute::Hold | PromptRoute::Now, _) | (PromptRoute::Steer, Some(_)) => {}
             (PromptRoute::SteerOnly, Some(_)) => return Err(SendError::CommandNotSteerable),
@@ -176,7 +180,7 @@ impl ChatManager {
 
 #[cfg(test)]
 #[path = "prompt_submit_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 #[path = "prompt_submit_command_tests.rs"]

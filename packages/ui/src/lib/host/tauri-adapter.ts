@@ -58,6 +58,7 @@ export class TauriAdapter implements HostBridge {
     showItemInFolder: (path: string): Promise<void> => bridge.showItemInFolder(path),
     openPath: (path: string): Promise<void> => bridge.openPath(path),
     saveDownload: (name: string, content: string): Promise<void> => bridge.saveDownload(name, content),
+    copyFile: (name: string, content: string): Promise<void> => bridge.copyFile(name, content),
   };
 
   shell = {

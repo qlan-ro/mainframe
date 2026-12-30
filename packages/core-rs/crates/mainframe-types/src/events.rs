@@ -40,6 +40,9 @@ pub enum DaemonEvent {
     },
     #[serde(rename = "chat.bookmarks_changed")]
     ChatBookmarksChanged { chat_id: String },
+    /// The person pinned or hid it, or put it back.
+    #[serde(rename = "project.changed")]
+    ProjectChanged { project_id: String },
     /// Archived, deleted, discarded or project removed; connection-global so every client drops it.
     #[serde(rename = "chat.ended")]
     ChatEnded { chat_id: String },
@@ -232,10 +235,7 @@ pub enum DaemonEvent {
     #[serde(rename = "file:changed")]
     FileChanged { path: String },
     #[serde(rename = "subscribe:file:ack")]
-    SubscribeFileAck {
-        requested_path: String,
-        resolved_path: String,
-    },
+    SubscribeFileAck(FileAck),
     #[serde(rename = "subscribe:ack")]
     SubscribeAck { chat_id: String },
     #[serde(rename = "background_task.started")]

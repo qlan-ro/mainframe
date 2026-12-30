@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { sessionLink, splitSessionSource } from '@qlan-ro/mainframe-client-core/api/session-link';
+import { sessionLink } from '@qlan-ro/mainframe-client-core/api/session-link';
 import { openSessionPlace } from '@/features/sessions/open-session-place';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -30,7 +30,7 @@ interface Props {
 
 export function TaskPage({ port, todo, edit, close, start }: Props) {
   const sessions = useTaskSessions(todo.id);
-  const { text, source } = splitSessionSource(todo.body);
+  const { source } = todo;
   const project = useProjectsStore((s) => s.projects.find((p) => p.id === todo.project_id)?.name);
   const [busy, setBusy] = useState(false);
   return (
@@ -57,7 +57,7 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
                     event.preventDefault();
                     close();
                     // A short selection is the title alone.
-                    void openSessionPlace({ ...source, words: text.trim() || todo.title });
+                    void openSessionPlace({ ...source, words: todo.body.trim() || todo.title });
                   }}
                 >
                   {source.title}
@@ -72,7 +72,7 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
           <QuickFields port={port} todo={todo} busy={busy} setBusy={setBusy} />
           <div className="text-body space-y-2 wrap-anywhere [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_pre]:overflow-auto [&_code]:bg-muted [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold">
             <ReactMarkdown skipHtml components={{ img: ({ alt }) => <span>{alt}</span> }}>
-              {text}
+              {todo.body}
             </ReactMarkdown>
           </div>
           <Dependencies todo={todo} />

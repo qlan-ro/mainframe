@@ -105,6 +105,9 @@ pub struct Chat {
     /// When the session was brought in from the terminal: what is older was said there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub imported_at: Option<String>,
+    /// When the person last wrote in it or in its side chat, on any device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_written_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_running: Option<bool>,
     /// Live background work (agents/bash/workflows) — derived per response, never

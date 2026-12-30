@@ -230,6 +230,7 @@ Source: `routes/projects.rs`. Canonical type: `Project` in
 | `GET /api/projects` | List registered projects; each is stamped with a live `available` flag (path exists on disk) | — | `Project[]` |
 | `POST /api/projects` | Register a project by path; a symbolic link is stored as the folder it points to | `{ path, name? }` | `Project`, or `409` with `data` (see [deviations](#envelope-and-status-code-deviations)) if already registered |
 | `GET /api/projects/{id}` | Get one project | — | `Project` |
+| `PUT /api/projects/{id}/place` | Pin or hide a project in every device's list; sends `project.changed`. A listed project has `pinnedAt` and `hidden` only while it is pinned or hidden | `{ pinned?, hidden? }`; what isn't given stays | `ok_empty` |
 | `DELETE /api/projects/{id}` | Unregister a project — stops its live sessions and tears down worktrees first, then stops its launches | — | `ok_empty`; `409` when one of its sessions will not stop, and nothing is removed (sessions stopped before it stay stopped) |
 
 ### Files and Filesystem
@@ -250,9 +251,9 @@ guard with a sensitive-path blocklist and a realpath check.
 | `GET /api/files/external` | Read a file by absolute path, outside any registered project. The folders with the daemon's data and `config.json` get `403`, except the files of chats: `scratch`, `attachments` and `codex-home/generated_images` in the data folder | `?path=` (required), `?encoding=base64` (optional) | File content |
 | `GET /api/projects/{id}/paths/resolve` | Resolve a relative path against the project (or its worktree) root | `?path=` (required), `?chatId=` or `?folder=` | Resolved absolute path |
 | `GET /api/projects/{id}/tree` | Directory tree listing | `?path=` (default `.`), `?chatId=` or `?folder=` | `FsEntry[]` |
-| `GET /api/projects/{id}/search/files` | Search file names within the project | `?q=`, `?limit=` (default 50, cap 200), `?chatId=` or `?folder=` | `FileHit[]` |
+| `GET /api/projects/{id}/search/files` | Search file names within the project | `?q=`, `?limit=` (default 50, cap 200), `?path=` (only inside this folder), `?chatId=` or `?folder=` | `FileHit[]` |
 | `GET /api/projects/{id}/files-list` | Flat file listing | `?limit=` (default/cap 5000), `?chatId=` or `?folder=` | File paths |
-| `GET /api/projects/{id}/files` | Read a file's content | `?path=` (required), `?encoding=base64`, `?chatId=` or `?folder=` | File content |
+| `GET /api/projects/{id}/files` | Read a file's content | `?path=` (required), `?encoding=base64`, `?chatId=` or `?folder=` | File content. For a file kept from the chat's deleted worktree also `kept: true` and `absolutePath`, where the copy is |
 | `PUT /api/projects/{id}/files` | Write a file's content | JSON body `{ path, content, chatId?, folder? }` (not a query param — this route takes the path in the body) | `ok_empty` |
 | `GET /api/projects/{id}/search/content` | Full-text content search — ripgrep for a directory scope, a direct read for a single-file scope | `?q=` (min 2 chars, required), `?path=` (scope, required), `?chatId=` or `?folder=`, `?includeIgnored=` | Match list |
 
@@ -268,7 +269,7 @@ the project's folders, or a linked worktree of one.
 
 | Method & Path | Purpose | Response |
 |---|---|---|
-| `GET /api/projects/{id}/git/status` | Changed files, the operation in progress and `treeState`, an opaque fingerprint of what a commit made now would take. A file's `version` is opaque and differs once its content may have changed | `{ files: [{ status, path, oldPath?, version }], treeState, activeOperation?: 'merge' \| 'rebase' }` |
+| `GET /api/projects/{id}/git/status` | Changed files, the operation in progress and `treeState`, an opaque fingerprint of what a commit made now would take. A file's `version` is opaque and differs once its content may have changed. A file moved without git is listed as deleted and as new, and the new one has the `oldPath` of the deleted one with the same content | `{ files: [{ status, path, oldPath?, version }], treeState, activeOperation?: 'merge' \| 'rebase' }` |
 | `GET /api/projects/{id}/git/working-stat` | Ahead/behind + dirty-file counts | Stat summary |
 | `GET /api/projects/{id}/git/branch` | Current branch name | Branch name |
 | `GET /api/projects/{id}/git/branch-diffs` | Files the branch changed since its base; empty while a rebase is stopped | `{ branch, baseBranch, mergeBase, files, activeOperation? }` |
@@ -286,6 +287,7 @@ for the raw-error-message `500` this file uses on git failures.
 | `GET /api/projects/{id}/git/branches` | List branches | — |
 | `POST /api/projects/{id}/git/checkout` | Checkout a branch | `{ branch }` |
 | `POST /api/projects/{id}/git/commit` | Commit exactly the files `git/status` lists. `409` when they no longer match `treeState`, or while a rebase is in progress | `{ message, treeState }` |
+| `POST /api/projects/{id}/git/undo-commit` | Take back the newest commit, as `git reset --soft` does: its files stay staged. A first commit leaves its branch empty. `409` when something newer was committed, a merge or rebase is under way, a remote has the commit, it finished a merge, or it is a first commit on no branch | `{ commit }`, the full id |
 | `POST /api/projects/{id}/git/branch` | Create a branch | `{ name, startPoint? }` |
 | `POST /api/projects/{id}/git/fetch` | Fetch from a remote | `{ remote? }` |
 | `POST /api/projects/{id}/git/pull` | Pull | `{ remote?, branch?, localBranch? }` |
@@ -339,7 +341,9 @@ the parent's `chat.updated` too.
 | `GET /api/chats` | List chats, filtered | `?project=` (project id), `?tags=` (CSV, each `[a-z0-9-]+`, ANDed), `?synthetic=` (CSV; `has-worktree` is the one recognized value) | `Chat[]` |
 | `GET /api/projects/{projectId}/chats` | List a project's chats | — | `Chat[]` |
 | `GET /api/chats/{id}` | Get one chat | — | `Chat` |
-| `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses or that holds unsaved work | — | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `refused`); `409` when the chat's or its side chat's session will not stop, and nothing is archived |
+| `GET /api/bookmarks` | The bookmarked turns of every chat, the newest turn first | — | `{ chatId, messageId, excerpt, turnTime }[]` |
+| `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses or that holds unsaved work. The branch goes when its work is in the default branch, also squashed or rebased, or on another local branch. Files the chat links to that git doesn't track are kept with the chat first, and with the sessions above it that pass on an absolute link to them. Finished sub-agents are archived along | — | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `linked_files`, `refused`); `409` when the chat's or its side chat's session will not stop, and nothing is archived |
+| `GET /api/chats/{id}/archive-check` | What an archive that deletes the worktree would do. Reads origin's default branch once when commits look unmerged | — | `{ path, reason, keepBranch, base, unmerged, unmergedCount, helpers, linkedFiles, changedCopies }`; `reason` says why the worktree has to stay, `null` when it may go. `changedCopies` names the ignored files that the project lacks or has otherwise, without packages, build output and caches; they go with the worktree |
 | `POST /api/chats/{id}/archive-idle` | Archive a chat that is idle and still what the person saw, checked and archived in one step. The side chat is deleted, the worktree stays | `IdleArchiveRequest`: `{ expectedUpdatedAt, sideChat, keepWorktree }`, all as the person saw them; `sideChat.updatedAt` is the chat's `sideChatUpdatedAt` | `ok_empty`; `409` with the reason, and nothing is archived, when the chat, its side chat or its worktree is no longer the one in the request; when either chat runs, waits for an answer, has delegated or background work, an undelivered result or a queued message, or its queue can't be read; and for an unknown chat |
 | `POST /api/chats/{id}/discard` | Discard a temporary chat, and its side chat first | — | `ok_empty`; `404` for an unknown chat; `409` for a chat that is not temporary, or whose session will not stop, and the chat is kept |
 | `POST /api/chats/{id}/unarchive` | Unarchive a chat | — | `ok_empty` |
@@ -491,6 +495,9 @@ Source: `routes/worktree.rs`.
 | `POST /api/chats/{id}/fork-worktree` | Fork the chat's session onto a new worktree | `{ baseBranch, branchName }` | `ok_empty`, `409` if the chat is mid-turn |
 | `POST /api/chats/{id}/attach-worktree` | Attach an existing worktree path to a chat | `{ worktreePath, branchName }` | `ok_empty` |
 | `POST /api/projects/{id}/git/delete-worktree` | Delete a linked worktree of this project and the branch it has checked out. `worktreePath` must resolve to exactly one registered worktree whose own git directory names that path and whose git directory is this project's; a `branchName` that is not its checked-out branch is refused with `409` and nothing is deleted | `{ worktreePath, branchName?, acknowledged? }` | `{ branchKept }`: `true` when the worktree is gone but its branch stayed, because the branch moved after its commits were read, or another checkout has it, is rebasing it or is bisecting it. `400` for a path that is not this project's linked worktree, or that more than one registration resolves to. `409` whose `error` names the work the delete would lose and whose `confirmToken` names those exact staged objects, file contents, commits, branch commit and open sessions, and ignored files by path only (any change gives a new token). The delete goes ahead only when `acknowledged` is that `confirmToken`. It first stops the sessions, tasks, launches and tunnels of every chat in the worktree, then checks the registration and the losses again, and answers `409` without deleting when either changed or a session would not stop or still runs. `confirmToken` is `null` when git could not read the worktree, or when it holds work the token cannot name (repositories or worktrees nested in it, tracked or not, submodules, a paused rebase); then nothing can force the delete. A git failure to remove the worktree answers `409` and deletes nothing |
+| `GET /api/worktrees/space?fresh=true` | Every linked worktree of every project, largest first, and why each one stays. Reading the folders takes a while, so it runs behind the answer: ask again while `measuring`. An answer is good for ten minutes, with `fresh` for 20 seconds | — | `{ measuring, worktrees }`; `worktrees` is `null` before the first reading and after one that failed, which `fresh` starts again, else `{ path, title, bytes, stays }[]`. `stays` is `null` when the worktree can go, else `{ reason, usedThisWeek }` |
+| `POST /api/worktrees/delete` | Delete one worktree that can go. Everything is checked again first. Its branch stays, and files its sessions link to are kept with them | `{ path }` | Empty. `409` with the reason when it has to stay, `404` when git no longer lists it |
+| `GET /api/disk` | What is left on the disk that holds the data directory | — | `{ freeBytes }` |
 
 ### Worktree Switch Offers
 
@@ -587,6 +594,7 @@ Source: `routes/settings.rs`, `routes/quota.rs`.
 | `PUT /api/settings/general` | Update general settings. `historyRelease.idleMinutes` takes whole minutes from 1 to 1440, or `null` for never ([idle display release](specs/2026-11-28-todo-522-idle-display-release.md)) | Partial patch (`worktreeDir?`, `notifications?`, `historyRelease?`, ...) | `ok_empty` |
 | `GET /api/settings/providers` | Per-adapter provider settings, keyed by adapter id, each with a live-resolved `resolvedExecutable` | — | `{ [adapterId]: {...} }` |
 | `PUT /api/settings/providers/{adapterId}` | Update one provider's settings | Partial patch | `ok_empty` |
+| `GET`, `PUT /api/settings/claude-chats` | How many days after its last use Claude deletes a chat: `cleanupPeriodDays` in Claude’s own `settings.json` on this worker, 30 without it. `36500` stands for always. `GET ?size=true` also measures the chats | `{ keepDays }`, 1 to 36500 | `{ keepDays, bytes }`. `409` when the file is not valid JSON, which leaves it as it was |
 | `GET /api/adapters/{adapterId}/config-conflicts` | Detect conflicting settings between Mainframe and the adapter's own config file (e.g. Claude's `settings.json`) | — | Conflict list |
 | `GET /api/providers/{id}/quota` | Read cached account-wide quota for a provider | — | `ProviderQuota`, or `ok_empty` if none observed yet |
 | `POST /api/providers/{id}/quota/refresh` | Force a live quota refresh | — | `ProviderQuota`, `ok_empty`, or `503` if the quota service isn't wired |

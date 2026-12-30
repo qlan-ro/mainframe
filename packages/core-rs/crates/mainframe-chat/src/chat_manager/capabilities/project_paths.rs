@@ -24,6 +24,13 @@ pub trait ProjectPaths: Send + Sync {
 
     fn ensure_dir<'a>(&'a self, path: &'a str) -> BoxFuture<'a, ()>;
 
+    /// Where a chat's linked files stay once its worktree is deleted.
+    fn kept_files_dir(&self, chat_id: &str) -> std::path::PathBuf {
+        std::env::temp_dir()
+            .join("mainframe-kept-files")
+            .join(chat_id)
+    }
+
     fn fork_snapshots_dir(&self) -> String {
         std::env::temp_dir()
             .join("mainframe-fork-snapshots")

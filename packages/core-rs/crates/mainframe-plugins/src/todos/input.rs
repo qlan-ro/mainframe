@@ -6,7 +6,7 @@ use mainframe_types::ids::is_request_id;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use super::types::{KnownValue, TodoPriority, TodoResolution, TodoStatus, TodoType};
+use super::types::{KnownValue, TodoPriority, TodoResolution, TodoSource, TodoStatus, TodoType};
 
 fn null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
@@ -47,6 +47,8 @@ pub(crate) struct CreateTodo {
     pub milestone: Option<String>,
     #[serde(default, deserialize_with = "null_default")]
     pub dependencies: Vec<i64>,
+    #[serde(default)]
+    pub source: Option<TodoSource>,
     /// Names the request, so sending it again returns the todo it made.
     #[serde(default)]
     pub request_id: Option<String>,

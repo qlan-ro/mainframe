@@ -25,51 +25,22 @@ interface Candidate extends MovedFile {
 
 /** Questions to the worker at a time. */
 const AT_ONCE = 6;
-const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
-const candidate = (file: WorkingChangeFile, oldPath: string, oldVersion = ''): Candidate => ({
-  path: file.path,
-  oldPath,
-  key: JSON.stringify([file.path, file.version, oldPath, oldVersion]),
-});
+/** The worker compared them itself: a new file with the content of a deleted one. */
+export const isPlainMove = ({ status, oldPath }: WorkingChangeFile) => status === 'added' && oldPath !== undefined;
 
-/** Takes the one file `of` names out of `from`. With several, nobody can say which of them moved. */
-function takeOnly(
-  from: WorkingChangeFile[],
-  fits: (file: WorkingChangeFile) => boolean,
-): WorkingChangeFile | undefined {
-  const found = from.filter(fits);
-  if (found.length !== 1) return undefined;
-  from.splice(from.indexOf(found[0]!), 1);
-  return found[0];
-}
-
-/** Until Git has staged a move, it lists the file as deleted in one place and new in the other. */
-export function moveCandidates(files: readonly WorkingChangeFile[]): Candidate[] {
-  const renamed = files.filter((file) => file.oldPath).map((file) => candidate(file, file.oldPath!));
-  const kept = new Set(files.filter((file) => file.status !== 'deleted').map(({ path }) => path));
-  const gone = files.filter((file) => file.status === 'deleted' && file.deletions && !kept.has(file.path));
-  const added = files.filter((file) => file.status === 'added' && file.additions);
-  const pairs: Candidate[] = [];
-  for (const sameName of [true, false]) {
-    for (const file of [...added]) {
-      const from = takeOnly(
-        gone,
-        (old) => old.deletions === file.additions && (!sameName || nameOf(old.path) === nameOf(file.path)),
-      );
-      if (!from) continue;
-      added.splice(added.indexOf(file), 1);
-      pairs.push(candidate(file, from.path, from.version));
-    }
-  }
-  return [...renamed, ...pairs];
-}
+/** Git calls a file renamed that is only similar, so its content is compared. */
+const candidatesIn = (files: readonly WorkingChangeFile[]): Candidate[] =>
+  files.flatMap((file) => {
+    const { path, oldPath, version } = file;
+    return oldPath && !isPlainMove(file) ? [{ path, oldPath, key: JSON.stringify([path, version, oldPath]) }] : [];
+  });
 
 /** The files that are the same as before in another place. Each candidate's content is compared once. */
 export function useMovedFiles(props: MovedFilesProps): MovedFile[] {
   const { port, projectId, chatId, draftFolder, files, base, enabled } = props;
   const place = JSON.stringify([port, projectId, chatId, draftFolder, base]);
-  const candidates = useMemo(() => (enabled ? moveCandidates(files) : []), [enabled, files]);
+  const candidates = useMemo(() => (enabled ? candidatesIn(files) : []), [enabled, files]);
   const [compared, setCompared] = useState<{ place: string; same: ReadonlyMap<string, boolean> }>({
     place,
     same: new Map(),
@@ -105,8 +76,8 @@ export function useMovedFiles(props: MovedFilesProps): MovedFile[] {
     };
   }, [candidates, same, place, port, projectId, chatId, draftFolder, base]);
 
-  return useMemo(
-    () => candidates.filter(({ key }) => same?.get(key)).sort((a, b) => a.path.localeCompare(b.path)),
-    [candidates, same],
-  );
+  return useMemo(() => {
+    const plain = files.flatMap((file) => (isPlainMove(file) ? [{ path: file.path, oldPath: file.oldPath! }] : []));
+    return [...plain, ...candidates.filter(({ key }) => same?.get(key))].sort((a, b) => a.path.localeCompare(b.path));
+  }, [files, candidates, same]);
 }

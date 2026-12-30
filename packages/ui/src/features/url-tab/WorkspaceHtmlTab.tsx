@@ -11,11 +11,12 @@ import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
 import { emitSurfaceIntent } from '@/store/surface-intents';
+import { KeptFile } from '@/features/viewers/kept-file';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import { useNativeFileAction } from '@/features/viewers/viewer-file-path';
 import { textFacts } from '@/features/viewers/viewer-status';
 import { reportPage } from '@/features/page-file/one-page';
-import { SaveToDownloads } from '@/features/page-file/SaveToDownloads';
+import { PageFileItems } from '@/features/page-file/PageFileItems';
 import { TabTool, ViewChoice } from '@/features/workspace-tab/TabButtons';
 import { desktopPreviewHtml } from './workspace-html-styles';
 import { WorkspaceDocument } from './WorkspaceDocument';
@@ -122,66 +123,68 @@ function HtmlDocument({ tab, path, view, inSource }: HtmlDocumentProps) {
   const { state, loaded, failed, reload } = useDocument(tab, path);
   const ready = state.status === 'ready';
   return (
-    <ViewerShell
-      path={path}
-      comment={{
-        hint: 'Comment on a line of the source',
-        now: () => {
-          inSource('comment');
-          return true;
-        },
-      }}
-      capture={{ off: SEALED_PICTURE }}
-      menuItems={
-        <SaveToDownloads
-          testId="html-save"
-          page={'document' in state ? savedAs(path, state.document) : undefined}
-          reason="The page hasn’t loaded"
-        />
-      }
-      facts={['document' in state && words(textOf(state.document))]}
-      tools={
-        <>
-          {view}
-          <TabTool
-            worded
-            icon={Search}
-            label="Find"
-            hint="Find in the source"
-            testId="html-find"
-            onClick={() => inSource('find')}
+    <KeptFile value={'document' in state && state.document.kept ? state.document.absolutePath : undefined}>
+      <ViewerShell
+        path={path}
+        comment={{
+          hint: 'Comment on a line of the source',
+          now: () => {
+            inSource('comment');
+            return true;
+          },
+        }}
+        capture={{ off: SEALED_PICTURE }}
+        menuItems={
+          <PageFileItems
+            testId="html-save"
+            page={'document' in state ? savedAs(path, state.document) : undefined}
+            reason="The page hasn’t loaded"
           />
-          <TabTool icon={RotateCw} label="Reload" testId="html-reload" onClick={reload} />
-          <OpenInBrowser verifiedPath={ready ? state.document.absolutePath : undefined} />
-        </>
-      }
-    >
-      <div className="relative min-h-0 flex-1">
-        {'document' in state && (
-          <WorkspaceDocument
-            document={state.document}
-            title={`Preview of ${tab.title}`}
-            onReady={loaded}
-            onFailure={failed}
-          />
-        )}
-        {state.status === 'error' ? (
-          <CenteredState
-            state="failed"
-            message="Couldn’t open this page"
-            reason={state.message}
-            onRetry={reload}
-            testId="html-retry"
-          />
-        ) : (
-          !ready && (
-            <div className="absolute inset-0 bg-background">
-              <CenteredState state="loading" message="Loading the page…" onRetry={reload} testId="html-retry" />
-            </div>
-          )
-        )}
-      </div>
-    </ViewerShell>
+        }
+        facts={['document' in state && words(textOf(state.document))]}
+        tools={
+          <>
+            {view}
+            <TabTool
+              worded
+              icon={Search}
+              label="Find"
+              hint="Find in the source"
+              testId="html-find"
+              onClick={() => inSource('find')}
+            />
+            <TabTool icon={RotateCw} label="Reload" testId="html-reload" onClick={reload} />
+            <OpenInBrowser verifiedPath={ready ? state.document.absolutePath : undefined} />
+          </>
+        }
+      >
+        <div className="relative min-h-0 flex-1">
+          {'document' in state && (
+            <WorkspaceDocument
+              document={state.document}
+              title={`Preview of ${tab.title}`}
+              onReady={loaded}
+              onFailure={failed}
+            />
+          )}
+          {state.status === 'error' ? (
+            <CenteredState
+              state="failed"
+              message="Couldn’t open this page"
+              reason={state.message}
+              onRetry={reload}
+              testId="html-retry"
+            />
+          ) : (
+            !ready && (
+              <div className="absolute inset-0 bg-background">
+                <CenteredState state="loading" message="Loading the page…" onRetry={reload} testId="html-retry" />
+              </div>
+            )
+          )}
+        </div>
+      </ViewerShell>
+    </KeptFile>
   );
 }
 

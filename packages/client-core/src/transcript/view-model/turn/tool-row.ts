@@ -139,8 +139,11 @@ export function agentSteps(part: ToolPart): number {
   );
 }
 
+const DISK_FULL = /No space left on device|\bENOSPC\b/;
+
 function receipt(part: ToolPart, kind: ToolKind, status: ToolStatus, verb: string): string | undefined {
   if (status === 'failed') {
+    if (DISK_FULL.test(resolveResultText(part.result).text)) return 'the disk is full';
     const code = kind === 'shell' ? exitCode(part, true) : undefined;
     if (code !== undefined) return `exit ${code}`;
     return verb.startsWith('Failed to ') ? undefined : 'failed';

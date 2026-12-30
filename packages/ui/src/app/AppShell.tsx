@@ -24,6 +24,7 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { KeptFormsOutlet } from '../features/shared/KeptForm';
 import { TasksModalHost } from '../features/tasks/TasksModalHost';
 import { AutomationsHost } from '../features/automations/AutomationsHost';
+import { FreeUpSpaceDialog } from '@/features/disk/FreeUpSpaceDialog';
 import { ArchiveWorktreeDialog } from '@/features/sessions/ArchiveWorktreeDialog';
 import { AutomationsRuntime } from '../features/automations/AutomationsRuntime';
 import { LazyReviewPanel } from '../features/review/LazyReviewPanel';
@@ -47,6 +48,7 @@ import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-act
 import { useArrivingDraft } from '../features/sessions/new-thread/arriving-draft';
 import { useColumnGuests } from '../features/sessions/new-thread/use-column-guests';
 import { useCoordinatorSync } from '../features/projects/coordinator-sync';
+import { useProjectChoices } from '../features/projects/project-choices';
 import { useWorkerIndex } from '../features/sessions/runtime/use-worker-index';
 import { useSessionNavigator } from '../features/side-chat/use-session-navigator';
 import { ChatsSurface } from './ChatsSurface';
@@ -169,6 +171,7 @@ function ShellRuntime({ port }: { port: number }) {
   useReturnToChatsOnActivate();
   useColumnGuests();
   useWorkerIndex();
+  useProjectChoices(port);
   useCoordinatorSync();
   useArrivingDraft();
 
@@ -244,6 +247,7 @@ function RuntimeBody({ port }: { port: number }) {
       <KeptFormsOutlet />
       <AutomationsHost />
       <ArchiveWorktreeDialog />
+      <FreeUpSpaceDialog />
       {!inProjectWorkspace() && <AutomationsRuntime />}
       <Suspense fallback={null}>
         <Dialogs port={port} />

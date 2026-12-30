@@ -2,7 +2,7 @@ import { Ellipsis } from 'lucide-react';
 import type { HtmlPreviewRef } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { SaveToDownloads } from '@/features/page-file/SaveToDownloads';
+import { PageFileItems } from '@/features/page-file/PageFileItems';
 import { readHtmlPreview } from '@/lib/api/html-previews';
 
 interface Props {
@@ -29,7 +29,7 @@ export function PreviewMenu({ chatId, toolCallId, reference, testId }: Props) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
-        <SaveToDownloads
+        <PageFileItems
           testId={`${testId}-save`}
           page={{ title, ending: '.html', content: () => readHtmlPreview(chatId, reference.previewId, toolCallId) }}
         />

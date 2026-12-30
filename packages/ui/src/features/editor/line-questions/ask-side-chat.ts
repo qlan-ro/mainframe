@@ -47,7 +47,7 @@ async function send(
   claimFirstOpen(sessionId, sideChatId, parentId);
   asked({ sideChatId, prompt });
   const controller = chatControllerRegistry.getOrCreate(sideChatId, port);
-  const { outcome } = await controller.sendKeyed(prompt.text, prompt.key);
+  const { outcome } = await controller.sendKeyed(prompt.text, prompt.key, { readOnly: true });
   const result = await outcome;
   if (result.kind !== 'inserted') throw result.error;
   asked({ messageId: result.messageId });

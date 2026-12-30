@@ -268,6 +268,13 @@ const MIGRATIONS: &[Migration] = &[
     column!(101, "chats", "decided_alone", "TEXT"),
     // When the session was brought in from the terminal.
     column!(102, "chats", "imported_at", "TEXT"),
+    // Where the person put the project in their lists.
+    column!(103, "projects", "pinned_at", "TEXT"),
+    column!(104, "projects", "hidden", "INTEGER NOT NULL DEFAULT 0"),
+    // The place in a session that a task was made from, as JSON.
+    column!(105, "todos", "source", "TEXT"),
+    // When the person last wrote in the chat, on any device.
+    column!(106, "chats", "last_written_at", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

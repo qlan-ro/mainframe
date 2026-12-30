@@ -14,6 +14,7 @@ export type DaemonEvent =
   | { type: 'chat.created'; chat: Chat; source?: 'import' }
   | { type: 'chat.updated'; chat: Chat; reason?: 'completed' | 'error' | 'interrupted' }
   | { type: 'chat.bookmarks_changed'; chatId: string }
+  | { type: 'project.changed'; projectId: string }
   // Read `GET /api/chats/:chatId/computer` again: for this chat, or without a
   // chatId for every chat (the setting, the helper or its permissions changed).
   | { type: 'computer.updated'; chatId?: string }

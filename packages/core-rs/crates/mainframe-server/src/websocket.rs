@@ -17,7 +17,7 @@ use axum::extract::{ConnectInfo, Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use dashmap::DashMap;
-use mainframe_types::events::{ClientEvent, DaemonEvent};
+use mainframe_types::events::{ClientEvent, DaemonEvent, FileAck};
 use serde::Deserialize;
 use tokio::sync::{broadcast, mpsc};
 
@@ -246,10 +246,10 @@ async fn handle_subscribe_file(
     {
         send(
             out_tx,
-            &DaemonEvent::SubscribeFileAck {
+            &DaemonEvent::SubscribeFileAck(FileAck {
                 requested_path,
                 resolved_path,
-            },
+            }),
         );
     }
 }

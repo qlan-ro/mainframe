@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { worktreeVerdict, type WorktreeVerdict } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
+import {
+  linkedFilesTitle,
+  worktreeVerdict,
+  type WorktreeVerdict,
+} from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 import { checkArchive } from '../../lib/api';
 import { archiveWarning, useWorktreeArchive } from '../../lib/archive-session';
 import { worktreeLabel } from '../../lib/worktree-label';
@@ -8,6 +12,8 @@ import { useChatsStore } from '../../store/chats';
 import { Btn } from '../ui/btn';
 import { Sheet, SheetTitle } from '../ui/sheet';
 import { Text } from '../ui/text';
+
+const SHOWN_FILES = 5;
 
 export function ArchiveWorktreeSheet() {
   const request = useWorktreeArchive();
@@ -61,8 +67,21 @@ function ArchiveChoice({ chat, path, archive }: NonNullable<ReturnType<typeof us
       <View className="gap-3 px-5">
         {warning !== '' && <Text className="text-mv-14 text-mv-text">{warning}</Text>}
         <Text accessibilityLiveRegion="polite" className="text-mv-14 text-mv-text">
-          {`Worktree “${worktreeLabel({ worktreePath: path })}”${verdict?.safe === false ? ' stays' : ''}. ${verdict?.message ?? 'Checking for unsaved work…'}`}
+          {`Worktree “${worktreeLabel({ worktreePath: path })}”${verdict?.safe === false ? ' stays' : ''}. ${verdict ? [verdict.warning, verdict.message].filter(Boolean).join(' ') : 'Checking for unsaved work…'}`}
         </Text>
+        {verdict && verdict.files.length > 0 && (
+          <View className="gap-1 rounded-mv-md border border-mv-border px-3 py-2">
+            <Text className="text-mv-14 text-mv-text">{linkedFilesTitle(verdict.files.length)}</Text>
+            {verdict.files.slice(0, SHOWN_FILES).map(({ path: file }) => (
+              <Text key={file} numberOfLines={1} ellipsizeMode="middle" className="text-mv-13 text-mv-text-2">
+                {file}
+              </Text>
+            ))}
+            {verdict.files.length > SHOWN_FILES && (
+              <Text className="text-mv-13 text-mv-text-2">{`and ${verdict.files.length - SHOWN_FILES} more`}</Text>
+            )}
+          </View>
+        )}
         {verdict?.safe && <DeleteCheckbox checked={checked} onChange={setChecked} />}
         <Btn
           kind={remove ? 'danger' : 'primary'}

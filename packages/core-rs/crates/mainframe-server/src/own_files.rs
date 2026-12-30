@@ -10,9 +10,20 @@ use mainframe_automations::ports::FileGuard;
 
 use crate::respond::ApiError;
 
-/// Files sent with a message, the folders of chats without a project, and
+/// Files sent with a message, files kept from a deleted worktree, the folders of chats without a project, and
 /// images Codex made.
-const SHOWN: [&str; 3] = ["attachments", "scratch", "codex-home/generated_images"];
+const SHOWN: [&str; 4] = [
+    "attachments",
+    "scratch",
+    KEPT,
+    "codex-home/generated_images",
+];
+const KEPT: &str = "kept-files";
+
+/// Where the files a chat links to stay once its worktree is deleted.
+pub(crate) fn kept_files_dir(data_dir: &Path, chat_id: &str) -> PathBuf {
+    data_dir.join(KEPT).join(chat_id)
+}
 
 /// A folder's device and inode. A path has several spellings on a file system
 /// that ignores case, a folder has one identity.

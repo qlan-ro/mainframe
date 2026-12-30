@@ -8,6 +8,8 @@ use crate::input_error::InputError;
 use crate::respond::ApiError;
 
 const UNREGISTERED: &str = "Worktree path is not a registered worktree of this project";
+pub(super) const OTHER_BRANCH: &str =
+    "The worktree at this path does not have that branch checked out";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct RegisteredWorktree {
@@ -54,8 +56,7 @@ pub(super) async fn registered_worktree(
     if let Some(named) = branch_name
         && checked_out != Some(named)
     {
-        let mismatch = "The worktree at this path does not have that branch checked out";
-        return Err(ApiError::new(StatusCode::CONFLICT, mismatch));
+        return Err(ApiError::new(StatusCode::CONFLICT, OTHER_BRANCH));
     }
     Ok(RegisteredWorktree {
         real_path: real_worktree_path,

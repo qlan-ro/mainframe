@@ -8,6 +8,7 @@ use super::super::{
     BranchAt, RemovalLoss, branch_tip, remove_worktree, remove_worktree_keeping_work,
     work_lost_by_removal,
 };
+use crate::workspace::BranchRule;
 
 fn git(cwd: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
@@ -71,7 +72,8 @@ async fn keeps_a_worktree_holding_one_registered_under_another_case() {
     std::fs::write(inner.join("unsaved.txt"), "work").unwrap();
 
     let lost = work_lost_by_removal(s(&repo), s(&outer), Some("outer")).await;
-    let kept = remove_worktree_keeping_work(s(&repo), s(&outer), Some("outer")).await;
+    let kept =
+        remove_worktree_keeping_work(s(&repo), s(&outer), Some("outer"), BranchRule::Saved).await;
 
     assert!(
         inner.join("unsaved.txt").exists(),
@@ -93,7 +95,8 @@ async fn keeps_files_inside_an_uninitialised_submodule_directory() {
     std::fs::write(wt.join("vendor/lib/work.txt"), "work").unwrap();
 
     let lost = work_lost_by_removal(s(&repo), s(&wt), Some("feat")).await;
-    let kept = remove_worktree_keeping_work(s(&repo), s(&wt), Some("feat")).await;
+    let kept =
+        remove_worktree_keeping_work(s(&repo), s(&wt), Some("feat"), BranchRule::Saved).await;
 
     assert!(
         wt.join("vendor/lib/work.txt").exists(),
@@ -126,7 +129,7 @@ async fn keeps_detached_commits_only_a_paused_rebase_holds() {
     assert!(wt.join(state).is_dir(), "rebase did not pause: {rebase:?}");
 
     let lost = work_lost_by_removal(s(&repo), s(&wt), Some("none")).await;
-    let kept = remove_worktree_keeping_work(s(&repo), s(&wt), None).await;
+    let kept = remove_worktree_keeping_work(s(&repo), s(&wt), None, BranchRule::Saved).await;
 
     assert!(
         wt.exists(),
@@ -189,7 +192,8 @@ async fn keeps_a_repository_inside_an_ignored_or_untracked_folder() {
         }
 
         let lost = work_lost_by_removal(s(&repo), s(&wt), Some("feat")).await;
-        let kept = remove_worktree_keeping_work(s(&repo), s(&wt), Some("feat")).await;
+        let kept =
+            remove_worktree_keeping_work(s(&repo), s(&wt), Some("feat"), BranchRule::Saved).await;
 
         assert!(
             inside.join("only-here.txt").exists(),

@@ -119,8 +119,23 @@ async fn an_unanswered_question_goes_on_after_ten_minutes_and_its_answer_can_be_
     let gone = away.client.send(&change, json!({ "answer": "Old" })).await;
     assert_eq!(gone.0, 404);
 
-    away.client.ctx.chat.chat_manager.person_is_back(&away.chat);
+    away.client
+        .ctx
+        .chat
+        .chat_manager
+        .person_wrote(&away.chat, "2026-12-30T10:00:00.000Z");
     assert!(away.chat().decided_alone.is_empty());
+}
+
+#[tokio::test]
+async fn writing_in_a_side_chat_counts_for_the_session_it_belongs_to() {
+    let away = Away::in_mode("yolo").await;
+    let open = format!("POST /api/chats/{}/side-chat", away.chat);
+    let side = away.client.data(&open, "").await["id"].clone();
+    let manager = &away.client.ctx.chat.chat_manager;
+    let at = "2026-12-30T10:00:00.000Z";
+    manager.person_wrote(side.as_str().unwrap(), at);
+    assert_eq!(away.chat().last_written_at.as_deref(), Some(at));
 }
 
 #[tokio::test]

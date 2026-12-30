@@ -263,7 +263,12 @@ impl ChatLifecycleManager {
 
         self.apply_no_persistence_flag(&chat.id, &cell, plan.no_persistence);
 
-        options.orchestration_mcp = self.shared.orchestration.issue(chat_id, session.id()).await;
+        options.read_only = cell.lock_recover().read_only;
+        // Mainframe's own tools can start and message other chats.
+        if !options.read_only {
+            options.orchestration_mcp =
+                self.shared.orchestration.issue(chat_id, session.id()).await;
+        }
         self.spawn_and_announce(chat_id, session, options, sink, opening)
             .await?;
         Ok(())

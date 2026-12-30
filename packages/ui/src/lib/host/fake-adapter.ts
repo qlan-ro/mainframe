@@ -102,6 +102,7 @@ export class FakeHostBridge implements HostBridge {
       Promise.resolve(this.overrides.fs?.readFileBase64 ?? null),
     showItemInFolder: (_path: string): Promise<void> => Promise.resolve(),
     openPath: (_path: string): Promise<void> => Promise.resolve(),
+    copyFile: (_name: string, _content: string): Promise<void> => Promise.resolve(),
     saveDownload: async (name: string, content: string): Promise<void> => {
       const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
       const link = document.createElement('a');

@@ -73,6 +73,8 @@ export const PromptSendMetaSchema = z
     attachmentIds: z.array(z.string()).optional(),
     delivery: PromptDeliverySchema.optional(),
     turnContext: TurnContextSchema.optional(),
+    /** The agent can read to answer, and change nothing. Refused while the session does other work. */
+    readOnly: z.boolean().optional(),
   })
   .loose();
 export type PromptSendMeta = z.infer<typeof PromptSendMetaSchema>;

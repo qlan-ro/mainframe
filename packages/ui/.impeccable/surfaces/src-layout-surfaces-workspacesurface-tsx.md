@@ -60,7 +60,7 @@ When the user clicks a transcript file link or chooses "Open file", focus the ex
 Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the folder and word count under the page. Open interactive reports in an isolated frame. Give transparent pages a white background so default black text stays readable in dark mode. Load the saved document and its permitted local styles and images when the tab first appears.
 
 - Run inline scripts and referenced local JavaScript automatically for reports with scripts, SVGs, canvases or controls. Keep the report separate from the app. Only allow data requests to the current daemon’s active, DNS-verified development tunnels. Reload the report when this set changes. Plain documents use the static preview.
-- Save to Downloads in the … menu of an opened page or artifact writes one file with the pictures, styles and scripts it found inside. It is greyed until the page has loaded, and for a picture or another binary file of an artifact.
+- Copy file (on a Mac) and Save to Downloads in the … menu of an opened page or artifact make one file with the pictures, styles and scripts it found inside. It is greyed until the page has loaded, and for a picture or another binary file of an artifact.
 - Check both the selected name and its destination before showing a preview or source. Both names must end in .html or .htm. Reject symlinks inside the checkout that point outside it. Reject aliases in blocked external folders.
 - Reload clears the preview and reads the saved file again. Show progress until the document appears. If it fails, show the reason in the tab and name the file in a toast. Reload or reopen to retry.
 - Preview and Source share the tab. A link with a line number opens Source. Keep unsaved changes there when the preview reloads. Outside the active project or worktree, source stays read-only.
@@ -91,14 +91,14 @@ Open Activity agents with their live transcript steps and status. Use the task t
 - List files without a folder first. Then show each folder once, above its files. A long folder fades at its start. Review opens on the first file in that order.
 - Show the commit column only in Uncommitted. A commit takes every uncommitted file, so its button counts them all.
 - A finished commit closes Review, and a notice counts the files and repeats the message. A failed one keeps Review open and says why.
-- Keep files that need no reading at the end, one pinned row for moved files and one for generated ones. A file counts as moved only when its text is the same in both places. Neither kind is counted in “viewed”.
+- Keep files that need no reading at the end, one pinned row for moved files and one for generated ones. A file counts as moved only when its content is the same in both places, staged or not, and then once. Neither kind is counted in “viewed”.
 - A commit takes only the files on screen. If they changed since the list loaded, nothing is committed, the list updates and the message stays.
 - With a stopped rebase, the column has no message. A hint says where the files go, and the button is "Continue rebase". Another conflict is progress, not an error: the column names the files. Branch then says its changes show once the rebase is finished.
 - A merge that changes no files says why, and its button is "Finish merge".
 - Switching to another session clears the message, viewed files and scope. The shortcuts that switch sessions do nothing while a dialog is open.
 - Until the changed files are known, show a loading line, or the error with Retry, and no counts.
 - Fold unchanged lines between changes. Expand a fold with a click or Enter. Click or drag in the gutter to write a comment and add it to the message. Click a comment below its code to edit it. ⌘⇧M comments on the selected lines.
-- Ask now sends the words to the session's side chat with the lines they are about. The answer shows under the line, also after a change of file. The question asks for an answer and no edits. The side chat's tab stays closed unless it needs the person. A comment can still be written below the answer.
+- Ask now sends the words to the session's side chat with the lines they are about. The answer shows under the line, also after a change of file. The side chat can only read while it answers. It says so when it is busy with other work, and takes no other message until the answer is there. The side chat's tab stays closed unless it needs the person. A comment can still be written below the answer.
 - The old side makes the same room as a comment, so the lines stay side by side.
 - A comment typed but not added keeps its row, marked “Not in your message”, with Add. It survives a change of tab.
 - Check comments against the files again when their code may have changed, so the message says which lines are different.

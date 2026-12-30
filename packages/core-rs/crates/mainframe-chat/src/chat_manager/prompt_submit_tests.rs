@@ -6,7 +6,11 @@ use crate::chat_surface::ChatSurfaceEvent;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-pub(super) fn prompt(text: &str, route: PromptRoute, id: Option<&str>) -> PromptSubmission {
+pub(in crate::chat_manager) fn prompt(
+    text: &str,
+    route: PromptRoute,
+    id: Option<&str>,
+) -> PromptSubmission {
     PromptSubmission {
         text: text.to_owned(),
         content: vec![LeafContent::Text {
@@ -18,6 +22,7 @@ pub(super) fn prompt(text: &str, route: PromptRoute, id: Option<&str>) -> Prompt
         route,
         message_id: id.map(str::to_owned),
         turn_context: None,
+        read_only: false,
     }
 }
 
@@ -26,9 +31,8 @@ pub(super) fn phase(manager: &ChatManager, id: &str) -> Option<PromptPhase> {
 }
 
 pub(super) async fn settle(watch: PromptWatch) -> PromptPhase {
-    tokio::time::timeout(Duration::from_secs(2), watch.settled())
-        .await
-        .expect("the prompt settles")
+    let settled = tokio::time::timeout(Duration::from_secs(2), watch.settled());
+    settled.await.expect("the prompt settles")
 }
 
 pub(super) fn held(admission: PromptAdmission) -> (String, PromptWatch) {

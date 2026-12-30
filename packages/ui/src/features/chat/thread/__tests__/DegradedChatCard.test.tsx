@@ -19,6 +19,8 @@ vi.mock('@/lib/api/chats', () => ({
   archiveChat: vi.fn(async () => undefined),
   discardChat: vi.fn(async () => undefined),
 }));
+const readClaudeChats = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/disk', () => ({ readClaudeChats }));
 vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideChatScope: () => app.sideChat }));
 vi.mock('@/features/side-chat/discard-side-chat', () => ({ discardSideChat: app.discardSideChat }));
 vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threadListItem: { delete: app.deleteItem } }) }));
@@ -29,6 +31,8 @@ vi.mock('@/features/sessions/runtime/archive-confirm-bridge', () => ({
 
 import { useConfirmBridge } from '@/lib/confirm-bridge';
 import * as api from '@/lib/api/chats';
+import { useSettingsStore } from '@/store/settings';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { DegradedChatCard } from '../DegradedChatCard';
 
 beforeEach(() => {
@@ -57,13 +61,18 @@ it.each([null, {}])('shows nothing for a healthy chat (%j)', (chat) => {
 const WORKTREE = { worktreeMissing: true, worktreePath: '/repo/.worktrees/feat-x' };
 const IN_WORKTREE = ['Recreate worktree', 'Continue in project root', 'Delete chat'];
 it.each<[string[], Partial<Chat>, string[], string]>([
-  [['Transcript deleted'], { transcriptMissing: true }, ['Continue here', 'Delete chat'], 'continue in this chat'],
+  [
+    ['Transcript deleted'],
+    { transcriptMissing: true },
+    ['Continue here', 'Delete chat'],
+    'continue here with a fresh session',
+  ],
   [['Worktree deleted'], WORKTREE, IN_WORKTREE, '/repo/.worktrees/feat-x'],
   [
     ['Transcript deleted', 'Worktree deleted'],
     { ...WORKTREE, transcriptMissing: true },
     IN_WORKTREE,
-    'recover the working directory below',
+    'Pick a folder below',
   ],
   [['Worktree deleted'], { ...WORKTREE, directoryMissing: true }, IN_WORKTREE, '/repo/.worktrees/feat-x'],
   [
@@ -94,6 +103,24 @@ it.each([
   await press(action);
   expect(api[call]).toHaveBeenCalledExactlyOnceWith(...args);
 });
+
+it.each([
+  [30, 'Claude deletes a chat 30 days after its last use.', true],
+  [365, 'Claude deletes a chat 1 year after its last use.', true],
+  [36_500, 'Claude deleted this chat before it was told to keep them.', false],
+])(
+  'says why Claude’s chat is gone at %i days, and leads to the choice while it helps',
+  async (keepDays, why, leads) => {
+    readClaudeChats.mockResolvedValue({ keepDays, bytes: null });
+    show({ adapterId: 'claude', transcriptMissing: true });
+    expect(await screen.findByText(why, { exact: false })).toHaveTextContent('you can continue here');
+    expect(actions()).toEqual(['Continue here', ...(leads ? ['Keep chats longer'] : []), 'Delete chat']);
+    if (!leads) return;
+    await press('keep-longer');
+    expect(useSettingsStore.getState().activeTab).toBe('history');
+    expect(useUiPrefs.getState().sidebarView).toBe('settings');
+  },
+);
 
 it('shows why a worktree could not be recreated, and leaves the project root', async () => {
   vi.mocked(api.recreateChatWorktree).mockRejectedValue(new Error('Branch "feat-x" no longer exists'));

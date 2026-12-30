@@ -1,6 +1,7 @@
 /** Commits from Review, and continues a stopped rebase. A finished one closes Review and says so in a notice. */
 import { useEffect, useRef, useState } from 'react';
-import { gitCommit, gitContinueRebase } from '@/lib/api/git';
+import { gitCommit, gitContinueRebase, gitUndoCommit } from '@/lib/api/git';
+import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
 import { announceTreeChange } from './use-tree-signals';
 
@@ -32,6 +33,19 @@ export interface ReviewCommit extends CommitState {
   /** `fileCount` is 0 for a merge that changes nothing. */
   commit: (message: string, treeState: string, fileCount: number) => void;
   continueRebase: (treeState: string) => void;
+}
+
+/** Long enough to read the notice and change one's mind. */
+const UNDO_MS = 10_000;
+
+async function undoCommit(undo: () => Promise<void>) {
+  try {
+    await undo();
+    mfToast.success('Commit undone', { description: 'Its changes are uncommitted again.' });
+  } catch (error) {
+    mfToast.error('Couldn’t undo the commit', { description: errorMessage(error) });
+  }
+  announceTreeChange();
 }
 
 const IDLE: CommitState = { busy: false, conflicts: null, error: null };
@@ -83,8 +97,14 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
     const subject = message.split('\n', 1)[0];
     const title = fileCount ? `Committed ${fileCount} ${fileCount === 1 ? 'file' : 'files'}` : 'Merge finished';
     void attempt(async () => {
-      await gitCommit(port, projectId, message, treeState, checkout);
-      return { toast: () => mfToast.success(title, { description: subject }) };
+      const { commit, canUndo } = await gitCommit(port, projectId, message, treeState, checkout);
+      const undo = {
+        label: 'Undo',
+        onClick: () => void undoCommit(() => gitUndoCommit(port, projectId, commit, checkout)),
+      };
+      const duration = canUndo ? UNDO_MS : undefined;
+      const action = canUndo ? undo : undefined;
+      return { toast: () => mfToast.success(title, { description: subject, action, duration }) };
     }, `Couldn’t commit “${subject}”`);
   }
 

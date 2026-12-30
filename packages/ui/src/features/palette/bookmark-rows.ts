@@ -21,17 +21,19 @@ interface Search {
 export function bookmarkRows(bookmarks: SessionBookmark[], { term, sessions, projects }: Search): SpotlightRow[] {
   const word = term.toLowerCase();
   const every = word === 'bookmarks' || word === 'bookmark';
-  const found = bookmarks.filter(({ excerpt }) => every || excerpt.toLowerCase().includes(word));
   const byId = new Map(sessions.map((session) => [session.remoteId ?? session.id, session]));
+  const found = bookmarks.filter(
+    ({ chatId, excerpt }) => byId.has(chatId) && (every || excerpt.toLowerCase().includes(word)),
+  );
   return (every ? found : found.slice(0, SHOWN)).map(({ chatId, messageId, excerpt, turnTime }) => {
-    const session = byId.get(chatId);
+    const session = byId.get(chatId)!;
     return {
       type: 'bookmark',
       id: `bookmark:${chatId}:${messageId}`,
       testid: `search-palette-bookmark-row-${messageId}`,
       title: excerpt,
       match: term,
-      sub: session && sessionProjectLabel(session, projects),
+      sub: sessionProjectLabel(session, projects),
       tag: turnTime ? dateOf(turnTime) : undefined,
       run: () => void openSessionPlace({ chatId, messageId }),
     };

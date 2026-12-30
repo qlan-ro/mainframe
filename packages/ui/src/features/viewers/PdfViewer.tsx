@@ -18,11 +18,12 @@
  * data-testid="viewer-pdf-fallback" on the open-externally button.
  */
 import { CenteredState } from '@/features/shared/CenteredState';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { TabTool } from '@/features/workspace-tab/TabButtons';
 import { ViewerShell } from './ViewerShell';
 import { formatBytes } from './viewer-status';
+import { KeptFile } from './kept-file';
 import { useNativeFileAction } from './viewer-file-path';
 
 const NOT_IN_A_PDF = 'The system draws PDFs, and Mainframe can’t see into them';
@@ -50,7 +51,7 @@ function base64ToArrayBuffer(b64: string): ArrayBuffer {
 
 export function PdfViewer({ base64, mimeType, path }: PdfViewerProps) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
-  const openFile = useNativeFileAction(path, 'open');
+  const openFile = useNativeFileAction(useContext(KeptFile) ?? path, 'open');
 
   useEffect(() => {
     if (base64 === null) {

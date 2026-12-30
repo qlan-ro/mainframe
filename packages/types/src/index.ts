@@ -39,6 +39,7 @@ export * from './background-task.js';
 export * from './claude-workflow.js';
 export * from './worktree-setup.js';
 export * from './worktree-offer.js';
+export * from './disk.js';
 export * from './automation.js';
 export * from './automation-domain/index.js';
 export * from './smart-actions/index.js';

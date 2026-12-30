@@ -19,6 +19,7 @@ pub(super) struct NewMessage<'a> {
     pub(super) context: Option<&'a TurnContext>,
     /// Refused where it would have to wait in the queue.
     pub(super) unheld: bool,
+    pub(super) read_only: bool,
 }
 
 impl<'a> NewMessage<'a> {

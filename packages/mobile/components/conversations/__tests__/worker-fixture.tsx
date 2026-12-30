@@ -84,6 +84,8 @@ const defaults = {
   sameName: false,
   /** A second project, with nothing in it. */
   empty: null as string | null,
+  /** Pins and hidden projects as the workers keep them, by project. */
+  places: {} as Record<string, { pinnedAt?: string; hidden?: boolean }>,
   sessions: [] as ReturnType<typeof session>[],
   homeWaits: false,
   proposals: [] as object[],
@@ -92,15 +94,23 @@ const defaults = {
 };
 /** What the two fake workers answer. Reset before each test. */
 export const world = { ...defaults };
-export const fetchWorker = vi.fn(async (url: string, _init: RequestInit) => {
+export const fetchWorker = vi.fn(async (url: string, init: RequestInit) => {
   const { hostname, pathname } = new URL(url);
   const worker = hostname.split('.')[0];
   if (worker === world.offline) throw new Error('offline');
   if (pathname === '/api/projects')
     return ok([
-      { id: `p-${worker}`, name: world.sameName ? 'Garden' : `Garden ${worker}` },
-      ...(world.empty ? [{ id: 'p-empty', name: world.empty }] : []),
+      { id: `p-${worker}`, name: world.sameName ? 'Garden' : `Garden ${worker}`, ...world.places[`p-${worker}`] },
+      ...(world.empty ? [{ id: 'p-empty', name: world.empty, ...world.places['p-empty'] }] : []),
     ]);
+  const placed = /^\/api\/projects\/([^/]+)\/place$/.exec(pathname)?.[1];
+  if (placed) {
+    const { pinned, hidden } = JSON.parse(String(init.body)) as { pinned?: boolean; hidden?: boolean };
+    const { [placed]: before } = world.places;
+    const pinnedAt = pinned === undefined ? before?.pinnedAt : pinned ? '2026-12-20T10:00:00Z' : undefined;
+    world.places = { ...world.places, [placed]: { pinnedAt, hidden: hidden ?? before?.hidden } };
+    return ok(null);
+  }
   if (pathname === '/api/my-work')
     return ok({ bots: [{ id: 'aide', name: 'Aide', coordinator: true, chatId: 'aide' }] });
   if (pathname === '/api/projects/p-empty/bots') return ok({ bots: [] });

@@ -50,6 +50,7 @@ impl ChatManager {
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
         self.admit_message(chat_id)?;
+        let message = self.unheld_by_another_rule(chat_id, message);
         if !plan_restart
             && let Some(queued_id) = self
                 .enqueue_when_reserved(
@@ -63,6 +64,7 @@ impl ChatManager {
         {
             return Ok(Some(queued_id));
         }
+        self.keep_read_only(chat_id, message.read_only).await?;
         let Some((live, handoff)) = self.prepare_send(chat_id, content, attachment_ids).await?
         else {
             if plan_restart {

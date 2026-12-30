@@ -21,7 +21,7 @@ const grant = vi.hoisted(() => ({ confirm: vi.fn(async (_id: string) => undefine
 vi.mock('../../../project-workers/workspace-access', () => ({ confirmWorkspaceGrant: grant.confirm }));
 
 const PLAIN: PromptExtensions = { delivery: [], attachmentIds: false, turnContext: false, fileReference: false };
-const EVERYTHING: PromptSendMeta = { attachmentIds: ['a1'], delivery: 'steer' };
+const EVERYTHING: PromptSendMeta = { attachmentIds: ['a1'], delivery: 'steer', readOnly: true };
 it.each<[string, PromptExtensions, PromptSendMeta, object]>([
   [
     'all of it, a Steer as steer_only, to a Mainframe daemon',

@@ -231,6 +231,8 @@ fn project(id: &str, path: &str, parent: Option<&str>) -> Project {
         parent_project_id: Some(parent.map(str::to_string)),
         available: None,
         git: None,
+        pinned_at: None,
+        hidden: false,
     }
 }
 

@@ -60,6 +60,7 @@ struct PendingConfig {
     /// chat that really has the tools.
     orchestration_prompt: Option<String>,
     only_these_tools: bool,
+    read_only: bool,
 }
 
 /// Kept apart from `CodexSessionState`, which is locked while the sink reads the session back.
@@ -84,6 +85,7 @@ impl Default for PendingConfig {
             no_persistence: false,
             orchestration_prompt: None,
             only_these_tools: false,
+            read_only: false,
         }
     }
 }

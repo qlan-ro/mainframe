@@ -6,7 +6,9 @@ import { useSettingsStore, type SettingsTab } from '@/store/settings';
 import { needsWorkerValues, SETTINGS_TABS } from './settings-tabs';
 import { SettingsContent } from './SettingsContent';
 import { matches, topics, SearchRows } from './settings-search';
+import { SPACE_KEYWORDS, WorktreeSpaceRow } from '@/features/disk/WorktreeSpaceRow';
 import { HistoryCleanup } from './panes/general/HistoryCleanup';
+import { CLAUDE_CHATS_KEYWORDS, ClaudeChatsSettings } from './panes/general/ClaudeChatsSettings';
 import { HistoryReleaseSettings } from './panes/general/HistoryReleaseSettings';
 import { IdleCompactionSettings } from './panes/general/IdleCompactionSettings';
 import { WorktreeDirectorySettings } from './panes/general/WorktreeDirectorySettings';
@@ -26,6 +28,8 @@ function HistoryResults({ query, port }: SearchProps) {
           <WorktreeDirectorySettings port={port} />
         </div>
       )}
+      {matches(query, page, SPACE_KEYWORDS) && <WorktreeSpaceRow port={port} />}
+      {matches(query, page, CLAUDE_CHATS_KEYWORDS) && <ClaudeChatsSettings port={port} />}
       <IdleCompactionSettings port={port} />
       <HistoryReleaseSettings port={port} />
       <HistoryCleanup port={port} />

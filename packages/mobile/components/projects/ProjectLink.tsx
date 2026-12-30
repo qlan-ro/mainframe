@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Eye, EyeOff, Pin, PinOff } from 'lucide-react-native';
-import { OTHER, type ProjectGroup } from '../../lib/project-groups';
-import { useProjectPlaces } from '../../store/project-places';
+import type { ProjectGroup } from '../../lib/project-groups';
+import { placeProject } from '../../lib/place-project';
 import { useTrayTheme } from '../chat/activity/ComposerTray';
 import { FadingName } from '../ui/fading-name';
 import { Menu } from '../ui/menu';
@@ -17,16 +17,14 @@ function offlineNote({ targets, rows }: ProjectGroup) {
 
 /** A project's name: a tap opens it, holding it pins or hides it. */
 export function ProjectLink({ group, select }: { group: ProjectGroup; select: (key: string) => void }) {
-  const { key, name } = group;
+  const { key, name, hidden } = group;
+  const pinned = group.pinnedAt !== undefined;
   const [held, setHeld] = useState(false);
-  const pinned = useProjectPlaces((s) => s.pinned.includes(key));
-  const hidden = useProjectPlaces((s) => s.hidden.includes(key));
-  const toggle = useProjectPlaces((s) => s.toggle);
   const t = useTrayTheme();
   const icon = { size: 18, color: t.text3 };
   const [PinIcon, HideIcon] = [pinned ? PinOff : Pin, hidden ? Eye : EyeOff];
   const note = [group.shared.length > 0 && 'Shared', offlineNote(group)].filter(Boolean).join(' · ');
-  const hold = key === OTHER ? undefined : () => setHeld(true);
+  const hold = group.targets.length === 0 ? undefined : () => setHeld(true);
   return (
     <>
       <Pressable
@@ -58,11 +56,15 @@ export function ProjectLink({ group, select }: { group: ProjectGroup; select: (k
           </View>
         }
         rows={[
-          { label: pinned ? 'Unpin' : 'Pin', icon: <PinIcon {...icon} />, onPress: () => toggle(key, 'pinned') },
+          {
+            label: pinned ? 'Unpin' : 'Pin',
+            icon: <PinIcon {...icon} />,
+            onPress: () => void placeProject(group, { pinned: !pinned }),
+          },
           {
             label: hidden ? 'Show in the list' : 'Hide',
             icon: <HideIcon {...icon} />,
-            onPress: () => toggle(key, 'hidden'),
+            onPress: () => void placeProject(group, { hidden: !hidden }),
           },
         ]}
       />

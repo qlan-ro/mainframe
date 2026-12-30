@@ -74,6 +74,7 @@ export function promptRequest(
     ...(meta.attachmentIds?.length && { attachmentIds: meta.attachmentIds }),
     ...(delivery && { delivery }),
     ...(turnContext && { turnContext }),
+    ...(meta.readOnly && { readOnly: true }),
   };
   return {
     sessionId,

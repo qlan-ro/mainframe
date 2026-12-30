@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { getHost } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
-import { fileNameFor, saveToDownloads } from '../save-to-downloads';
+import { copyAsFile, fileNameFor, saveToDownloads } from '../take-out';
 
 const { fs } = getHost();
 const page = { title: 'Load test, 500 users', ending: '.html', content: () => '<p>2.1</p>' };
@@ -40,4 +40,15 @@ it('gives up at once on any other failure and says why', async () => {
   await saveToDownloads(page);
   expect(save).toHaveBeenCalledOnce();
   expect(told).toHaveBeenCalledWith('Couldn’t save the file', { description: 'No space left on device' });
+});
+
+it('copies the page as a file under its title', async () => {
+  const copy = vi.spyOn(fs, 'copyFile').mockResolvedValueOnce().mockRejectedValue('No space left on device');
+  const told = vi.spyOn(mfToast, 'success');
+  const failed = vi.spyOn(mfToast, 'error');
+  await copyAsFile({ ...page, title: 'May/June' });
+  expect(copy).toHaveBeenCalledWith('May-June.html', '<p>2.1</p>');
+  expect(told).toHaveBeenCalledWith(expect.any(String), { description: 'May-June.html' });
+  await copyAsFile(page);
+  expect(failed).toHaveBeenCalledWith('Couldn’t copy the file', { description: 'No space left on device' });
 });

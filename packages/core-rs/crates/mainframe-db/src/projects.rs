@@ -15,7 +15,8 @@ fn project_select() -> String {
     format!(
         "SELECT projects.id AS id, name, {EFFECTIVE_PATH_SQL} AS effectivePath, kind, \
          created_at AS createdAt, last_opened_at AS lastOpenedAt, \
-         parent_project_id AS parentProjectId FROM projects"
+         parent_project_id AS parentProjectId, \
+         pinned_at AS pinnedAt, hidden FROM projects"
     )
 }
 
@@ -36,6 +37,8 @@ fn row_to_project(row: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
         parent_project_id: Some(row.get::<_, Option<String>>("parentProjectId")?),
         available: None,
         git: None,
+        pinned_at: row.get("pinnedAt")?,
+        hidden: row.get("hidden")?,
     })
 }
 
@@ -43,6 +46,22 @@ impl ProjectsRepository {
     pub fn rename(&self, id: &str, name: &str) -> Result<(), DbError> {
         self.db
             .execute("UPDATE projects SET name=?1 WHERE id=?2", [name, id])?;
+        Ok(())
+    }
+
+    /// Pins or hides it as asked. What isn't given stays, and a pinned project keeps its turn.
+    pub fn set_place(
+        &self,
+        id: &str,
+        pinned: Option<bool>,
+        hidden: Option<bool>,
+    ) -> Result<(), DbError> {
+        self.db.execute(
+            "UPDATE projects SET hidden = COALESCE(?2, hidden), pinned_at = CASE ?3
+                WHEN 1 THEN COALESCE(pinned_at, ?4) WHEN 0 THEN NULL ELSE pinned_at END
+             WHERE id = ?1",
+            rusqlite::params![id, hidden, pinned, now_iso8601()],
+        )?;
         Ok(())
     }
 
@@ -133,6 +152,8 @@ impl ProjectsRepository {
             parent_project_id: Some(None),
             available: None,
             git: None,
+            pinned_at: None,
+            hidden: false,
         })
     }
 

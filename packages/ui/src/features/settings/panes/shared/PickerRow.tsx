@@ -5,6 +5,8 @@ import { SettingRow } from './SettingRow';
 interface PickerRowProps<T extends string> {
   label: string;
   description?: string;
+  /** Shown in place of the chosen option's description. */
+  line?: string;
   options: readonly { id: T; label: string; description?: string }[];
   current: T;
   prefix: string;
@@ -14,13 +16,13 @@ interface PickerRowProps<T extends string> {
 }
 
 export function PickerRow<T extends string>(props: PickerRowProps<T>) {
-  const { label, description, options, current, prefix, disabled, error, onSelect } = props;
+  const { label, description, line, options, current, prefix, disabled, error, onSelect } = props;
   const id = useId();
   const selected = options.find((item) => item.id === current);
   return (
     <SettingRow
       label={label}
-      description={selected?.description ?? description}
+      description={line ?? selected?.description ?? description}
       descriptionId={id}
       keywords={[description, ...options.flatMap((item) => [item.label, item.description])].join(' ')}
       error={error}

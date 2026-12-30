@@ -7,7 +7,6 @@ const MOST_COPIES = 100;
 
 /** `title` as a name every file system takes. */
 export function fileNameFor(title: string): string {
-  // eslint-disable-next-line no-control-regex
   const allowed = title.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, '-').replace(/^[.\s]+|[.\s]+$/g, '');
   const encoder = new TextEncoder();
   let name = '';
@@ -33,18 +32,28 @@ async function saveAsNew(name: string, ending: string, content: string): Promise
   }
 }
 
-export interface SavedPage {
+export interface PageFile {
   title: string;
   /** With its dot: ".html". */
   ending: string;
   content: () => string | Promise<string>;
 }
 
-export async function saveToDownloads({ title, ending, content }: SavedPage): Promise<void> {
+export async function saveToDownloads({ title, ending, content }: PageFile): Promise<void> {
   try {
     const file = await saveAsNew(fileNameFor(title), ending, await content());
     mfToast.success('Saved to your Downloads folder', { description: file });
   } catch (error) {
     mfToast.error('Couldn’t save the file', { description: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+export async function copyAsFile({ title, ending, content }: PageFile): Promise<void> {
+  const file = `${fileNameFor(title)}${ending}`;
+  try {
+    await getHost().fs.copyFile(file, await content());
+    mfToast.success('Copied the file', { description: file });
+  } catch (error) {
+    mfToast.error('Couldn’t copy the file', { description: error instanceof Error ? error.message : String(error) });
   }
 }

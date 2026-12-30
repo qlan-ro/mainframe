@@ -21,7 +21,7 @@ impl DaemonEvent {
             Self::WorktreeSetup(update) => Some(&update.chat_id),
             Self::Error { chat_id, .. } => chat_id.as_deref(),
             Self::ComputerUpdated(update) => update.chat_id.as_deref(),
-            Self::LaunchPortTimeout(_) | Self::LaunchPage(_) => None,
+            Self::LaunchPortTimeout(_) | Self::LaunchPage(_) | Self::ProjectChanged { .. } => None,
             Self::LaunchTunnel { .. } | Self::LaunchTunnelFailed { .. } => None,
             Self::ProviderCliUpdated { .. } | Self::ProviderSetupUpdated { .. } => None,
             Self::ConnectionReady { .. }
@@ -44,7 +44,7 @@ impl DaemonEvent {
             | Self::ArtifactPublished { .. }
             | Self::TunnelStatus { .. }
             | Self::FileChanged { .. }
-            | Self::SubscribeFileAck { .. }
+            | Self::SubscribeFileAck(_)
             | Self::AutomationRunUpdated { .. }
             | Self::AutomationInteractionCreated { .. }
             | Self::AutomationInteractionResolved { .. }

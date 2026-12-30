@@ -11,6 +11,9 @@ export type ProjectGroup = {
   targets: { worker: Worker; projectId: string }[];
   rows: ProjectRow[];
   shared: SharedProject[];
+  /** When the person pinned it. */
+  pinnedAt?: string;
+  hidden: boolean;
   /** When a session or a bot of it was last used. 0 when nothing listed was. */
   usedAt: number;
   /** A worker of this project may have older sessions than the rows show. */
@@ -59,6 +62,7 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
       targets: [],
       rows: [],
       shared: [],
+      hidden: false,
       usedAt: 0,
       hasOlder: false,
     };
@@ -69,11 +73,14 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
   for (const worker of workers) {
     const { projects, bots, sessions, hasOlder } = worker.listing ?? NOTHING;
     const own = new Map(
-      projects.map(({ id, name, cloudProjectId }) => {
+      projects.map(({ id, name, cloudProjectId, pinnedAt, hidden = false }) => {
         const identity = cloudProjectId ?? id;
         const key = keyById.get(identity) ?? keyOf({ id: identity, name });
         keyById.set(identity, key);
         const target = group(key, name);
+        // A pin on any of its workers counts, and one that shows it is enough to list it.
+        target.pinnedAt ??= pinnedAt;
+        target.hidden = hidden && (target.hidden || target.targets.length === 0);
         target.targets.push({ worker, projectId: id });
         return [id, target];
       }),
@@ -104,13 +111,13 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
   return ordered;
 }
 
-/** The assistant, then pinned projects, then the rest, with the hidden ones apart. */
-export function placedGroups(groups: ProjectGroup[], { pinned, hidden }: { pinned: string[]; hidden: string[] }) {
-  const listed = groups.filter(({ key }) => !hidden.includes(key));
-  const rank = ({ key }: ProjectGroup) => (key === PERSONAL ? 0 : pinned.includes(key) ? 1 : 2);
+/** The assistant, then pinned projects in the order of their pins, then the rest, with the hidden ones apart. */
+export function placedGroups(groups: ProjectGroup[]) {
+  const rank = ({ key, pinnedAt }: ProjectGroup) => (key === PERSONAL ? 0 : pinnedAt ? 1 : 2);
+  const listed = groups.filter(({ hidden }) => !hidden);
   return {
-    listed: listed.sort((a, b) => rank(a) - rank(b)),
-    hidden: groups.filter(({ key }) => hidden.includes(key)),
+    listed: listed.sort((a, b) => rank(a) - rank(b) || (a.pinnedAt ?? '').localeCompare(b.pinnedAt ?? '')),
+    hidden: groups.filter(({ hidden }) => hidden),
   };
 }
 

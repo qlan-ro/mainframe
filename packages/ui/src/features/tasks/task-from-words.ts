@@ -1,6 +1,6 @@
 /** Selected words that become a task at once, with Undo. */
-import { fromSession, type SessionPlace } from '@qlan-ro/mainframe-client-core/api/session-link';
-import { deleteTodo } from '@/lib/api/todos';
+import type { SessionPlace } from '@qlan-ro/mainframe-client-core/api/session-link';
+import { deleteTodo, type CreateTodoInput } from '@/lib/api/todos';
 import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
 import { useTodosStore } from './use-todos-store';
@@ -15,15 +15,15 @@ export interface TaskWords {
 }
 
 /** One line, cut between words. The whole text stays in the details when the title doesn't hold it. */
-export function taskFields({ text, from }: TaskWords): { title: string; body: string } {
+export function taskFields({ text, from }: TaskWords): Pick<CreateTodoInput, 'title' | 'body' | 'source'> {
   const whole = text.trim();
   const line = whole.replace(/\s+/g, ' ');
   const cut = line.length > TITLE_LENGTH;
   const short = cut ? `${line.slice(0, TITLE_LENGTH).replace(/\s+\S*$/, '')}…` : line;
-  const source = from && fromSession(from.title?.trim() || 'Untitled session', from);
   return {
     title: short.charAt(0).toUpperCase() + short.slice(1),
-    body: [cut || whole.includes('\n') ? whole : '', source].filter(Boolean).join('\n\n'),
+    body: cut || whole.includes('\n') ? whole : '',
+    ...(from && { source: { ...from, title: from.title?.trim() || 'Untitled session' } }),
   };
 }
 

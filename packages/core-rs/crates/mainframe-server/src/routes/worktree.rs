@@ -5,6 +5,10 @@ mod delete_guard;
 mod delete_target;
 mod delete_text;
 mod setup;
+mod space;
+mod space_review;
+
+pub use space::SpaceReport;
 
 use attach::attach_worktree;
 
@@ -191,6 +195,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/chats/{id}/disable-worktree", post(disable_worktree))
         .route("/api/chats/{id}/fork-worktree", post(fork_worktree))
         .merge(setup::router())
+        .merge(space::router())
         .route("/api/projects/{id}/git/worktrees", get(list_worktrees))
         .route("/api/chats/{id}/attach-worktree", post(attach_worktree))
         .route(

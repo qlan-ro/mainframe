@@ -6,7 +6,7 @@ import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import { sessionStatus, type SessionStatus } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-status';
-import type { Chat, ProjectBot } from '@qlan-ro/mainframe-types';
+import type { Chat, Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import { getActiveServerEpoch, useServersStore, type Server } from '../store/servers';
 import { getToken, normalizeUrl } from './auth';
 import { listedMobileSessions } from './session-list';
@@ -209,7 +209,7 @@ async function part<T>(read: Promise<T>, denied: T): Promise<T | null> {
 }
 
 /** `cloudProjectId` names the shared project this one is a copy of. */
-type ListedProject = { id: string; name: string; cloudProjectId?: string | null };
+type ListedProject = Pick<Project, 'id' | 'name' | 'pinnedAt' | 'hidden'> & { cloudProjectId?: string | null };
 
 export type WorkerListing = {
   projects: ListedProject[];
@@ -223,10 +223,10 @@ export type WorkerListing = {
 async function listProjects(api: ReturnType<typeof createProjectsApi>, known: WorkerListing | undefined) {
   const projects = await api.getProjects(0);
   return Promise.all(
-    projects.map(async ({ id, name }): Promise<ListedProject> => {
+    projects.map(async ({ id, name, pinnedAt, hidden }): Promise<ListedProject> => {
       const last = known?.projects.find((project) => project.id === id)?.cloudProjectId;
       const link = await api.getCloudLink(0, id).catch(() => null);
-      return { id, name, cloudProjectId: link ? link.cloudProjectId : last };
+      return { id, name, pinnedAt, hidden, cloudProjectId: link ? link.cloudProjectId : last };
     }),
   );
 }

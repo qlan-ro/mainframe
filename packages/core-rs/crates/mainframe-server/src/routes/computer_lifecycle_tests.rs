@@ -33,6 +33,7 @@ async fn write(daemon: &Daemon, text: &str) {
         route: PromptRoute::Hold,
         message_id: None,
         turn_context: None,
+        read_only: false,
     };
     let chats = &daemon.client.ctx.chat.chat_manager;
     let sent = chats.submit_prompt(&daemon.chat, submission).await;

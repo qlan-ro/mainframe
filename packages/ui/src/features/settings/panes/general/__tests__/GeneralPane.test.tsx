@@ -13,6 +13,10 @@ import { GeneralPane } from '../GeneralPane';
 const update = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/settings', () => ({ updateGeneralSettings: update }));
 
+vi.mock('@/lib/api/disk', () => ({
+  readClaudeChats: async () => ({ keepDays: 30, bytes: null }),
+  readWorktreeSpace: async () => ({ measuring: false, worktrees: [] }),
+}));
 vi.mock('@/lib/api/update-channel', () => ({ getUpdateChannel: async () => 'stable' }));
 
 /** Holds the next save until the test settles it. */
