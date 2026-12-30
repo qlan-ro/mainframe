@@ -81,10 +81,12 @@ impl AdapterSession for IdleTestSession {
         self.ready.load(Ordering::SeqCst)
     }
     fn turn_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        self.lock_probe.asked("turn_quiescence");
         mainframe_adapter_api::adapter::InputQuiescence::Quiet
     }
 
     fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        self.lock_probe.asked("input_quiescence");
         *self.quiescence.lock_recover()
     }
     fn native_compact(
