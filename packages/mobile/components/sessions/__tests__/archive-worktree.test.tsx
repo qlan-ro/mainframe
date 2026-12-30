@@ -117,6 +117,13 @@ it.each([
   expect(archives()).toEqual(['POST /api/chats/Plans/archive-idle']);
 });
 
+it('says how many linked files stay beyond those it names', async () => {
+  const linkedFiles = Array.from({ length: 9 }, (_, n) => ({ path: `qa/${n}.png`, size: 1 }));
+  await ask({ ...safe, linkedFiles });
+  expect(screen.getAllByText(/^qa\//)).toHaveLength(5);
+  expect(screen.getByText('and 4 more')).toBeVisible();
+});
+
 it('archives and keeps the worktree while the check still runs', async () => {
   const release = worker.hold('GET /api/chats/Plans/archive-check');
   await ask(safe);
