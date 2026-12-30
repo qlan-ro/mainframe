@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use mainframe_types::orchestration::DelegatedTask;
+use mainframe_types::orchestration::{DelegatedTask, TaskRole};
 
 use crate::errors::PortError;
 use crate::ports::{BoxFuture, TaskStore};
@@ -127,7 +127,10 @@ impl TaskStore for FakeTasks {
     ) -> BoxFuture<'a, Result<Option<DelegatedTask>, PortError>> {
         Box::pin(async move {
             self.readable()?;
-            Ok(self.select(|t| t.child_chat_id == child).into_iter().next())
+            Ok(self
+                .select(|t| t.child_chat_id == child && t.role != TaskRole::Session)
+                .into_iter()
+                .next())
         })
     }
 
@@ -154,7 +157,8 @@ impl TaskStore for FakeTasks {
     ) -> BoxFuture<'a, Result<Vec<DelegatedTask>, PortError>> {
         Box::pin(async move {
             self.readable()?;
-            let mut rows = self.select(|t| t.parent_chat_id == parent);
+            let mut rows =
+                self.select(|t| t.parent_chat_id == parent && t.role != TaskRole::Session);
             rows.reverse();
             rows.truncate(limit as usize);
             Ok(rows)
@@ -164,7 +168,22 @@ impl TaskStore for FakeTasks {
     fn nonterminal(&self) -> BoxFuture<'_, Result<Vec<DelegatedTask>, PortError>> {
         Box::pin(async move {
             self.readable()?;
-            Ok(self.select(|t| !t.status.is_terminal()))
+            Ok(self.select(|t| !t.status.is_terminal() && t.role != TaskRole::Session))
+        })
+    }
+
+    fn awaited<'a>(
+        &'a self,
+        parent: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<DelegatedTask>, PortError>> {
+        Box::pin(async move {
+            use mainframe_types::orchestration::TaskDelivery;
+            self.readable()?;
+            let settled = |t: &DelegatedTask| {
+                t.status.is_terminal()
+                    && !matches!(t.delivery, TaskDelivery::Owed | TaskDelivery::Queued)
+            };
+            Ok(self.select(|t| t.parent_chat_id == parent && !settled(t)))
         })
     }
 
@@ -182,7 +201,10 @@ impl TaskStore for FakeTasks {
             let mut n = 0;
             for row in rows.iter_mut().filter(|t| !t.status.is_terminal()) {
                 row.status = TaskStatus::Interrupted;
-                row.delivery = TaskDelivery::Dropped;
+                row.delivery = match row.role {
+                    TaskRole::Session => TaskDelivery::Owed,
+                    _ => TaskDelivery::Dropped,
+                };
                 n += 1;
             }
             Ok(n)

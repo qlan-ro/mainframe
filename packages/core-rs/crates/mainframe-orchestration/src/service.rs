@@ -49,6 +49,8 @@ pub struct OrchestrationService {
     /// idempotency and limit checks before either inserts its task. Trees
     /// topped by different chats never contend.
     pub(crate) tree_locks: KeyedMutex,
+    /// Open reports whose chat already told that it waits for the person.
+    pub(crate) told_waiting: Mutex<HashSet<String>>,
     // A restart or failed delivery must not wake a chat on every update.
     pub(crate) held: Mutex<HashSet<String>>,
     /// The chat whose held messages are being sent (`flush_lock` allows one).
@@ -94,6 +96,7 @@ impl OrchestrationService {
             task_lock: tokio::sync::Mutex::new(()),
             active_children: Mutex::new(HashMap::new()),
             tree_locks: KeyedMutex::default(),
+            told_waiting: Mutex::default(),
             held: Mutex::new(HashSet::new()),
             delivering: Mutex::new(None),
             steer_backoff: crate::steer_backoff::SteerBackoff::default(),

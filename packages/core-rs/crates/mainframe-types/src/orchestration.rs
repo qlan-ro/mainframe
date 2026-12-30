@@ -126,6 +126,8 @@ pub enum TaskRole {
     General,
     /// Drives one Mac app for its parent. Only `computer_run` starts one.
     Computer,
+    /// Not a task: an ordinary chat that owes the chat that started it a report. Never sent to clients.
+    Session,
 }
 
 impl TaskRole {
@@ -139,6 +141,7 @@ impl TaskRole {
             Self::Test => "test",
             Self::General => "general",
             Self::Computer => "computer",
+            Self::Session => "session",
         }
     }
 
@@ -152,6 +155,7 @@ impl TaskRole {
             "test" => Self::Test,
             "general" => Self::General,
             "computer" => Self::Computer,
+            "session" => Self::Session,
             _ => return None,
         })
     }

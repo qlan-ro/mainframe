@@ -14,8 +14,10 @@ const PREVIEW_CHARS: usize = 120;
 pub enum OutboxKind {
     /// A `chat_send` in `queue` (or busy `auto`) mode.
     Send,
-    /// A delegated task's completion owed to its parent.
+    /// A delegated task's or started chat's completion owed to its parent.
     TaskResult { task_id: String },
+    /// A started chat waits for the person: told to the chat that started it.
+    Waiting { task_id: String },
     /// An infrastructure notice (e.g. a queued `Send` dropped at delivery
     /// time), never subject to the ceiling re-check: it reports on a `Send`,
     /// it is not one.
@@ -242,12 +244,19 @@ impl Outbox {
 
     /// Drops one task's delivery wherever it is queued.
     pub(crate) fn drop_task(&self, task_id: &str) {
-        let is_task = |e: &OutboxEntry| match &e.kind {
-            OutboxKind::TaskResult { task_id: id } => id == task_id,
-            OutboxKind::Send | OutboxKind::Notice => false,
-        };
-        let dropped: Vec<OutboxEntry> = self.lock().extract_if(.., |e| is_task(e)).collect();
+        self.drop_kind(
+            |kind| matches!(kind, OutboxKind::TaskResult { task_id: id } if id == task_id),
+        );
+    }
+
+    pub(crate) fn drop_waiting(&self, task_id: &str) -> bool {
+        self.drop_kind(|kind| matches!(kind, OutboxKind::Waiting { task_id: id } if id == task_id))
+    }
+
+    fn drop_kind(&self, matches: impl Fn(&OutboxKind) -> bool) -> bool {
+        let dropped: Vec<OutboxEntry> = self.lock().extract_if(.., |e| matches(&e.kind)).collect();
         self.changed(dropped.iter().map(|e| e.target_chat_id.as_str()));
+        !dropped.is_empty()
     }
 
     /// The user's cancel on a pending agent message. `None` when it is gone,

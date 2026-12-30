@@ -45,7 +45,7 @@ Sent prompts identify the external client in the transcript. A launch can create
 
 ## Hands-free use
 
-`chat_launch` and `chat_send` return as soon as the message is accepted. Call `chat_wait` next: it returns when the chat is idle, waiting for an answer or ended, with the last assistant text and any pending prompt. One call blocks for at most 45 seconds. While `stillWaiting` is true, call again with `timeoutMs` set to `remainingMs`; `waitTimedOut` means the whole budget passed with the chat still working. A client may hold four waits at a time.
+`chat_launch` and `chat_send` return as soon as the message is accepted. Call `chat_wait` next: it returns when the chat is idle, waiting for an answer or ended, with the last assistant text and any pending prompt, so no `chat_read` is needed after it. Chats started from outside Mainframe send no report. One call blocks for at most 45 seconds. While `stillWaiting` is true, call again with `timeoutMs` set to `remainingMs`; `waitTimedOut` means the whole budget passed with the chat still working. A client may hold four waits at a time.
 
 A pending prompt is reported as `pendingPrompt`: its `requestId`, its `kind` (`permission`, `question` or `plan`), the tool, a summary of the request, and the questions with their options for a question. `answerable` says whether this client may answer it.
 

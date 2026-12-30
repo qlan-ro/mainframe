@@ -63,7 +63,7 @@ fn read_tools() -> Vec<Value> {
         ),
         tool(
             "chat_wait",
-            "Block until a chat stops working: it is idle, needs an answer, or has ended. Call after chat_launch or chat_send instead of polling. Returns the last assistant text and any pendingPrompt. One call blocks for under a minute; while stillWaiting is true, call again with timeoutMs set to remainingMs.",
+            "Block until a chat stops working: it is idle, needs an answer, or has ended. Call after chat_launch or chat_send instead of polling. Returns the last assistant text, so no chat_read is needed after it, and any pendingPrompt. One call blocks for under a minute; while stillWaiting is true, call again with timeoutMs set to remainingMs.",
             json!({"chatId":id, "timeoutMs":{"type":"integer","minimum":1000,"maximum":3600000,"default":600000}}),
             &["chatId"],
         ),

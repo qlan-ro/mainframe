@@ -3,7 +3,8 @@
 
 use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::project_bots::{
-    COORDINATOR_INSTRUCTIONS, COORDINATOR_NAME, CoordinatorReplacement, ProjectBot,
+    COORDINATOR_INSTRUCTIONS, COORDINATOR_NAME, CoordinatorReplacement,
+    PERSONAL_ASSISTANT_INSTRUCTIONS, PERSONAL_ASSISTANT_NAME, ProjectBot,
 };
 use mainframe_types::time::now_iso8601;
 use rusqlite::{OptionalExtension, params};
@@ -43,10 +44,7 @@ impl ProjectBotsRepository {
             return Ok(());
         }
         let (name, instructions) = if project_id == NO_PROJECT_ID {
-            (
-                "Personal assistant",
-                "Help the user organize their day. Ask which project they mean before handing off work. Only share the question they chose to send.",
-            )
+            (PERSONAL_ASSISTANT_NAME, PERSONAL_ASSISTANT_INSTRUCTIONS)
         } else {
             (COORDINATOR_NAME, COORDINATOR_INSTRUCTIONS)
         };

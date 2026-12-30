@@ -60,6 +60,21 @@ async fn reports_caller_depth_modes_and_adapters() {
 }
 
 #[tokio::test]
+async fn only_a_chat_without_a_project_is_told_the_projects() {
+    for (project, expected) in [
+        ("p", Value::Null),
+        (NO_PROJECT_ID, json!([{ "id": "p", "name": "Project p" }])),
+    ] {
+        let port = FakePort::new();
+        port.add_chat("caller");
+        port.update("caller", |c| c.project_id = project.into());
+        let (svc, ctx) = service_with(port, "caller");
+        let out = run(&svc, &ctx, json!({})).await.unwrap();
+        assert_eq!(out["projects"], expected);
+    }
+}
+
+#[tokio::test]
 async fn allowed_permission_modes_are_per_adapter_not_one_flat_list() {
     // A Codex caller in `acceptEdits` (effective rank 1, same as
     // `default` on Codex) must see `default` and `acceptEdits` allowed

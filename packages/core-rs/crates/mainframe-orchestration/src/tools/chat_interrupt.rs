@@ -63,6 +63,7 @@ pub(super) async fn run(
         svc.state_of(&target),
         ChatState::Working | ChatState::WaitingForPermission
     ) {
+        svc.close_report(&caller.id, &target.id).await?;
         let cancelled = svc.cascade_stop(&target.id, input.reason.as_deref()).await;
         (svc.port.interrupt(&target.id).await?, cancelled)
     } else if codex {

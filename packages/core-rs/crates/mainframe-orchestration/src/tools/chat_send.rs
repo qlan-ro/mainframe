@@ -15,6 +15,7 @@ use crate::input::{
 use crate::outbox::OutboxKind;
 use crate::policy::check_ceiling;
 use crate::ports::ChatView;
+use crate::reports::reports_to;
 use crate::service::OrchestrationService;
 use crate::state::{AgentMessageKind, ChatState, derive_state, wrap_agent_message};
 
@@ -26,7 +27,8 @@ pub(super) fn definition() -> ToolDef {
             waits for the turn to end. steer hands the message over at once, past anything \
             queued: into the running turn at the next tool boundary, or as a new turn when none \
             runs. The target's permission mode may not exceed the caller's. \
-            A bot's conversation takes no messages from agents.",
+            A bot's conversation takes no messages from agents. reportBack true means the \
+            answer arrives in this chat as a message, as for a chat you started: end your turn.",
         input_schema: object_schema(
             json!({
                 "chatId": id_schema("The chat to send to."),
@@ -99,12 +101,14 @@ pub(super) async fn run(
             ("queued", Some(id))
         }
     };
+    let report_back = reports_to(&target, &caller) && svc.expect_report(&caller, &target).await;
     let after = svc.reread(target).await;
     Ok(json!({
         "chatId": after.id,
         "delivery": delivery,
         "outboxEntryId": entry_id,
         "state": svc.state_of(&after),
+        "reportBack": report_back,
     }))
 }
 

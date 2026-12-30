@@ -8,6 +8,8 @@ mod list;
 mod orchestration;
 mod special;
 mod v111_unread;
+mod v113_started_chats;
+mod v114_assistant_instructions;
 pub(crate) mod v31_segments;
 mod v33_idle_compaction;
 mod v34_external_mcp;

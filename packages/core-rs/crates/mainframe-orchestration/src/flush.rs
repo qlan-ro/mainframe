@@ -99,6 +99,7 @@ impl OrchestrationService {
                 return Flush::default();
             }
         };
+        self.drop_closed_reports(chat_id).await;
         // A steer that settles here is not sent again below.
         let idle = !chat.as_ref().is_some_and(|chat| chat.working);
         self.settle_steers(chat_id, idle).await;
@@ -219,7 +220,8 @@ impl OrchestrationService {
 /// How many of `entries` go out as one message. A notice goes alone: the
 /// transcript shows a message as one notice.
 fn batch_len(entries: &[OutboxEntry]) -> usize {
-    let notice = |entry: &OutboxEntry| entry.kind == OutboxKind::Notice;
+    let notice =
+        |entry: &OutboxEntry| matches!(entry.kind, OutboxKind::Notice | OutboxKind::Waiting { .. });
     entries
         .iter()
         .position(notice)

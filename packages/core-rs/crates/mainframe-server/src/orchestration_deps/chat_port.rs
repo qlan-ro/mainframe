@@ -7,9 +7,9 @@ use mainframe_chat::chat_manager::{ChatManager, SendError};
 use mainframe_orchestration::errors::{ErrorCode, PortError, ToolError};
 use mainframe_orchestration::ports::{
     AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
-    OrchestrationPort, PendingPermissionView, SteerOutcome, SteerReceipt,
+    OrchestrationPort, PendingPermissionView, ProjectView, SteerOutcome, SteerReceipt,
 };
-use mainframe_types::chat::{Chat, ChatMessage, ChatStatus, NO_PROJECT_ID};
+use mainframe_types::chat::{Chat, ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::model_choice::CliDefaults;
 use mainframe_types::orchestration::QueuedTaskResult;
@@ -17,6 +17,8 @@ use tokio::sync::broadcast;
 
 use crate::db::Db;
 
+#[path = "chat_port_projects.rs"]
+mod projects;
 #[path = "chat_port_steer.rs"]
 mod steer;
 #[path = "chat_port_view.rs"]
@@ -118,19 +120,11 @@ impl OrchestrationPort for DaemonOrchestrationPort {
     }
 
     fn project_exists<'a>(&'a self, project_id: &'a str) -> BoxFuture<'a, bool> {
-        Box::pin(async move {
-            if project_id == NO_PROJECT_ID {
-                return true;
-            }
-            let id = project_id.to_string();
-            match self.db.call(move |d| d.projects.get(&id)).await {
-                Ok(project) => project.is_some(),
-                Err(err) => {
-                    tracing::warn!(project_id, error = %err, "failed to read project");
-                    false
-                }
-            }
-        })
+        Box::pin(projects::exists(&self.db, project_id))
+    }
+
+    fn projects(&self) -> BoxFuture<'_, Result<Vec<ProjectView>, PortError>> {
+        Box::pin(projects::list(&self.db))
     }
 
     fn messages<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Vec<ChatMessage>> {
