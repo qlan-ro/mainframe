@@ -1,4 +1,4 @@
-import type { UploadedAttachment } from '@qlan-ro/mainframe-client-core/api/attachments';
+import { attachmentsPath, type UploadedAttachment } from '@qlan-ro/mainframe-client-core/api/attachments';
 import { getActiveDaemonTarget } from './auth';
 
 export interface Picture {
@@ -46,7 +46,7 @@ export async function uploadPicture(
       else reject(new Error(`Picture not uploaded (${xhr.status})`));
     };
     signal.addEventListener('abort', () => xhr.abort());
-    xhr.open('POST', `${baseUrl}/api/chats/${encodeURIComponent(chatId)}/attachments`);
+    xhr.open('POST', `${baseUrl}${attachmentsPath(chatId)}`);
     xhr.setRequestHeader('Content-Type', 'application/json');
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     moved();
