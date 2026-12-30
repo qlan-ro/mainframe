@@ -103,7 +103,7 @@ function ExpandedToolbar(props: ComposerToolbarProps) {
       </View>
       <SteerAction {...props} />
       {touch && contextPercent !== undefined ? <ContextGauge percent={contextPercent} /> : contextUsage}
-      {!steer && !isEditing && props.voiceButton}
+      {!(steer && props.isWorking) && !isEditing && props.voiceButton}
       <View testID="composer-primary-actions">
         <PrimaryAction {...props} />
       </View>

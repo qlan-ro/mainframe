@@ -119,6 +119,7 @@ async fn a_steer_held_by_compaction_goes_out_first_and_waits_for_no_agent() {
     manager.drain_scheduled_queue("c").await.unwrap();
 
     assert_eq!(sent(&session), ["now"]);
+    assert_eq!(waits_for(&manager, "now"), None, "the agent has it");
     let mut writes = 0;
     let mut write = || {
         writes += 1;

@@ -192,6 +192,19 @@ it.each([
   expect(container.querySelector('svg circle:last-child')).toHaveAttribute('stroke', stroke);
 });
 
+it.each([
+  { name: 'stays in an idle chat', isWorking: false, shown: true },
+  { name: 'makes room for Steer and Queue while work runs', isWorking: true, shown: false },
+])('with text typed, the voice button $name', ({ isWorking, shown }) => {
+  const { queryByText } = toolbar({
+    isWorking,
+    hasContent: true,
+    onSteer: vi.fn(),
+    voiceButton: <span>Talk</span>,
+  });
+  expect(Boolean(queryByText('Talk'))).toBe(shown);
+});
+
 it('offers only Queue while running when the adapter cannot steer', () => {
   const { getByRole, queryByTestId } = toolbar({ touch: true, isWorking: true, hasContent: true });
   expect(getByRole('button', { name: 'Queue message' })).toBeEnabled();

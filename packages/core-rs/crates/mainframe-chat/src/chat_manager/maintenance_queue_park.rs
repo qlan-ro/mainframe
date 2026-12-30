@@ -33,13 +33,13 @@ impl ChatShared {
             .collect();
         for row in &mut rows {
             if row.steered.is_some() {
-                let stored = self.queue_stores(chat_id, &row.uuid);
+                let stored = self.stored_delivery(chat_id, &row.uuid);
                 if row.delivery.is_some()
                     || row.pause_reason.is_some()
-                    || (stored && pause.is_some())
+                    || (stored.is_some() && pause.is_some())
                 {
                     row.steered = None;
-                } else if stored {
+                } else if stored == Some(DeliveryState::Pending) {
                     row.pause_reason = Some(self.steer_waits_for(chat_id).to_owned());
                 }
             }
@@ -61,9 +61,13 @@ impl ChatShared {
 
     /// Whether Mainframe's own queue holds `uuid`, rather than the provider.
     pub(crate) fn queue_stores(&self, chat_id: &str, uuid: &str) -> bool {
-        self.deps
-            .idle_queue_list(chat_id)
-            .is_ok_and(|rows| rows.iter().any(|row| row.uuid == uuid))
+        self.stored_delivery(chat_id, uuid).is_some()
+    }
+
+    fn stored_delivery(&self, chat_id: &str, uuid: &str) -> Option<DeliveryState> {
+        let rows = self.deps.idle_queue_list(chat_id).ok()?;
+        let row = rows.into_iter().find(|row| row.uuid == uuid)?;
+        Some(row.delivery)
     }
 
     /// The ref of a row restored from the store.
