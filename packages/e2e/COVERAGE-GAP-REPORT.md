@@ -74,7 +74,7 @@ read in both directions._
 | headless-chat.ts | 0 | 0 |
 | history-paint.ts | 6 | 0 |
 | history-performance-wire.ts | 0 | 0 |
-| history-performance.ts | 13 | 0 |
+| history-performance.ts | 15 | 0 |
 | home.spec.ts | 14 | 0 |
 | layout.spec.ts | 38 | 0 |
 | live-adapter.spec.ts | 1 | 0 |
@@ -114,7 +114,7 @@ read in both directions._
 | setup.ts | 2 | 0 |
 | sidebar-chrome.spec.ts | 17 | 0 |
 | sidebar-view.spec.ts | 35 | 0 |
-| spotlight.spec.ts | 38 | 2 |
+| spotlight.spec.ts | 39 | 2 |
 | stress-matrix.spec.ts | 12 | 0 |
 | tasks-projects.spec.ts | 18 | 0 |
 | tasks.spec.ts | 161 | 7 |
