@@ -217,15 +217,6 @@ test.describe('§spotlight', () => {
     await closePaletteIfOpen(page);
   });
 
-  // TODO(recording/lsp): `@` results come from use-workspace-symbols.ts, which calls
-  // lspClientManager.ensureClient/getWorkspaceSymbols over the daemon's `/lsp/:projectId/:language`
-  // WS proxy — a real typescript-language-server process. Whether that server starts
-  // reliably (and fast enough) under the e2e daemon is unverified; per the shared brief,
-  // documenting + skipping rather than asserting against a maybe-flaky LSP boot. See report.
-  test('`@` symbol row opens the file at the symbol line (needs a running LSP server)', async () => {
-    test.skip(true, 'TODO(app-tauri): needs a verified LSP server under the e2e daemon; see spotlight-report.md');
-  });
-
   test('`#` changes mode row opens the file diff', async () => {
     const { page } = app;
     await openPalette(page);

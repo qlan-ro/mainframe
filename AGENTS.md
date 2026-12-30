@@ -11,7 +11,7 @@ AI development environment for orchestrating coding agents. Use pnpm for TypeScr
 
 ## Working in this repository
 
-- Start from current code. Run `git fetch` and branch from `origin/main`. The root checkout can be hundreds of commits behind, so do not treat its files as current.
+- Start from current code, for a question as much as for a change. Run `git fetch` first. The root checkout can be hundreds of commits behind, so when `HEAD` is behind `origin/main`, answer from `git grep <pattern> origin/main` and `git show origin/main:<path>`, and branch from `origin/main`.
 - Reuse the assigned branch/worktree. Never commit to `main`; check the current branch before committing or running reset, rebase, or force-push.
 - Preserve other sessions' changes. Stage only your own files by name; never restore, discard, or stash changes you did not create.
 - Every PR needs an appropriate changeset, including an empty one for changes without a changelog entry.

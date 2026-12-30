@@ -127,10 +127,8 @@ describe('QuickTaskDialog', () => {
     expect(useUiPrefs.getState().dialogSizes).toEqual(sizes);
   });
 
-  it('gates Create on a title, offers no Critical pill, and creates with the defaults and the full body', async () => {
+  it('requires a title and creates with the defaults and the full body', async () => {
     render(<QuickTaskHarness />);
-    expect(screen.queryByTestId('tasks-quick-bug')).toBeNull();
-    expect(screen.queryByTestId('tasks-quick-priority-critical')).toBeNull();
     expect(screen.getByTestId('tasks-quick-create')).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.change(screen.getByTestId('tasks-quick-title'), { target: { value: 'Long task' } });

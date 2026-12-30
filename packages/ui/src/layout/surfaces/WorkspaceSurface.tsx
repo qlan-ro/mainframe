@@ -53,7 +53,7 @@ function WorkspaceTabBody({ tab, active, visible, scopeKey, projectId }: TabBody
     return (
       <div className="absolute inset-0" hidden={!active}>
         <Suspense fallback={null}>
-          <ArtifactTab target={tab.artifact} tabId={tab.id} />
+          <ArtifactTab target={tab.artifact} tabId={tab.id} visible={active && visible} />
         </Suspense>
       </div>
     );

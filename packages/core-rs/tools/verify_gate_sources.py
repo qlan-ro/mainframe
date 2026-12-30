@@ -5,13 +5,16 @@ import json
 import re
 import tomllib
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
+from verify_gate_files import read_source, resolved, rust_files
 from verify_gate_lexer import mask_code
 
 ATTRS = r'(?:#\s*\[[^\]]*\]\s*)*'
 CFG_TEST = re.compile(r'#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]')
 MODULE = re.compile(ATTRS + r'(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*([;{])')
+MODULE_KEYWORD = re.compile(r'\bmod\s')
 INCLUDE = re.compile(r'\binclude\s*!\s*\(([^)]*)\)')
 PATH = re.compile(r'#\s*\[\s*path\s*=([^\]]+)\]')
 
@@ -33,13 +36,14 @@ def braces(masked: str) -> dict[int, int]:
     return pairs
 
 
+@lru_cache(maxsize=None)
 def test_spans(masked: str, text: str | None = None) -> list[tuple[int, int]]:
-    pairs = braces(masked)
     spans = []
     attrs = list(CFG_TEST.finditer(masked))
     if text is not None:
         pattern = r'#\[cfg\(any\(test,\s*feature\s*=\s*"test-support"\)\)\]'
         attrs.extend(m for m in re.finditer(pattern, text) if masked[m.start()] == '#')
+    pairs = braces(masked) if attrs else {}
     for attr in attrs:
         depth = 0
         for pos in range(attr.end(), len(masked)):
@@ -85,8 +89,8 @@ def module_directory(path: Path) -> Path:
 
 
 def module_targets(path: Path, text: str, masked: str, crate_root: bool = False):
-    pairs = braces(masked)
-    modules = list(MODULE.finditer(masked))
+    modules = list(MODULE.finditer(masked)) if MODULE_KEYWORD.search(masked) else []
+    pairs = braces(masked) if modules else {}
     for match in modules:
         base = path.parent if crate_root else module_directory(path)
         parents = [
@@ -111,7 +115,7 @@ def references(path: Path, text: str, crate_root: bool = False):
     spans = test_spans(masked, text)
     for pos, target in module_targets(path, text, masked, crate_root):
         if target.is_file():
-            yield target.resolve(), in_test_span(spans, pos)
+            yield resolved(target), in_test_span(spans, pos)
     for match in INCLUDE.finditer(masked):
         target = literal_path(text[slice(*match.span(1))])
         if target is not None and (path.parent / target).is_file():
@@ -124,10 +128,10 @@ def integration_test(path: Path) -> bool:
 
 
 def test_only_files(root: Path) -> set[Path]:
-    files = {p.resolve() for p in root.rglob('*.rs')}
+    files = {resolved(p) for p in rust_files(root)}
     incoming = defaultdict(list)
     for owner in files:
-        for target, gated in references(owner, owner.read_text(encoding='utf-8')):
+        for target, gated in references(owner, read_source(owner)):
             incoming[target].append((owner, gated))
 
     def test_only(path: Path, visiting: frozenset[Path]) -> bool:
@@ -171,7 +175,7 @@ def check_integration_sources(crates_dir: Path) -> list[str]:
             if path in registered or not path.is_file():
                 continue
             registered.add(path)
-            text = path.read_text(encoding="utf-8")
+            text = read_source(path)
             pending.extend(target for target, _ in references(path, text, path in roots))
         sources = set((crate / "tests").glob("*.rs"))
         sources.update((crate / "tests").glob("*/main.rs"))

@@ -84,7 +84,7 @@ it('shows the plan and the current step while the agent works', async () => {
   });
   render(<RunTrace runId="run-1" onProgress={onProgress} />);
   expect(await screen.findByRole('img', { name: 'Upcoming' })).toBeInTheDocument();
-  await waitFor(() => expect(onProgress).toHaveBeenCalledWith({ runId: 'run-1', label: 'running · step 1 of 2' }));
+  await waitFor(() => expect(onProgress).toHaveBeenLastCalledWith({ runId: 'run-1', label: 'running · step 1 of 2' }));
 });
 
 it.each<[string, string, Partial<AutomationTimelineEntry>]>([
@@ -184,7 +184,7 @@ it('promises no next steps once the automation was edited during the run', async
   render(<RunTrace runId="run-1" onProgress={onProgress} />);
   expect(await screen.findByTestId('automations-run-step-list-prs')).toBeInTheDocument();
   expect(screen.queryByRole('img', { name: 'Upcoming' })).not.toBeInTheDocument();
-  expect(onProgress).toHaveBeenLastCalledWith({ runId: 'run-1', label: 'running' });
+  await waitFor(() => expect(onProgress).toHaveBeenLastCalledWith({ runId: 'run-1', label: 'running' }));
 });
 
 it('refetches the timeline when a live update patches the open run', async () => {

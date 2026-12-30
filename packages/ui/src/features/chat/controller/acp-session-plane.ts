@@ -42,7 +42,7 @@ export class AcpSessionPlane {
   }));
   private readonly cursorTracker = new ResumeCursorTracker();
   private readonly converter = new TranscriptConverter();
-  private readonly windowConverter = new TranscriptConverter();
+  private windowConverter = new TranscriptConverter();
   private readonly submissions = new PromptSubmissions(() => this.attachment.requireClient().prompts);
   private readonly insertedSends = new InsertedSends({
     shows: (messageId) => this.store.accumulator.hasKey(entityKey('user_message', messageId)),
@@ -234,9 +234,7 @@ export class AcpSessionPlane {
 
   // A completed full stage publishes before reconciling the run state captured in that stage.
   private completeReplay(stage: ReplayStage): void {
-    // Committed before the full-stage-only `publish` early return (todo
-    // #377): a cursor stage's `completeReplay` call is otherwise a no-op
-    // here, and its reply cursor must still land.
+    // A cursor replay still needs its reply cursor committed when publish returns no items.
     this.cursorTracker.commitReplyCursor(stage.replyCursor);
     const items = this.store.publish(stage);
     this.host.dispatch(plansUpdated(this.store));
@@ -281,6 +279,7 @@ export class AcpSessionPlane {
   private refreshWindow(): void {
     const now = () => new Date();
     const away = this.store.isAway;
+    if (!away) this.windowConverter = new TranscriptConverter();
     const messages = away
       ? this.windowConverter.convert(this.store.shown.itemsInOrder, (id) => this.store.firstSeenAtOf(id, now))
       : null;

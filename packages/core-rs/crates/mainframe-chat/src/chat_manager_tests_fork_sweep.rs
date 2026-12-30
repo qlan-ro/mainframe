@@ -32,10 +32,12 @@ async fn removes_a_snapshot_dir_no_chat_references() {
 }
 
 #[tokio::test]
-async fn keeps_a_snapshot_dir_a_pending_fork_still_references() {
+async fn removes_only_unreferenced_snapshots_in_a_mixed_root() {
     let root = tempfile::tempdir().unwrap();
     let kept = root.path().join("kept-1");
-    std::fs::create_dir_all(&kept).unwrap();
+    let orphan = root.path().join("orphan-1");
+    std::fs::create_dir(&kept).unwrap();
+    std::fs::create_dir(&orphan).unwrap();
     let kept_str = kept.to_string_lossy().into_owned();
 
     let mut chat = test_chat("fork-1");
@@ -48,18 +50,45 @@ async fn keeps_a_snapshot_dir_a_pending_fork_still_references() {
     mgr.sweep_unreferenced_fork_snapshots().await;
 
     assert!(kept.exists());
+    assert!(!orphan.exists());
 }
 
-/// A never-pinned installation (the directory doesn't exist yet) is a silent
-/// no-op, not a failure.
 #[tokio::test]
-async fn a_missing_snapshots_root_is_a_no_op() {
+async fn missing_and_empty_roots_skip_the_chat_store() {
     let root = tempfile::tempdir().unwrap();
     let missing_root = root.path().join("never-created");
 
+    for (case, path) in [("missing", missing_root.as_path()), ("empty", root.path())] {
+        let deps = FakeDeps::arc();
+        deps.set_fork_snapshots_dir(&path.to_string_lossy());
+        *deps.store.list_failure.lock().unwrap() = Some("list failed".into());
+        let mgr = ChatManager::new(deps.clone());
+
+        mgr.sweep_unreferenced_fork_snapshots().await;
+
+        assert!(
+            deps.events().is_empty(),
+            "{case} root triggered a storage error"
+        );
+    }
+    assert!(!missing_root.exists());
+}
+
+#[tokio::test]
+async fn a_failed_chat_list_leaves_snapshots_untouched() {
+    let root = tempfile::tempdir().unwrap();
+    let snapshot = root.path().join("snapshot");
+    std::fs::create_dir(&snapshot).unwrap();
     let deps = FakeDeps::arc();
-    deps.set_fork_snapshots_dir(&missing_root.to_string_lossy());
-    let mgr = ChatManager::new(deps);
+    deps.set_fork_snapshots_dir(&root.path().to_string_lossy());
+    *deps.store.list_failure.lock().unwrap() = Some("list failed".into());
+    let mgr = ChatManager::new(deps.clone());
 
     mgr.sweep_unreferenced_fork_snapshots().await;
+
+    assert!(snapshot.exists());
+    assert!(matches!(
+        deps.events().as_slice(),
+        [mainframe_types::events::DaemonEvent::Error { .. }]
+    ));
 }

@@ -28,18 +28,32 @@ The developer's installed Mainframe (`/Applications/Mainframe.app` on macOS, dae
 - A review reads the diff (`gh pr diff`, `git diff`) and runs only the touched tests. Do not create a worktree, install dependencies or rebuild to read a diff. If touched tests must run, use the PR's existing worktree read-only.
 - Do not wait on CI unless your brief asks. No `gh pr checks --watch` and no polling loops.
 
+## Slow commands
+
+Opening a file can take milliseconds on a Mac with endpoint security, so a command that opens thousands of files is slow even when it does little work. Times below come from such a machine under load.
+
+- Run installed tools with `pnpm exec <tool>`, never `npx <tool>`. `npx` takes about 4 seconds to start and `pnpm exec` about 0.2.
+- Put all the test files you need in one `vitest run`. Three component files took 66 seconds together and about 42 each on their own.
+- Format the crate you changed with `cargo fmt -p <crate>` (1 to 5 seconds), not the whole workspace (20 to 33). The commit hook formats staged Rust files anyway.
+- Run a build or test suite in the foreground and set the tool's timeout to its maximum. With the default, the command moves to the background after two minutes and you end up polling for it.
+- When you must wait for something in the background, loop on its condition (`until grep -q 'test result' run.log; do sleep 2; done`), and stop on failure too. A fixed `sleep 300` waits the full time even when the work ends early.
+
 ## Disk and machine load
 
 Other agents build on the same machine, and each worktree's `packages/core-rs/target` takes 0.5 to 11 GB.
 
 - Build only what the task needs. A UI-only change builds no Rust.
 - Never set `CARGO_TARGET_DIR`. See [Rust build constraints](rust-builds.md).
-- Cap Cargo at four jobs (`CARGO_BUILD_JOBS=4`) and build with `CARGO_INCREMENTAL=0`.
+- Cap Cargo at four jobs (`CARGO_BUILD_JOBS=4`) and build with `CARGO_INCREMENTAL=0`. `.claude/settings.json` sets both for Claude Code. In any other agent set them yourself, also when a brief gives you a bare `cargo` command.
 - If you need a daemon and your change has no Rust, run an existing daemon binary as a separate process on its own port and data directory. Do not build one.
 - Check free space (`df -h`) before a Rust build. If it is short, stop and report.
 - Work in the one worktree you were given. Make no extra worktrees or copies.
 - When you finish, delete the `packages/core-rs/target` you created. Keep the worktree until its PR merges or closes, because fix rounds reuse it, then remove it with `git worktree remove`.
 - Keep scratch files in a directory of your own, or name them after your PR or todo (`pr-995-body.md`). Agents sharing a generic `pr-body.md` have posted one PR's description on another. Read the PR body back after you post it.
+
+## Shell
+
+The shell is usually zsh. It drops a command that has an unquoted glob without a match, and a pipe or `$(...)` hides the error, so a search looks empty. Quote globs that belong to the command: `grep -rn name packages --include='*.rs'`. `.claude/settings.json` turns this off for Claude Code only.
 
 ## Evidence
 

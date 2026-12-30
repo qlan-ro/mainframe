@@ -180,43 +180,6 @@ test.describe('§preview — running lifecycle', () => {
     await expect(page.getByTestId('preview-body-running')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-testid^="workspace-tab-stop-"]').first()).toBeVisible();
   });
-
-  // ─── Native-webview-dependent scenarios (no real Tauri webview in Chromium) ───
-
-  test('capturing a screenshot opens the annotation popover (needs native webview.capture)', async () => {
-    test.skip(
-      true,
-      'TODO(tauri-native): host.preview.mount().capture() always rejects under FakeHostBridge ' +
-        '(browser/dev mode), and onCaptureClick only opens the popover inside the resolved .then() ' +
-        '— so the popover is structurally unreachable here. The window.__sandboxStore e2e seeding ' +
-        'hook was intentionally removed (packages/ui/src/store/sandbox.ts), so there is no way to ' +
-        'inject a pendingCapture to open it without native capture support.',
-    );
-  });
-
-  test('region-capture completes and opens the annotation popover (needs native region-select result)', async () => {
-    test.skip(
-      true,
-      'TODO(tauri-native): a dragged region arrives only through handle.onRegionSelect(), which never ' +
-        'fires in browser mode. Real region selection + capture needs the native webview.',
-    );
-  });
-
-  test('clicking an inspected element in the webview reports a pick result', async () => {
-    test.skip(
-      true,
-      'TODO(tauri-native): InspectResult only arrives via handle.onInspect(), which requires a real ' +
-        'native webview delivering pixel-level pick events. Browser mode has no such source.',
-    );
-  });
-
-  test('the preview webview renders the live page and reflects in-webview navigation', async () => {
-    test.skip(
-      true,
-      'TODO(tauri-native): pixels + two-way URL sync (handle.onNavigate) require a real native webview; ' +
-        'FakeHostBridge.preview.mount() has no backing surface to render or navigate.',
-    );
-  });
 });
 
 // ─── §preview — failed config ──────────────────────────────────────────────────

@@ -112,15 +112,12 @@ impl ChatStore for FakeDeps {
         Ok(totals)
     }
     fn chats_list(&self, _project_id: &str) -> Result<Vec<Chat>, SeamError> {
+        self.chats_list_all()
+    }
+    fn chats_list_all(&self) -> Result<Vec<Chat>, SeamError> {
         if let Some(error) = self.store.list_failure.lock_recover().clone() {
             return Err(SeamError::msg(error));
         }
-        Ok({
-            self.store
-                .with_derived_side_chat_ids(self.store.raw_chats())
-        })
-    }
-    fn chats_list_all(&self) -> Result<Vec<Chat>, SeamError> {
         Ok({
             self.store
                 .with_derived_side_chat_ids(self.store.raw_chats())

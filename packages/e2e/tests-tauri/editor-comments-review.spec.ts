@@ -200,8 +200,6 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
       expect(saved()).toBe(TYPED_TEXT.replace('// first', '// firstxyz'));
     });
   }
-
-  test.skip('Go to definition jumps to the symbol and Find all references lists + closes the panel', () => {});
 });
 
 test.describe('§editor-comments-review — submit review to chat', () => {

@@ -3,7 +3,7 @@ import type { LibraryAccess } from '../artifact-library/library-access';
 import { useRead } from './requests';
 
 /** The shared half of the library: folders, artifacts and the reviews waiting for this member. */
-export function useShelf(access: LibraryAccess | null) {
+export function useShelf(access: LibraryAccess | null, visible = true) {
   const api = access?.api;
   const account = access?.account;
   const projectId = access?.project.id;
@@ -28,7 +28,7 @@ export function useShelf(access: LibraryAccess | null) {
         waiting,
       };
     }, [api, membershipId]),
-    true,
+    visible && !!api,
   );
   return {
     ...shelf,

@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import babel from '@rolldown/plugin-babel';
@@ -12,11 +13,13 @@ export default defineConfig({
     },
   },
   test: {
+    maxWorkers: Math.min(4, Math.max(1, availableParallelism() - 1)),
     globals: true,
     env: { NODE_ENV: 'development' },
     // A hook that loads a lazy window compiles it first, which can take over 10 seconds in CI.
     hookTimeout: 60_000,
     exclude: ['node_modules/**', 'dist/**', 'src-tauri/**'],
+    pool: 'threads',
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
@@ -35,7 +38,6 @@ export default defineConfig({
           include: ['src/**/*.test.tsx'],
         },
       },
-      '../client-core/vitest.config.ts',
       {
         extends: true,
         test: {

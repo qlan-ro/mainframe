@@ -20,6 +20,7 @@ import { type DraftEntry, useDrafts } from './use-drafts';
 
 export interface ArtifactLibraryProps {
   projectId: string;
+  visible?: boolean;
   chatId?: string;
   initialDraftId?: string;
   /** The worker holding that draft; the connected one when absent. */
@@ -109,7 +110,7 @@ function useLibrary(props: ArtifactLibraryProps) {
   const { access, open } = useLibraryAccess(projectId);
   const publishBlock = usePublishBlock(projectId);
   const pages = usePages(props, drafts);
-  const shelf = useShelf(pages.page ? open : access);
+  const shelf = useShelf(pages.page ? open : access, props.visible);
   const changed = () => {
     drafts.reload();
     shelf.reload();
