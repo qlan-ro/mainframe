@@ -9,6 +9,7 @@ import { useCloudAccount } from '../../cloud/account';
 import { SharedIssues } from '../../cloud/SharedWork';
 import { bindLocalProject } from '../../cloud/workspace';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
+import { ProjectIssues } from '../../cloud-team/ProjectIssues';
 import { ownerProject, sampleIssue, workspaceAnswer } from '../../cloud-team/__tests__/fixtures';
 import { mine, published, renderHome, share, shares, update } from '../../my-work/__tests__/home-overview-harness';
 
@@ -106,6 +107,34 @@ it('opens the task a teammate finished, and its rows go once its comments are re
   expect(await screen.findByTestId('cloud-issues-comments')).toBeVisible();
   await waitFor(() => expect(screen.queryByText('Olivia finished it')).toBeNull());
   expect(screen.queryByText('Olivia commented on it')).toBeNull();
+});
+
+it('shows a comment that arrives while its task is open, and clears its row', async () => {
+  renderHome();
+  await share({ issues: [sampleIssue] });
+  const comment = {
+    id: 'c-1',
+    issueId: sampleIssue.id,
+    authorId: from.membershipId,
+    body: 'Ready on Friday?',
+    createdAt: sampleIssue.updatedAt,
+  };
+  const comments = vi.spyOn(account().api, 'comments').mockResolvedValueOnce([]).mockResolvedValue([comment]);
+  render(
+    <ProjectIssues
+      api={account().api}
+      project={ownerProject}
+      issues={[sampleIssue]}
+      onChanged={vi.fn()}
+      openIssueId={sampleIssue.id}
+    />,
+  );
+  await waitFor(() => expect(screen.queryByText('Loading comments…')).toBeNull());
+  expect(screen.queryByText('Ready on Friday?')).toBeNull();
+  await update({ notices: [notice({ itemId: sampleIssue.id, kind: 'comment' })], noticesCursor: 4 });
+  expect(await screen.findByText('Ready on Friday?')).toBeVisible();
+  expect(screen.queryByText('Olivia commented on it')).toBeNull();
+  expect(comments).toHaveBeenCalledTimes(2);
 });
 
 it('says so when the session is no longer shared', async () => {

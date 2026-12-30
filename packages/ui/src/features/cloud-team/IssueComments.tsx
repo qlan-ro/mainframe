@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useCloudAccount } from '../cloud/account';
-import { markNoticeRead } from '../cloud/notices';
+import { markNoticeRead, useSavedNotices } from '../cloud/notices';
 import { transientCloudFailure } from '../cloud/transient';
 import { formatCloudError, formatDateTime, nameOrYou } from './cloud-errors';
 import { useReportUnsent, type Unsent } from './unsent';
@@ -22,6 +22,15 @@ interface IssueCommentsProps {
   self: string;
   onChanged: () => void;
   reportUnsent: (unsent: Unsent) => void;
+}
+
+/** The latest comment Cloud told of: a comment doesn't raise the task's revision. It stays the same once its notice is read. */
+function useCommentNews(issueId: string) {
+  const notices = useSavedNotices(useCloudAccount((s) => s.account?.profile.id));
+  const waiting = notices.find(({ kind, itemId }) => kind === 'comment' && itemId === issueId)?.id;
+  const [last, setLast] = useState(waiting);
+  if (waiting !== undefined && waiting !== last) setLast(waiting);
+  return waiting ?? last;
 }
 
 export function IssueComments({
@@ -43,6 +52,7 @@ export function IssueComments({
   const [submitError, setSubmitError] = useState('');
   const requestIdRef = useRef(crypto.randomUUID());
   const mountedRef = useRef(true);
+  const news = useCommentNews(issueId);
   useReportUnsent({ changed: draft.trim() !== '', saving: submitting }, reportUnsent);
 
   useEffect(() => {
@@ -67,7 +77,7 @@ export function IssueComments({
       active = false;
       mountedRef.current = false;
     };
-  }, [api, projectId, issueId, revision, attempt]);
+  }, [api, projectId, issueId, revision, attempt, news]);
 
   async function addComment() {
     const trimmed = draft.trim();
