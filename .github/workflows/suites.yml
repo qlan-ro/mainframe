@@ -247,8 +247,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: System dependencies
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
