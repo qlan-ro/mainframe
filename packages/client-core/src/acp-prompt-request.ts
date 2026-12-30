@@ -46,16 +46,12 @@ function wireTurnContext(context: TurnContext | undefined, extensions: PromptExt
   return context;
 }
 
-/**
- * The wire delivery for a Steer: `steer_only` when offered, so a steer that cannot land comes back
- * refused and is queued in the open instead of held unseen; else `steer`; else none, which holds it.
- */
-export function wireDelivery(
+/** A Steer goes out as `steer` where the daemon offers it, else as none, which holds it. */
+function wireDelivery(
   intent: PromptSendMeta['delivery'],
   offered: readonly PromptDelivery[],
 ): PromptDelivery | undefined {
-  if (intent !== 'steer') return undefined;
-  return (['steer_only', 'steer'] as const).find((delivery) => offered.includes(delivery));
+  return intent === 'steer' && offered.includes('steer') ? 'steer' : undefined;
 }
 
 /** Only the send context the daemon advertised rides the prompt; a plain ACP peer gets text alone. */

@@ -74,6 +74,7 @@ export type BridgeEvent =
       canSend: boolean;
       load: string;
       runState: string;
+      agentsWork?: boolean;
       queuedCount: number;
       hasMessages: boolean;
       contextPercent?: number;
@@ -129,6 +130,7 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return typeof event.chatId === 'string' &&
           typeof event.canSend === 'boolean' &&
           (event.gatePending === undefined || typeof event.gatePending === 'boolean') &&
+          (event.agentsWork === undefined || typeof event.agentsWork === 'boolean') &&
           typeof event.hasMessages === 'boolean' &&
           ['idle', 'loading', 'ready', 'error'].includes(event.load) &&
           ['idle', 'running', 'cancelling', 'error'].includes(event.runState) &&
@@ -184,6 +186,7 @@ export const emptyTranscriptState = {
   load: 'idle',
   canSend: false,
   running: false,
+  agentsWork: false,
   gatePending: false,
   queuedCount: 0,
   hasMessages: false,

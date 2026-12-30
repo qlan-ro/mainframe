@@ -253,7 +253,7 @@ impl OrchestrationPort for DaemonOrchestrationPort {
             self.chats
                 .steer_message(chat_id, text)
                 .await
-                .map_err(|err| PortError::Internal(err.to_string()))
+                .map_err(not_sent)
         })
     }
 

@@ -5,7 +5,7 @@
 //! written then is folded into that turn, which reads as steering. So a queued
 //! prompt waits until the adapter reports [`InputQuiescence::Quiet`], and the
 //! adapter wakes the drain through `SessionSink::on_quiescent` once its work
-//! settles. Steering never consults this.
+//! settles. Steering never consults this, not even from the queue.
 use super::*;
 use mainframe_adapter_api::adapter::InputQuiescence;
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
@@ -62,12 +62,16 @@ impl ChatManager {
         {
             return Ok(None);
         }
-        let priority = queue.iter().position(|input| {
+        let overtakes = |input: &QueuedInput| {
             input.delivery.ready_to_dispatch()
                 && input
-                    .task_result_uuid()
+                    .overtaking_uuid()
                     .is_some_and(|uuid| !self.shared.queue_input_paused(chat_id, Some(uuid)))
-        });
+        };
+        let priority = queue
+            .iter()
+            .position(|input| input.steered && overtakes(input))
+            .or_else(|| queue.iter().position(overtakes));
         let head = priority
             .map(|index| queue.remove(index))
             .or_else(|| queue.into_iter().next());
@@ -75,7 +79,7 @@ impl ChatManager {
             input.delivery.ready_to_dispatch()
                 && !self
                     .shared
-                    .queue_input_paused(chat_id, input.task_result_uuid())
+                    .queue_input_paused(chat_id, input.overtaking_uuid())
                 && !self.shared.maintenance.active(chat_id)
         }))
     }
@@ -89,7 +93,8 @@ impl ChatManager {
 
     /// The dispatch-time recheck: quiet, or released by the user.
     pub(super) fn may_dispatch(&self, chat_id: &str, input: &QueuedInput) -> bool {
-        self.shared.release_forced(chat_id, &input.uuid)
+        input.steered
+            || self.shared.release_forced(chat_id, &input.uuid)
             || self.get_session_for_chat(chat_id).is_none_or(|session| {
                 input_quiescence(session.as_ref(), input) == InputQuiescence::Quiet
             })
@@ -105,7 +110,7 @@ impl ChatManager {
         {
             let provider_idle = self
                 .get_session_for_chat(chat_id)
-                .is_none_or(|s| s.input_quiescence() != InputQuiescence::Busy);
+                .is_none_or(|s| input_quiescence(s.as_ref(), &head) != InputQuiescence::Busy);
             self.note_hold(chat_id, &head.uuid, provider_idle);
         }
         Ok(())
@@ -122,6 +127,10 @@ impl ChatManager {
             return QueueGate::Wait(None);
         }
         if self.shared.release_forced(chat_id, uuid) {
+            return QueueGate::Release;
+        }
+        if input.steered {
+            self.end_hold(chat_id, uuid);
             return QueueGate::Release;
         }
         match input_quiescence(session, input) {
@@ -153,7 +162,7 @@ impl ChatManager {
 }
 
 fn input_quiescence(session: &dyn AdapterSession, input: &QueuedInput) -> InputQuiescence {
-    if input.task_result_title().is_some() {
+    if input.overtaking_uuid().is_some() {
         session.turn_quiescence()
     } else {
         session.input_quiescence()

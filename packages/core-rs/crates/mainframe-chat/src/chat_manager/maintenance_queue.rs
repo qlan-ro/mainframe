@@ -137,7 +137,7 @@ impl ChatManager {
         if self.shared.maintenance.active(chat_id)
             || self
                 .shared
-                .queue_input_paused(chat_id, input.task_result_uuid())
+                .queue_input_paused(chat_id, input.overtaking_uuid())
             || self.pause_if_read_only(chat_id)?
         {
             return Ok(Some(Drained::Done));

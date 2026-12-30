@@ -8,7 +8,6 @@ import {
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { PromptOutcome } from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
 import type { ChatActionHost } from '../chat-actions';
-import { MAINFRAME_PROMPTS } from './acp-test-kit';
 
 export const CHAT = 'chat-1';
 export const PORT = 31415;
@@ -48,7 +47,6 @@ export function makeHost(
     },
     load: () => Promise.resolve(),
     sendPrompt,
-    promptExtensions: () => MAINFRAME_PROMPTS,
     showsQueue: () => opts.showsQueue ?? true,
     sendInserted: vi.fn(),
     announceUserSend: vi.fn(),

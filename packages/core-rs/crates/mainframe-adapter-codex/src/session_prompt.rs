@@ -77,7 +77,7 @@ impl CodexSession {
                 Some(before_write),
             )
             .await;
-        let _: TurnStartResult = de(result.map_err(|failure| match failure {
+        let started: TurnStartResult = de(result.map_err(|failure| match failure {
             crate::jsonrpc::RpcFailure::Rejected(error) => {
                 let mut state = self.state.lock_recover();
                 state.turn_start_pending = false;
@@ -88,6 +88,11 @@ impl CodexSession {
             }
             crate::jsonrpc::RpcFailure::Unconfirmed(error) => AdapterError::Message(error.0),
         })?)?;
+        // A steer can come before `turn/started` does.
+        let mut state = self.state.lock_recover();
+        if state.turn_start_pending {
+            state.current_turn_id = Some(started.turn.id);
+        }
         Ok(())
     }
 

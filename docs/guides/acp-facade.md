@@ -218,10 +218,10 @@ The agent reads the blocks as one text, in order. Adjacent `text` blocks join wi
   "delivery": "hold" } }
 ```
 
-`delivery` says what happens while a turn runs:
+`delivery` says what happens while a turn or background agents run:
 
-- `hold`, the default, waits for the running turn to end and starts the next one.
-- `steer` folds the prompt into the running turn. With no turn running, or when the agent certainly did not take it, the prompt is held instead.
+- `hold`, the default, waits for the running turn and its background agents to end and starts the next turn.
+- `steer` hands the prompt to the agent at once, past the prompts `hold` queued. It folds into the running turn. With no turn running it starts one, and background agents go on working. While Mainframe compacts the session the prompt waits, and goes out first when that ends. An agent that cannot be steered gets it as `hold` does.
 - `steer_only` folds the prompt into the running turn or refuses it.
 
 A prompt that runs a built-in, or a skill the daemon selects for Codex (see [Slash commands](#slash-commands)), starts a turn of its own and never joins a running one: `steer` holds it as `hold` does, and `steer_only` refuses it with `-31001` and `neverDelivered: true`, whether or not a turn is running. `initialize` lists the modes in `capabilities.session.prompt._meta["_mainframe.dev"]`. When the daemon cannot tell whether the agent received a steer, it refuses the prompt instead of sending it twice. A steer Claude has not read yet keeps its reply waiting, and `queue_state` lists it with `"steered": true`. If Claude's process ends before reading it, the steer may be lost with the process: the prompt gets `-31001` without `neverDelivered`, or `-32800` when a cancel or close withdrew it first, and its message leaves the conversation. The daemon never sends it again by itself. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.

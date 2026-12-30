@@ -23,18 +23,7 @@ vi.mock('../../../project-workers/workspace-access', () => ({ confirmWorkspaceGr
 const PLAIN: PromptExtensions = { delivery: [], attachmentIds: false, turnContext: false, fileReference: false };
 const EVERYTHING: PromptSendMeta = { attachmentIds: ['a1'], delivery: 'steer', readOnly: true };
 it.each<[string, PromptExtensions, PromptSendMeta, object]>([
-  [
-    'all of it, a Steer as steer_only, to a Mainframe daemon',
-    MAINFRAME_PROMPTS,
-    EVERYTHING,
-    { ...EVERYTHING, delivery: 'steer_only' },
-  ],
-  [
-    'a Steer as steer where steer_only is not offered',
-    { ...PLAIN, delivery: ['hold', 'steer'] },
-    { delivery: 'steer' },
-    { delivery: 'steer' },
-  ],
+  ['all of it to a Mainframe daemon', MAINFRAME_PROMPTS, EVERYTHING, EVERYTHING],
   ['text alone to a plain peer', PLAIN, { delivery: 'steer' }, {}],
 ])('writes a prompt under its key with %s', async (_name, extensions, meta, sent) => {
   const { client, plane } = planeRig();

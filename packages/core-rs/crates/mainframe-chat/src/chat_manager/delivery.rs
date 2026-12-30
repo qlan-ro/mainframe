@@ -20,6 +20,8 @@ pub(super) struct NewMessage<'a> {
     /// Refused where it would have to wait in the queue.
     pub(super) unheld: bool,
     pub(super) read_only: bool,
+    /// Goes to the agent ahead of the queue, whatever its background agents do.
+    pub(super) steered: bool,
 }
 
 impl<'a> NewMessage<'a> {

@@ -261,6 +261,8 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
       chatId: string;
       load: 'idle' | 'loading' | 'ready' | 'error';
       runState: 'idle' | 'running' | 'cancelling' | 'error';
+      /** Background agents work: with no turn running, they hold a queued message. */
+      agentsWork: boolean;
       queuedCount: number;
       hasMessages: boolean;
       contextPercent?: number;

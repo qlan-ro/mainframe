@@ -11,7 +11,6 @@ export {
   FileReferenceNotHonored,
   TurnContextTooLarge,
   promptRequest,
-  wireDelivery,
 } from './acp-prompt-request';
 export { fitTurnContext, turnContextBytes, utf8Bytes, type ContextPart } from './turn-context-budget';
 export { RpcError } from './acp-rpc-error';

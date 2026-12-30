@@ -60,8 +60,8 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   return <ExpandedToolbar {...props} />;
 }
 
-const canSteer = ({ onSteer, isEditing, isWorking, hasContent, isSending }: ComposerToolbarProps) =>
-  Boolean(onSteer && !isEditing && isWorking && hasContent && !isSending);
+const canSteer = ({ onSteer, isEditing, hasContent, isSending }: ComposerToolbarProps) =>
+  Boolean(onSteer && !isEditing && hasContent && !isSending);
 
 function SteerAction(props: ComposerToolbarProps) {
   if (!canSteer(props)) return null;
@@ -148,6 +148,7 @@ function PrimaryAction({
   hasContent,
   isEditing,
   onSend,
+  onSteer,
   sendDisabled,
   isWorking,
   isStopping,
@@ -167,7 +168,7 @@ function PrimaryAction({
     <Pressable
       testID="composer-send"
       accessibilityRole="button"
-      accessibilityLabel={isEditing ? 'Save edit' : isWorking ? 'Queue message' : 'Send message'}
+      accessibilityLabel={isEditing ? 'Save edit' : isWorking || onSteer ? 'Queue message' : 'Send message'}
       hitSlop={touch ? 0 : 6}
       onPress={onSend}
       disabled={disabled}
