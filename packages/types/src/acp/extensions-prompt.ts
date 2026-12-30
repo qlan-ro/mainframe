@@ -54,6 +54,7 @@ export type RemoteSpecialist = z.infer<typeof RemoteSpecialistSchema>;
  * the ones stored on the worker on that turn. `fileReference` has its own limit. Both reach a private
  * consult too, never a shared bot. `remoteSpecialists` goes to a coordinator, whose worker keeps the last
  * list for `handoff_propose`; it doesn't count against the limit.
+ * `spoken` tells the agent that the person spoke the message and hears the answer.
  */
 export const TurnContextSchema = z
   .object({
@@ -63,6 +64,7 @@ export const TurnContextSchema = z
     projectInstructions: z.string().optional(),
     fileReference: FileReferenceSchema.optional(),
     remoteSpecialists: z.array(RemoteSpecialistSchema).optional(),
+    spoken: z.boolean().optional(),
   })
   .loose();
 export type TurnContext = z.infer<typeof TurnContextSchema>;

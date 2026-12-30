@@ -95,6 +95,7 @@ plan feedback use at least 16 CSS pixels to avoid WebKit focus zoom.
 - The microphone dictates into the draft. Live takes the empty Send slot while idle. Captions and elapsed time occupy the empty field until the person types. The lines in the microphone's place follow the input level and stay still under reduced motion. Say Listening whenever the microphone is on, also while the agent works or speaks. After five quiet seconds say No sound and name the input. End Live before starting dictation so only one mode captures speech. Leaving the chat while voice is on moves its controls to a bar of their own.
 - The first use explains what OpenAI receives and that it bills the person. A shared bot’s words wait in the draft until Send.
 - Unsent words go after what the box already holds. Words that may not have arrived can be sent again without a second message.
+- The agent is told that a message was spoken and is read aloud, so it looks up misheard names and answers in a few sentences. The transcript shows only the words.
 - Read aloud is under an agent's reply. It uses the computer's own voice and needs no key.
 
 ## Bot mentions and worker choices

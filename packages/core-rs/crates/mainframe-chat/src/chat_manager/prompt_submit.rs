@@ -199,3 +199,7 @@ mod reference_tests;
 #[cfg(test)]
 #[path = "prompt_submit_context_tests.rs"]
 mod context_tests;
+
+#[cfg(test)]
+#[path = "prompt_submit_spoken_tests.rs"]
+mod spoken_tests;

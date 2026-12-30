@@ -49,6 +49,8 @@ Project instructions and the bot's own instructions, skills and memory apply to 
 
 A turn in an open conversation carries its context in `turnContext`. A consult, an approved proposal and a hand-off from Home start a chat of their own, so their requests carry `projectInstructions` and `projectKnowledge` themselves. The desktop and the phone read both from Cloud just before they send. The desktop adds the notes this person keeps for the project on that device. In a shared project `projectInstructions` is always there, as an empty string when the team has none, so the worker's stored ones don't apply. If Cloud can't be read, nothing is sent. The worker uses both for that turn and never stores them. Together they may hold 32 KB, and the instructions 20,000 characters. There is no field for a memory, and later turns in that chat ignore any memory they receive.
 
+`turnContext.spoken: true` goes with a message the person spoke to live or exact voice, not with dictated text they send themselves. The agent then reads that names may be misheard and that the answer is read aloud. The transcript and the session's name keep the words only. A queued message that lost only this after a restart still goes out. Voice with a shared bot goes through Cloud and doesn't carry it.
+
 Project memory and Home memory stay on the computer they were written on. They go along with turns there and on the person's own servers, never to a project worker. The person's notes for a project do go to a project worker. A temporary chat, an automation run, a delegated task and a shared bot's conversation get none of this, not even the team instructions.
 
 ## Where the coordinator's settings are

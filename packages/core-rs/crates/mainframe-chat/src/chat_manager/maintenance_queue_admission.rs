@@ -151,7 +151,11 @@ impl ChatManager {
         input.steered = typed.steered;
         let message = input.message.clone();
         let uuid = input.uuid.clone();
-        self.hold_queued_context(chat_id, &uuid, context.filter(|_| preamble.private));
+        self.hold_queued_context(
+            chat_id,
+            &uuid,
+            context.filter(|c| preamble.private || c.spoken),
+        );
         if let Err(error) = self.shared.deps.idle_queue_put(chat_id, &input) {
             self.shared.queued_contexts.forget(chat_id, &uuid);
             return Err(error.into());

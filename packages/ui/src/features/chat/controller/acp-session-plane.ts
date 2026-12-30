@@ -143,7 +143,7 @@ export class AcpSessionPlane {
     assertLive(live);
     const { extensions } = this.attachment.requireClient().prompts;
     const chatId = this.host.getChatId();
-    const turnContext = await sendContext(chatId, this.host.getChat?.(), meta.turnContext?.fileReference);
+    const turnContext = await sendContext(chatId, this.host.getChat?.(), meta.turnContext);
     assertLive(live);
     return this.submissions.submit(promptRequest(chatId, text, { ...meta, turnContext }, extensions, key));
   }

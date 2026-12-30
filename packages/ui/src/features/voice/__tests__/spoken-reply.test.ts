@@ -52,6 +52,7 @@ async function listen() {
   await flushMicrotasks();
   return {
     acpClient,
+    ctrl,
     read,
     emit,
     /** The daemon answers a send with the id of the message it inserted. */
@@ -86,6 +87,19 @@ it.each(['message first', 'answer first'] as const)('reads the reply to a spoken
   await vi.waitFor(() => expect(read).toEqual(['The build passed.', 'Two notes need a title.']));
   emit(said('user_message', 'u2', 'typed'), agent('a2', 'Typed answer.'), turn('idle'));
   expect(read).toHaveLength(2);
+});
+
+it('tells the agent that a message was spoken, and only then', async () => {
+  const { acpClient, ctrl, say } = await listen();
+  acpClient.prompts.extensions = { ...acpClient.prompts.extensions, turnContext: true };
+  await say('Make it Monday');
+  void ctrl.sendKeyed('Typed', 'typed-1');
+  await flushMicrotasks();
+  const sent = acpClient.promptCalls.map(({ request }) => [request.prompt, request._meta?.['_mainframe.dev']]);
+  expect(sent).toEqual([
+    [[{ type: 'text', text: 'Make it Monday' }], { turnContext: { spoken: true } }],
+    [[{ type: 'text', text: 'Typed' }], undefined],
+  ]);
 });
 
 it('never reads a subagent, a system line or the text of an error', async () => {

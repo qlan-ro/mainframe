@@ -41,6 +41,9 @@ pub struct TurnContext {
     /// The worker keeps them for its proposals, unlike the rest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_specialists: Option<Vec<RemoteSpecialist>>,
+    /// The person spoke the message and hears the answer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spoken: bool,
 }
 
 // Never prints the text, so a logged prompt cannot leak it.
@@ -110,8 +113,20 @@ pub(crate) fn after_block(text: &str) -> Option<&str> {
     after_close(text.strip_prefix(OPEN)?, "\n", CLOSE)
 }
 
+const SPOKEN_OPEN: &str = "<mainframe-spoken-message>\n";
+const SPOKEN: &str = "The person spoke this message and will hear your answer read aloud. \
+    Speech recognition can get names wrong, such as those of files, functions and products. \
+    Look up what they most likely meant before you act on such a name. Answer in a few short \
+    sentences, without paths, code, lists or tables, and ask at most one question at a time.\n";
+const SPOKEN_CLOSE: &str = "</mainframe-spoken-message>";
+
+/// What follows a leading note about a spoken message, or `None` without one.
+pub(crate) fn after_spoken(text: &str) -> Option<&str> {
+    after_close(text.strip_prefix(SPOKEN_OPEN)?, "\n", SPOKEN_CLOSE)
+}
+
 /// What a turn's provider reads before the typed text: the bot block, the
-/// private block, then the referenced file. Supplied project instructions
+/// private block, the referenced file, then the note on a spoken message. Supplied project instructions
 /// replace the stored ones on every turn of the sender's own bots, a consult
 /// included. A consult also takes the project's knowledge and the file, never
 /// a memory; a shared bot's turn takes none of it.
@@ -138,6 +153,8 @@ pub fn turn_preamble(
         context.and_then(|c| c.render(bot.is_none())),
         own.and_then(|c| c.file_reference.as_ref())
             .map(FileReference::render),
+        own.filter(|c| c.spoken)
+            .map(|_| format!("{SPOKEN_OPEN}{SPOKEN}{SPOKEN_CLOSE}")),
     ]
     .into_iter()
     .flatten()
@@ -152,11 +169,16 @@ fn takes_private_context(instructions: Option<&TurnInstructions>) -> bool {
 }
 
 /// Whether the turn would read something else without `context`, its file
-/// aside, so a queued one must keep it.
+/// aside, so a queued one must keep it. One that lost only the note that it was
+/// spoken still goes out.
 #[must_use]
 pub fn needs_context(instructions: Option<&TurnInstructions>, context: &TurnContext) -> bool {
     if takes_private_context(instructions) {
-        return !context.is_empty();
+        let note = TurnContext {
+            spoken: context.spoken,
+            ..TurnContext::default()
+        };
+        return *context != note;
     }
     let reads = context.project_instructions.is_some() || context.project_knowledge.is_some();
     reads && instructions.is_some_and(|turn| !turn.shared)

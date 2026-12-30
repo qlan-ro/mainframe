@@ -23,14 +23,14 @@ fn private() -> TurnContext {
     }
 }
 
-fn with_context(route: PromptRoute, context: TurnContext) -> PromptSubmission {
+pub(super) fn with_context(route: PromptRoute, context: TurnContext) -> PromptSubmission {
     let mut submission = prompt("next", route, None);
     submission.turn_context = Some(context);
     submission
 }
 
 /// A chat whose first turn is still running, with its fake store at hand.
-async fn busy() -> (Arc<ChatManager>, Arc<FakeDeps>, Arc<IdleTestSession>) {
+pub(super) async fn busy() -> (Arc<ChatManager>, Arc<FakeDeps>, Arc<IdleTestSession>) {
     let (manager, deps, session) = fixture(IdleTestSession::new()).await;
     assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
     manager
