@@ -126,7 +126,7 @@ it('shows Auto without a marker when Claude confirms requested Auto', () => {
   expect(queryByTestId('permission-mode-mismatch')).toBeNull();
 });
 
-it.each([false, true])('routes Steer and Queue message separately (disabled: %s)', (sendDisabled) => {
+it.each([false, true])('steers with Send and queues with the button beside it (disabled: %s)', (sendDisabled) => {
   const onSteer = vi.fn();
   const { getByRole, getByTestId, onSend } = toolbar({
     touch: true,
@@ -137,7 +137,7 @@ it.each([false, true])('routes Steer and Queue message separately (disabled: %s)
   });
   const steer = getByRole('button', { name: 'Steer' });
   const queue = getByRole('button', { name: 'Queue message' });
-  expect(getByTestId('composer-steer')).toBe(steer);
+  expect(getByTestId('composer-send')).toBe(steer);
 
   expect(steer).toHaveProperty('disabled', sendDisabled);
   expect(queue).toHaveProperty('disabled', sendDisabled);
@@ -206,7 +206,16 @@ it.each([
 });
 
 it('offers only Queue while running when the adapter cannot steer', () => {
-  const { getByRole, queryByTestId } = toolbar({ touch: true, isWorking: true, hasContent: true });
+  const { getByRole, queryByRole } = toolbar({ touch: true, isWorking: true, hasContent: true });
   expect(getByRole('button', { name: 'Queue message' })).toBeEnabled();
-  expect(queryByTestId('composer-steer')).toBeNull();
+  expect(queryByRole('button', { name: 'Steer' })).toBeNull();
+});
+
+it('never waits in the queue when only background work is left', () => {
+  const onSteer = vi.fn();
+  const { getByRole, queryByRole, onSend } = toolbar({ touch: true, hasContent: true, onSteer });
+  expect(queryByRole('button', { name: 'Queue message' })).toBeNull();
+  fireEvent.click(getByRole('button', { name: 'Send message' }));
+  expect(onSteer).toHaveBeenCalledOnce();
+  expect(onSend).not.toHaveBeenCalled();
 });

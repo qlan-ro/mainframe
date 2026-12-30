@@ -186,7 +186,7 @@ function MessageBox({ model, onWrote }: { model: ComposerState; onWrote?: () => 
 }
 
 function sendMessage(
-  { editing, issue, tellUploads, chatId, draftKey, voice }: ComposerState,
+  { editing, issue, tellUploads, chatId, draftKey, voice, state }: ComposerState,
   onWrote?: () => void,
 ): React.ComponentProps<typeof Composer>['onSend'] {
   return async (text, images, steer) => {
@@ -197,7 +197,7 @@ function sendMessage(
     }
     onWrote?.();
     // What voice cannot take, it gives back to this chat's draft.
-    if (!images.length && !steer && !isSentAgain(draftKey) && voice.send(text)) return;
+    if (!images.length && !(steer && state.running) && !isSentAgain(draftKey) && voice.send(text)) return;
     voice.expect(text);
     const { key } = sendAs(draftKey, text);
     const { done, ...pictures } = sendPictures(

@@ -22,6 +22,7 @@ interface ComposerToolbarProps {
   onAttach: () => void;
   onOpenSheet: (view: ComposerSheetView) => void;
   onSend: () => void;
+  /** Given, Send joins the running turn, and Queue beside it waits for the turn to end. */
   onSteer?: () => void;
   sendDisabled?: boolean;
   contextPercent?: number;
@@ -42,7 +43,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   if (props.line)
     return (
       <View className="flex-row items-center">
-        <SteerAction {...props} />
+        <QueueAction {...props} />
         {!props.isEditing && props.voiceButton}
         {(props.hasContent || isWorking) && <PrimaryAction {...props} touch />}
       </View>
@@ -63,17 +64,18 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
 const canSteer = ({ onSteer, isEditing, hasContent, isSending }: ComposerToolbarProps) =>
   Boolean(onSteer && !isEditing && hasContent && !isSending);
 
-function SteerAction(props: ComposerToolbarProps) {
-  if (!canSteer(props)) return null;
+function QueueAction(props: ComposerToolbarProps) {
+  if (!canSteer(props) || !props.isWorking) return null;
   return (
     <Pressable
       accessibilityRole="button"
-      testID="composer-steer"
-      onPress={props.onSteer}
+      accessibilityLabel="Queue message"
+      testID="composer-queue"
+      onPress={props.onSend}
       disabled={props.sendDisabled}
       className="min-h-11 min-w-11 items-center justify-center"
     >
-      <Text className="text-mv-text">Steer</Text>
+      <Text className="text-mv-text">Queue</Text>
     </Pressable>
   );
 }
@@ -101,7 +103,7 @@ function ExpandedToolbar(props: ComposerToolbarProps) {
       <View className="flex-1 flex-row items-center">
         <ComposerChip config={props.config} onPress={() => props.onOpenSheet('model')} />
       </View>
-      <SteerAction {...props} />
+      <QueueAction {...props} />
       {touch && contextPercent !== undefined ? <ContextGauge percent={contextPercent} /> : contextUsage}
       {!(steer && props.isWorking) && !isEditing && props.voiceButton}
       <View testID="composer-primary-actions">
@@ -143,17 +145,9 @@ function ContextGauge({ percent }: { percent: number }) {
   );
 }
 
-function PrimaryAction({
-  touch,
-  hasContent,
-  isEditing,
-  onSend,
-  sendDisabled,
-  isWorking,
-  isStopping,
-  onStop,
-  isSending,
-}: ComposerToolbarProps) {
+function PrimaryAction(props: ComposerToolbarProps) {
+  const { touch, hasContent, isEditing, sendDisabled, isWorking, isStopping, onStop, isSending } = props;
+  const steer = canSteer(props);
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const Glyph = isEditing ? Check : ArrowUp;
@@ -167,9 +161,9 @@ function PrimaryAction({
     <Pressable
       testID="composer-send"
       accessibilityRole="button"
-      accessibilityLabel={isEditing ? 'Save edit' : isWorking ? 'Queue message' : 'Send message'}
+      accessibilityLabel={isEditing ? 'Save edit' : isWorking ? (steer ? 'Steer' : 'Queue message') : 'Send message'}
       hitSlop={touch ? 0 : 6}
-      onPress={onSend}
+      onPress={steer ? props.onSteer : props.onSend}
       disabled={disabled}
       className="items-center justify-center"
       style={{
