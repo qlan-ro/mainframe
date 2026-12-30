@@ -1,9 +1,11 @@
 import { FadeLabel } from '@/components/ui/fade-label';
+import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useUnreadStore } from '@/store/unread-store';
 import { isNew, unseenFailure, useReadMarks } from '../sessions/read-marks';
 import { CommandItem, CommandShortcut } from '@/components/ui/command';
+import { formatCompactTime } from '../sessions/compact-time';
 import { SessionRowTrailing } from '../sessions/SessionRowStatus';
 import { sessionStatus } from '../sessions/view-model/session-status';
 import type { SpotlightRow } from './use-spotlight-results';
@@ -17,6 +19,15 @@ function Snippet({ text, term }: { text: string; term: string }) {
       <mark className="rounded-sm bg-warning/20 text-inherit">{text.slice(offset, offset + term.length)}</mark>
       {text.slice(offset + term.length)}
     </>
+  );
+}
+
+function Age({ at }: { at: number }) {
+  const now = useNow();
+  return (
+    <span className="min-w-7 shrink-0 text-right text-meta text-muted-foreground tabular-nums">
+      {formatCompactTime(at, now)}
+    </span>
   );
 }
 
@@ -61,6 +72,7 @@ export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelec
               {row.status ?? row.tag}
             </span>
           )}
+          {!!row.at && <Age at={row.at} />}
           {row.custom && !row.tag && (
             <SessionRowTrailing
               rowKey={row.id}

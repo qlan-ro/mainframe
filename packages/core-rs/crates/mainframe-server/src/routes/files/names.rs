@@ -2,7 +2,8 @@
 
 use super::*;
 
-/// The files whose name or path has `q`, best first. `path` keeps to one folder.
+/// The files whose name or path has `q`, best first. `path` keeps to one folder, and
+/// `viewable=true` adds pictures and PDFs.
 pub(super) async fn search_files(
     State(ctx): State<Arc<AppCtx>>,
     AxPath(id): AxPath<String>,
@@ -21,7 +22,8 @@ pub(super) async fn search_files(
     }
     let limit = parse_limit(qget(&q, "limit"), 50, 200);
     let folder = qget(&q, "path").filter(|path| !matches!(*path, "" | "."));
-    let mut ranked_hits: [Vec<FileHit>; 6] = std::array::from_fn(|_| Vec::new());
+    let viewable = qget(&q, "viewable") == Some("true");
+    let mut ranked_hits: [Vec<FileHit>; RANKS] = std::array::from_fn(|_| Vec::new());
 
     let files = list_files_with_ripgrep(
         &base,
@@ -35,7 +37,7 @@ pub(super) async fn search_files(
         if folder.is_some_and(|folder| !Path::new(&rel).starts_with(folder)) {
             continue;
         }
-        if let Some((rank, hit)) = file_hit(&rel, &query)
+        if let Some((rank, hit)) = file_hit(&rel, &query, viewable)
             && ranked_hits[rank].len() < limit
         {
             ranked_hits[rank].push(hit);

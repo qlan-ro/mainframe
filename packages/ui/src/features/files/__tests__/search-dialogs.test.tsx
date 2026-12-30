@@ -62,7 +62,7 @@ describe('SpotlightPalette', () => {
     expect(screen.queryByText('No matching files')).toBeNull();
     searchFiles.mockResolvedValue([found('App.tsx'), found('src/ui/App.tsx')]);
     await type('A');
-    expect(searchFiles).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'A', 'chat-1');
+    expect(searchFiles).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'A', 'chat-1', { viewable: true });
     expect(rows().map((row) => row.textContent)).toEqual(['App.tsx.', 'App.tsxsrc/ui']);
     fireEvent.click(rows()[1]!);
     expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: 'src/ui/App.tsx', resolved: true });
@@ -116,7 +116,7 @@ it('useFileSearch waits for two characters by default and drops a response that 
   const settle = hold(searchFiles);
   rerender({ q: 'aa' });
   await debounce();
-  expect(searchFiles).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'aa', undefined);
+  expect(searchFiles).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'aa', undefined, { viewable: true });
   expect(result.current.loading).toBe(true);
   rerender({ q: 'a' });
   await debounce();
@@ -167,7 +167,7 @@ describe('the search of Files', () => {
     render(<Find query="foo" folder="src" />);
     await debounce();
     expect(rows()).toEqual(['match-src/foo.ts', 'match-src/sub/foo.ts']);
-    expect(searchFiles.mock.lastCall?.[5]).toBe('src');
+    expect(searchFiles.mock.lastCall?.[4]).toEqual({ path: 'src' });
     expect(searchContent.mock.lastCall?.[3]).toBe('src');
   });
 

@@ -251,7 +251,7 @@ guard with a sensitive-path blocklist and a realpath check.
 | `GET /api/files/external` | Read a file by absolute path, outside any registered project. The folders with the daemon's data and `config.json` get `403`, except the files of chats: `scratch`, `attachments` and `codex-home/generated_images` in the data folder | `?path=` (required), `?encoding=base64` (optional) | File content |
 | `GET /api/projects/{id}/paths/resolve` | Resolve a relative path against the project (or its worktree) root | `?path=` (required), `?chatId=` or `?folder=` | Resolved absolute path |
 | `GET /api/projects/{id}/tree` | Directory tree listing | `?path=` (default `.`), `?chatId=` or `?folder=` | `FsEntry[]` |
-| `GET /api/projects/{id}/search/files` | Search file names within the project | `?q=`, `?limit=` (default 50, cap 200), `?path=` (only inside this folder), `?chatId=` or `?folder=` | `FileHit[]` |
+| `GET /api/projects/{id}/search/files` | Search file names within the project | `?q=`, `?limit=` (default 50, cap 200), `?path=` (only inside this folder), `?viewable=true` (also pictures and PDFs), `?chatId=` or `?folder=` | `FileHit[]` |
 | `GET /api/projects/{id}/files-list` | Flat file listing | `?limit=` (default/cap 5000), `?chatId=` or `?folder=` | File paths |
 | `GET /api/projects/{id}/files` | Read a file's content | `?path=` (required), `?encoding=base64`, `?chatId=` or `?folder=` | File content. For a file kept from the chat's deleted worktree also `kept: true` and `absolutePath`, where the copy is |
 | `PUT /api/projects/{id}/files` | Write a file's content | JSON body `{ path, content, chatId?, folder? }` (not a query param — this route takes the path in the body) | `ok_empty` |

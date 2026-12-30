@@ -89,6 +89,13 @@ describe('file routes', () => {
       data: [],
     },
     {
+      name: 'searchFiles in a folder, pictures included',
+      call: () => files.searchFiles(PORT, ID, 'cart', undefined, { path: 'src', viewable: true, limit: 5 }),
+      url: `${P}/search/files?q=cart&limit=5&path=src&viewable=true`,
+      init: GET,
+      data: [],
+    },
+    {
       name: 'getFileTree at the root',
       call: () => files.getFileTree(PORT, ID),
       url: `${P}/tree?path=.`,

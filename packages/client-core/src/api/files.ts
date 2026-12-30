@@ -35,6 +35,14 @@ export interface SessionDiff {
    */
   source: 'session' | 'git';
 }
+export interface FileSearchOptions {
+  limit?: number;
+  /** Looks only in this folder. */
+  path?: string;
+  /** Finds pictures and PDFs too. */
+  viewable?: boolean;
+}
+
 export interface ViewFileResult {
   content: string;
   /** True when the resolved file lies outside the active project or worktree. */
@@ -101,12 +109,11 @@ function fileDiscovery(http: Http, createQuery: CreateQuery) {
     projectId: string,
     query: string,
     scope?: string | GitScope,
-    limit = 30,
-    /** Looks only in this folder. */
-    path?: string,
+    { limit = 30, path, viewable }: FileSearchOptions = {},
   ): Promise<FileResult[]> => {
     const qs = createQuery({ q: query, limit: String(limit) });
     if (path) qs.set('path', path);
+    if (viewable) qs.set('viewable', 'true');
     setScope(qs, scope);
     return http.request<FileResult[]>(
       'GET',
