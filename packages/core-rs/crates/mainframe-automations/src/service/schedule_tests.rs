@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use crate::domain::{AutomationCreateInput, AutomationScope};
+use crate::domain::{AutomationCreateInput, AutomationScope, Trigger};
 
 use super::service_tests::{engine, notify_input};
 
@@ -18,12 +18,35 @@ fn once(name: &str, at: &str) -> AutomationCreateInput {
     scheduled(name, json!({ "type": "once", "at": at }))
 }
 
+fn session_finished() -> Trigger {
+    serde_json::from_value(json!({"id": "event", "kind": "event", "event": "session.finished"}))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn listing_unscheduled_automations_does_not_require_project_data() {
+    let (engine, _sink, dir) = engine().await;
+    let mut input = notify_input("On finish");
+    input.definition.triggers.push(session_finished());
+    let created = engine.create(input).await.unwrap();
+
+    let db = rusqlite::Connection::open(dir.path().join("automations.db")).unwrap();
+    db.execute("ALTER TABLE projects RENAME TO unavailable", [])
+        .unwrap();
+
+    assert_eq!(engine.list().await.unwrap(), [created]);
+}
+
 #[tokio::test]
 async fn an_automation_of_a_removed_project_has_no_next_run() {
     let (engine, _sink, _dir) = engine().await;
     let mut input = scheduled("Hourly", json!({ "type": "every_n_hours", "n": 1 }));
     let everywhere = engine.create(input.clone()).await.unwrap();
     assert!(everywhere.next_run_at.is_some());
+
+    input.definition.triggers.insert(0, session_finished());
+    let mixed = engine.create(input.clone()).await.unwrap();
+    assert_eq!(mixed.next_run_at, everywhere.next_run_at);
 
     input.scope = AutomationScope::Project;
     input.project_id = Some("removed".into());
