@@ -619,8 +619,8 @@ test.describe('§session-panel — Context section', () => {
 // ─── §session-panel — Activity section, a live agent row (task-subagent) ─────
 //
 // task-subagent.0 ends its first turn with the sub-agent still at work; its
-// result lands 8 s in, with no turn running. A message sent in between waits
-// for it, as this agent takes none while it works.
+// result lands at the delay ceiling, with no turn running. A message sent in
+// between is answered after it.
 
 test.describe('§session-panel — Activity section (task-subagent)', () => {
   let app: TauriAppFixture;
@@ -657,10 +657,10 @@ test.describe('§session-panel — Activity section (task-subagent)', () => {
     await expect(page.getByTestId('chat-composer-send-running')).toBeVisible();
     await page.keyboard.press('Enter');
     await expect(row).toHaveAttribute('data-activity-state', 'running');
-    await expect(page.getByTestId('chat-user-message').filter({ hasText: 'what did it find?' })).toBeVisible({
-      timeout: 15_000,
+    await expect(page.getByTestId('chat-user-message').filter({ hasText: 'what did it find?' })).toBeVisible();
+    await expect(page.getByTestId('chat-assistant-message').last()).toContainText('The subagent found it', {
+      timeout: 20_000,
     });
-    await expect(page.getByTestId('chat-assistant-message').last()).toContainText('The subagent found it');
     await waitForIdle(page, 60_000);
 
     // The finished row leaves the running list for the collapsed Earlier group.

@@ -337,7 +337,8 @@ test.describe('§tool-cards — Task subagent (task-subagent)', () => {
   let project: TauriProject;
 
   test.beforeAll(async () => {
-    app = await launchTauriApp({ recordingKey: 'task-subagent' });
+    // The sub-agent is at work for the whole test: a finished one folds its steps.
+    app = await launchTauriApp({ recordingKey: 'task-subagent', mockMaxDelayMs: 60_000 });
     project = await createTauriProject(app.page);
     await createTauriChat(app.page, project.projectId, 'acceptEdits');
   });
