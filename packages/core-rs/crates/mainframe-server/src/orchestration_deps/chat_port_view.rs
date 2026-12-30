@@ -44,6 +44,7 @@ pub(super) fn chat_view(
         pending_permission: pending,
         temporary: chat.temporary,
         automation: chat.automation_run_id.is_some() && !delegated,
+        in_automation_run: chat.automation_run_id.is_some(),
         parent_chat_id,
         created_by_chat_id: chat.orchestration.created_by_chat_id,
         task_id: chat.orchestration.delegation.map(|d| d.task_id),

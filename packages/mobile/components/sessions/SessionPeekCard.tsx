@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { useUniwind } from 'uniwind';
+import { waitingTasks } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
+import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { getEnvKeys, getPendingRequest } from '../../lib/api';
 import { peekChat, peekRequest, type SessionPeek } from '../../lib/session-peek';
 import { useChatsStore } from '../../store/chats';
@@ -15,7 +17,12 @@ async function readRequest(chatId: string): Promise<SessionPeek> {
   const request = await getPendingRequest(chatId);
   if (request) return peekRequest(request);
   const [key] = await getEnvKeys(chatId);
-  return { text: key ? [`Fill in ${key.name}`] : [] };
+  if (key) return { text: [`Fill in ${key.name}`] };
+  for (const task of waitingTasks(useChatsStore.getState().chats.map(chatToSessionItem), chatId)) {
+    const [needed] = await getEnvKeys(task.chatId);
+    if (needed) return { text: [`Fill in ${needed.name}`, `For ${task.row.title}`] };
+  }
+  return { text: [] };
 }
 
 /** What the session waits for comes from its worker; everything else the list already holds. */

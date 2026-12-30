@@ -13,6 +13,7 @@ use crate::outcome::{Outcome, failed_outcome, idle_outcome, interrupted_outcome,
 use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
+use crate::tasks_ops::STOPPED_BY_PERSON;
 
 /// The daemon's timestamp shape (`2026-10-06T12:00:00.000Z`).
 pub(crate) fn now() -> String {
@@ -287,10 +288,6 @@ impl OrchestrationService {
         Ok(task)
     }
 }
-
-/// Why a task ended when the person stopped just that one. Its parent is told.
-pub(crate) const STOPPED_BY_PERSON: &str =
-    "The user stopped this task. Go on without it and don't start it again.";
 
 pub(crate) fn task_not_found(task_id: &str) -> ToolError {
     ToolError::new(ErrorCode::TaskNotFound, format!("No task {task_id}."))

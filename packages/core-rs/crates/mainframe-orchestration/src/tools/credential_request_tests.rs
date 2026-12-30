@@ -254,9 +254,15 @@ async fn a_program_s_key_is_asked_for_by_name_and_the_call_does_not_wait() {
     for name in ["", "1KEY", "A=B", "A B"] {
         assert_eq!(ask(name).await.unwrap_err().code, ErrorCode::InvalidRequest);
     }
-    port.update("caller", |chat| chat.automation = true);
-    let refused = ask("OTHER_KEY").await.unwrap_err();
-    assert_eq!(refused.code, ErrorCode::CredentialUnavailable);
+    for (whose, delegated) in [("the run's own chat", false), ("a task of the run", true)] {
+        port.update("caller", |chat| {
+            chat.in_automation_run = true;
+            chat.automation = !delegated;
+            chat.task_id = delegated.then(|| "t1".into());
+        });
+        let refused = ask("OTHER_KEY").await.unwrap_err();
+        assert_eq!(refused.code, ErrorCode::CredentialUnavailable, "{whose}");
+    }
     let asked = [("caller".to_string(), "POSTBOX_KEY".to_string())];
     assert_eq!(store.0.lock_recover().env_keys, asked);
 }

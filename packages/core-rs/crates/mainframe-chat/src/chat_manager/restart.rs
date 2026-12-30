@@ -45,9 +45,15 @@ impl ChatManager {
 
     /// What a restart would stop: the working sessions, each by its automation run when it has one.
     pub fn working_sessions(&self) -> Result<HashSet<String>, SendError> {
-        // An agent that asked for a key has ended its turn, so nothing runs there.
-        let waits = self.shared.credential_waits.get();
-        let mut busy = waits.map_or_else(HashSet::new, |waits| waits.chats_to_approve());
+        let mut busy = HashSet::new();
+        if let Some(waits) = self.shared.credential_waits.get() {
+            busy = waits.waiting_chats();
+            let approvals = waits.chats_to_approve();
+            // Nothing runs in a chat that asked for a key, but a task's parent still waits for it.
+            busy.retain(|id| {
+                approvals.contains(id) || self.get_chat(id).is_some_and(|chat| chat.is_delegated())
+            });
+        }
         let indexed = self.shared.deps.idle_queue_chat_ids()?;
         let active: Vec<_> = self
             .shared
@@ -94,9 +100,28 @@ mod tests {
     use super::super::idle_test_session::IdleTestSession;
     use super::super::maintenance_queue_payload::tests::task;
     use super::super::maintenance_queue_quiescence::tests::{claude, sent};
+    use crate::credential_waits::CredentialWaits;
     use mainframe_types::background_task::BackgroundTask;
     use mainframe_types::sync::LockExt as _;
+    use std::collections::HashSet;
+    use std::sync::Arc;
     use std::time::Duration;
+
+    struct KeyFor(&'static str);
+
+    impl CredentialWaits for KeyFor {
+        fn waiting_chats(&self) -> HashSet<String> {
+            HashSet::from([self.0.to_string()])
+        }
+        fn chats_to_approve(&self) -> HashSet<String> {
+            HashSet::new()
+        }
+        fn env_keys_of(&self, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn withdraw_env_keys(&self, _: &str, _: &[String]) {}
+        fn withdraw_chat(&self, _: &str) {}
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn restart_waits_for_a_queued_prompt_before_the_turn_starts() {
@@ -139,6 +164,20 @@ mod tests {
             *deps.emitter.live_tasks.lock_recover() = vec![task];
             assert_eq!(manager.working_sessions().unwrap().len(), working);
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_key_holds_a_restart_only_when_a_task_asked_for_it() {
+        let (manager, _, _) = fixture(IdleTestSession::new()).await;
+        manager.attach_credential_waits(Arc::new(KeyFor("c")));
+        assert_eq!(manager.working_sessions().unwrap().len(), 0);
+        {
+            let cell = manager.shared.active("c").unwrap();
+            let chat = &mut cell.lock_recover().chat;
+            chat.parent_chat_id = Some(Some("parent".into()));
+            chat.orchestration.created_by_chat_id = Some("parent".into());
+        }
+        assert_eq!(manager.working_sessions().unwrap().len(), 1);
     }
 
     #[tokio::test(flavor = "multi_thread")]

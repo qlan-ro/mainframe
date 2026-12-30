@@ -61,7 +61,7 @@ pub(super) async fn run(
     let input: Input = parse_args(args)?;
     let caller = svc.active_caller(ctx).await?;
     // Its run takes the end of this turn for the result, so an answer would come too late.
-    if caller.automation {
+    if caller.in_automation_run {
         return Err(ToolError::new(ErrorCode::CredentialUnavailable, AUTOMATION));
     }
     let store = &svc.stored_credentials;

@@ -34,6 +34,7 @@ pub fn chat_view(id: &str) -> ChatView {
         pending_permission: None,
         temporary: false,
         automation: false,
+        in_automation_run: false,
         parent_chat_id: None,
         created_by_chat_id: None,
         task_id: None,

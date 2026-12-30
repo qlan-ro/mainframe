@@ -13,8 +13,11 @@ use crate::ports::BoxFuture;
 use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
-use crate::tasks::STOPPED_BY_PERSON;
 use crate::waiter::{WaitEnd, wait_for};
+
+/// Why a task ended when the person stopped just that one. Its parent is told.
+pub(crate) const STOPPED_BY_PERSON: &str =
+    "The user stopped this task. Go on without it and don't start it again.";
 
 /// Why a blocking task read returned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

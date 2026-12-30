@@ -70,6 +70,8 @@ pub struct ChatView {
     pub temporary: bool,
     /// Created by an automation run; such chats are not agent-addressable.
     pub automation: bool,
+    /// An automation run's own chat, or a task delegated below it.
+    pub in_automation_run: bool,
     pub parent_chat_id: Option<String>,
     pub created_by_chat_id: Option<String>,
     /// The delegated task this chat runs, when it is a delegated child.
