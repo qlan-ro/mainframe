@@ -12,7 +12,9 @@ export interface TestCommand {
 export interface TestRun {
   readonly runner: string;
   readonly folder?: string;
-  /** Options that pick where or what, each with its value. */
+  /** The packages it names; none means all of them. */
+  readonly packages: readonly string[];
+  /** Other options that pick where or what, each with its value. */
   readonly options: readonly string[];
   /** Files, folders and names of tests; none means all of them. */
   readonly paths: readonly string[];
@@ -26,11 +28,15 @@ const NATIVE = wordSet('cargo go swift');
 const SCRIPT = /^(?:test|vitest|jest|pytest)(?:[:.-][\w:.-]+)?$/;
 /** How a run looks or how fast it goes, not what it tests. */
 const LOOKS =
-  /^(?:-[vqx]+|-s|--(?:reporter|maxWorkers|silent|bail|verbose|quiet|nocapture|no-fail-fast|tb|color|no-color|runInBand)(?:=.*)?)$/;
-const LOOKS_WITH_VALUE = wordSet('--reporter --maxWorkers --tb --color');
-const PLACES = wordSet(
-  '--manifest-path --package-path --config -c --root --prefix -C --dir -p --package --filter -F -w --workspace',
-);
+  /^(?:--|-[vqx]+|-s|-j\d*|-count=\d+|--(?:reporter|maxWorkers|silent|bail|verbose|quiet|nocapture|show-output|no-fail-fast|tb|color|no-color|runInBand|coverage|test-threads|jobs|durations)(?:=.*)?)$/;
+const LOOKS_WITH_VALUE = wordSet('--reporter --maxWorkers --tb --color --test-threads --jobs -j');
+const PLACES = wordSet('--manifest-path --package-path --config -c --root --prefix -C --dir --exclude');
+const PACKAGES = wordSet('-p --package --filter -F -w --workspace');
+/** Ask for every package, as naming none does. */
+const EVERYTHING = new Map([
+  ['cargo', wordSet('--workspace --all')],
+  ['pnpm', wordSet('-r --recursive')],
+]);
 
 const baseName = (path: string) => path.replace(/^.*\//, '').replace(/\.m?js$/, '');
 
@@ -61,16 +67,25 @@ function runnerOf(words: readonly string[]): { runner: string; rest: readonly st
 function testRun(words: readonly string[], folder?: string): TestRun | undefined {
   const found = runnerOf(words);
   if (!found) return undefined;
+  const everything = EVERYTHING.get(baseName(words[0]!));
+  const packages: string[] = [];
   const options: string[] = [];
   const paths: string[] = [];
   for (let i = 0; i < found.rest.length; i++) {
     const word = found.rest[i]!;
+    const [, flag = word, inline] = /^(-[^=]+)=(.*)$/.exec(word) ?? [];
+    if (everything?.has(word)) continue;
     if (LOOKS.test(word)) i += LOOKS_WITH_VALUE.has(word) ? 1 : 0;
-    else if (PLACES.has(word)) options.push(`${word}=${found.rest[++i] ?? ''}`);
+    else if (PACKAGES.has(flag)) {
+      const name = inline ?? found.rest[++i] ?? '';
+      // pnpm's `!name` leaves a package out.
+      if (name.startsWith('!')) options.push(name);
+      else packages.push(name);
+    } else if (PLACES.has(word)) options.push(`${word}=${found.rest[++i] ?? ''}`);
     else if (word.startsWith('-')) options.push(word);
     else paths.push(word.replace(/^\.\//, '').replace(/\/$/, ''));
   }
-  return { runner: found.runner, options, paths, ...(folder && { folder }) };
+  return { runner: found.runner, packages, options, paths, ...(folder && { folder }) };
 }
 
 /** Codex wraps what it runs in a login shell. */
@@ -114,6 +129,8 @@ function sameTests(passed: TestRun, failed: TestRun): boolean {
   if (!passed.options.every((option) => failed.options.includes(option))) return false;
   if (failed.options.some((option) => /^--(?:manifest|package)-path=/.test(option) && !passed.options.includes(option)))
     return false;
+  const named = failed.packages.length > 0 && failed.packages.every((name) => passed.packages.includes(name));
+  if (passed.packages.length && !named) return false;
   if (!passed.paths.length) return true;
   return failed.paths.length > 0 && failed.paths.every((path) => passed.paths.some((all) => covers(all, path)));
 }

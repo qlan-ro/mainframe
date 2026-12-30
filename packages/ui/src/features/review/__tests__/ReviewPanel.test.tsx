@@ -219,7 +219,7 @@ it('says it is loading, then that it failed, without counts, and loads again on 
     missing('review-file-counts');
     expect(byId('commit-submit')).toHaveTextContent(/^Commit$/);
   };
-  expect(screen.getByRole('status')).toHaveTextContent('Loading changes…');
+  expect(screen.getAllByRole('status')[0]).toHaveTextContent('Loading changes…');
   unknown();
   await act(async () => fail(new Error('offline')));
   expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the changes · offline');

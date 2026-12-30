@@ -1,6 +1,6 @@
 /** The message Review starts with, and what stays on screen after "Commit and push". */
 import { beforeEach, expect, it, vi } from 'vitest';
-import { act, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { byId, click, git, isOpen, missing, openReview, refocus, toast } from './review-panel-fixture';
 
@@ -83,4 +83,33 @@ it('says that the commit stands when the push fails, and pushes again without co
   await click('commit-push-again');
   expect(byId('commit-end')).toHaveTextContent('Committed and pushed');
   expect(git.gitCommit).toHaveBeenCalledOnce();
+});
+
+it('shows the push on its own button, and leaves the keyboard on what came of it', async () => {
+  git.gitWriteCommitMessage.mockResolvedValue(WRITTEN);
+  let answer!: (result: object) => void;
+  git.gitPush.mockReturnValueOnce(new Promise((done) => (answer = done)));
+  await openReview();
+  await click('commit-push');
+  expect(byId('commit-push')).toHaveAttribute('aria-busy', 'true');
+  expect(byId('commit-submit')).toHaveAttribute('aria-disabled', 'true');
+  expect(byId('commit-submit')).not.toHaveAttribute('aria-busy');
+
+  await act(async () => answer({ status: 'rejected', message: 'fetch first' }));
+  expect(screen.getByRole('heading', { name: 'Committed, but not pushed' })).toHaveFocus();
+  await click('commit-push-again');
+  expect(screen.getByRole('heading', { name: 'Committed and pushed' })).toHaveFocus();
+});
+
+it('leaves someone who went on writing where they are when the push ends', async () => {
+  git.gitWriteCommitMessage.mockResolvedValue(WRITTEN);
+  let answer!: (result: object) => void;
+  git.gitPush.mockReturnValueOnce(new Promise((done) => (answer = done)));
+  await openReview();
+  await click('commit-push');
+  const elsewhere = screen.getByTestId('review-modal').querySelector('button')!;
+  elsewhere.focus();
+  await act(async () => answer({ status: 'rejected', message: 'fetch first' }));
+  expect(byId('commit-end')).toHaveTextContent('Committed, but not pushed');
+  expect(elsewhere).toHaveFocus();
 });

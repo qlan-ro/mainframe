@@ -13,6 +13,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { ReviewCommitEnd } from './ReviewCommitEnd';
 import type { CommitEnd } from './review-push';
+import type { CommitBusy } from './use-review-commit';
 import type { CommitMessage } from './use-commit-message';
 
 const countFiles = (count: number) => `${count} ${count === 1 ? 'file' : 'files'}`;
@@ -33,7 +34,7 @@ interface ReviewCommitRailProps {
   onPush: () => void;
   onClose: () => void;
   end: CommitEnd | null;
-  busy: boolean;
+  busy: CommitBusy;
   /** The files of the next conflict the rebase stopped at. */
   conflicts: readonly string[] | null;
   error: string | null;
@@ -120,6 +121,8 @@ function Notes(props: ReviewCommitRailProps & { rebasing: boolean; emptyMerge: b
   );
 }
 
+const RUNNING = 'The changes are being committed';
+
 function Actions(props: ReviewCommitRailProps & { rebasing: boolean; emptyMerge: boolean }) {
   const { rebasing, emptyMerge, fileCount, busy, ready, written } = props;
   const canCommit = written.message.trim().length > 0 && (Boolean(fileCount) || emptyMerge);
@@ -131,8 +134,8 @@ function Actions(props: ReviewCommitRailProps & { rebasing: boolean; emptyMerge:
       <Button
         className="mb-2"
         data-testid="review-commit-submit"
-        busy={busy}
-        disabledReason={disabledReason}
+        busy={busy === 'submit'}
+        disabledReason={busy ? RUNNING : disabledReason}
         onClick={props.onSubmit}
       >
         <Check strokeWidth={2.4} aria-hidden />
@@ -146,7 +149,8 @@ function Actions(props: ReviewCommitRailProps & { rebasing: boolean; emptyMerge:
         <Button
           variant="outline"
           data-testid="review-commit-push"
-          disabledReason={busy ? 'The changes are being committed' : disabledReason}
+          busy={busy === 'push'}
+          disabledReason={busy ? RUNNING : disabledReason}
           onClick={props.onCommitAndPush}
         >
           Commit and push
@@ -164,9 +168,11 @@ export function ReviewCommitRail(props: ReviewCommitRailProps) {
   return (
     <div className="flex w-[280px] shrink-0 flex-col border-l bg-card p-4 @max-[1000px]/review:w-[210px]">
       <div className="mb-3 text-sm font-semibold text-foreground">{rebasing ? 'Rebase' : 'Commit'}</div>
-      {end ? (
-        <ReviewCommitEnd end={end} busy={props.busy} onDone={props.onClose} onPush={props.onPush} />
-      ) : (
+      {/* Mounted before the push ends: a screen reader reads out only what changes inside it. */}
+      <div role="status" className={end ? 'flex min-h-0 flex-1 flex-col' : undefined}>
+        {end && <ReviewCommitEnd end={end} busy={props.busy !== null} onDone={props.onClose} onPush={props.onPush} />}
+      </div>
+      {!end && (
         <>
           {!rebasing && (
             <Textarea

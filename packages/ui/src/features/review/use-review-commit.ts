@@ -9,8 +9,11 @@ import { mfToast } from '@/lib/toast';
 import { pushCommitted, type CommitEnd } from './review-push';
 import { announceTreeChange } from './use-tree-signals';
 
+/** The button whose request is running. */
+export type CommitBusy = 'submit' | 'push' | null;
+
 interface CommitState {
-  busy: boolean;
+  busy: CommitBusy;
   /** The files of the next conflict the rebase stopped at. */
   conflicts: readonly string[] | null;
   error: string | null;
@@ -58,7 +61,7 @@ async function undoCommit(undo: () => Promise<void>) {
   announceTreeChange();
 }
 
-const IDLE: CommitState = { busy: false, conflicts: null, error: null, end: null };
+const IDLE: CommitState = { busy: null, conflicts: null, error: null, end: null };
 
 /** Runs one request at a time and says how it went where the person is by then. */
 function useAttempt(open: boolean, session: string, onFinished: () => void) {
@@ -75,9 +78,9 @@ function useAttempt(open: boolean, session: string, onFinished: () => void) {
     };
   }, [open, session]);
 
-  async function attempt(ask: () => Promise<Outcome>, failure: string) {
+  async function attempt(busy: CommitBusy, ask: () => Promise<Outcome>, failure: string) {
     const asked = visit.current;
-    setState((before) => ({ ...IDLE, busy: true, end: before.end }));
+    setState((before) => ({ ...IDLE, busy, end: before.end }));
     try {
       const outcome = await ask();
       const here = visit.current === asked;
@@ -114,16 +117,20 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
     if (!projectId) return;
     const subject = message.split('\n', 1)[0];
     const title = fileCount ? `Committed ${filesOf(fileCount)}` : 'Merge finished';
-    void attempt(async () => {
-      const { commit, canUndo } = await gitCommit(port, projectId, message, treeState, checkout);
-      const undo = {
-        label: 'Undo',
-        onClick: () => void undoCommit(() => gitUndoCommit(port, projectId, commit, checkout)),
-      };
-      const duration = canUndo ? UNDO_MS : undefined;
-      const action = canUndo ? undo : undefined;
-      return { toast: () => mfToast.success(title, { description: subject, action, duration }) };
-    }, `Couldn’t commit “${subject}”`);
+    void attempt(
+      'submit',
+      async () => {
+        const { commit, canUndo } = await gitCommit(port, projectId, message, treeState, checkout);
+        const undo = {
+          label: 'Undo',
+          onClick: () => void undoCommit(() => gitUndoCommit(port, projectId, commit, checkout)),
+        };
+        const duration = canUndo ? UNDO_MS : undefined;
+        const action = canUndo ? undo : undefined;
+        return { toast: () => mfToast.success(title, { description: subject, action, duration }) };
+      },
+      `Couldn’t commit “${subject}”`,
+    );
   }
 
   function pushed(files: string | null): Promise<Outcome> {
@@ -137,6 +144,7 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
   function commitAndPush(message: string, treeState: string, fileCount: number) {
     if (!projectId) return;
     void attempt(
+      'push',
       async () => {
         await gitCommit(port, projectId, message, treeState, checkout);
         return pushed(filesOf(fileCount));
@@ -146,18 +154,22 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
   }
 
   function push() {
-    if (projectId && state.end) void attempt(() => pushed(state.end!.files), 'Couldn’t push');
+    if (projectId && state.end) void attempt('push', () => pushed(state.end!.files), 'Couldn’t push');
   }
 
   function continueRebase(treeState: string) {
     if (!projectId) return;
-    void attempt(async () => {
-      const result = await gitContinueRebase(port, projectId, treeState, checkout);
-      if (result.status === 'success') return { toast: () => mfToast.success('Rebase finished') };
-      const { conflicts } = result;
-      const description = conflicts.join(', ');
-      return { conflicts, toast: () => mfToast.info('The rebase stopped at another conflict', { description }) };
-    }, 'Couldn’t continue the rebase');
+    void attempt(
+      'submit',
+      async () => {
+        const result = await gitContinueRebase(port, projectId, treeState, checkout);
+        if (result.status === 'success') return { toast: () => mfToast.success('Rebase finished') };
+        const { conflicts } = result;
+        const description = conflicts.join(', ');
+        return { conflicts, toast: () => mfToast.info('The rebase stopped at another conflict', { description }) };
+      },
+      'Couldn’t continue the rebase',
+    );
   }
 
   return { ...state, commit, commitAndPush, push, continueRebase };

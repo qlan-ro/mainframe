@@ -30,7 +30,9 @@ function read(part: ToolPart): TestOutcome | undefined {
   if (!command) return undefined;
   const { runs, masked, filtered } = command;
   const { text } = resolveResultText(part.result);
-  const tally = isTruncatedResult(part.result) ? undefined : readTally(text, { filtered, many: runs.length > 1 });
+  const tally = isTruncatedResult(part.result)
+    ? undefined
+    : readTally(text, { filtered, runners: runs.map((run) => run.runner) });
   // An exit code nothing could hide is surer than any text the tests printed.
   const sure = exitedWell && !masked;
   if (tally?.failed) return sure ? undefined : { state: 'failed', runs, label: label(tally) };
