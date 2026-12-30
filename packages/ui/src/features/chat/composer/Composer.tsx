@@ -94,8 +94,8 @@ export function Composer({
   return (
     <ComposerCardProvider value={card}>
       <div data-testid="chat-composer-frame" className="@container/composer flex min-h-0 min-w-0 flex-col">
-        <OfflineWorker />
         {variant === 'side' ? <ComputerStrip /> : <TopStrip />}
+        <OfflineWorker />
         <RecipientAskProvider>
           <ComposerCard needsProject={needsProject} variant={variant} cardRef={setCard} />
         </RecipientAskProvider>
