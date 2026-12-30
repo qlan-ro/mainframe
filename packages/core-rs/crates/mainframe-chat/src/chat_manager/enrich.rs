@@ -14,7 +14,7 @@ pub(crate) struct EnrichCache {
 }
 
 impl ChatShared {
-    fn show_request(&self, chat: &mut Chat) {
+    fn show_request(&self, chat: &mut Chat, project_path: Option<&str>) {
         chat.requires_full_review = Some(true);
         let Some(request) = self.first_gate(&chat.id) else {
             chat.waiting_reason = Some("permission".into());
@@ -29,7 +29,8 @@ impl ChatShared {
             || serde_json::to_vec(&request.input).map_or(true, |bytes| bytes.len() > 500);
         chat.requires_full_review = full.then_some(true);
         chat.waiting_reason = Some(reason.into());
-        chat.waiting_text = mainframe_services::push::request_text(&request);
+        let folder = chat.directory_override().or(project_path);
+        chat.waiting_text = mainframe_services::push::request_text(&request, folder);
     }
 
     fn has_pending(&self, chat_id: &str) -> bool {
@@ -89,8 +90,13 @@ impl ChatShared {
         (chat.waiting_reason, chat.waiting_text) = (None, None);
         chat.requires_full_review = None;
         self.show_clocks(chat);
+        let project_path = cache
+            .project_paths
+            .entry(chat.project_id.clone())
+            .or_insert_with(|| self.deps.projects_get_path(&chat.project_id))
+            .clone();
         if has_pending {
-            self.show_request(chat);
+            self.show_request(chat, project_path.as_deref());
         }
         // The side chat has no row of its own: what it does shows on its parent.
         let side_id = chat.side_chat_id.as_deref();
@@ -105,11 +111,6 @@ impl ChatShared {
         // Apart from `display_status`: no client can answer that panel.
         chat.computer_waiting = self.orchestration.computer_waiting(&chat.id);
         let live = self.deps.tracker_list_live(&chat.id);
-        let project_path = cache
-            .project_paths
-            .entry(chat.project_id.clone())
-            .or_insert_with(|| self.deps.projects_get_path(&chat.project_id))
-            .clone();
         enrich_chat(
             chat,
             has_pending,
