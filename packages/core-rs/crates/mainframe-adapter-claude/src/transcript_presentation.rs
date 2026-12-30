@@ -42,8 +42,8 @@ pub(crate) struct ClaudePresentation {
     work: HashMap<String, Work>,
     /// The call each task id names, as the CLI's `task_started` said.
     tasks: HashMap<String, String>,
-    /// Tasks the turn itself waits on: their end wakes nothing.
-    foreground: HashSet<String>,
+    /// Tasks whose end wakes nothing: the turn waits on them, or somebody stopped them.
+    quiet: HashSet<String>,
     /// Tasks a sub-agent started: their end goes to it, not to this agent.
     nested: HashSet<String>,
 }

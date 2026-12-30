@@ -111,3 +111,27 @@ async fn a_turn_that_said_nothing_leaves_its_end_to_the_next_wake() {
         [said("Build passed"), said("Lint passed")]
     );
 }
+
+/// Stopping a command starts no turn, so the next one is the other task's.
+#[tokio::test]
+async fn a_command_stopped_while_idle_leaves_the_next_wake_to_the_task_that_ends() {
+    let session = session();
+    let sink = RecordingSink::default();
+    let (stdin, mut control) = crate::session_control::StdinTx::channel(8);
+    session.set_stdin_for_test(Some(stdin));
+    for event in [task_started("t1", "c1"), task_started("t2", "c2")] {
+        feed(&session, &sink, event);
+    }
+    let stops = session.stop_background_task("t1".into());
+    let goes_on = async {
+        let request: Value = serde_json::from_slice(&control.recv().await.unwrap()).unwrap();
+        for event in [vec![t1(), t2()], turn("a")].concat() {
+            feed(&session, &sink, event);
+        }
+        let id = request["request_id"].as_str().unwrap();
+        let answer = json!({"request_id": id, "subtype": "success", "response": {}});
+        session.control.resolve(id, Some(answer));
+    };
+    tokio::join!(stops, goes_on).0.unwrap();
+    assert_eq!(*sink.prompt_events.lock().unwrap(), [said("Build passed")]);
+}

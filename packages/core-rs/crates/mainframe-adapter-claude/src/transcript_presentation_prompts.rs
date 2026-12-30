@@ -98,6 +98,23 @@ impl UserPrompt {
     }
 }
 
+impl crate::session::ClaudeSession {
+    /// A stopped command or workflow wakes nobody; a stopped agent still does.
+    pub(crate) fn expect_quiet_stop(&self, task: &str) {
+        let mut state = self.state.lock_recover();
+        let agent = |id: &str| {
+            (state.active_tasks.get(id)).is_some_and(|task| task.task_type == "local_agent")
+        };
+        if !agent(task) {
+            state.presentation.quiet.insert(task.to_string());
+        }
+    }
+
+    pub(crate) fn stop_refused(&self, task: &str) {
+        self.state.lock_recover().presentation.quiet.remove(task);
+    }
+}
+
 pub(crate) fn observe_system(session: &crate::session::ClaudeSession, event: &Value) {
     let mut state = session.state.lock_recover();
     let task = text(event, "task_id").unwrap_or_default();
@@ -110,17 +127,17 @@ pub(crate) fn observe_system(session: &crate::session::ClaudeSession, event: &Va
         Some("session_state_changed") if event["state"] == "idle" => presentation.idle(),
         Some("task_started") => {
             if event["is_backgrounded"] == false {
-                presentation.foreground.insert(task.to_string());
+                presentation.quiet.insert(task.to_string());
             }
             if text(event, "parent_task_id").is_some() {
                 presentation.nested.insert(task.to_string());
             }
         }
         Some("task_updated") if event["patch"]["is_backgrounded"] == true => {
-            presentation.foreground.remove(task);
+            presentation.quiet.remove(task);
         }
         Some("task_notification")
-            if !presentation.foreground.remove(task) && !presentation.nested.contains(task) =>
+            if !presentation.quiet.remove(task) && !presentation.nested.contains(task) =>
         {
             let end = ends::system_end(event).and_then(|end| presentation.live_end(end));
             let summary = ends::summary_or_status(text(event, "summary"), text(event, "status"));
