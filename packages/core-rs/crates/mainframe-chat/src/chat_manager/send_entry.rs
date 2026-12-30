@@ -234,13 +234,8 @@ impl ChatManager {
         let post = self
             .get_active(chat_id)
             .ok_or_else(|| SendError::NotRunning(chat_id.to_string()))?;
-        let session = {
-            let guard = post.lock_recover();
-            match guard.session.clone() {
-                Some(s) if s.is_spawned() => s,
-                _ => return Err(SendError::NotRunning(chat_id.to_string())),
-            }
-        };
+        let session = crate::types::running_session(&post)
+            .ok_or_else(|| SendError::NotRunning(chat_id.to_string()))?;
         let bound = post.lock_recover().chat.bound_project_path.is_some();
         if bound && !is_directory_present(session.project_path()) {
             return Err(AdapterError::ProjectDirMissing(session.project_path().into()).into());

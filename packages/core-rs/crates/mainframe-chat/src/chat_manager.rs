@@ -218,3 +218,5 @@ mod idle_compaction_rejections;
 mod idle_compaction_turn_race_tests;
 #[cfg(test)]
 mod idle_stop_tests;
+#[cfg(test)]
+mod session_lock_tests;
