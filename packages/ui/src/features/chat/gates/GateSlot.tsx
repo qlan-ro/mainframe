@@ -108,7 +108,7 @@ export function GateSlot({
       className={cn(
         'group/gate',
         inChat
-          ? ['mf-bot-request mt-1.5 -ml-(--mf-tr-outset)', !wide && 'max-w-90']
+          ? ['mf-bot-request -ml-(--mf-tr-outset)', !wide && 'max-w-90']
           : '-mx-1 mb-2 min-h-[min(6rem,45vh)] shrink-[100] overflow-y-auto px-1 py-1',
         // A 40 px ramp, at full depth until the first 16 px of scroll: a short overflow still reads as cut.
         !inChat &&

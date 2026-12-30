@@ -121,7 +121,7 @@ function BotSliceBody({ slice }: { slice: MessageSlice }) {
       data-testid="chat-assistant-message"
       data-message-id={slice.messageId}
       data-tr-message
-      className={cn('relative flex min-w-0 flex-col gap-1.5', !empty && 'pt-1.5')}
+      className={cn('relative flex min-w-0 flex-col gap-1.5', !empty && 'pb-1.5')}
     >
       {opener}
       {entries.length > 0 && <MessagePathContextMenu>{entries}</MessagePathContextMenu>}
@@ -136,8 +136,8 @@ function BotSliceBody({ slice }: { slice: MessageSlice }) {
           <MentionedFiles units={slice.answer} />
           <SavedDrafts turnKey={turnKey} />
           <TurnEnd turnKey={turnKey} />
-          <BotFooter turnKey={turnKey} />
           <CoordinatorForkMarkers />
+          <BotFooter turnKey={turnKey} />
         </>
       )}
       {slice.footer && <BotExchangesAfter />}

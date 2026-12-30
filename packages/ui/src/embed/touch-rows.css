@@ -36,6 +36,12 @@
     mask-image: linear-gradient(to left, transparent, #000 1rem);
   }
 
+  & .mf-tr-marker-label > [data-slot='trace-title'] {
+    padding-inline-end: 0;
+    text-overflow: ellipsis;
+    mask-image: none;
+  }
+
   /* How long it ran and what failed stand at the end of the line, however long the title is. */
   & [data-slot='trace-collapsible-trigger']:has([data-slot='trace-description']) {
     flex: 1;

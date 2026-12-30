@@ -62,7 +62,7 @@ export function BotFooter({ turnKey }: { turnKey: string }) {
       data-expanded={touch ? held : undefined}
       className={cn(
         'flex min-w-0 items-center gap-1',
-        touch ? '[&_button]:min-h-11 [&_button]:min-w-11' : 'mf-tr-footer absolute top-full left-0 z-1 h-6',
+        touch ? '[&_button]:min-h-11 [&_button]:min-w-11' : 'mf-tr-footer mf-bot-footer',
         touch && !held && 'sr-only focus-within:not-sr-only',
       )}
     >

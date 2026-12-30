@@ -161,7 +161,7 @@ function DeliveredResult({ result }: { result: TaskResultMarker }) {
 export function TaskResultOpener() {
   const results = useMessageSelector(taskResultsIn);
   return (
-    <div data-testid="chat-finished-opener" className="flex min-w-0 flex-col items-center gap-1 py-[3px]">
+    <div data-testid="chat-finished-opener" className="mf-tr-finished flex min-w-0 flex-col gap-1 py-[3px]">
       {results.map((result) => (
         <DeliveredResult key={result.taskId} result={result} />
       ))}
@@ -178,7 +178,7 @@ export const isDeliveredResult = (message: Parameters<typeof taskResultsIn>[0]) 
  */
 export function FinishedOpener({ ends, fallback }: { ends: readonly TurnCompletion[]; fallback?: string }) {
   return (
-    <div data-testid="chat-finished-opener" className="flex min-w-0 flex-col items-center gap-1 py-[3px]">
+    <div data-testid="chat-finished-opener" className="mf-tr-finished flex min-w-0 flex-col gap-1 py-[3px]">
       {ends.map((end) => (
         <Opener key={end.call} end={end} fallback={fallback} />
       ))}
