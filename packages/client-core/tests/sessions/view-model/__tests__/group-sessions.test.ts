@@ -46,7 +46,7 @@ describe("arrangeSessions mode 'recent'", () => {
     expect(idsOf(groups, 'Today')).toEqual(['late', 'early']);
   });
 
-  it('omits the Pinned group when there are no pinned items', () => {
+  it('omits Pinned and No project for an unpinned project session', () => {
     const items = [item('today1', { updatedAt: TODAY_1100 })];
     const groups = arrangeSessions(items, 'recent', NOW);
     expect(labels(groups)).toEqual(['Today']);
@@ -87,12 +87,6 @@ describe("arrangeSessions mode 'recent'", () => {
     const groups = arrangeSessions(items, 'recent', NOW);
     expect(labels(groups)).toEqual(['Pinned']);
     expect(idsOf(groups, 'Pinned')).toEqual(['np-pin']);
-  });
-
-  it('omits the "No project" group when no session is project-less', () => {
-    const items = [item('today1', { updatedAt: TODAY_1100 })];
-    const groups = arrangeSessions(items, 'recent', NOW);
-    expect(labels(groups)).not.toContain('No project');
   });
 });
 

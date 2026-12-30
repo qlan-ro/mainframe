@@ -83,9 +83,9 @@ function* sources(directory) {
   }
 }
 
-function checkTokens() {
+export function checkTokens() {
   generateTheme(true);
-  let failures = 0;
+  const failures = [];
   for (const file of sources(root)) {
     const name = relative(root, file);
     if (exceptions.has(name)) continue;
@@ -97,14 +97,17 @@ function checkTokens() {
     for (const [index, line] of checked.split('\n').entries()) {
       if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) continue;
       if (hasRawColour(line, name)) {
-        console.error(
+        failures.push(
           `${name}:${index + 1} Use a theme token for this colour. Non-colour tone names must be allowlisted.`,
         );
-        failures++;
       }
     }
   }
-  process.exitCode = failures ? 1 : 0;
+  return failures;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) checkTokens();
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const failures = checkTokens();
+  for (const failure of failures) console.error(failure);
+  process.exitCode = failures.length ? 1 : 0;
+}

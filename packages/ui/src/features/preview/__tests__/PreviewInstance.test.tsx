@@ -29,7 +29,7 @@ it.each([
   ['the folder picked before the first message', { draftFolder: '/wt' }, { folder: '/wt' }],
 ])('runs a stopped config, and restarts a running one, in %s', async (_place, place, scope) => {
   mocks.place = place;
-  const call = [31415, 'proj', 'web', scope];
+  const call = [43210, 'proj', 'web', scope];
   renderPreview();
   expect(query('run-stop')).not.toBeInTheDocument();
   fireEvent.click(get('body-cta'));

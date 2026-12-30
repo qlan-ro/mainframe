@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { resetConsoleDrawers } from '@/features/run/console-drawer';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { useLayoutStore } from '@/store/layout';
@@ -21,7 +22,10 @@ vi.mock('@/features/chat/runtime/use-active-thread-id', () => ({ useActiveThread
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj', ...mocks.place }),
 }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock(import('@/features/sessions/runtime/daemon-port-context'), async (original) => ({
+  ...(await original()),
+  useDaemonPort: () => 43210,
+}));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => mocks.isLocal }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: mocks.toastError, success: vi.fn() } }));
 vi.mock('@/lib/api/launch', () => ({ startLaunchConfig: mocks.start, stopLaunchConfig: mocks.stop }));
@@ -37,6 +41,7 @@ export const mount = vi.fn((..._args: [HTMLElement, string, object]) => native.h
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetConsoleDrawers();
   mocks.isLocal = true;
   mocks.place = { chatId: 'chat-1' };
   mocks.addToDraft.mockReturnValue(true);

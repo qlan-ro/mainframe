@@ -19,6 +19,7 @@ export default defineConfig({
     // A hook that loads a lazy window compiles it first, which can take over 10 seconds in CI.
     hookTimeout: 60_000,
     exclude: ['node_modules/**', 'dist/**', 'src-tauri/**'],
+    pool: 'threads',
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
