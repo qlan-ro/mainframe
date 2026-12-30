@@ -2,366 +2,366 @@
 name: Mainframe
 description: Visual system for the Mainframe desktop workbench.
 colors:
-  ground: '#fafafa'
-  side: '#fafafa'
-  sheet: '#ffffff'
-  card: '#ffffff'
-  chip: '#f4f4f4'
-  q: '#f5f5f7'
-  bubble: '#f1f1f3'
-  hair: '#e5e5e5'
-  hair2: '#cfcfd4'
-  sel: '#efefef'
-  hover: '#f2f2f2'
-  press: '#e2e2e6'
-  ink: '#1f1f1f'
-  ink2: '#48484a'
-  meta: '#5c5c61'
-  faint: '#a1a1a6'
-  accent: '#0a84ff'
-  accent-ink: '#0063cc'
-  accent-fill: '#0063cc'
-  focus: '#0b6fdc'
-  live: '#0b6fdc'
-  sel-bg: 'rgba(10,132,255,.26)'
-  warn: '#8a4b00'
-  warn-bg: 'rgba(217,119,6,.13)'
-  warn-bd: 'rgba(138,75,0,.35)'
-  warn-dot: '#b45f06'
-  crit: '#c70016'
-  crit-bg: 'rgba(199,0,22,.07)'
-  crit-bd: 'rgba(199,0,22,.28)'
-  ok: '#1d7a46'
-  fail: '#b04466'
-  red: '#c0392b'
-  code: 'rgba(0,0,0,.06)'
-  tipbg: '#1f1f1f'
-  tipink: '#ffffff'
-  claude: '#d97757'
-  codex: '#19c37d'
-  ground-dark: '#1d1d1d'
-  side-dark: '#1d1d1d'
-  sheet-dark: '#171717'
-  card-dark: '#262626'
-  chip-dark: '#222222'
-  q-dark: '#2d2d30'
-  bubble-dark: '#262626'
-  hair-dark: '#333336'
-  hair2-dark: '#454549'
-  sel-dark: '#272727'
-  hover-dark: '#242424'
-  press-dark: '#303033'
-  ink-dark: '#ececec'
-  ink2-dark: '#c7c7cc'
-  meta-dark: '#aeaeb4'
-  faint-dark: '#5f5f64'
-  accent-ink-dark: '#5aaeff'
-  accent-fill-dark: '#0a6fd6'
-  focus-dark: '#3d9bff'
-  live-dark: '#0a84ff'
-  sel-bg-dark: 'rgba(10,132,255,.42)'
-  warn-dark: '#f0b35a'
-  warn-bg-dark: 'rgba(240,179,90,.12)'
-  warn-bd-dark: 'rgba(240,179,90,.38)'
-  warn-dot-dark: '#e08a1e'
-  crit-dark: '#ff8080'
-  crit-bg-dark: 'rgba(255,107,107,.1)'
-  crit-bd-dark: 'rgba(255,107,107,.36)'
-  ok-dark: '#4cc38a'
-  fail-dark: '#e48aa3'
-  red-dark: '#ff7b6e'
-  code-dark: 'rgba(255,255,255,.09)'
-  tipbg-dark: '#ececec'
-  tipink-dark: '#1f1f1f'
+  ground: "#fafafa"
+  side: "#fafafa"
+  sheet: "#ffffff"
+  card: "#ffffff"
+  chip: "#f4f4f4"
+  q: "#f5f5f7"
+  bubble: "#f1f1f3"
+  hair: "#e5e5e5"
+  hair2: "#cfcfd4"
+  sel: "#efefef"
+  hover: "#f2f2f2"
+  press: "#e2e2e6"
+  ink: "#1f1f1f"
+  ink2: "#48484a"
+  meta: "#5c5c61"
+  faint: "#a1a1a6"
+  accent: "#0a84ff"
+  accent-ink: "#0063cc"
+  accent-fill: "#0063cc"
+  focus: "#0b6fdc"
+  live: "#0b6fdc"
+  sel-bg: "rgba(10,132,255,.26)"
+  warn: "#8a4b00"
+  warn-bg: "rgba(217,119,6,.13)"
+  warn-bd: "rgba(138,75,0,.35)"
+  warn-dot: "#b45f06"
+  crit: "#c70016"
+  crit-bg: "rgba(199,0,22,.07)"
+  crit-bd: "rgba(199,0,22,.28)"
+  ok: "#1d7a46"
+  fail: "#b04466"
+  red: "#c0392b"
+  code: "rgba(0,0,0,.06)"
+  tipbg: "#1f1f1f"
+  tipink: "#ffffff"
+  claude: "#d97757"
+  codex: "#19c37d"
+  ground-dark: "#1d1d1d"
+  side-dark: "#1d1d1d"
+  sheet-dark: "#171717"
+  card-dark: "#262626"
+  chip-dark: "#222222"
+  q-dark: "#2d2d30"
+  bubble-dark: "#262626"
+  hair-dark: "#333336"
+  hair2-dark: "#454549"
+  sel-dark: "#272727"
+  hover-dark: "#242424"
+  press-dark: "#303033"
+  ink-dark: "#ececec"
+  ink2-dark: "#c7c7cc"
+  meta-dark: "#aeaeb4"
+  faint-dark: "#5f5f64"
+  accent-ink-dark: "#5aaeff"
+  accent-fill-dark: "#0a6fd6"
+  focus-dark: "#3d9bff"
+  live-dark: "#0a84ff"
+  sel-bg-dark: "rgba(10,132,255,.42)"
+  warn-dark: "#f0b35a"
+  warn-bg-dark: "rgba(240,179,90,.12)"
+  warn-bd-dark: "rgba(240,179,90,.38)"
+  warn-dot-dark: "#e08a1e"
+  crit-dark: "#ff8080"
+  crit-bg-dark: "rgba(255,107,107,.1)"
+  crit-bd-dark: "rgba(255,107,107,.36)"
+  ok-dark: "#4cc38a"
+  fail-dark: "#e48aa3"
+  red-dark: "#ff7b6e"
+  code-dark: "rgba(255,255,255,.09)"
+  tipbg-dark: "#ececec"
+  tipink-dark: "#1f1f1f"
 typography:
   headline:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif'
-    fontSize: '14px'
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
+    fontSize: "14px"
     fontWeight: 600
     lineHeight: 1.45
   title:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif'
-    fontSize: '14px'
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
+    fontSize: "14px"
     fontWeight: 600
-    lineHeight: '20px'
+    lineHeight: "20px"
   transcript:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif'
-    fontSize: '14px'
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
+    fontSize: "14px"
     fontWeight: 400
-    lineHeight: '22px'
+    lineHeight: "22px"
   input:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif'
-    fontSize: '14px'
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
+    fontSize: "14px"
     fontWeight: 400
-    lineHeight: '21px'
+    lineHeight: "21px"
   body:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif'
-    fontSize: '13px'
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
+    fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.45
   control:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif'
-    fontSize: '13px'
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
+    fontSize: "13px"
     fontWeight: 500
-    lineHeight: '20px'
+    lineHeight: "20px"
   small:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif'
-    fontSize: '13px'
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
+    fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.45
   label:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif'
-    fontSize: '12px'
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
+    fontSize: "12px"
     fontWeight: 500
-    lineHeight: '16px'
+    lineHeight: "16px"
   meta:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif'
-    fontSize: '12px'
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
+    fontSize: "12px"
     fontWeight: 400
     lineHeight: 1.4
   caption:
-    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif'
-    fontSize: '12px'
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
+    fontSize: "12px"
     fontWeight: 600
     lineHeight: 1.3
   mono:
-    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace'
-    fontSize: '12px'
+    fontFamily: "ui-monospace, \"SF Mono\", Menlo, monospace"
+    fontSize: "12px"
     fontWeight: 400
-    lineHeight: '19px'
+    lineHeight: "19px"
 rounded:
-  xs: '4px'
-  code: '5px'
-  sm: '6px'
-  row: '7px'
-  md: '8px'
-  tab: '9px'
-  menu: '10px'
-  lg: '12px'
-  panel: '14px'
-  card: '16px'
-  full: '50%'
+  xs: "4px"
+  code: "5px"
+  sm: "6px"
+  row: "7px"
+  md: "8px"
+  tab: "9px"
+  menu: "10px"
+  lg: "12px"
+  panel: "14px"
+  card: "16px"
+  full: "50%"
 spacing:
-  2xs: '2px'
-  xs: '4px'
-  sm: '6px'
-  md: '8px'
-  lg: '10px'
-  xl: '12px'
-  2xl: '14px'
-  3xl: '16px'
-  4xl: '24px'
+  2xs: "2px"
+  xs: "4px"
+  sm: "6px"
+  md: "8px"
+  lg: "10px"
+  xl: "12px"
+  2xl: "14px"
+  3xl: "16px"
+  4xl: "24px"
 components:
   composer-card:
-    backgroundColor: '{colors.card}'
-    rounded: '{rounded.card}'
-    padding: '10px 10px 8px'
+    backgroundColor: "{colors.card}"
+    rounded: "{rounded.card}"
+    padding: "10px 10px 8px"
   composer-field:
-    textColor: '{colors.ink}'
-    typography: '{typography.input}'
+    textColor: "{colors.ink}"
+    typography: "{typography.input}"
   toolbar-button:
-    textColor: '{colors.ink2}'
-    typography: '{typography.body}'
-    rounded: '{rounded.md}'
-    height: '28px'
-    padding: '0 8px'
+    textColor: "{colors.ink2}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    height: "28px"
+    padding: "0 8px"
   toolbar-button-hover:
-    backgroundColor: '{colors.hover}'
+    backgroundColor: "{colors.hover}"
   toolbar-button-open:
-    backgroundColor: '{colors.press}'
+    backgroundColor: "{colors.press}"
   permissions-chip-warn:
-    backgroundColor: '{colors.warn-bg}'
-    textColor: '{colors.warn}'
-    typography: '{typography.control}'
-    rounded: '{rounded.md}'
-    height: '28px'
+    backgroundColor: "{colors.warn-bg}"
+    textColor: "{colors.warn}"
+    typography: "{typography.control}"
+    rounded: "{rounded.md}"
+    height: "28px"
   send-idle:
-    textColor: '{colors.faint}'
-    rounded: '{rounded.full}'
-    size: '28px'
+    textColor: "{colors.faint}"
+    rounded: "{rounded.full}"
+    size: "28px"
   send-ready:
-    backgroundColor: '{colors.ink}'
-    textColor: '{colors.card}'
-    rounded: '{rounded.full}'
-    size: '28px'
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.card}"
+    rounded: "{rounded.full}"
+    size: "28px"
   stop:
-    backgroundColor: '{colors.ink}'
-    textColor: '{colors.card}'
-    rounded: '{rounded.full}'
-    size: '28px'
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.card}"
+    rounded: "{rounded.full}"
+    size: "28px"
   stop-beside-send:
-    textColor: '{colors.ink}'
-    rounded: '{rounded.full}'
-    size: '28px'
+    textColor: "{colors.ink}"
+    rounded: "{rounded.full}"
+    size: "28px"
   context-ring:
-    textColor: '{colors.meta}'
-    rounded: '{rounded.md}'
-    size: '28px'
+    textColor: "{colors.meta}"
+    rounded: "{rounded.md}"
+    size: "28px"
   icon-button:
-    textColor: '{colors.meta}'
-    rounded: '{rounded.sm}'
-    size: '24px'
+    textColor: "{colors.meta}"
+    rounded: "{rounded.sm}"
+    size: "24px"
   icon-button-hover:
-    backgroundColor: '{colors.hover}'
-    textColor: '{colors.ink}'
+    backgroundColor: "{colors.hover}"
+    textColor: "{colors.ink}"
   button-primary:
-    backgroundColor: '{colors.accent-fill}'
-    textColor: '{colors.tipink}'
-    typography: '{typography.control}'
-    rounded: '{rounded.md}'
-    height: '32px'
-    padding: '0 10px'
+    backgroundColor: "{colors.accent-fill}"
+    textColor: "{colors.tipink}"
+    typography: "{typography.control}"
+    rounded: "{rounded.md}"
+    height: "32px"
+    padding: "0 10px"
   button-outline:
-    backgroundColor: '{colors.card}'
-    textColor: '{colors.ink}'
-    typography: '{typography.control}'
-    rounded: '{rounded.md}'
-    height: '32px'
-    padding: '0 10px'
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.ink}"
+    typography: "{typography.control}"
+    rounded: "{rounded.md}"
+    height: "32px"
+    padding: "0 10px"
   button-outline-hover:
-    backgroundColor: '{colors.hover}'
+    backgroundColor: "{colors.hover}"
   button-danger:
-    textColor: '{colors.red}'
-    typography: '{typography.control}'
-    rounded: '{rounded.md}'
-    height: '32px'
-    padding: '0 10px'
+    textColor: "{colors.red}"
+    typography: "{typography.control}"
+    rounded: "{rounded.md}"
+    height: "32px"
+    padding: "0 10px"
   button-warn:
-    backgroundColor: '{colors.warn-bg}'
-    textColor: '{colors.warn}'
-    typography: '{typography.control}'
-    rounded: '{rounded.md}'
-    height: '28px'
-    padding: '0 12px'
+    backgroundColor: "{colors.warn-bg}"
+    textColor: "{colors.warn}"
+    typography: "{typography.control}"
+    rounded: "{rounded.md}"
+    height: "28px"
+    padding: "0 12px"
   session-tab:
-    textColor: '{colors.ink2}'
-    typography: '{typography.small}'
-    rounded: '{rounded.tab}'
-    height: '32px'
-    padding: '0 4px 0 12px'
+    textColor: "{colors.ink2}"
+    typography: "{typography.small}"
+    rounded: "{rounded.tab}"
+    height: "32px"
+    padding: "0 4px 0 12px"
   session-tab-selected:
-    backgroundColor: '{colors.sheet}'
-    textColor: '{colors.ink}'
+    backgroundColor: "{colors.sheet}"
+    textColor: "{colors.ink}"
   usage-provider-row:
-    textColor: '{colors.ink2}'
-    typography: '{typography.small}'
-    rounded: '{rounded.md}'
+    textColor: "{colors.ink2}"
+    typography: "{typography.small}"
+    rounded: "{rounded.md}"
   sidebar-row:
-    textColor: '{colors.ink2}'
-    typography: '{typography.body}'
-    rounded: '{rounded.md}'
-    height: '28px'
-    padding: '0 8px 0 6px'
+    textColor: "{colors.ink2}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    height: "28px"
+    padding: "0 8px 0 6px"
   sidebar-row-selected:
-    backgroundColor: '{colors.sel}'
-    textColor: '{colors.ink}'
+    backgroundColor: "{colors.sel}"
+    textColor: "{colors.ink}"
   sidebar-search:
-    backgroundColor: '{colors.chip}'
-    textColor: '{colors.ink}'
-    typography: '{typography.body}'
-    rounded: '{rounded.md}'
-    height: '30px'
-    padding: '0 10px'
+    backgroundColor: "{colors.chip}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    height: "30px"
+    padding: "0 10px"
   group-header:
-    textColor: '{colors.meta}'
-    typography: '{typography.label}'
-    height: '24px'
+    textColor: "{colors.meta}"
+    typography: "{typography.label}"
+    height: "24px"
   activity-row:
-    textColor: '{colors.ink2}'
-    typography: '{typography.small}'
-    rounded: '{rounded.md}'
-    height: '28px'
-    padding: '0 2px 0 8px'
+    textColor: "{colors.ink2}"
+    typography: "{typography.small}"
+    rounded: "{rounded.md}"
+    height: "28px"
+    padding: "0 2px 0 8px"
   queued-row:
-    backgroundColor: '{colors.q}'
-    typography: '{typography.body}'
-    rounded: '{rounded.md}'
-    height: '32px'
-    padding: '2px 2px 2px 10px'
+    backgroundColor: "{colors.q}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    height: "32px"
+    padding: "2px 2px 2px 10px"
   queued-row-failed:
-    textColor: '{colors.fail}'
+    textColor: "{colors.fail}"
   attachment-chip:
-    description: 'Draft files show Reading file… with a shimmer during local reads. Failed reads use a failure border and show the reason in the secondary line and tooltip.'
-    backgroundColor: '{colors.q}'
-    rounded: '{rounded.tab}'
-    height: '40px'
-    padding: '0 2px 0 8px'
+    description: "Draft files show Reading file… with a shimmer during local reads. Failed reads use a failure border and show the reason in the secondary line and tooltip."
+    backgroundColor: "{colors.q}"
+    rounded: "{rounded.tab}"
+    height: "40px"
+    padding: "0 2px 0 8px"
   user-bubble:
-    backgroundColor: '{colors.bubble}'
-    textColor: '{colors.ink}'
-    typography: '{typography.transcript}'
-    rounded: '16px'
-    padding: '8px 16px'
+    backgroundColor: "{colors.bubble}"
+    textColor: "{colors.ink}"
+    typography: "{typography.transcript}"
+    rounded: "16px"
+    padding: "8px 16px"
   work-row:
-    textColor: '{colors.ink2}'
-    typography: '{typography.body}'
-    rounded: '{rounded.row}'
-    height: '28px'
-    padding: '0 4px'
+    textColor: "{colors.ink2}"
+    typography: "{typography.body}"
+    rounded: "{rounded.row}"
+    height: "28px"
+    padding: "0 4px"
   code-block:
-    backgroundColor: '{colors.code}'
-    textColor: '{colors.ink}'
-    typography: '{typography.mono}'
-    rounded: '{rounded.md}'
-    padding: '8px 12px'
+    backgroundColor: "{colors.code}"
+    textColor: "{colors.ink}"
+    typography: "{typography.mono}"
+    rounded: "{rounded.md}"
+    padding: "8px 12px"
   session-panel:
-    backgroundColor: '{colors.side}'
-    width: '300px'
+    backgroundColor: "{colors.side}"
+    width: "300px"
   panel-row:
-    textColor: '{colors.ink2}'
-    typography: '{typography.body}'
-    height: '28px'
-    padding: '0 16px'
+    textColor: "{colors.ink2}"
+    typography: "{typography.body}"
+    height: "28px"
+    padding: "0 16px"
   panel-tile:
-    backgroundColor: '{colors.q}'
-    textColor: '{colors.ink2}'
-    rounded: '{rounded.lg}'
-    size: '48px'
+    backgroundColor: "{colors.q}"
+    textColor: "{colors.ink2}"
+    rounded: "{rounded.lg}"
+    size: "48px"
   gate-card:
-    backgroundColor: '{colors.card}'
-    rounded: '{rounded.lg}'
+    backgroundColor: "{colors.card}"
+    rounded: "{rounded.lg}"
   gate-option:
-    textColor: '{colors.ink}'
-    rounded: '{rounded.md}'
-    padding: '6px 8px'
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+    padding: "6px 8px"
   menu:
-    backgroundColor: '{colors.card}'
-    rounded: '{rounded.menu}'
-    padding: '4px'
+    backgroundColor: "{colors.card}"
+    rounded: "{rounded.menu}"
+    padding: "4px"
   menu-item:
-    textColor: '{colors.ink}'
-    typography: '{typography.control}'
-    rounded: '{rounded.sm}'
-    padding: '7px 10px'
+    textColor: "{colors.ink}"
+    typography: "{typography.control}"
+    rounded: "{rounded.sm}"
+    padding: "7px 10px"
   menu-item-hover:
-    backgroundColor: '{colors.hover}'
+    backgroundColor: "{colors.hover}"
   confirm-dialog:
-    backgroundColor: '{colors.card}'
-    rounded: '{rounded.lg}'
-    width: '300px'
-    padding: '14px 14px 12px'
+    backgroundColor: "{colors.card}"
+    rounded: "{rounded.lg}"
+    width: "300px"
+    padding: "14px 14px 12px"
   tooltip:
-    backgroundColor: '{colors.tipbg}'
-    textColor: '{colors.tipink}'
-    typography: '{typography.meta}'
-    rounded: '{rounded.row}'
-    padding: '5px 9px'
+    backgroundColor: "{colors.tipbg}"
+    textColor: "{colors.tipink}"
+    typography: "{typography.meta}"
+    rounded: "{rounded.row}"
+    padding: "5px 9px"
   toast:
-    backgroundColor: '{colors.tipbg}'
-    textColor: '{colors.tipink}'
-    rounded: '{rounded.tab}'
-    padding: '12px'
-    description: 'Short info and success messages without controls use a pill with 7px 14px padding.'
+    backgroundColor: "{colors.tipbg}"
+    textColor: "{colors.tipink}"
+    rounded: "{rounded.tab}"
+    padding: "12px"
+    description: "Short info and success messages without controls use a pill with 7px 14px padding."
   shortcuts-sheet:
-    backgroundColor: '{colors.card}'
-    rounded: '{rounded.lg}'
-    width: '448px'
+    backgroundColor: "{colors.card}"
+    rounded: "{rounded.lg}"
+    width: "448px"
   kbd:
-    backgroundColor: '{colors.q}'
-    textColor: '{colors.ink2}'
-    typography: '{typography.mono}'
-    rounded: '{rounded.xs}'
-    padding: '1px 5px'
+    backgroundColor: "{colors.q}"
+    textColor: "{colors.ink2}"
+    typography: "{typography.mono}"
+    rounded: "{rounded.xs}"
+    padding: "1px 5px"
 ---
 
 # Design System: Mainframe
@@ -379,7 +379,6 @@ The Foundations-Tokens board is generated from the colour, type, radius and spac
 Use neutrals for the work area. Give colour a specific meaning.
 
 ### Primary
-
 - **System Blue** (`accent`): the caret, range accents and the gate-card outline tint. It is the "go" colour and appears only on things that can act.
 - **Blue Ink** (`accent-ink`): blue as readable text and icons, such as the active Filter button, the Plan status ("Planning · then Auto-Edits"), gate tiles, "Recommended" tags, and keywords in code views. Use it whenever blue must pass 4.5:1 as text.
 - **Deep Blue Fill** (`accent-fill`): solid filled buttons with white text (gate primary, confirm primary, the selected radio). It is darker than System Blue so white text passes.
@@ -388,17 +387,14 @@ Use neutrals for the work area. Give colour a specific meaning.
 - **Selection** (`sel-bg`): text selection.
 
 ### Secondary
-
 - **Burnt Amber** (`warn`, `warn-bg`, `warn-bd`, `warn-dot`): needs you, and risky permissions. It covers the needs-you ring and label, the Auto and Unattended permission chip, the ⚡ Unattended marker, the context button at 80–94 %, warning gate tiles, and the "Run unattended" confirm button. `warn-dot` is the brighter amber for small marks and the warning gate's outline.
 
 ### Tertiary
-
 - **Muted Rose** (`fail`): failed work, at regular weight. It covers the "N failed" counts on work rows and under Earlier, failed tool and activity rows and their ✕ glyphs, a failed queued message ("Not sent: the session is not running.") and the line above messages a Stop returned, and the Error label in results. It is quieter than red on purpose: a failure is information to read later, not an alarm.
 - **Signal Red** (`crit`, `crit-bg`, `crit-bd`): criticality only: the context button at 95 % or more and the panel's running Stop square.
 - **Diff Red** (`red`) and **Diff Green** (`ok`): deletions and additions in change counts and diffs, Reject and danger actions (`red`), and completion ticks (`ok`).
 
 ### Neutral
-
 - The full-height sidebar uses neutral ground (#fafafa light, #1d1d1d dark). On macOS, Graphite blends an 82% tint over the native sidebar material.
 - The opaque chat and workspace sheets meet the sidebar at a square edge.
 - **Card** (`card`): the composer card, gate cards, menus, dialogs and the shortcuts sheet.
@@ -413,7 +409,6 @@ Use neutrals for the work area. Give colour a specific meaning.
 - **Picker palette** (`picker-*` in `styles/picker-tokens.css`): the model and permission pickers' own surface, ink, hairline, lit row, blue tile, lavender slider fill, track, thumb and Fast chip, defined for both themes.
 
 ### Named Rules
-
 **The One Accent Rule.** Blue appears only where something can act or is acting: focus, the caret, live work, the plan status. It is never a background wash, a resting border or decoration.
 
 **The State-Earned Colour Rule.** Amber, rose and red appear only when a state earns them: amber for needs you, Auto and Unattended permissions and context at 80 %; rose for failed work; red for context at 95 %. A screen where every session is idle is entirely neutral apart from provider dots.
@@ -423,20 +418,19 @@ Use neutrals for the work area. Give colour a specific meaning.
 **First frame.** Match the native window background to the light `--sidebar` value. Paint the page in the stored theme’s sidebar colour before the bundle runs. Keep the rail and an opaque cover in place until the restored chat is ready. The composer must still receive focus under the cover.
 
 ### Tokens in code
-
 Design names and Tailwind utility names can differ. Check `packages/ui/src/styles/theme-utilities.css` and `domain-tokens.css` for the available mappings.
 
-| Here                   | CSS variable                                       | Utilities                                                    |
-| ---------------------- | -------------------------------------------------- | ------------------------------------------------------------ |
-| System Blue (`accent`) | `--primary`                                        | `bg-primary` for primary buttons. CSS `--accent` is neutral. |
-| Amber (`warn`)         | `--warning`                                        | `text-warning`                                               |
-| `fail`                 | `--fail`                                           | `text-fail`, `bg-fail`, `border-fail`                        |
-| `focus`                | `--focus` (`--ring` and `--sidebar-ring` alias it) | `focus-line`, `focus-line-inset`, `*-focus`                  |
-| `live`                 | `--live`                                           | `text-live` on running spinners                              |
-| `accent-ink`           | `--accent-ink`                                     | `text-accent-ink` on the active sidebar filter               |
-| `tipbg`, `tipink`      | `--tooltip`, `--tooltip-foreground`                | `bg-tooltip`, `text-tooltip-foreground` on shared tooltips   |
-| Meta (12 px)           | `--text-meta`                                      | `text-meta` on group labels and shared tooltips              |
-| Tooltip shadow         | `--shadow-tooltip`                                 | `shadow-tooltip`                                             |
+| Here | CSS variable | Utilities |
+| --- | --- | --- |
+| System Blue (`accent`) | `--primary` | `bg-primary` for primary buttons. CSS `--accent` is neutral. |
+| Amber (`warn`) | `--warning` | `text-warning` |
+| `fail` | `--fail` | `text-fail`, `bg-fail`, `border-fail` |
+| `focus` | `--focus` (`--ring` and `--sidebar-ring` alias it) | `focus-line`, `focus-line-inset`, `*-focus` |
+| `live` | `--live` | `text-live` on running spinners |
+| `accent-ink` | `--accent-ink` | `text-accent-ink` on the active sidebar filter |
+| `tipbg`, `tipink` | `--tooltip`, `--tooltip-foreground` | `bg-tooltip`, `text-tooltip-foreground` on shared tooltips |
+| Meta (12 px) | `--text-meta` | `text-meta` on group labels and shared tooltips |
+| Tooltip shadow | `--shadow-tooltip` | `shadow-tooltip` |
 
 `crit` maps to `--crit` for the critical context button. `red` maps to `--red` for deletion counts and diff text. Transcript diff text adjusts its ink on tinted rows to meet the contrast floor. The workspace terminal uses a 16-colour ANSI palette for each theme. Each colour has at least 4.5:1 contrast on the workspace surface.
 
@@ -453,7 +447,6 @@ Below page names use 12 px for details and code, 13 px for controls and rows, an
 **Character:** SF Pro at small sizes, set in three weights, with hierarchy from weight and tone rather than size jumps. It reads as the Mac itself, which is the point.
 
 ### Hierarchy
-
 - **Headline** (600, 14 px, 1.45): the sidebar header ("Chats") and workspace preview headings. One per region at most.
 - **Title** (600, 14 px, 20 px): the session title in the header, gate titles (the question itself, "Ready to implement"), dialog and sheet titles.
 - **Transcript** (400, 14 px, 22 px): agent prose and user bubbles, in a reading column of 740 px by default (about 85–90 characters).
@@ -467,7 +460,6 @@ Below page names use 12 px for details and code, 13 px for controls and rows, an
 - **Mono** (400, 12 px, 19 px): code blocks, terminal, diffs, tool names and commands (13 px semibold for the tool name in gates), branches and paths. Inline code sits at 0.92 em with a 5 px tint.
 
 ### Named Rules
-
 **System fonts.** Use the system UI and monospace stacks. In desktop chrome, use weights 400, 500 and 600 and sizes up to 14 px.
 
 **The Mono Means Machine Rule.** Monospace marks strings the machine owns: code, commands, branches, paths, file names and rule patterns. UI labels such as "Worktree" stay in the UI face. The bottom strip sets the branch and its recorded `from <base>` suffix in one monospaced label.
@@ -491,7 +483,6 @@ The window is a set of fixed columns that line up from the title bar to the comp
 - **Overflow**: the activity strip caps at 6 rows and the gate slot at 45 % of the height (a bot's chat shows a request whole among its messages), both scrolling inside. Menus cap at the viewport height minus 16 px. Overflowing tab rows scroll with a 28 px fade at the right edge.
 
 ### Named Rules
-
 Pane headers align at 48 px. The rail hairline begins below the sidebar header.
 
 **The 28 Pitch Rule.** Lists and toolbars use one 28 px row pitch. A new list row that is 30 or 32 px tall needs a reason (tabs and queued messages are 32 px because they hold a close or edit control).
@@ -503,7 +494,6 @@ Pane headers align at 48 px. The rail hairline begins below the sidebar header.
 Depth is tonal first. The ground is grey, sheets are white, and cards sit on sheets with a hairline. Shadows mark only two things: the composer card, which lifts slightly off the sheet, and surfaces that float above the layout (menus, dialogs, a column that slides over the page, the shortcuts sheet, tooltips, toasts). In dark mode the same shadows are deeper and the surface steps are reversed: sheet and sidebar are the darkest, cards are lighter.
 
 ### Shadow Vocabulary
-
 - **Card lift** (`box-shadow: inset 0 0 0 1px <hair>, 0 1px 2px rgba(0,0,0,.04), 0 3px 10px rgba(0,0,0,.05)`): the composer card and its top strip. Dark: `0 1px 2px rgba(0,0,0,.3), 0 3px 10px rgba(0,0,0,.25)`.
 - **Float** (`box-shadow: 0 0 0 1px <hair>, 0 2px 4px rgba(0,0,0,.06), 0 10px 30px rgba(0,0,0,.16)`): menus, confirm dialogs, the shortcuts sheet, and the right column or the Overview while it slides over the page. Dark: `0 2px 4px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.5)`.
 - Selected sessions use 5% foreground over the sheet. Hover uses the same fill. Graphite uses 9% in light mode and 12% in dark mode.
@@ -514,7 +504,6 @@ Depth is tonal first. The ground is grey, sheets are white, and cards sit on she
 - **Scrims**: the shortcuts sheet's is `rgba(0,0,0,.32)`. A panel that slides over the page has none.
 
 ### Named Rules
-
 **The Two-Lift Rule.** The composer card lifts slightly and floating surfaces lift clearly. Nothing else casts a shadow, and no resting border is thicker than 1 px.
 
 **The Halo Means Waiting Rule.** A translucent ring around a card means it is waiting for the user: a pending permission or plan. The focused composer has a solid line, not a ring. Never use it for emphasis.
@@ -532,7 +521,6 @@ Icons are a 16 px outline set (12 px small, 20 px in the rail) with a 1.5 px str
 Native and restrained throughout. Controls are quiet text until hovered, fills come from the neutral interaction scale, and colour appears only when a state earns it.
 
 ### Buttons
-
 - **Shape:** gently rounded (8 px). Use 32 px by default and 24 px in tight rows. Use the same heights for square icon buttons.
 - **Toolbar / ghost:** no fill at rest, `ink2` text, a `meta` chevron. Hover fills `hover`, and open menus hold `press`.
 - **Primary:** Deep Blue Fill with white 500-weight text. Hover brightens it by 8 %. Used for "Allow once", "Approve & run" and confirm primaries.
@@ -547,9 +535,7 @@ Native and restrained throughout. Controls are quiet text until hovered, fills c
 - **Choices** use a switch for yes or no and a segmented control for two to four short options. Explain longer choices in a Settings menu or a short radio list elsewhere. Open selects below the field and offer search from nine entries, where Enter keeps the current choice until something is typed. Name the order in words, such as “Newest first”. Keep blocked menu actions reachable and give the reason below the name.
 
 ### Send, Stop and Queue (signature)
-
 The bottom-right slot of the composer always holds the action that matters now. Each is a 28 px circle:
-
 - **Idle** has a `hair2` outline and a `faint` arrow, and is disabled.
 - **Ready** is an `ink` fill with a `card`-coloured arrow, so it inverts in the dark theme. It is the same arrow idle and mid-run.
 - **Stop** is a `crit` fill with a white square, shown while the turn or any sub-agent runs and the draft is empty. Anything in the draft (text, a quote, an attachment, a capture) puts Send or the Ready arrow in its place. Hover changes only colour, never size or position.
@@ -558,11 +544,9 @@ The bottom-right slot of the composer always holds the action that matters now. 
 While the agent runs with an empty field, the placeholder names both delivery keys in the order Settings › Chat sets: “Enter sends when the agent finishes · ⌥ Enter sends now” or the reverse (Alt+Enter on Windows and Linux). An agent that cannot take a message mid-turn shows the first alone. Once the draft holds anything, the Ready arrow takes Stop's place and does what Enter does; it stays idle until the draft can be sent, such as while an upload runs. It looks the same for either default, with no label, badge or menu. Its accessible name says what it does and its description names the other key. Steer adds to a running turn without interrupting it. Stop never confirms, and its tooltip names what it stops ("Stop the turn and 3 sub-agents ⌘."). ⌘. stops with a draft too. The pencil on a queued message puts it back in the field below the draft, and Stop does the same with all of them, under one line that says how many were not sent. Only a message that failed or may have arrived stays as a red row with Send now, Edit and Remove.
 
 ### Context ring
-
 A 16 px progress ring in a 28 px quiet button, immediately before the model name. A faint track fills clockwise from the top. Its accessible name is “Context N% used”. An unsent draft shows an empty track. Hover or focus opens the Context card with a progress bar and the reported used and limit tokens. When the agent reports what fills the window (Claude Code's `/context`), the bar splits into slices and a row per slice lists its tokens and share of the window: used slices from the left, Messages at the full tone and the fixed overhead graded lighter, the auto-compact buffer hatched at the right end, free space as the track. An agent without a breakdown (Codex) keeps the plain bar. Escape dismisses it. The ring and bar are `meta` below 80%, `warn` at 80–94%, and `crit` at 95% or higher. From 80% the number stands beside the ring, except below 400 px, where only the accessible name keeps it. A click opens the same card with “Compact conversation” at any level, when the agent can compact. The line under it names the automatic threshold only when the agent reports one.
 
 ### Composer card
-
 - **Corner Style:** 16 px.
 - **Background:** `card`, with the card lift and a hairline outline. The outline becomes a solid 2 px Focus Blue line, with no halo, while the card has focus.
 - **Internal Padding:** 10 px 10 px 8 px; the field has 2 px 4 px 8 px inside that.
@@ -571,13 +555,11 @@ A 16 px progress ring in a 28 px quiet button, immediately before the model name
 - **Strips:** a top drawer (project and branch pickers before the first message, the activity strip after it), and a bare bottom row below the card (where it runs on the left, `+22 −1` changes pushed right). There is no bottom row before the first message.
 
 ### Chips
-
 - **Permission modes.** Interactive and Auto-Edits use neutral text. Auto uses `warn` text. Unattended adds a `warn-bg` fill and `warn-bd` outline. Plan status uses Blue Ink (“Planning · then Auto-Edits”).
 - **Sidebar Usage** shows all providers at once. Keep their icons and percentages still. Expand a provider to see limits, pace and reset times. Mark stale limits and offer refresh. The model picker shows the limits for the selected provider.
 - **Counters** ("1 of 3") are plain 12 px `meta` text, with no box.
 
 ### Cards / Containers
-
 - **Gate card:** shadcn's Item (`variant="outline"`), never a Trace line: a pending request is a question for the user, not a step the agent took. 12 px radius, `card` fill, an accent outline at 40 % with a 3 px halo at 15 % (amber for permission gates), and a 24 px tinted icon tile (`ItemMedia`). Everything beside the icon starts in one 50 px column: the command, the plan, the rules and the answers. The command is 13.5 px mono in `ink`, right under the title. “Details” stands at the right of the title. The answers are the Item's actions, each as wide as its words, and Reject is always outlined. “Always allow saves … in this project’s local settings:” says the place once over plain 20 px mono rows, whose tool name and brackets are `meta`. Changes that forbid, or go elsewhere, get their own line above. A long list scrolls by itself under a fade, so the command and the answers stay in view. A plan's modes sit on the `chip` track without an outline. Pinned above the composer, one gate at a time.
 - **Session panel:** plain sections on the right column's grey, without cards, dividers or icons before file names. Section names are 12 px, semibold and `ink`, and everything starts 16 px from the edge. A section that unfolds has its arrow right after the name. A list with nothing in it stays away.
 - **Dialog close:** omit the × when Cancel is present. Otherwise centre it on the title line. In a dialog with a ruled header, that is the middle of the header.
@@ -599,7 +581,6 @@ The transcript's rows, run groups, turn record, thinking row, marker pills and w
 When Thinking takes over a command group, its Trace disclosure keeps the title's shimmer and shares the summary's expanded state. The chevron appears on hover or keyboard focus when closed and stays visible when open. A separate live region announces Thinking while the button keeps its visible label.
 
 ### Inputs / Fields
-
 - **Input Group:** shadcn Input Group combines a control with inline or stacked addons. The composer uses stacked addons for draft context above the editor and actions below it. Clicking addon padding focuses the editor. Input Group normally draws the inset focus line when its control has keyboard focus. The composer draws that line on the outer card so the scrollable draft cannot clip it.
 - **Style:** borderless `chip` fields, 30 px tall with 8 px radius and 13 px text (sidebar search, menu search, URL bar). The field for your own answer in a question is one too, 32 px tall, with its text in the answers' column. The plan's feedback field uses a `hair2` outline on `card`.
 - **Focus:** a solid 2 px Focus Blue line. Controls (`focus-line`) wear it 2 px off their edge. Fields, full-width rows, tabs and anything a scroll area would clip (`focus-line-inset`) wear it on their own edge, as the composer card does. A search field in a menu, popover or palette (`components/ui/menu-search.tsx`) wears it around the whole field, icon included.
@@ -607,7 +588,6 @@ When Thinking takes over a command group, its Trace disclosure keeps the title's
 - **Caret:** System Blue. Placeholders use `meta` at full opacity.
 
 ### Navigation
-
 - **Workspace tabs** are 30 px high with a 14 px icon for their kind and a 13 px name. Add parent folders to distinguish duplicate names. A dot on the icon marks unsaved edits (black) or a chat that needs you (amber). A name of up to six letters is never cut, and the open tab takes at most 64% of the row when the others don’t fit beside it. Keep the active tab visible. The More menu lists overflow tabs and flags failures or requests for input.
 - **Session tabs:** 32 px, 9 px radius, 13 px text, 180 px default width shrinking to 96 px. An 8 px status dot leads (`idle-dot` idle, Live Blue running, amber ring for needs you). The selected tab uses the neutral tab fill. Close is a 24 px icon button.
 - **Sidebar rows** use a 28 px height and 8 px radius. A project name is 14 px, a session 13 px and a fork 12 px in `meta` grey, 16 px further in. A 1 px line runs along an open project's sessions, and another joins a fork to its parent. Fade long titles. Keep the state visible on hover, with a 12 px grey spinner during work, a pencil for an unsent message, an amber icon when waiting (shield for Permission, question mark for Question, check for Plan) and a muted rose cross after a failure until read. Sidebar rows show no state words. The hover card says them. Hover or focus reveals Pin on the left and Archive on the right. Tags live in the session menu. Tab from the row reaches the hover card’s links.
@@ -615,15 +595,12 @@ When Thinking takes over a command group, its Trace disclosure keeps the title's
 - **Rail:** 38 px buttons with 10 px radius and 20 px icons. Pressed takes `chip`.
 
 ### Menus
-
 A `card` surface with 10 px radius, the float shadow and 4 px padding. Items have 7 × 10 px padding with 6 px radius, a 16 px leading icon in `meta`, a 13 px 500 label, an optional 12 px `meta` description, and a trailing check, keycap or action word. Hover and keyboard focus fill `hover`. Group labels are 12 px 600 `meta`, and separators are 1 px `hair` inset 6 px. Menus open with a 4 px rise over 0.14 s.
 
 ### Activity strip rows
-
 28 px rows inside the top drawer, 13 px. Needs-you rows come first, with an amber icon and value and an "Open" action in Blue Ink. Running rows follow, with a Live Blue spinner, tabular elapsed time and an immediate "Stop" (a toast confirms it afterwards). A chevron on the first row collapses the strip to one row plus "+N". A Mac app under Computer Use has a row above all of these that never collapses, with "see only" or "see and control" in place of a time.
 
 ### Transcript
-
 - **User bubbles:** right-aligned and neutral (`bubble`), 16 px radius, at most 85 % wide. Attached files take the same fill and corners, without an outline.
 - **Rhythm of a chat:** space alone parts the turns. The record ("Worked for 2m 4s") starts 8 px under a message, and the next message 60 px under the answer. A time line has about 50 px above and 35 px below. A message's time and buttons show on hover at the right end of the record's line, or under the message when its answer has no record. Text and icons start at 0, step names, notes and list text at 24 px. Notes between the steps are 13 px `ink2`. Tables have no frame, only lines between rows and small grey column names. The date of the first message is the first line. Touch keeps its older gaps.
 - **Agent prose:** sits on the sheet with no container.
@@ -642,7 +619,6 @@ A `card` surface with 10 px radius, the float shadow and 4 px padding. Items hav
 - **Touch transcript code blocks** start wrapped. The Wrap control switches to horizontal scrolling, with an edge fade where the browser supports scroll-driven animations. Code block actions have a 44 px minimum target.
 
 ### Scrollbars
-
 Overlay thumbs only, never a track or a gutter, whatever the engine or the macOS scroll bar setting. Native scrollbars are hidden. A 6 px thumb (ink at 26 %, 3 px radius, inset 2 px, at least 24 px long) fades in while a region scrolls or is hovered, widens to 8 px (ink at 42 %) under the pointer, can be dragged, and fades out about a second after. Content keeps its full width, so the transcript's text edges stay aligned with the composer. `prefers-reduced-motion` removes the fade.
 
 One manager draws the thumb for every scroll container in the app, portals included (`packages/ui/src/lib/overlay-scrollbars`, mounted once in `App.tsx`): a container only needs `overflow: auto`. `data-scrollbar="none"` opts a strip out where a thumb would cover it (session tabs, workspace tabs, the project strip, attachments); those fade at the edge instead. The transcript is opted out too: its thumb jumped and resized whenever older messages were added above, which read as broken scrolling. The terminal uses xterm's own overlay bar, set to the same size and colours in a 10 px lane.
@@ -654,7 +630,6 @@ Scroll fades (`scroll-fade-*`) keep percentages out of every `calc()` in their m
 Exception: the HTML file preview keeps the engine's own scrollbars. It is a sandboxed frame with an opaque origin, so no thumb can be drawn for it, and hiding its bars from the outside would mean rewriting the user's document.
 
 ### Tooltips and toasts
-
 Wait 500 ms once for tooltips and hover cards, then open adjacent ones immediately. Show keyboard hints on focus and reveal registered shortcuts while ⌘ is held. Fade clipped names and show the full name on focus or hover. Skip labels that only repeat visible text.
 
 Use Permission, Question or Plan in amber when work needs someone, as an icon in the sidebar and as a word elsewhere. Show a spinner while working and Failed in muted rose. Keep loading, failure and empty messages on one row. Give the reason and keep Retry in place as Retrying…. Offer Retry after ten seconds of loading. Skip empty copy when the next action is obvious. Keep render failures within the affected pane, say that everything else keeps working and put diagnostics behind Copy details.
@@ -668,9 +643,7 @@ Use a short error title and a plain reason beneath it. Keep raw output behind De
 Sonner toasts use the tooltip's inverted palette with a borderless pill for short info and success messages. Toasts with descriptions or controls use a taller 9 px rounded card with room for actions and an in-card close button where applicable. The single toaster stays centred 56 px from the top. Errors, permission asks and background requests persist. Other toasts default to 4.2 s. Raise every toast through `mfToast` (`lib/toast.ts`).
 
 ### Motion
-
 Motion is functional and short:
-
 - **State fills:** 0.12–0.16 s.
 - **Menus, rows and toasts entering:** a 4 px rise over 0.14–0.22 s on `cubic-bezier(.16,1,.3,1)`.
 - **Workspace panel slide:** 0.32 s on `cubic-bezier(.22,1,.36,1)`.
@@ -682,7 +655,6 @@ Motion is functional and short:
 `prefers-reduced-motion` removes every animation and transition.
 
 ### Named Rules
-
 **The One Slot Rule.** The composer's bottom-right slot holds one button, the action that matters now: Send, Stop or Stopping. Stop needs an empty draft; anything in the draft makes it Send.
 
 **The No-Confirm Stop Rule.** Stopping is always one click or one keystroke (⌘.), in the composer and in the activity strip. The result is reported afterwards (a toast or a transcript line), never asked for before.
@@ -692,7 +664,6 @@ Motion is functional and short:
 ## Do's and Don'ts
 
 ### Do:
-
 - **Do** use the 28 px row pitch for every new list, and align new title bar elements to the column edges below them.
 - **Do** put blue text in Blue Ink (`accent-ink`) and blue fills behind white text in Deep Blue Fill (`accent-fill`); System Blue (`accent`) is for the ready Send, the caret and tints.
 - **Do** keep the focus line a solid 2 px Focus Blue (2 px off a control, on a field's own edge), at 3:1 or better against the ground, card and hairline.
@@ -703,7 +674,6 @@ Motion is functional and short:
 - **Do** give every shortened or icon-only control a tooltip and accessible name that carry its full meaning and shortcut.
 
 ### Don't:
-
 - **Don't** use webfonts, uppercase labels or weights outside 400, 500 and 600 in desktop chrome.
 - **Don't** use blue, amber or red as decoration, a background wash or a resting border.
 - **Don't** tint text, fills or borders with a provider colour; it is a dot only.
