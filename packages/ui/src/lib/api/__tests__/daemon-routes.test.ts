@@ -92,7 +92,7 @@ describe('daemon service routes', () => {
       call: () => remote.getTunnelStatus(PORT),
       url: '/api/tunnel/status',
       init: GET,
-      data: { running: true, url: 'https://x', verified: true },
+      data: { running: true, url: 'https://x', verified: true, pairing: true },
     },
     {
       name: 'startTunnel takes a missing save outcome as saved',

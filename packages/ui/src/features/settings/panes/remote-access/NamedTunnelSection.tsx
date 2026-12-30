@@ -33,7 +33,7 @@ export function NamedTunnelSection(props: NamedTunnelSectionProps) {
 }
 
 function OwnAddress({ tunnel, savedUrl }: { tunnel: UseTunnelStatusResult; savedUrl: string }) {
-  if (tunnel.running)
+  if (tunnel.kept)
     return <TunnelStatusRow state={tunnel.state} url={tunnel.url ?? savedUrl} onRetryVerify={tunnel.retryVerify} />;
   const failed = tunnel.state === 'error';
   return (

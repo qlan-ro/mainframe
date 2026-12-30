@@ -8,6 +8,7 @@
 //! config fails. `start` and `stop` report `saved` (and `saveError`) beside the
 //! result instead of hiding a failed write, and a `clearConfig` stop whose
 //! clear fails answers with an error, so the client keeps showing the config.
+//! With `pairing`, both act only on the address a pairing opens for itself (see `pairing`).
 //! A stop writes its disabled flag and cleared credentials atomically.
 
 use std::sync::Arc;
@@ -27,6 +28,7 @@ use crate::input_error::InputError;
 use crate::respond::fail_with;
 use crate::respond::{fail, ok};
 
+pub(crate) mod pairing;
 mod store;
 use store::{RuntimeConfigStore, TunnelConfigStore};
 
@@ -38,7 +40,9 @@ async fn get_status(State(ctx): State<Arc<AppCtx>>) -> Response {
     let _boot = ctx.infra.tunnel_boot.read().await;
     let url = ctx.infra.tunnel_manager.get_url("daemon");
     let verified = url.is_some() && ctx.infra.tunnel_manager.verify("daemon").await;
-    ok(json!({ "running": url.is_some(), "url": url, "verified": verified }))
+    ok(
+        json!({ "running": url.is_some(), "url": url, "verified": verified, "pairing": url.is_some() && ctx.infra.pairing_tunnel.held() }),
+    )
 }
 
 async fn get_config_route() -> Response {
@@ -65,7 +69,11 @@ async fn stop(State(ctx): State<Arc<AppCtx>>, body: Option<Json<Value>>) -> Resp
     stop_with(&ctx, body.map(|Json(v)| v), &RuntimeConfigStore).await
 }
 
-async fn start_with(ctx: &AppCtx, body: Option<Value>, store: &impl TunnelConfigStore) -> Response {
+async fn start_with(
+    ctx: &Arc<AppCtx>,
+    body: Option<Value>,
+    store: &impl TunnelConfigStore,
+) -> Response {
     let manager = &ctx.infra.tunnel_manager;
     if ctx.core.port == 0 {
         return fail(StatusCode::BAD_REQUEST, "Tunnel not available");
@@ -79,6 +87,10 @@ async fn start_with(ctx: &AppCtx, body: Option<Value>, store: &impl TunnelConfig
 
     // Fall back to the persisted config when the renderer omits a token — this
     // happens when the user clicks "Start" on an already-configured named tunnel.
+    let for_pairing = match parse_flag(&body, "pairing", "Invalid pairing") {
+        Ok(flag) => flag,
+        Err(error) => return fail_with(&error),
+    };
     let cfg = load_saved(store).await;
     let token = body_token
         .clone()
@@ -90,27 +102,20 @@ async fn start_with(ctx: &AppCtx, body: Option<Value>, store: &impl TunnelConfig
     if let Some(existing) = manager.get_url("daemon")
         && body_token.is_none()
     {
-        return ok(json!({ "url": existing }));
+        return already_running(ctx, &existing, for_pairing, store).await;
     }
 
-    match manager
-        .start(ctx.core.port, "daemon", named_options(token, named_url))
-        .await
-    {
+    let options = named_options(token, named_url);
+    // One that is saved as on comes back by itself, so a pairing must not close it.
+    if for_pairing && !cfg.is_some_and(|c| c.enabled) {
+        return pairing::start(ctx, options).await;
+    }
+    ctx.infra.pairing_tunnel.release();
+    match manager.start(ctx.core.port, "daemon", options).await {
         Ok(url) => {
             ctx.infra.tunnel_decided.store(true, Ordering::Relaxed);
             ctx.set_tunnel_url(Some(url.clone()));
-            // Only persist new credentials when the caller explicitly provided them.
-            let (tunnel_token, tunnel_url) = match (body_token, body_url) {
-                (Some(token), Some(url)) => (Some(token), Some(url)),
-                _ => (None, None),
-            };
-            let partial = PartialMainframeConfig {
-                tunnel: Some(true),
-                tunnel_token,
-                tunnel_url,
-                ..PartialMainframeConfig::default()
-            };
+            let partial = started_config(body_token, body_url);
             let mut data = Map::new();
             data.insert("url".to_string(), json!(url));
             report_save(&mut data, store.save(partial).await);
@@ -120,15 +125,51 @@ async fn start_with(ctx: &AppCtx, body: Option<Value>, store: &impl TunnelConfig
     }
 }
 
+/// Only persists new credentials when the caller explicitly provided them.
+fn started_config(token: Option<String>, url: Option<String>) -> PartialMainframeConfig {
+    let (tunnel_token, tunnel_url) = token.zip(url).unzip();
+    PartialMainframeConfig {
+        tunnel_token,
+        tunnel_url,
+        ..pairing::turned_on()
+    }
+}
+
+/// Turning the tunnel on during a pairing makes the pairing's address a lasting one.
+async fn already_running(
+    ctx: &AppCtx,
+    url: &str,
+    for_pairing: bool,
+    store: &impl TunnelConfigStore,
+) -> Response {
+    let mut data = Map::new();
+    data.insert("url".to_string(), json!(url));
+    if for_pairing {
+        ctx.infra.pairing_tunnel.renew();
+    } else if ctx.infra.pairing_tunnel.release().is_some() {
+        report_save(&mut data, store.save(pairing::turned_on()).await);
+    }
+    ok(Value::Object(data))
+}
+
 async fn stop_with(ctx: &AppCtx, body: Option<Value>, store: &impl TunnelConfigStore) -> Response {
     let manager = &ctx.infra.tunnel_manager;
     let body = body.unwrap_or_else(|| json!({}));
-    let clear_config = match parse_stop_body(&body) {
+    match parse_flag(&body, "pairing", "Invalid pairing") {
+        Ok(false) => {}
+        Ok(true) => {
+            pairing::close(ctx).await;
+            return ok(json!({}));
+        }
+        Err(error) => return fail_with(&error),
+    }
+    let clear_config = match parse_flag(&body, "clearConfig", "Invalid clearConfig") {
         Ok(clear) => clear,
         Err(error) => return fail_with(&error),
     };
 
     ctx.infra.tunnel_decided.store(true, Ordering::Relaxed);
+    ctx.infra.pairing_tunnel.release();
     manager.stop("daemon").await;
     ctx.set_tunnel_url(None);
 
@@ -208,12 +249,11 @@ fn parse_start_body(body: &Value) -> Result<(Option<String>, Option<String>), In
     Ok((token, url))
 }
 
-/// Stop body: an optional boolean `clearConfig`.
-fn parse_stop_body(body: &Value) -> Result<bool, InputError> {
-    match body.get("clearConfig") {
+fn parse_flag(body: &Value, name: &str, invalid: &'static str) -> Result<bool, InputError> {
+    match body.get(name) {
         None | Some(Value::Null) => Ok(false),
         Some(Value::Bool(b)) => Ok(*b),
-        _ => Err(InputError::Rejected("Invalid clearConfig")),
+        _ => Err(InputError::Rejected(invalid)),
     }
 }
 

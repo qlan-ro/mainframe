@@ -95,9 +95,8 @@ function ByAddress({ draft, edit, pairing }: Pick<Props, 'draft' | 'edit'> & { p
           <FieldMessage error={pairing.error} />
         ) : (
           <p className="text-meta text-muted-foreground">
-            On the server:{' '}
-            <strong className="font-semibold text-foreground">Connections → Generate pairing code</strong>. Valid for 5
-            minutes.
+            On the server: <strong className="font-semibold text-foreground">Connections → Pair…</strong>. A code works
+            for 5 minutes.
           </p>
         )}
       </div>

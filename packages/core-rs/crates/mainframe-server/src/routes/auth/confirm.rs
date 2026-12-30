@@ -164,6 +164,9 @@ async fn finish(
             Ok(epoch)
         })
         .await;
+    if result.is_ok() {
+        crate::routes::tunnel::pairing::keep(&ctx).await;
+    }
     let mut state = auth.lock_recover();
     let epoch = match result {
         Ok(epoch) => epoch,
