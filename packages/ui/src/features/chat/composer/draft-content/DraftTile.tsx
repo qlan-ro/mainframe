@@ -40,7 +40,7 @@ const FADE = 'data-truncated:[mask-image:linear-gradient(to_right,black_calc(100
 
 export function DraftTile({ testId, state, lead, title, detail, invites, full, remove, children }: DraftTileProps) {
   return (
-    <ComposerHint label={<span className="wrap-anywhere">{full}</span>}>
+    <ComposerHint label={<span className="wrap-anywhere whitespace-pre-line">{full}</span>}>
       <Attachment
         size="sm"
         state={state}
