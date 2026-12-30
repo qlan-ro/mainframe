@@ -1,4 +1,4 @@
-import type { ChatTextHit } from '@qlan-ro/mainframe-client-core/api/chats';
+import type { ChatTextHit } from '@qlan-ro/mainframe-client-core/api/chat-reading';
 import type { SessionFilters } from '@qlan-ro/mainframe-client-core/sessions/filter/apply-session-filters';
 import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';

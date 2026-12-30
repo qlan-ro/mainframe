@@ -80,7 +80,8 @@ it('shows a peer’s run read-only without send, stop or approval controls', asy
   expect(screen.getByText('Waiting for Olivia to answer a request from the bot.')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Actions of Deploy staging' }));
   expect(sheet.mock.lastCall![0].options).toEqual(['Copy message', 'Copy as Markdown', 'Read aloud', 'Cancel']);
-  for (const name of ['Stop', 'Allow once', 'Reject', 'Send message']) expect(screen.queryByRole('button', { name })).toBeNull();
+  for (const name of ['Stop', 'Allow once', 'Reject', 'Send message'])
+    expect(screen.queryByRole('button', { name })).toBeNull();
   expect(screen.queryByLabelText('Message Atlas')).toBeNull();
   expect(world.cloud.state.calls.filter((c) => c.url.startsWith(BOT_HOST) && c.method === 'POST')).toHaveLength(0);
 });

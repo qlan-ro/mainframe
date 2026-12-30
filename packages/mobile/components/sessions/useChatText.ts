@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import type { ChatTextHit } from '@qlan-ro/mainframe-client-core/api/chats';
+import type { ChatTextHit } from '@qlan-ro/mainframe-client-core/api/chat-reading';
 import { searchChatText } from '../../lib/api';
 
 const WAIT_MS = 300;
