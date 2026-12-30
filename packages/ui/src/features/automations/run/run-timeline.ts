@@ -10,7 +10,8 @@
  * The UI has the current definition, not the one the run started with. Records
  * it cannot place are kept at the end rather than dropped.
  */
-import { itemName, repeatItems } from './run-result';
+import { formatDuration, itemName } from '@qlan-ro/mainframe-client-core/automations/step-result';
+import { repeatItems } from './run-result';
 import type { PlannedStep } from './run-plan';
 import type {
   ActionCatalogEntry,
@@ -56,17 +57,6 @@ export interface BlockNode {
 }
 
 export type RunNode = StepNode | BlockNode;
-
-/** `null` while the entry has no closed start/end (still running or waiting). */
-export function formatDuration(startedAt?: number, finishedAt?: number): string | null {
-  if (startedAt == null || finishedAt == null) return null;
-  const ms = Math.max(0, finishedAt - startedAt);
-  if (ms < 1000) return `${(ms / 1000).toFixed(1)}s`;
-  if (ms < 60000) return `${Math.round(ms / 1000)}s`;
-  const minutes = Math.floor(ms / 60000);
-  const seconds = Math.round((ms % 60000) / 1000);
-  return `${minutes}m ${seconds}s`;
-}
 
 export const nodeStatus = (node: RunNode): AutomationStepStatus =>
   node.type === 'step' ? node.entry.status : node.status;

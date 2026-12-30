@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { StepResult } from './run-result';
+import type { StepResult } from '@qlan-ro/mainframe-client-core/automations/step-result';
 import type { WholeResult } from './use-whole-results';
 
 const LINES = 8;

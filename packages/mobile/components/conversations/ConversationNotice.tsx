@@ -12,7 +12,7 @@ interface Props {
 }
 
 /** A link that started the app left nothing to go back to. */
-const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/projects'));
+export const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/projects'));
 
 export function ConversationNotice({ title = 'Conversation', message, action = 'Retry', onAction }: Props) {
   return (

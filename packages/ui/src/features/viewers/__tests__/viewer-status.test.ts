@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { formatBytes, pictureFacts, tableFacts } from '../viewer-status';
+import { formatBytes } from '@qlan-ro/mainframe-client-core/format-bytes';
+import { pictureFacts, tableFacts } from '../viewer-status';
 
 it.each([
   [410, '0.4 KB'],

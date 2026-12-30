@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { MessageSquare, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  formatDuration,
+  previewLine,
+  readResult,
+  type StepResult,
+} from '@qlan-ro/mainframe-client-core/automations/step-result';
 import { useNow } from '@/lib/use-now';
 import type {
   ActionCatalogEntry,
@@ -10,10 +16,10 @@ import type {
 } from '../contract';
 import { RunInlineForm } from './RunInlineForm';
 import { RunRow, StateMark } from './RunRow';
-import { readResult, type StepResult } from './run-result';
+
 import { RunResult } from './RunResult';
 import { RunSent } from './RunSent';
-import { formatDuration, isKeptGoing, nodeLabel, type StepNode } from './run-timeline';
+import { isKeptGoing, nodeLabel, type StepNode } from './run-timeline';
 import type { RowState } from './status-meta';
 import type { WholeResults } from './use-whole-results';
 
@@ -134,9 +140,7 @@ export function RunStepRow({ node, context, place }: Props) {
       keptGoing={isKeptGoing(node)}
       open={open}
       toggle={hasDetails ? () => setChoice({ state, open: !open }) : undefined}
-      preview={
-        open ? undefined : entry.kind === 'ask_me' ? lines.join(' · ') : lines[0]?.split('\n')[0]?.replace(/^#+ /, '')
-      }
+      preview={open ? undefined : previewLine(entry, lines)}
       trailing={<Duration entry={entry} live={state === 'running'} />}
     >
       {open && hasDetails && <Details node={node} result={result} id={id} context={context} />}

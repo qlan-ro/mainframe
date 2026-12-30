@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { AttachmentPrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import { AttachmentPreviewDialog, useAttachmentSrc } from '@/components/ui/assistant-ui/attachment';
 import { Button } from '@/components/ui/button';
-import { formatBytes } from '@/features/viewers/viewer-status';
+import { formatBytes } from '@qlan-ro/mainframe-client-core/format-bytes';
 import { fileExtMeta } from '../../messages/file-ext-colors';
 import { PastedTextPreview } from '../../messages/PastedTextPreview';
 import { PASTED_TEXT_MEDIA_TYPE } from '../../pasted-text';

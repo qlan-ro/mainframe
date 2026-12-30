@@ -22,7 +22,7 @@ import { useContext, useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { TabTool } from '@/features/workspace-tab/TabButtons';
 import { ViewerShell } from './ViewerShell';
-import { formatBytes } from './viewer-status';
+import { formatBytes } from '@qlan-ro/mainframe-client-core/format-bytes';
 import { KeptFile } from './kept-file';
 import { useNativeFileAction } from './viewer-file-path';
 

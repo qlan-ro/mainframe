@@ -791,8 +791,11 @@ the top-level chat's `delegatedWaiting`.
 
 A delegated child's permission push carries `data.chatId` = the nearest
 ancestor that is not itself a task chat (the chat whose `delegate_task` card
-holds the gate) and `data.taskChatId` = the child that asked. Every other
-push carries only its own `chatId`.
+holds the gate) and `data.taskChatId` = the child that asked. A failed
+automation run pushes `data.type` = `automation_failed` with `runId` and
+`automationId`, without a sound and without a `chatId`. Every other push
+carries only its own `chatId`. While an automation step waits for its agent,
+that chat pushes neither its result nor its error.
 
 Cancelling a held message (behind the normal auth layer):
 

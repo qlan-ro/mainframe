@@ -13,7 +13,7 @@ import { useDialogAnchor } from '@/components/ui/use-dialog-anchor';
 import { rowOf } from './sidebar/row-element';
 import { Checkbox } from '@/components/ui/checkbox';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { formatBytes } from '@/features/viewers/viewer-status';
+import { formatBytes } from '@qlan-ro/mainframe-client-core/format-bytes';
 import { FadeLabel } from '@/components/ui/fade-label';
 import {
   linkedFilesTitle,

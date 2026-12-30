@@ -37,7 +37,7 @@ describe('header', () => {
     ['verb label when the definition is gone', { kind: 'notify' }, null, 'Notify me'],
     ['whole seconds from a second up', { startedAt: 0, finishedAt: 1000 }, null, 'Ask agent1s'],
     ['whole seconds under a minute', { startedAt: 500, finishedAt: 22_500 }, null, 'Ask agent22s'],
-    ['minutes from a minute up', { startedAt: 0, finishedAt: 60_000 }, null, 'Ask agent1m 0s'],
+    ['minutes from a minute up', { startedAt: 0, finishedAt: 60_000 }, null, 'Ask agent1m'],
     ['minutes and seconds', { startedAt: 0, finishedAt: 100_000 }, null, 'Ask agent1m 40s'],
 
     ['no duration without a start', { finishedAt: 1000 }, null, 'Ask agent'],

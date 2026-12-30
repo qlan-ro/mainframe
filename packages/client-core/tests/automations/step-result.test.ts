@@ -1,11 +1,9 @@
 import { expect, it } from 'vitest';
-import type { AutomationStep } from '../../contract';
-import { readResult } from '../run-result';
+import type { AutomationStep } from '@qlan-ro/mainframe-types';
+import { readResult } from '../../src/automations/step-result';
 
 const read = (output: unknown, patch = {}, step: AutomationStep | null = null) =>
   readResult({
-    type: 'step',
-    ref: 's',
     step,
     entry: {
       stepRef: 's',

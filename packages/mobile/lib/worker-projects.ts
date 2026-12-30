@@ -1,4 +1,5 @@
 import { fetch } from 'expo/fetch';
+import { createAutomationsApi } from '@qlan-ro/mainframe-client-core/api/automations';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
 import { createProjectBotsApi, isOpenHandoff, MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createSessionMovesApi } from '@qlan-ro/mainframe-client-core/api/session-moves';
@@ -97,10 +98,11 @@ async function ownWorker(server: Server, signal: AbortSignal) {
 }
 
 /** Rejects when the worker can't say. */
-export async function workerHasChat(server: Server, chatId: string, signal: AbortSignal): Promise<boolean> {
+export async function workerHas(server: Server, what: 'chat' | 'run', id: string, signal: AbortSignal) {
   const { http } = await ownWorker(server, signal);
   try {
-    return (await chatsApi(http).getChat(0, chatId)).id === chatId;
+    if (what === 'chat') return (await chatsApi(http).getChat(0, id)).id === id;
+    return (await createAutomationsApi(http).getAutomationRun(id)).run.id === id;
   } catch (error) {
     if (directoryDenied(error)) return false;
     throw error;
