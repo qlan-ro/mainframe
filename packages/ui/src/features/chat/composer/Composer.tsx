@@ -40,6 +40,7 @@ import { useRecipientAsk } from './use-recipient';
 import { useBotLook } from '../messages/bot/bot-look';
 import { useSubmitBotMention } from './use-submit-bot-mention';
 import { useSubmitComposition } from './send/use-submit-composition';
+import { useWordsToTask } from './send/use-words-to-task';
 import { SendControls } from './send/SendControls';
 import { isAskSide, type SendKeys } from './send/send-keys';
 import { runningHint, WAITING_HINT } from './send/delivery-hint';
@@ -130,6 +131,7 @@ function ComposerCard({
   const toolbarRef = useRef<ComposerToolbarHandle>(null);
   const chipField = useChipFieldBridge();
   const { submit, pending, failure } = useSubmitBotMention(chipField, send);
+  useWordsToTask(textareaRef, chipField);
   const cyclePermission = useCallback(() => toolbarRef.current?.cyclePermission(), []);
 
   // Mid-run Enter. The native ComposerPrimitive.Input gates Enter off while

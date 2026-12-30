@@ -20,6 +20,7 @@ import { $createDirectiveNode, $isDirectiveNode } from '@assistant-ui/react-lexi
 import type { Unstable_DirectiveSegment } from '@assistant-ui/react';
 import { detectTrigger } from '@/components/trigger-engine/detect';
 import type { TriggerInsertRequest } from '@/components/trigger-engine/use-trigger-field';
+import type { TextRange } from '../send/take-words';
 import { mentionDraft } from '../triggers/open-mention-trigger';
 import { type ComposerChipFormatter, segmentRange } from './composer-chip-formatter';
 
@@ -133,6 +134,16 @@ const $pointOffset = (point: PointType) => $offsetOf(point.key, point.type, poin
 
 /** Inside a read or update: where `node` starts in the composer text. */
 export const $nodeOffset = (node: LexicalNode) => $offsetOf(node.getKey(), 'text', 0);
+
+/** Inside a read: where the selection starts and ends in the composer text. */
+export function $selectedRange(): TextRange | undefined {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || selection.isCollapsed()) return undefined;
+  const [start, end] = selection.isBackward()
+    ? [selection.focus, selection.anchor]
+    : [selection.anchor, selection.focus];
+  return { start: $pointOffset(start), end: $pointOffset(end) };
+}
 
 /** Segments as nodes; a `\n` inside a text segment becomes a line break. */
 function $segmentNodes(segments: readonly Unstable_DirectiveSegment[]): LexicalNode[] {

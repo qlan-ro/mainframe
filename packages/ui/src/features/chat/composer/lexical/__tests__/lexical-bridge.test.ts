@@ -7,8 +7,13 @@ it('routes picks, mentions and focus to the field attached last, whatever an old
   const bridge = createLexicalComposerBridge();
   expect(bridge.insertPick(REQUEST)).toBe(false);
 
-  const detachOld = bridge.attach({ insertPick: () => false, focus: () => {}, openMention: () => {} });
-  const field = { insertPick: vi.fn(() => true), focus: vi.fn(), openMention: vi.fn() };
+  const detachOld = bridge.attach({
+    insertPick: () => false,
+    focus: () => {},
+    openMention: () => {},
+    selectedRange: () => undefined,
+  });
+  const field = { insertPick: vi.fn(() => true), focus: vi.fn(), openMention: vi.fn(), selectedRange: () => undefined };
   bridge.attach(field);
   detachOld();
 

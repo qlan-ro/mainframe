@@ -39,6 +39,7 @@ function SelectionToolbarAction({
   className,
   icon: Icon,
   label,
+  children,
   ...props
 }: ComponentProps<typeof Button> & { icon: LucideIcon; label: string }) {
   return (
@@ -51,6 +52,7 @@ function SelectionToolbarAction({
     >
       <Icon data-icon="inline-start" />
       {label}
+      {children}
     </Button>
   );
 }

@@ -40,8 +40,13 @@ vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({
   useOpenNewThreadDraft: () => f.openDraft,
 }));
 
+const createTodo = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/todos', () => ({ createTodo, listTodos: vi.fn().mockResolvedValue([]) }));
+
 import { ConversationVisibility } from '../../runtime/conversation-visibility';
 import { ChatSelectionToolbar } from '../ChatSelectionToolbar';
+import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { shortcutAction } from '@/features/shortcuts/action-store';
 
 const select = (id: string) => window.getSelection()!.selectAllChildren(document.getElementById(id)!);
 beforeEach(() => {
@@ -106,6 +111,30 @@ it('starts a new session on the chat’s project with the selection, or only war
   expect(f.openDraft).toHaveBeenCalledTimes(1);
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('[chat-selection-toolbar]'));
   warn.mockRestore();
+});
+
+it('makes the selection a task that links back to its message, by the button or by its key', async () => {
+  createTodo.mockResolvedValue({ id: 't', number: 40 });
+  f.chatConfig = { id: 'chat', projectId: 'p' };
+  window.getSelection()!.removeAllRanges();
+  render(<ChatSelectionToolbar />, { wrapper: (props) => <DaemonPortProvider port={1} {...props} /> });
+  expect(shortcutAction('app.quick-task')).toBeNull();
+  for (const press of [
+    () => fireEvent.click(screen.getByTestId('chat-selection-task')),
+    () => shortcutAction('app.quick-task')!(0),
+  ]) {
+    createTodo.mockClear();
+    select('in');
+    await act(async () => press());
+    expect(createTodo).toHaveBeenCalledExactlyOnceWith(
+      1,
+      expect.objectContaining({
+        projectId: 'p',
+        title: 'Quoted text',
+        body: 'From [Untitled session](mainframe://sessions/chat?message=m1)',
+      }),
+    );
+  }
 });
 
 it.each([

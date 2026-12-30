@@ -29,7 +29,7 @@ import { AUI_SYNC_TAG } from './aui-sync-tag';
 import { isAskSide, type SendKeys } from '../send/send-keys';
 import type { LexicalComposerBridge } from './lexical-bridge';
 import { $readBotMentionDraft } from './bot-mention-draft';
-import { $readMaskedText, insertTriggerPick, openMentionInEditor } from './lexical-edits';
+import { $readMaskedText, insertTriggerPick, $selectedRange, openMentionInEditor } from './lexical-edits';
 
 const isComposing = (event: KeyboardEvent) => event.isComposing || event.keyCode === 229;
 
@@ -121,6 +121,10 @@ export function ComposerBridgePlugin({ bridge, aria }: { bridge: LexicalComposer
       insertPick: (request) => insertTriggerPick(editor, request),
       openMention: (marker) => openMentionInEditor(editor, marker),
       focus: () => editor.focus(undefined, { defaultSelection: 'rootEnd' }),
+      selectedRange: () =>
+        editor.getRootElement()?.contains(document.activeElement)
+          ? editor.getEditorState().read($selectedRange)
+          : undefined,
     });
     const unregister = mergeRegister(
       editor.registerUpdateListener(({ editorState, tags, dirtyElements, dirtyLeaves }) => {
