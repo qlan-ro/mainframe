@@ -104,21 +104,21 @@ export default {
       [open(protoWork), open("q('.tct[aria-label^=Explored]')"), show("q('.tct[aria-label^=Explored]')")],
       [
         open(appWork),
-        open("tid('chat-explore-parity-explore-0-toggle')"),
-        show("tid('chat-explore-parity-explore-0')"),
+        open("tid('chat-step-group-parity-explore-0-toggle')"),
+        show("tid('chat-step-group-parity-explore-0')"),
       ],
       [
         {
           id: 'exploration row',
           local: true,
           p: "q('.tct[aria-label^=Explored]')?.parentElement",
-          a: "tid('chat-explore-parity-explore-0')?.firstElementChild",
+          a: "tid('chat-step-group-parity-explore-0')?.firstElementChild",
         },
         {
           id: 'exploration steps',
           local: true,
           p: "q('.tct[aria-label^=Explored]')?.closest('.tc')?.querySelector('.tck')",
-          a: "tid('chat-explore-parity-explore-0-body')",
+          a: "tid('chat-step-group-parity-explore-0-body')",
         },
       ],
       'exploration',

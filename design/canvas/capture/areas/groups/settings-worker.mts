@@ -14,6 +14,7 @@ import {
 } from '../../../../../packages/e2e/helpers/tauri/workers.js';
 import { CAPTURE_TIME } from '../../determinism.mts';
 import { parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
+import { stubVoice } from './navigation.mts';
 import type { CaptureArea, CaptureContext } from '../../types.mts';
 
 type Page = CaptureContext['page'];
@@ -231,14 +232,7 @@ export function addVoice(area: CaptureArea) {
     board: 'Settings-Voice',
     before: async (page) => {
       await stubUsage(page);
-      // The daemon tells only the Mac app, which has a token for it.
-      await stub(page, /\/api\/voice\/status$/, {
-        hasKey: true,
-        activeSessionId: null,
-        liveLimitMs: 3_600_000,
-        maxRecordingBytes: 26_214_400,
-        maxRecordingMs: 600_000,
-      });
+      await stubVoice(page);
     },
     seed: async ({ page }) => {
       await seedWorkbench(page);
@@ -248,11 +242,11 @@ export function addVoice(area: CaptureArea) {
     states: [
       {
         id: 'pane',
-        caption: '**Voice.** The key each worker uses, how a conversation starts, and how replies are read.',
+        caption: '**Voice.** Whether this Mac has an OpenAI key, and the voice and speed that read a reply aloud.',
       },
       {
         id: 'setup',
-        caption: '**First use in a chat.** Choose Live or Exact, and read what OpenAI receives.',
+        caption: '**First use in a chat.** It says who pays and what OpenAI receives.',
         setup: async ({ page }) => {
           await openChats(page);
           await page.getByTestId('chat-composer-voice').click();

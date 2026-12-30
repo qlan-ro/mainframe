@@ -18,6 +18,17 @@ export async function worktreesRead(page: CaptureContext['page']) {
   await page.getByText('Reading the worktrees…').waitFor({ state: 'detached' });
 }
 
+/** The daemon tells only the Mac app, which has a token for it. */
+export function stubVoice(page: CaptureContext['page']) {
+  return stub(page, /\/api\/voice\/status$/, {
+    hasKey: true,
+    activeSessionId: null,
+    liveLimitMs: 3_600_000,
+    maxRecordingBytes: 26_214_400,
+    maxRecordingMs: 600_000,
+  });
+}
+
 export function addSettingsFlow(area: CaptureArea) {
   const panes = [
     'general',
@@ -40,6 +51,7 @@ export function addSettingsFlow(area: CaptureArea) {
     async ({ page }) => {
       // Only a Mac worker has the Computer Use page, and the boards are also drawn on Linux.
       await stub(page, /\/api\/computer$/, { supported: true, state: { state: 'off' } });
+      await stubVoice(page);
       await seedWorkbench(page);
       await openView(page, 'settings');
     },

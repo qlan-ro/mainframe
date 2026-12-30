@@ -66,6 +66,8 @@ const extras = [
   shot('trigger-once', 'Run once', async (p) => {
     await suffix(p, 'schedule-frequency').click();
     await suffix(p, 'schedule-frequency-option-once').click();
+    // The daemon checks this against the real clock, not the capture's.
+    await p.getByLabel('Date and time').fill('2030-01-07T09:00');
   }),
   shot('trigger-menu', 'Add a trigger', (p) => click(p, 'when-add')),
 ];

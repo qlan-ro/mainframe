@@ -7,6 +7,7 @@ import path from 'node:path';
 import { WORK_DIR } from '../../isolation.mts';
 import { escape, openSession, parkPointer, seedWorkbench, stub, stubUsage, WORKSPACE_FILES } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
+import { stubArchiveCheck } from './sidebar-archive.mts';
 
 type Page = CaptureContext['page'];
 const click = (p: Page, id: string) => p.getByTestId(id).click();
@@ -77,6 +78,7 @@ const dialogs: CaptureState[] = [
   }),
   dialog('dlg-archive-worktree', 'Archive a session with a worktree', 'sessions-archive-confirm-dialog', async (p) => {
     await escape(p);
+    await stubArchiveCheck(p, '/studio/Code/.worktrees/bundle');
     await p.getByTestId('sessions-row').filter({ hasText: 'Trim the bundle' }).click({ button: 'right' });
     await click(p, 'sessions-ctx-archive');
   }),

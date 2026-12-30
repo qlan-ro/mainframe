@@ -25,22 +25,20 @@ const settle = P.wait(900);
 const open = (active) => P.all(P.wait(900), P.js(tabs(active)), settle, blur, P.park);
 const files = P.js("window.__STORES__.column.getState().show('files')");
 const bar = [
-  { id: 'workspace separator', p: "q('#wsep')", a: "tid('title-bar-separator-workspace')" },
-  { id: 'closing separator', p: "q('#wsep2')", a: "tid('title-bar-separator-actions')" },
   ...[0, 1, 2, 3].map((i) => ({
     id: `workspace tab ${i + 1}`,
     p: `qa('#wtabs .tab')[${i}]`,
     a: `tid('workspace-tab-w${i + 1}')`,
   })),
   { id: 'add tab', p: "q('[data-id=wadd]')", a: "q('[data-testid^=workspace-tab-strip-add]')" },
-  { id: 'files toggle', p: "q('#wfiles')", a: "tid('workspace-files-open')" },
+  { id: 'files toggle', p: "q('#wfiles')", a: "tid('right-column-toggle')" },
   { id: 'search', p: "q('#tsearch')", a: "tid('main-toolbar-search')" },
   { id: 'workspace toggle, on', p: "q('#vcode')", a: "tid('surface-rail-workspace')" },
 ];
 const panel = {
   id: 'workspace panel',
   p: "q('#wsp')",
-  a: "tid('workspace-surface').closest('[data-testid=workspace-panel]') ?? tid('workspace-surface').parentElement",
+  a: "tid('workspace-surface').parentElement",
   only: 'box',
 };
 const S = (id, title, o) => ({ id, title, ...base, views: ['wide'], shot: true, scenario: { launch: 'two' }, ...o });
@@ -61,12 +59,12 @@ export default {
       proto: P.preset('workspace-code-files'),
       app: P.all(open('w3'), files, P.wait(700), P.click("tid('file-tree-row-packages')"), P.wait(300), blur, P.park),
       pairs: [
-        ...bar.slice(4),
+        ...bar.slice(2),
         { id: 'file header', p: "q('.fileh')", a: "tid('viewer-shell').firstElementChild" },
         {
           id: 'files panel',
           p: "q('#wsfiles')",
-          a: "tid('workspace-files-panel').closest('[data-slot=sidebar]')",
+          a: "tid('right-column')",
           only: 'box',
         },
         { id: 'files header', p: "q('#wsfiles .fh')", a: "tid('file-tree').firstElementChild" },
@@ -131,10 +129,9 @@ export default {
     }),
     S('panel-floating', 'Workspace and floating panel', {
       proto: P.preset('workspace-panel-floating'),
-      app: P.all(open('w1'), P.click("tid('session-panel-toggle')"), blur, P.park),
+      app: P.all(open('w1'), P.click("tid('right-column-toggle')"), blur, P.park),
       pairs: [
-        { id: 'panel card', p: "q('#spanel')", a: "tid('session-panel-overlay')", only: 'box' },
-        { id: 'scrim', p: "q('#pscrim')", a: "tid('session-panel-scrim')" },
+        { id: 'panel card', p: "q('#spanel')", a: "tid('right-column')", only: 'box' },
       ],
     }),
   ],

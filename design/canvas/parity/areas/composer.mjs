@@ -94,7 +94,6 @@ export default {
     S('bottom-temporary', 'Temporary session', { scenario: { env: 'temp', act: 'none', changes: false }, proto: P.preset('bottom-strip-temporary'), pairs: [bottom] }),
     S('bottom-nochanges', 'No changes', { scenario: { changes: false, act: 'none' }, proto: P.preset('idle-nochanges'), pairs: [bottom] }),
     S('bottom-hover', 'Worktree hovered', { proto: P.all(P.preset('idle'), P.hover("q('[data-id=wt]')")), app: app(P.hover("tid('composer-worktree-trigger')")), pairs: [{ id: 'worktree, hovered', p: "q('[data-id=wt]')", a: "tid('composer-worktree-trigger')" }] }),
-    S('changes-menu', 'Changes', { proto: P.all(P.preset('idle'), P.openByKey("q('[data-id=chg]')")), app: app(P.openByKey("tid('composer-changes')")), pairs: [{ ...menu, a: "tid('composer-changes-popover')" }], shot: withMenu("tid('composer-changes-popover')") }),
     S('worktree-menu', 'Worktree', { scenario: { act: 'none' }, proto: P.all(P.preset('idle-quiet'), P.openByKey("q('[data-id=wt]')"), blur, P.park), app: app(P.openByKey("tid('composer-worktree-trigger')"), blur, P.park), pairs: [{ ...menu, a: "tid('composer-worktree-popover')" }], shot: withMenu("tid('composer-worktree-popover')") }),
     S('files', 'Files and an image', {
       scenario: {},

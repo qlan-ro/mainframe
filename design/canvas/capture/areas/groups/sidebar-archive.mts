@@ -5,6 +5,21 @@ import { addStaticState } from '../../static-states.mts';
 import { escape, reload, stub } from '../../seed.mts';
 import type { CaptureArea, CaptureState } from '../../types.mts';
 
+/** Nothing in the worktree would be lost, so archiving offers to delete it. */
+export function stubArchiveCheck(page: Page, path: string) {
+  return stub(page, /\/api\/chats\/[^/]+\/archive-check$/, {
+    path,
+    reason: null,
+    keepBranch: false,
+    base: 'main',
+    unmerged: [],
+    unmergedCount: 0,
+    helpers: 0,
+    linkedFiles: [],
+    changedCopies: [],
+  });
+}
+
 export function archiveStates(row: (page: Page, title: string) => Locator): CaptureState[] {
   return [
     {
@@ -23,17 +38,7 @@ export function archiveStates(row: (page: Page, title: string) => Locator): Capt
       wait: 400,
       setup: async ({ page }) => {
         await page.getByRole('button', { name: 'Undo', exact: true }).click();
-        await stub(page, /\/api\/chats\/[^/]+\/archive-check$/, {
-          path: '/studio/ledger-api/.worktrees/refunds',
-          reason: null,
-          keepBranch: false,
-          base: 'main',
-          unmerged: [],
-          unmergedCount: 0,
-          helpers: 0,
-          linkedFiles: [],
-          changedCopies: [],
-        });
+        await stubArchiveCheck(page, '/studio/ledger-api/.worktrees/refunds');
         await row(page, 'Show refunds in the statement').click({ button: 'right' });
         await page.getByTestId('sessions-ctx-archive').click();
         await page.getByTestId('sessions-archive-delete-check').waitFor();

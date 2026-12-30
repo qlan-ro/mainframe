@@ -166,7 +166,7 @@ export function addBots(area: CaptureArea) {
       },
       {
         id: 'list',
-        caption: '**A project’s bots.** The list opens over the sidebar.',
+        caption: '**A project’s bots.** The list opens beside its name.',
         setup: async ({ page }) => {
           await page.getByTestId('bot-create').click();
           await page.getByTestId('project-bots').getByText('Librarian').waitFor();

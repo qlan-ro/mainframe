@@ -92,7 +92,7 @@ async function dismissCard(page: Page): Promise<void> {
   await page.waitForTimeout(700);
   await page.mouse.move(1, 1);
   await page.mouse.move(4, 4);
-  await page.getByTestId('sessions-meta-card').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => !document.querySelector('[data-testid="sessions-meta-card"]'));
 }
 
 export const editing: CaptureGroup = {

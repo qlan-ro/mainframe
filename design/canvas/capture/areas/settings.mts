@@ -184,6 +184,7 @@ area.groups.push({
     });
     await openView(page, 'settings');
     await page.getByTestId('settings-nav-history').click();
+    await worktreesRead(page);
     await page.getByTestId('cleanup-preview').click();
     await page.getByTestId('cleanup-archived').waitFor();
     await parkPointer(page);
