@@ -34,7 +34,11 @@ export function ReviewCommitEnd({ end, busy, onDone, onPush }: ReviewCommitEndPr
       >
         <Icon className="size-5" aria-hidden />
       </span>
-      <h3 ref={heading} tabIndex={-1} className="text-sm font-semibold text-foreground outline-none">
+      <h3
+        ref={heading}
+        tabIndex={-1}
+        className="rounded-sm text-sm font-semibold text-foreground focus-visible:focus-line"
+      >
         {pushed ? 'Committed and pushed' : 'Committed, but not pushed'}
       </h3>
       <p className="mt-1.5 text-xs text-muted-foreground wrap-anywhere">

@@ -48,7 +48,9 @@ it('keeps every step of the turn in place when it ends on a failure, and folds i
 });
 
 const tests = (id: string, counts: string) =>
-  bash(id, 'pnpm test 2>&1 | tail -5', { result: `      Tests  ${counts} (128)` });
+  bash(id, 'pnpm test 2>&1 | tail -5', {
+    result: ` Test Files  ${counts.includes('failed') ? '1 failed | 18 passed' : '19 passed'} (19)\n      Tests  ${counts} (128)`,
+  });
 
 it.each([
   ['a later step worked', [bad('a1'), ok('a2')], [false]],
