@@ -2,6 +2,7 @@
 import type { TurnUnit, ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { TurnPhase } from '../../thread/turn-phase';
+import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { useRowTarget, useToolFacts } from '../turn/ToolRow';
 import { useTurnSelector } from '../turn/turn-context';
 import { botTurns, readsAsAnswer, workingTurn } from './bot-turns';
@@ -48,7 +49,8 @@ const remark = (text: string) =>
     .trim();
 
 export function BotWorking({ phase }: { phase: TurnPhase | null }) {
-  const turnKey = useTurnSelector(({ model }) => workingTurn(model), undefined);
+  const runAfter = useChatExtrasSelector((extras) => extras?.state.run?.after);
+  const turnKey = useTurnSelector(({ model }) => workingTurn(model, runAfter), undefined);
   const last = useTurnSelector(({ model }) => (turnKey ? botTurns(model).get(turnKey)?.last : undefined), undefined);
   if (phase?.kind === 'needs-you')
     return (

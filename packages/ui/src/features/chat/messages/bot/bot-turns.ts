@@ -82,9 +82,17 @@ export function botTurns(model: TurnModel): ReadonlyMap<string, BotTurn> {
   return turns;
 }
 
-/** The turn the bot works in. A finished one stays the last until the next one says something. */
-export const workingTurn = ({ runningKey = '', turns }: TurnModel): string | undefined =>
-  turns.get(runningKey)?.ended === 'finished' ? undefined : runningKey || undefined;
+/**
+ * The turn the bot works in. `runAfter`: the message this run began after. A turn that had ended with that message
+ * stays the last one until the next says something, and is not worked in.
+ */
+export function workingTurn(model: TurnModel, runAfter: string | null | undefined): string | undefined {
+  const { runningKey = '' } = model;
+  const over =
+    model.turns.get(runningKey)?.lastMessageId === runAfter &&
+    botTurns(model).get(runningKey)?.last?.part.type === 'text';
+  return over ? undefined : runningKey || undefined;
+}
 
 export function unitsOf(slice: {
   work: readonly TurnUnit[];

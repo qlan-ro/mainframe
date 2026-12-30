@@ -6,6 +6,7 @@ import type { MessageSlice, TurnUnit } from '@qlan-ro/mainframe-client-core/tran
 import { useLongPress } from '@/lib/ui/use-long-press';
 import { cn } from '@/lib/utils';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { useMessageId } from '../../view-model/message-data';
 import { MentionedFiles } from '../../mentioned-files/MentionedFiles';
 import { EventMarker } from '../../tools/markers/EventMarker';
@@ -96,7 +97,8 @@ function entryOf(unit: TurnUnit, { running, answers, asking, turnKey }: Shown): 
 
 function BotSliceBody({ slice }: { slice: MessageSlice }) {
   const { turnKey } = slice;
-  const running = useTurnSelector(({ model }) => workingTurn(model) === turnKey, false);
+  const runAfter = useChatExtrasSelector((extras) => extras?.state.run?.after);
+  const running = useTurnSelector(({ model }) => workingTurn(model, runAfter) === turnKey, false);
   const waitingText = useTurnSelector(
     ({ model }) => (model.turns.get(turnKey)?.needsYou ? botTurns(model).get(turnKey)?.lastText?.key : undefined),
     undefined,
