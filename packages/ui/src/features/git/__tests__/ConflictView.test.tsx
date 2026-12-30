@@ -86,7 +86,8 @@ it.each([
     const agentComposer = { put: vi.fn(), focus: vi.fn() };
     render(popover({ agentComposer }));
     await screen.findByTestId('git-conflict-view');
-    const buttons = within(get('conflict-view')).getAllByRole('button');
+    // The closing menu hides the rest of the page from assistive tech until it is gone.
+    const buttons = await within(get('conflict-view')).findAllByRole('button');
     expect(
       buttons
         .filter((button) => !button.dataset.testid?.startsWith('git-conflict-file-'))

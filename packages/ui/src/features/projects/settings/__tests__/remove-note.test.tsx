@@ -1,5 +1,5 @@
 /** Removing a note: at once, with Undo, on whichever worker the person is by then. */
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -24,11 +24,14 @@ beforeEach(() => {
   useProjectSettings.setState({ tab: 'general' });
   render(<Toaster />);
 });
-afterEach(() => {
+afterEach(async () => {
   switchTo('local');
   act(() => void toast.dismiss());
   act(signOut);
+  cleanup();
   vi.unstubAllGlobals();
+  // Let Sonner’s exit timer finish before teardown.
+  await new Promise((resolve) => setTimeout(resolve, 250));
 });
 
 const switchTo = (id: string) => act(() => setActiveDaemon({ ...getActiveDaemon(), id }));
