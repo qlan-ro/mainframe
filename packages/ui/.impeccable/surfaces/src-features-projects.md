@@ -19,7 +19,7 @@ related_targets:
 
 Home and every project's page are built alike: the Overview on the left and the chat with its coordinator on the right, with a divider to share the width. Text that wasn't sent is still there after a visit elsewhere. Where both don't fit, only the chat shows. The Overview's button at the left of its header slides it over the chat, and Escape, a press outside or sending a message sends it away.
 
-The coordinator's name in the chat's header opens a menu with its model, permissions, memory and Find in chat. Another bot's page has the same menu after the project's name. The workspace opens to the right of the page.
+The coordinator's name in the chat's header opens a menu with its model, permissions, memory and Find in chat. Another bot's page has the same menu after the project's name, with Settings in place of memory. The workspace opens to the right of the page.
 
 ## Home
 

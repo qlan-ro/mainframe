@@ -67,7 +67,7 @@ export function OtherBots({ rows, incomplete, open, projectName, children }: Oth
       <Group rows={rows.filter((row) => row.shared)} open={open} projectName={projectName} shared />
       {!rows.some((row) => row.kind !== 'coordinator') && !incomplete && (
         <p className="text-body text-muted-foreground" data-testid="project-bots-empty">
-          No other bots yet. Each bot keeps its own instructions, memory and conversations.
+          No other bots yet. Each bot keeps its own instructions and conversations.
         </p>
       )}
       {children}

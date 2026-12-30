@@ -124,14 +124,6 @@ function Fields({ row, edit, draft }: { row: BotRow; edit: Edit; draft: BotEdit 
         available={edit.available}
         disabled={edit.busy}
       />
-      <TextField
-        label="Memory"
-        testId="bot-edit-memory"
-        note="What this bot remembers between turns. No other bot reads it."
-        value={draft.memory}
-        disabled={edit.busy}
-        change={(memory) => change({ memory })}
-      />
       <Fact label="Provider" testId="bot-edit-provider">
         {row.runsWith}
       </Fact>

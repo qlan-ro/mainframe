@@ -80,9 +80,10 @@ it('says why a bot on an offline worker can’t be changed, and keeps it in the 
   expect(screen.getByRole('menuitem', { name: 'Remove…' })).toHaveAttribute('aria-disabled', 'true');
 });
 
-it('saves an edit on the bot’s own worker over the values it read', async () => {
+it('saves an edit on the bot’s own worker over the values it read, with the memory it doesn’t show', async () => {
   const input = await editFinch();
   expect(input).toHaveValue('Review designs.');
+  expect(screen.queryByDisplayValue('Skips icons.')).toBeNull();
   expect(screen.getByTestId('bot-edit-save')).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByTestId('bot-edit-worker')).toHaveTextContent('Runs onStudio');
   expect(screen.getByTestId('bot-edit-provider')).toHaveTextContent('ProviderClaude');
@@ -99,8 +100,8 @@ it('saves an edit on the bot’s own worker over the values it read', async () =
       method: 'PUT',
       path: '/api/projects/sp/bots/finch',
       body: {
-        previous: { name: 'Finch', instructions: 'Review designs.', skills: [], memory: '' },
-        next: { name: 'Wren', instructions: 'Review copy.', skills: [], memory: '' },
+        previous: { name: 'Finch', instructions: 'Review designs.', skills: [], memory: 'Skips icons.' },
+        next: { name: 'Wren', instructions: 'Review copy.', skills: [], memory: 'Skips icons.' },
       },
     },
   ]);

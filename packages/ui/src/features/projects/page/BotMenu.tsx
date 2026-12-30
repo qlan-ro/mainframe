@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Brain, ChevronDown, ChevronRight, Cpu, Search, Shield } from 'lucide-react';
+import { Brain, ChevronDown, ChevronRight, Cpu, Search, Settings, Shield } from 'lucide-react';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -120,8 +120,8 @@ export function BotMenu({ bot, projectId }: { bot: ProjectBot; projectId?: strin
             data-testid="bot-menu-memory"
             onSelect={() => (projectId ? showBot(projectId, `own:${bot.id}`) : setMemory(true))}
           >
-            <Brain />
-            {projectId ? 'Memory and instructions' : 'Memory'}
+            {bot.coordinator ? <Brain /> : <Settings />}
+            {projectId ? (bot.coordinator ? 'Memory and instructions' : 'Settings') : 'Memory'}
           </DropdownMenuItem>
           <DropdownMenuItem data-testid="bot-menu-find" onSelect={showFind}>
             <Search />

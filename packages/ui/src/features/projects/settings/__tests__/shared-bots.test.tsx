@@ -113,13 +113,11 @@ it.each(['shared', 'iris'])('keeps unsaved edits when leaving %s through the sid
   const view = showSettings();
   await userEvent.click(await screen.findByTestId(`bot-row-${id}-open`));
   fireEvent.change(await screen.findByLabelText('Instructions'), { target: { value: 'My draft' } });
-  if (id === 'iris') fireEvent.change(screen.getByLabelText('Memory'), { target: { value: 'Remember this' } });
   view.unmount();
   act(() => useProjectSettings.getState().open('p', 'bots'));
   showSettings();
   await userEvent.click(await screen.findByTestId(`bot-row-${id}-open`));
   expect(await screen.findByLabelText('Instructions')).toHaveValue('My draft');
-  if (id === 'iris') expect(screen.getByLabelText('Memory')).toHaveValue('Remember this');
   fireEvent.keyDown(screen.getByLabelText('Instructions'), { key: 'Escape' });
   act(() => useConfirmBridge.getState().resolve(true));
   await screen.findByTestId(`bot-row-${id}`);

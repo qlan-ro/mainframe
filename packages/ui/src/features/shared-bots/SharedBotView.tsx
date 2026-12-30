@@ -1,7 +1,7 @@
 import { Hint } from '@/components/ui/hint';
 import { Button } from '@/components/ui/button';
 import { useProjectSettings } from '../projects/project-settings-store';
-import { Brain } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import { WifiOffIcon } from 'lucide-react';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -74,15 +74,15 @@ export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) 
     >
       <GuestHeader kind="bot" projectId={localId} name={bot.name} note="Shared">
         {!bot.removedAt && (
-          <Hint label="Memory and settings">
+          <Hint label="Settings">
             <Button
               size="icon"
               variant="ghost"
               data-testid="shared-chat-settings"
-              aria-label={bot.name + ' memory and settings'}
+              aria-label={bot.name + ' settings'}
               onClick={() => show(localId, 'shared:' + bot.id)}
             >
-              <Brain />
+              <Settings />
             </Button>
           </Hint>
         )}
