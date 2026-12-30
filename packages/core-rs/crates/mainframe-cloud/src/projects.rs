@@ -24,17 +24,17 @@ pub(crate) fn me(tx: &Transaction<'_>, member: &VerifiedMember) -> Result<Profil
     Ok(profile)
 }
 
+pub(crate) const MEMBER_PROJECTS: &str = "FROM projects p
+    JOIN memberships m ON m.project_id = p.id
+    WHERE m.user_id = ?1 AND m.ended_at IS NULL
+    ORDER BY p.name COLLATE NOCASE, p.id";
+
 pub(crate) fn list(
     tx: &Transaction<'_>,
     member: &VerifiedMember,
 ) -> Result<Vec<Project>, ApiError> {
     let user_id = ensure_user(tx, member)?;
-    let mut stmt = tx.prepare(&format!(
-        "SELECT {PROJECT_COLUMNS} FROM projects p
-         JOIN memberships m ON m.project_id = p.id
-         WHERE m.user_id = ?1 AND m.ended_at IS NULL
-         ORDER BY p.name COLLATE NOCASE, p.id"
-    ))?;
+    let mut stmt = tx.prepare(&format!("SELECT {PROJECT_COLUMNS} {MEMBER_PROJECTS}"))?;
     let rows = stmt.query_map([&user_id], project_row)?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
