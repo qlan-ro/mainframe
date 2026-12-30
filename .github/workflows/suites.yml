@@ -361,6 +361,12 @@ jobs:
         with:
           toolchain: ${{ steps.rust-toolchain.outputs.channel }}
 
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/app-tauri/src-tauri
+          key: shell-check
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
       - name: Check shell
         working-directory: packages/app-tauri/src-tauri
         env:
