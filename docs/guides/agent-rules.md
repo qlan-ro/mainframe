@@ -34,12 +34,16 @@ Other agents build on the same machine, and each worktree's `packages/core-rs/ta
 
 - Build only what the task needs. A UI-only change builds no Rust.
 - Never set `CARGO_TARGET_DIR`. See [Rust build constraints](rust-builds.md).
-- Cap Cargo at four jobs (`CARGO_BUILD_JOBS=4`) and build with `CARGO_INCREMENTAL=0`.
+- Cap Cargo at four jobs (`CARGO_BUILD_JOBS=4`) and build with `CARGO_INCREMENTAL=0`. `.claude/settings.json` sets both for Claude Code. In any other agent set them yourself, also when a brief gives you a bare `cargo` command.
 - If you need a daemon and your change has no Rust, run an existing daemon binary as a separate process on its own port and data directory. Do not build one.
 - Check free space (`df -h`) before a Rust build. If it is short, stop and report.
 - Work in the one worktree you were given. Make no extra worktrees or copies.
 - When you finish, delete the `packages/core-rs/target` you created. Keep the worktree until its PR merges or closes, because fix rounds reuse it, then remove it with `git worktree remove`.
 - Keep scratch files in a directory of your own, or name them after your PR or todo (`pr-995-body.md`). Agents sharing a generic `pr-body.md` have posted one PR's description on another. Read the PR body back after you post it.
+
+## Shell
+
+The shell is usually zsh. It drops a command that has an unquoted glob without a match, and a pipe or `$(...)` hides the error, so a search looks empty. Quote globs that belong to the command: `grep -rn name packages --include='*.rs'`. `.claude/settings.json` turns this off for Claude Code only.
 
 ## Evidence
 

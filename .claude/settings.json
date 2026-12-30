@@ -1,0 +1,18 @@
+{
+  "env": {
+    "CARGO_BUILD_JOBS": "4",
+    "CARGO_INCREMENTAL": "0"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '[ -z \"$ZSH_VERSION\" ] || setopt no_nomatch' >> \"$CLAUDE_ENV_FILE\""
+          }
+        ]
+      }
+    ]
+  }
+}
