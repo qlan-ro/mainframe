@@ -1,44 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ActionCatalogEntry, AutomationDefinition, AutomationStep } from '../../automation.js';
-import { findStep, resolveTokenRef } from '../resolve.js';
+import { resolveTokenRef } from '../resolve.js';
 import { RESULT_TOKEN_DESCRIPTION } from '../tokens.js';
 
 function askAgent(id: string): AutomationStep {
   return { id, kind: 'ask_agent', prompt: [] };
 }
-
-describe('findStep', () => {
-  it('finds a top-level step by id', () => {
-    const steps = [askAgent('a'), askAgent('b')];
-    expect(findStep(steps, 'b')).toEqual(askAgent('b'));
-  });
-
-  it('finds a step nested inside an If branch', () => {
-    const ifStep: AutomationStep = {
-      id: 'if1',
-      kind: 'if',
-      match: 'all',
-      conditions: [],
-      then: [askAgent('inner-then')],
-      otherwise: [askAgent('inner-else')],
-    };
-    expect(findStep([ifStep], 'inner-else')).toEqual(askAgent('inner-else'));
-  });
-
-  it('finds a step nested inside a Repeat', () => {
-    const repeatStep: AutomationStep = {
-      id: 'r1',
-      kind: 'repeat',
-      items: { stepId: 'trigger', output: 'result' },
-      steps: [askAgent('inner')],
-    };
-    expect(findStep([repeatStep], 'inner')).toEqual(askAgent('inner'));
-  });
-
-  it('returns null when no step has that id', () => {
-    expect(findStep([askAgent('a')], 'missing')).toBeNull();
-  });
-});
 
 describe('resolveTokenRef', () => {
   const definition: AutomationDefinition = {
@@ -66,6 +33,28 @@ describe('resolveTokenRef', () => {
       source: 'Ask agent',
       description: RESULT_TOKEN_DESCRIPTION,
     });
+  });
+
+  it.each<[string, (inner: AutomationStep) => AutomationStep]>([
+    ['if', (inner) => ({ id: 'b', kind: 'if', match: 'all', conditions: [], then: [], otherwise: [inner] })],
+    ['repeat', (inner) => ({ id: 'b', kind: 'repeat', items: { stepId: 'src', output: 'items' }, steps: [inner] })],
+    [
+      'loop',
+      (inner) => ({
+        id: 'b',
+        kind: 'loop',
+        mode: 'until',
+        match: 'all',
+        conditions: [],
+        maxIterations: 1,
+        steps: [inner],
+      }),
+    ],
+    ['retry', (inner) => ({ id: 'b', kind: 'retry', maxAttempts: 2, steps: [inner] })],
+    ['parallel', (inner) => ({ id: 'b', kind: 'parallel', branches: [[], [inner]] })],
+  ])('resolves a step inside %s', (_kind, wrap) => {
+    const nested: AutomationDefinition = { triggers: [], steps: [wrap(askAgent('inner'))] };
+    expect(resolveTokenRef(nested, [], { stepId: 'inner', output: 'result' })?.source).toBe('Ask agent');
   });
 
   it('returns null for a deleted producer (stepId not found anywhere in the definition)', () => {
