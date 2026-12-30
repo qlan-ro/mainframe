@@ -36,7 +36,7 @@ export interface RequestToast {
 const optionLabels: Record<string, string> = {
   allow_once: 'Allow once',
   allow_always: 'Always allow',
-  reject_once: 'Reject',
+  reject_once: 'Deny',
 };
 
 interface GateBody extends Pick<RequestToast, 'description' | 'storedOrder' | 'actions' | 'command'> {

@@ -77,10 +77,10 @@ it('saves a changed worktree directory without undoing a toggle saved meanwhile'
 });
 
 it('turns idle compaction on once the daemon accepts it, rolling back a failure and keeping concurrent changes', async () => {
-  const toggle = screen.getByRole('switch', { name: 'Compact idle chats' });
+  const toggle = screen.getByRole('switch', { name: 'Compact idle sessions' });
   expect(toggle).not.toBeChecked();
   expect(toggle).toHaveAccessibleDescription(
-    'Summarizes a long chat before its cache expires, so returning costs less.',
+    'Summarizes a long session before its cache expires, so returning costs less.',
   );
 
   const refused = holdSave();
@@ -110,7 +110,7 @@ it('turns idle compaction on once the daemon accepts it, rolling back a failure 
   });
 });
 
-const RELEASE = 'Free memory of idle chats';
+const RELEASE = 'Free memory of idle sessions';
 
 it.each([
   ['After 30 min', 30],
@@ -135,7 +135,7 @@ it('offers the idle times, adds a stored one it does not offer, and returns to i
     'After 10 min',
     'After 30 min',
     'After 1 hour',
-    'NeverChats you have opened stay in memory.',
+    'NeverSessions you have opened stay in memory.',
   ]);
   fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
   expect(checked(RELEASE)).toEqual(['After 10 min']);

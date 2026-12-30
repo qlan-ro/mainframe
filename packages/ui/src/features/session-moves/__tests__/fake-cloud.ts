@@ -113,12 +113,12 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
     if (asked) return outcome(asked);
     if (method !== 'GET') log.push(`cloud ${path.split('/').pop()}`);
     if (state.refuseCreate && method === 'POST' && path.endsWith('/handoffs'))
-      return revoked({ code: 'handoff_open', error: 'This chat is already offered.' });
+      return revoked({ code: 'handoff_open', error: 'This session is already offered.' });
     if (state.offers.some((o) => path.endsWith(`/${o.id}/supersede`) && o.status === 'accepted'))
       return revoked({ code: 'handoff_accepted', error: 'It was accepted.' });
     const settled = state.offers.find((o) => path.endsWith(`/${o.id}/complete`) && !isOpenOffer(o));
     if (settled?.status === 'completed')
-      return revoked({ code: 'handoff_taken', error: 'You took this chat over on another of your workers.' });
+      return revoked({ code: 'handoff_taken', error: 'You took this session over on another of your workers.' });
     if (settled) return revoked({ code: 'handoff_decided', error: 'It was withdrawn.' });
     const data = answer(request);
     const lost = path.endsWith('/complete') ? state.loseComplete : path.endsWith('/supersede') && state.loseSupersede;

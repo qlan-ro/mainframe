@@ -80,7 +80,7 @@ function MovedNote({ link, chat, held }: { link: MoveLink; chat: Chat; held?: Pr
         data-testid="session-moved-open"
       >
         {!busy && <ArrowRightLeft />}
-        Open chat
+        Open session
       </Button>
     </div>
   );
@@ -90,7 +90,7 @@ function HandedOffNote({ localId, member }: { localId: string; member: string })
   const members = useMembers(localId);
   return (
     <p data-testid="session-handed-off-note" className="py-2 text-center text-xs text-muted-foreground">
-      {members ? memberName(members, member) : 'Someone in the project'} took this chat over · This original is
+      {members ? memberName(members, member) : 'Someone in the project'} took this session over · This original is
       read-only
     </p>
   );

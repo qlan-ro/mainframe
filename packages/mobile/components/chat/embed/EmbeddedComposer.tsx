@@ -227,7 +227,7 @@ function useTakeBack({ chatId, copies, issue }: ComposerState) {
       await issue({ type: 'remove-queued', chatId, messageId });
       copies.copy(content, attachmentIds ?? []);
     } catch {
-      Alert.alert('Could not take the message back', 'The agent may have read it already. Check the conversation.');
+      Alert.alert('Could not take the message back', 'The agent may have read it already. Check the chat.');
     }
   });
   useEffect(() => {

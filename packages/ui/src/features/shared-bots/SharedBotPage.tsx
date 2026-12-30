@@ -80,7 +80,7 @@ export function SharedBotPage({ bot, scope, audience, close, saved }: Props) {
       data-testid={`shared-bot-edit-${bot.id}`}
     >
       <p className="text-body text-muted-foreground">
-        Runs on {bot.workerName} with {provider}. Everyone who can use it can read all its conversations.
+        Runs on {bot.workerName} with {provider}. Everyone who can use it can read all its chats.
       </p>
       <CloudAway />
       {draft && <SharedBotFields edit={edit} draft={draft} audience={audience} />}

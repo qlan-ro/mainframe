@@ -77,11 +77,11 @@ impl ChatManager {
                 "This session moved to another worker. Continue it there.".to_owned()
             }
             Some(ReadOnly::HandingOver) => {
-                "This chat is on its way to a teammate, who has its latest state. Take it back to continue here."
+                "This session is on its way to a teammate, who has its latest state. Take it back to continue here."
                     .to_owned()
             }
             Some(ReadOnly::Removed(bot)) => {
-                format!("{bot} was removed. You can still read this conversation.")
+                format!("{bot} was removed. You can still read this chat.")
             }
         };
         Err(AdapterError::DeliveryRejected(message).into())
@@ -93,7 +93,7 @@ impl ChatManager {
         let reason = match self.shared.deps.read_only(chat_id)? {
             None => return Ok(false),
             Some(ReadOnly::Moved) => "This session moved".to_owned(),
-            Some(ReadOnly::HandingOver) => "This chat is on its way to a teammate".to_owned(),
+            Some(ReadOnly::HandingOver) => "This session is on its way to a teammate".to_owned(),
             Some(ReadOnly::Removed(bot)) => format!("{bot} was removed"),
         };
         // A result let past an earlier pause would otherwise be tried forever.
@@ -110,7 +110,7 @@ impl ChatManager {
             return Ok(Some(flight));
         }
         let Some(chat) = self.try_get_chat(chat_id)? else {
-            let missing = format!("Chat {chat_id} not found");
+            let missing = format!("Session {chat_id} not found");
             return Err(AdapterError::DeliveryRejected(missing).into());
         };
         Ok(self.shared.open_work(&chat)?)

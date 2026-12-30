@@ -15,8 +15,8 @@ export function useCancelTask(parentChatId: string) {
         console.warn('[chat] cancelDelegatedTask failed', err);
         showToast(
           err instanceof ApiRequestError && err.status === 404
-            ? 'That task already finished'
-            : 'Could not cancel the task. Try again.',
+            ? 'That sub-agent already finished'
+            : 'Couldn’t stop the sub-agent. Try again.',
         );
       } finally {
         setPending((prev) => {

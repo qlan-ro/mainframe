@@ -150,11 +150,11 @@ it('outlives the turn while tasks run, reveals them in Activity, and says when t
     </MainColumnContext.Provider>,
   );
   expect(screen.queryByTestId('chat-thread-running')).toBeNull();
-  expect(screen.getByTestId('chat-thread-running-tasks')).toHaveTextContent('2 running tasks');
+  expect(screen.getByTestId('chat-thread-running-tasks')).toHaveTextContent('2 running in the background');
   fireEvent.click(screen.getByTestId('chat-thread-running-tasks'));
   expect(useRightColumn.getState().activityRequested).toBe(true);
   change({ state: { backgroundTasks: {} } });
-  expect(screen.getByTestId('chat-thread-tasks-finished')).toHaveTextContent('2 tasks finished');
+  expect(screen.getByTestId('chat-thread-tasks-finished')).toHaveTextContent('2 finished in the background');
   wait(1500);
   expect(screen.queryByTestId('chat-turn-status')).toBeNull();
 });
@@ -162,5 +162,5 @@ it('outlives the turn while tasks run, reveals them in Activity, and says when t
 it('shows the task count as plain text outside a panel column: a side chat has no Activity to reveal', () => {
   turn.set({ state: { backgroundTasks: { t1: task } } });
   render(<TurnStatusRow />);
-  expect(screen.getByText('1 running task').tagName).toBe('SPAN');
+  expect(screen.getByText('1 running in the background').tagName).toBe('SPAN');
 });

@@ -146,8 +146,8 @@ it('lists a session that waits before newer ones', async () => {
 });
 
 it.each([
-  { listed: 3, text: 'No conversations yet.' },
-  { listed: 100, text: 'No recent conversations. Any older ones are in Sessions.' },
+  { listed: 3, text: 'No sessions yet.' },
+  { listed: 100, text: 'No recent sessions. Any older ones are in Sessions.' },
 ])('says “$text” of an empty project when its worker listed $listed sessions', async ({ listed, text }) => {
   world.offline = 'south';
   world.empty = 'Attic';

@@ -144,7 +144,7 @@ it('starts history before mounting the shell and hands it over on the same conne
 
 it('stays out of a daemon that is not its own, and drops what the preflight got from it', async () => {
   const theirs = answer(true, 900);
-  const reason = 'Another program is using port 31415. The daemon starts once that port is free.';
+  const reason = 'Another program is using port 31415. Mainframe starts once that port is free.';
   host.daemon.owns = async (pid) => pid === OWN_PID;
   host.daemon.failure = async () => reason;
   health.mockResolvedValue(theirs);
@@ -170,7 +170,7 @@ it('stays out of a daemon that is not its own, and drops what the preflight got 
 });
 
 it('says why this computer’s daemon is down until it answers again, and nothing about it for a remote one', async () => {
-  const reason = 'The daemon stopped unexpectedly. Starting it again.';
+  const reason = 'Mainframe’s worker stopped unexpectedly. Starting it again.';
   host.daemon.failure = async () => reason;
   const result = await boot();
   expect(result.current.failure).toBeNull();

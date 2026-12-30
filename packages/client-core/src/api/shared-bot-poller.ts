@@ -31,7 +31,7 @@ const settled = (session: BotSession | undefined) =>
 function failure(error: unknown): SessionState {
   if (!accessLost(error)) return { status: 'offline' };
   const missing = error instanceof CloudError && error.status === 404;
-  return { status: 'lost', message: missing ? 'This shared conversation is unavailable.' : LOST };
+  return { status: 'lost', message: missing ? 'This shared chat is unavailable.' : LOST };
 }
 
 /** The conversation now: `last` itself while nothing changed. */

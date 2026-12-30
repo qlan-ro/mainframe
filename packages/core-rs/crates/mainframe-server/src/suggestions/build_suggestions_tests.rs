@@ -135,7 +135,7 @@ fn uses_a_root_file_bucket_label_when_a_match_is_at_the_repo_root() {
     let out = build_todo_suggestions(&["README.md".to_string()]);
     assert_eq!(
         out[0].title,
-        "Clean up the 1 TODO comments in the project root"
+        "Clean up the 1 TODO comments in the project folder"
     );
 }
 

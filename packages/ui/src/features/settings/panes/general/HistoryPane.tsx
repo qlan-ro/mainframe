@@ -13,7 +13,7 @@ export function HistoryPane({ port }: { port: number }) {
         <WorktreeDirectorySettings port={port} />
       </section>
       <section className="flex flex-col gap-1 py-5">
-        <h3 className="text-label font-medium text-muted-foreground">Chats</h3>
+        <h3 className="text-label font-medium text-muted-foreground">Sessions</h3>
         <ClaudeChatsSettings port={port} />
         <IdleCompactionSettings port={port} />
         <HistoryReleaseSettings port={port} />

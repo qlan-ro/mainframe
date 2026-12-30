@@ -29,7 +29,12 @@ export function createBackgroundTasksApi(
       return Boolean(data?.warning);
     } catch (error) {
       if (error instanceof ApiRequestError && error.status === 409) {
-        throw new ApiRequestError('Recovered tasks cannot be stopped.', error.details, error.status, error.code);
+        throw new ApiRequestError(
+          'This work started before a restart, so it can’t be stopped here.',
+          error.details,
+          error.status,
+          error.code,
+        );
       }
       throw error;
     }

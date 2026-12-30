@@ -42,7 +42,7 @@ const draft = { ...entry('boss', {}, 'New chat'), id: '__LOCALID_a' };
 it.each([
   ['the listed chat', [draft, entry('boss', {}, 'Release prep')], '"Release prep"'],
   ['its draft until the chat is listed', [draft], '"New chat"'],
-  ['another chat, when it is not loaded', [], '"another chat"'],
+  ['another session, when it is not loaded', [], '"another session"'],
 ])('names the sender after %s', (_name, others, name) => {
   show([MESSAGE], others);
   const chip = screen.getByTestId('chat-composer-agent-outbox-chip');

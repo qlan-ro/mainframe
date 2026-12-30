@@ -116,7 +116,7 @@ function RunStatus({ read, retry, testKey }: { read: RunRead; retry: () => void;
           testId={`workspace-agent-run-retry-${testKey}`}
         />
       ) : (
-        <StateRow state="empty" message="This workflow run is no longer in the chat’s history" />
+        <StateRow state="empty" message="This workflow run is no longer in the session’s history" />
       )}
     </div>
   );

@@ -40,7 +40,7 @@ function VisibilityNotice() {
     <div className="flex gap-2.5 rounded-md border border-warning-border bg-warning-surface p-3">
       <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
       <div className="min-w-0 space-y-1">
-        <p className="font-medium">Viewers see the whole conversation</p>
+        <p className="font-medium">Viewers see the whole session</p>
         <p className="text-muted-foreground">
           That includes tool output and anything private already in it. New replies appear as they arrive while this
           worker is online. Viewers can’t send, approve or stop anything, or see your files. They can keep a private
@@ -58,7 +58,7 @@ function TitleNote({ listed }: Pick<ShareDialogProps, 'listed'>) {
     <p className="text-meta text-muted-foreground" data-testid="share-title-note">
       {listed === null
         ? 'This session has no title of its own yet, so viewers see “Shared session” in their lists. Rename it to give it one. Words from your messages are never used.'
-        : 'Only viewers see the session’s title in their lists. Mainframe Cloud keeps the title until you stop sharing, but never the conversation.'}
+        : 'Only viewers see the session’s title in their lists. Mainframe Cloud keeps the title until you stop sharing, but never its messages.'}
     </p>
   );
 }

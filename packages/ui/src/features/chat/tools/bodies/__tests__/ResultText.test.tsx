@@ -45,7 +45,7 @@ it.each<[string, string, (text: ReactNode) => ReactNode]>([
     (text) => <SubagentTranscriptScope subagentId="worker">{text}</SubagentTranscriptScope>,
   ],
   [
-    'a delegated task’s own chat, not the surrounding sub-agent',
+    'a sub-agent’s own chat, not the surrounding sub-agent',
     'task-chat:call:own',
     (text) => (
       <SubagentTranscriptScope subagentId="worker">

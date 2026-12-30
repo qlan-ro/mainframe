@@ -110,7 +110,7 @@ it('starts the session first when the question comes from a draft, then asks fro
 });
 
 it('keeps the question and shows the worker’s reason for refusing it', async () => {
-  const reason = 'An archived, temporary or moved chat can’t ask a bot. Ask from another chat in this project.';
+  const reason = 'An archived, temporary or moved session can’t ask a bot. Ask from another session in this project.';
   api.consult.mockRejectedValue(new ApiRequestError(reason, [], 409));
   mount(<Session />);
   await switchTo('ordinary');

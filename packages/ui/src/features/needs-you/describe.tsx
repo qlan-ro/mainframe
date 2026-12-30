@@ -28,7 +28,7 @@ export interface NeedsYouText {
 }
 
 const offerAsk = ({ offer, from }: IncomingOffer) =>
-  offer.status === 'pending' ? `${from} handed you this chat` : `Finish taking over from ${from}`;
+  offer.status === 'pending' ? `${from} handed you this session` : `Finish taking over from ${from}`;
 
 export function requestAsk(reason: SessionCustom['waitingReason'], text: string | undefined): string | undefined {
   if (reason === 'plan') return 'Plan ready to review';

@@ -34,7 +34,7 @@ export class ChangedCheckout extends Error {
     readonly label: string,
     readonly changedAgain: boolean,
   ) {
-    super('The files changed after the move. Choose Open chat on the original to review them.');
+    super('The files changed after the move. Choose Open session on the original to review them.');
   }
 }
 
@@ -108,7 +108,7 @@ export async function showTakenOver(
 async function heldOn({ worker, projectId }: HeldHandoff): Promise<MoveDestination> {
   if (!isWorkspace(worker.id) || getActiveDaemon().id === worker.id) return worker;
   const { account } = useCloudAccount.getState();
-  if (!account) throw new Error('Sign in to Mainframe Cloud to open this chat.');
+  if (!account) throw new Error('Sign in to Mainframe Cloud to open this session.');
   return projectWorker(worker.id, account, projectId);
 }
 

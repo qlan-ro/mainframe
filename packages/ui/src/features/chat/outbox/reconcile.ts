@@ -44,7 +44,7 @@ export function settleBox(r: OutboxRecord, answer: NonNullable<OutboxRecord['ans
     return;
   }
   if (!r.aside) emptyBox(r.chat);
-  if (sent) mfToast.info('This message was already sent', { description: 'It is part of the conversation now.' });
+  if (sent) mfToast.info('This message was already sent', { description: 'It is in the chat now.' });
   if (answer === 'queued') foundInQueue(r);
   else accept(r.id);
 }

@@ -36,7 +36,7 @@ export async function sendContext(
   if (spoken) return { ...(await getTurnContext(chatId, chat)), spoken };
   if (!fileReference) return getTurnContext(chatId, chat);
   if (isSharedConversation(chatId))
-    throw new ReferenceNotSent('Teammates can read this conversation. Remove the file reference.');
+    throw new ReferenceNotSent('Teammates can read this session. Remove the file reference.');
   await checkReferenceDestination();
   return { ...(await getTurnContext(chatId, chat)), fileReference };
 }

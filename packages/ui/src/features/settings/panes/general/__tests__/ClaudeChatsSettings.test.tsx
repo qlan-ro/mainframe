@@ -22,16 +22,16 @@ function worker(keepDays: number, refusal?: string) {
 }
 
 async function choose(name: RegExp) {
-  await userEvent.click(await screen.findByRole('combobox', { name: 'Keep Claude’s chats' }));
+  await userEvent.click(await screen.findByRole('combobox', { name: 'Keep Claude’s sessions' }));
   await userEvent.click(await screen.findByRole('option', { name }));
 }
 
 it('says what the rule does and takes, and saves another one', async () => {
   const saved = worker(30);
-  expect(await screen.findByText('A chat goes 30 days after its last use. They take 2.8 GB now.')).toBeVisible();
+  expect(await screen.findByText('A session goes 30 days after its last use. They take 2.8 GB now.')).toBeVisible();
   await choose(/^Always/);
   await waitFor(() => expect(saved).toEqual([{ keepDays: 36_500 }]));
-  expect(await screen.findByText('No chat goes by itself. They take 2.8 GB now.')).toBeVisible();
+  expect(await screen.findByText('No session goes by itself. They take 2.8 GB now.')).toBeVisible();
 });
 
 it('asks for a choice when Claude’s own number can’t be used', async () => {

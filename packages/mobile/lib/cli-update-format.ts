@@ -32,7 +32,7 @@ export function updatesNote(statuses: ProviderCliStatus[], checking: boolean, no
   return known ? `${all} ${is} up to date.` : 'Couldn’t check for updates.';
 }
 
-export const MANUAL_UNKNOWN_LEAD = "Mainframe can't tell how this CLI was installed. Run this in a terminal:";
+export const MANUAL_UNKNOWN_LEAD = "Mainframe can't tell how this program was installed. Run this in a terminal:";
 export const MANUAL_PERMISSION_LEAD =
   'The install looks owned by another user or needs administrator rights. Run this in a terminal instead:';
 export const UPDATE_SUCCEEDED_NOTE =

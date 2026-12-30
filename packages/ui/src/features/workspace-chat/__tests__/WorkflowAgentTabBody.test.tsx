@@ -269,6 +269,6 @@ it('looks up a run the chat has not got, reads no files of it while hidden, and 
 it('says so when the chat’s runs lack the run', async () => {
   world.runs = {};
   await show();
-  expect(screen.getByRole('status')).toHaveTextContent('This workflow run is no longer in the chat’s history');
+  expect(screen.getByRole('status')).toHaveTextContent('This workflow run is no longer in the session’s history');
   expect(screen.queryByRole('alert')).toBeNull();
 });

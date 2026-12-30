@@ -21,7 +21,7 @@ interface Props {
 function BotThread({ name, testId, children }: { name: string; testId?: string; children: ReactNode }) {
   return (
     <section
-      aria-label={`Conversation with ${name}`}
+      aria-label={`Chat with ${name}`}
       data-testid={testId}
       data-bot-thread
       className="flex min-h-0 min-w-0 flex-1 flex-col"

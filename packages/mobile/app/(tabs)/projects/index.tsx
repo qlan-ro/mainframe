@@ -42,7 +42,7 @@ function retryCopy(workers: Worker[], incomplete: boolean) {
   const [offline, ...others] = workers.filter(({ state }) => state === 'offline');
   if (offline && others.length) return `${others.length + 1} workers are offline`;
   if (offline) return `${offline.server.label} is offline`;
-  return incomplete && 'Some conversations couldn’t load';
+  return incomplete && 'Some sessions couldn’t load';
 }
 
 function emptyCopy(workers: Worker[]) {

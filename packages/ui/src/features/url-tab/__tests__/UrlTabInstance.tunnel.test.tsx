@@ -79,7 +79,7 @@ it('asks the daemon to keep an HTTPS dev server’s scheme and loads through tha
 
 it.each([
   ['http://localhost:22/', 'Port must be 1024 or higher'],
-  ['http://localhost:31415/', "Cannot tunnel the daemon's own port"],
+  ['http://localhost:31415/', 'This is Mainframe’s own port, which can’t be tunnelled'],
   ['https://localhost:8443/app', 'can’t tunnel HTTPS dev servers'],
 ])('rejects %s before requesting a tunnel (AC10, #438)', async (url, reason) => {
   renderTab(url);
@@ -139,7 +139,7 @@ it('recovers through Retry from a tunnel-list fetch that hung, then failed (#438
 
   await act(async () => vi.advanceTimersByTimeAsync(PORT_TUNNEL_SEED_TIMEOUT_MS));
   expect(screen.getByTestId('url-tab-body-failed')).toHaveTextContent(
-    'Couldn’t load the daemon’s tunnel settings: no answer after 10 seconds',
+    'Couldn’t load the worker’s tunnel settings: no answer after 10 seconds',
   );
 
   vi.mocked(listPortTunnels).mockRejectedValueOnce(new Error('Network request failed'));

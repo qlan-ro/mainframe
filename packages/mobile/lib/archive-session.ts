@@ -23,7 +23,7 @@ const stopsWork = (chat: Chat) => archiveStopsWork(chatToSessionItem(chat));
 /** What archiving stops, and what it deletes for good besides a worktree. Empty when it does neither. */
 export function archiveWarning(chat: Chat): string {
   return [
-    stopsWork(chat) && 'Archiving stops this session, its background tasks and the agents it started.',
+    stopsWork(chat) && 'Archiving stops this session, its background work and the agents it started.',
     chat.sideChatId && 'Its side chat is deleted and can’t be restored.',
   ]
     .filter(Boolean)

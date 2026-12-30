@@ -20,7 +20,7 @@ async fn a_recovered_task_is_listed_but_has_no_output_and_cannot_be_stopped() {
     assert_eq!(listed["tasks"][0]["id"], "task-1");
     let refusals = format!(
         "GET {tasks}/task-1/output | | no_output
-        POST {tasks}/task-1/kill | | recovered background tasks cannot be stopped"
+        POST {tasks}/task-1/kill | | this work started before a restart, so it can’t be stopped here"
     );
     client.assert_refused(409, &refusals).await;
 }

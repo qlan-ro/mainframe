@@ -11,6 +11,7 @@ import { useMemo } from 'react';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AdapterInfo, ExecutionMode } from '@qlan-ro/mainframe-types';
 import type { ActivityEntry } from '@/features/session-panel/activity-model';
+import { subAgentName } from '@/lib/sub-agent-name';
 import { useAdapters } from '@/store/adapters';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useLiveMessages } from '../runtime/use-live-messages';
@@ -57,7 +58,7 @@ export interface GateQueue {
 
 const NO_MESSAGES: readonly TranscriptMessage[] = [];
 
-const notReady: ReplyFn = () => Promise.reject(new Error('Chat runtime not ready'));
+const notReady: ReplyFn = () => Promise.reject(new Error('The session isn’t ready yet'));
 
 function delegatedGates(
   byTask: Readonly<Record<string, DelegatedGate>>,
@@ -68,7 +69,7 @@ function delegatedGates(
     if (gate.parentChatId !== chatId) return [];
     const from: GateSource = {
       name: [
-        gate.bot ? gate.title : `${adapters.find((a) => a.id === gate.adapterId)?.name ?? 'Delegated'} task`,
+        gate.bot ? gate.title : subAgentName(adapters.find((a) => a.id === gate.adapterId)?.name),
         gate.parentTitle && `in “${gate.parentTitle}”`,
       ]
         .filter(Boolean)

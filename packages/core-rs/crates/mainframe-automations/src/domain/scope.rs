@@ -116,7 +116,7 @@ pub(crate) fn trigger_tokens(triggers: &[Trigger]) -> Vec<TokenInfo> {
                         TOKEN_STEP_TRIGGER,
                         "chatId",
                         TokenType::Text,
-                        "Chat",
+                        "Session",
                         "Trigger",
                     ));
                 }
@@ -214,7 +214,7 @@ fn produced_by(step: &Step) -> Vec<TokenInfo> {
         Step::AskAgent(s) => {
             let mut out = vec![
                 info(&s.id, "result", TokenType::Text, "Result", "Ask agent"),
-                info(&s.id, "chatId", TokenType::Text, "Chat", "Ask agent"),
+                info(&s.id, "chatId", TokenType::Text, "Session", "Ask agent"),
             ];
             for expected in s.expects.as_deref().unwrap_or(&[]) {
                 out.push(info(

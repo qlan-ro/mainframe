@@ -13,7 +13,7 @@ import type { KeyedPromptRequest } from './controller/acp-prompt-submissions';
 /** The daemon did not advertise attachment ids: it cannot take this send's attachments, so nothing was sent. */
 export class AttachmentsNotHonored extends NotSentError {
   constructor() {
-    super('This daemon can’t take attachments with a message.');
+    super('This worker can’t take attachments with a message.');
     this.name = 'AttachmentsNotHonored';
   }
 }
@@ -21,7 +21,7 @@ export class AttachmentsNotHonored extends NotSentError {
 /** The private context is over the daemon's limit, so nothing was sent. */
 export class TurnContextTooLarge extends NotSentError {
   constructor() {
-    super('Private context is over the daemon limit.');
+    super('Your memory and project knowledge are too long to send with it.');
     this.name = 'TurnContextTooLarge';
   }
 }

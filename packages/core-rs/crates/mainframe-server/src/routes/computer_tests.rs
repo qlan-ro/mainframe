@@ -236,8 +236,8 @@ async fn the_setting_is_off_by_default_and_switching_it_off_ends_everything() {
 
     let fresh = RouteClient::start(AppCtx::test_ctx()).await;
     assert_eq!(fresh.data(general, "").await["computerUse"], off);
-    let missing = "GET /api/chats/nope/computer | | Chat not found
-        POST /api/chats/nope/computer/stop | | Chat not found";
+    let missing = "GET /api/chats/nope/computer | | Session not found
+        POST /api/chats/nope/computer/stop | | Session not found";
     fresh.assert_refused(404, missing).await;
 }
 

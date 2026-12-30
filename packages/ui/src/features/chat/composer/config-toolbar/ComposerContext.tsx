@@ -226,7 +226,7 @@ function CompactContextAction({
           compact();
         }}
       >
-        <Minimize2 /> Compact conversation
+        <Minimize2 /> Compact
       </Button>
       <p id={note} className="pr-2 pl-8 text-xs text-muted-foreground">
         Keeps a summary.{automaticAt != null && ` Automatic at ${automaticAt}%.`}

@@ -122,7 +122,7 @@ it('a model the session took sends its effort even when the chat fails to refres
     ['effort', 'low'],
   ]);
   expect(ctrl.getState().chatConfig?.model).toBe('sonnet');
-  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Model changed, but the chat did not refresh', {
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Model changed, but the session did not refresh', {
     description: 'daemon unreachable',
   });
 });

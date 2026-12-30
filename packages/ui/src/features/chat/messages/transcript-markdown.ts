@@ -33,7 +33,7 @@ export async function transcriptMarkdown(
 
 export async function loadConversation(controller: AcpChatController) {
   await controller.load();
-  if (controller.getState().loadState.type !== 'ready') throw new Error('Chat history is unavailable');
+  if (controller.getState().loadState.type !== 'ready') throw new Error('The session’s history is unavailable');
   // The live window, even while the reader is in a window around a jump target.
   let history = controller.liveHistory;
   while (history.hasMore) {

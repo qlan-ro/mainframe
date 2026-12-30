@@ -35,10 +35,10 @@ export type TakeOverStep = 'checking' | 'waiting' | 'receiving' | 'preparing' | 
 
 const FILES_CHANGED = {
   title: 'The files changed since you looked',
-  detail: 'Look through them again before you open the chat.',
+  detail: 'Look through them again before you open the session.',
 };
 
-const STILL_YOURS = 'The chat is yours already. Try again, or open it later.';
+const STILL_YOURS = 'The session is yours already. Try again, or open it later.';
 
 /** One signed-in step at a time, with what went wrong in the last one. */
 function useAttempt(offer: CloudHandoffOffer, account: Account | undefined, signal: () => AbortSignal) {

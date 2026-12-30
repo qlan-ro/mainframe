@@ -11,7 +11,7 @@ vi.mock('@/features/chat/view-model/message-data', () => ({
   useThreadMessagesSelector: (select: (messages: typeof rows) => number) => select(rows),
 }));
 vi.mock('@/features/chat/runtime/chat-extras', () => ({ useChatExtrasSelector: () => false }));
-const Beginning = () => !useForkFolded() && <p>Beginning of conversation</p>;
+const Beginning = () => !useForkFolded() && <p>Beginning</p>;
 function history() {
   return (
     <ForkScope createdAt={30}>
@@ -38,12 +38,12 @@ it('keeps the original visible until the first new prompt, then reveals it on de
   view.rerender(history());
   expect(screen.getByText('new question')).toBeVisible();
   expect(screen.queryByText('original answer')).toBeNull();
-  expect(screen.queryByText('Beginning of conversation')).toBeNull();
+  expect(screen.queryByText('Beginning')).toBeNull();
   expect(screen.getByTestId('chat-time-marker').nextSibling).toHaveTextContent('new question');
   const toggle = screen.getByRole('button', { name: '2 messages from before the fork' });
   fireEvent.click(toggle);
   expect(screen.getByText('original answer')).toBeVisible();
-  expect(screen.getByText('Beginning of conversation')).toBeVisible();
+  expect(screen.getByText('Beginning')).toBeVisible();
   fireEvent.click(toggle);
   expect(screen.queryByText('original answer')).toBeNull();
   act(() => useFindInChatStore.getState().open());

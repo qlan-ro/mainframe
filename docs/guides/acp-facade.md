@@ -425,7 +425,7 @@ When the agent needs approval, the daemon sends you a request:
     "options": [
       { "optionId": "allow-once", "name": "Allow once", "kind": "allow_once" },
       { "optionId": "allow-always", "name": "Always allow", "kind": "allow_always" },
-      { "optionId": "reject-once", "name": "Reject", "kind": "reject_once" } ],
+      { "optionId": "reject-once", "name": "Deny", "kind": "reject_once" } ],
     "_meta": { "_mainframe.dev": { "controlRequest": { "requestId": "req_001", "toolUseId": "toolu_01A",
       "toolName": "Bash", "input": { "command": "pwd" },
       "suggestions": [ { "type": "addRules", "behavior": "allow", "destination": "localSettings",

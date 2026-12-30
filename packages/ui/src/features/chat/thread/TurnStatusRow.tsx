@@ -151,7 +151,7 @@ function BackgroundTasks({ count, finished }: { count: number; finished: number 
   if (!finished) return null;
   return (
     <span data-testid="chat-thread-tasks-finished" className={cn('text-muted-foreground', ENTER)}>
-      {finished} task{finished === 1 ? '' : 's'} finished
+      {finished} finished in the background
     </span>
   );
 }

@@ -56,7 +56,7 @@ export const URL_TAB_TUNNEL_TIMEOUT_MS = 120_000;
 /** The daemon's own rejection strings, verbatim — `null` when the port is tunnel-eligible. */
 export function portRejectionReason(port: number, daemonPort: number): string | null {
   if (port < 1024) return 'Port must be 1024 or higher';
-  if (port === daemonPort) return "Cannot tunnel the daemon's own port";
+  if (port === daemonPort) return 'This is Mainframe’s own port, which can’t be tunnelled';
   if (!isTunnelEligiblePort(port, daemonPort)) return `Port ${port} cannot be tunnelled`;
   return null;
 }
@@ -69,7 +69,7 @@ function resolveEntryTarget(input: UrlTabTunnelInput, port: number, scheme: Orig
   // refusal still means this tab holds nothing, so it must not look usable.
   if (startError !== null) return { kind: 'failed', error: startError };
   if (!input.hasChat) {
-    return { kind: 'failed', error: `Open a chat to tunnel port ${port}: a tunnel is started for a chat` };
+    return { kind: 'failed', error: `Open a session to tunnel port ${port}: a tunnel is started for a session` };
   }
 
   if (entry === undefined) {
@@ -102,10 +102,10 @@ function resolveEntryTarget(input: UrlTabTunnelInput, port: number, scheme: Orig
  */
 function unseededTarget(input: UrlTabTunnelInput, port: number): UrlTabTarget {
   if (input.seedError) {
-    return { kind: 'failed', error: `Couldn’t load the daemon’s tunnel settings: ${input.seedError}` };
+    return { kind: 'failed', error: `Couldn’t load the worker’s tunnel settings: ${input.seedError}` };
   }
   if (input.timedOut) {
-    return { kind: 'failed', error: 'The daemon did not report its tunnel settings within 120 seconds' };
+    return { kind: 'failed', error: 'The worker did not report its tunnel settings within 120 seconds' };
   }
   return { kind: 'pending', port };
 }

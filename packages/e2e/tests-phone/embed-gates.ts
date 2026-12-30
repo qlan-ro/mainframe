@@ -29,7 +29,7 @@ export function permissionFrame(sessionId: string, toolName: string, input: obje
       subject: { type: 'tool_call', toolCall: { toolCallId: `tool:${controlRequest.toolUseId}` } },
       options: [
         { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
-        { optionId: 'reject-once', name: 'Reject', kind: 'reject_once' },
+        { optionId: 'reject-once', name: 'Deny', kind: 'reject_once' },
       ],
       _meta: { [NS]: { controlRequest } },
     },

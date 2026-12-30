@@ -35,7 +35,7 @@ async function openStream({ offer, arrivals, cloud, signal, onStep }: Receiving)
 }
 
 const interrupted = (detail: string) =>
-  new ExplainedError({ title: 'The chat didn’t arrive', detail: `${detail} Try again.`.trim() });
+  new ExplainedError({ title: 'The session didn’t arrive', detail: `${detail} Try again.`.trim() });
 
 export async function receiveChat(receiving: Receiving): Promise<Arrival> {
   const { offer, arrivals, signal, onStep } = receiving;

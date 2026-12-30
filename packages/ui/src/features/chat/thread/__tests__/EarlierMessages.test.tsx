@@ -216,7 +216,7 @@ describe('the row above the first message', () => {
     ['more', {}, {}, 'Earlier messages'],
     ['loading', { loading: true }, {}, 'Loading earlier messages…'],
     ['error', { error: 'Could not load' }, {}, 'Couldn’t load the earlier messages · Could not loadRetry'],
-    ['start', { hasMore: false }, {}, 'Beginning of conversation'],
+    ['start', { hasMore: false }, {}, 'Beginning'],
     ['pending', { hasMore: false }, { tailPending: pending }, ''],
   ])('says what is above the plain list (%s), with no alert in the live region', (...row) => {
     const [state, now, scroll, text] = row;
@@ -235,7 +235,7 @@ describe('the row above the first message', () => {
     const { update } = show({ owned: true });
     expect(boundary()).toHaveClass('h-12');
     update({ hasMore: false });
-    expect(screen.getByText('Beginning of conversation')).toHaveClass('sr-only');
+    expect(screen.getByText('Beginning')).toHaveClass('sr-only');
     expect(boundary()).toHaveClass('h-12');
   });
 
@@ -278,6 +278,6 @@ describe('the row above the first message', () => {
     expect(boundary()).not.toHaveAttribute('data-state');
     expect(screen.queryByTestId('chat-history-spinner')).toBeNull();
     update({ loading: false, hasMore: false });
-    expect(boundary()).toHaveTextContent('Beginning of conversation');
+    expect(boundary()).toHaveTextContent('Beginning');
   });
 });

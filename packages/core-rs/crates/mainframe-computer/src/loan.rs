@@ -65,12 +65,12 @@ pub(crate) fn why(how: &End) -> (bool, &'static str) {
     match how {
         End::Stopped(StopReason::Person) => (true, "The person stopped Computer Use."),
         End::Released | End::Answered(_) | End::Stopped(StopReason::NotAnswered) => {
-            (true, "The chat gave the app back.")
+            (true, "The session gave the app back.")
         }
         End::Stopped(StopReason::AppQuit) => (false, "The app quit."),
         End::Stopped(StopReason::AppReplaced) => (false, "The app was replaced."),
         End::Stopped(StopReason::ScreenLocked) => (false, "The screen was locked."),
-        End::Stopped(StopReason::ProcessEnded) => (false, "The chat's own session ended."),
+        End::Stopped(StopReason::ProcessEnded) => (false, "The session ended."),
         End::Disconnected => (false, "The Computer Use helper disconnected."),
     }
 }

@@ -228,7 +228,7 @@ function useHeldRows(takeBack: TakeBack): QueueRow[] {
   });
 }
 
-const UNCONFIRMED = 'It may already have reached the agent. Check the conversation before sending it again.';
+const UNCONFIRMED = 'It may already have reached the agent. Check the chat before sending it again.';
 
 export function QueuedRows() {
   const takeBack = useBringBack();

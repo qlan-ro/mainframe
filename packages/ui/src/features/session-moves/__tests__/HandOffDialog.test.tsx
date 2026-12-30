@@ -67,7 +67,7 @@ afterEach(() => {
 it('names everything that travels and what stays before it hands off to a worker', async () => {
   await openWorker(suggestion('worker', 'Studio server'));
   const body = within(await ready('Studio server'));
-  expect(body.getByText(/Conversation · 2 messages/)).toBeVisible();
+  expect(body.getByText(/Session · 2 messages/)).toBeVisible();
   const lists: [string, string][] = [
     ['Unpushed commits · 1', 'Apply the discount before tax'],
     ['Staged · 1', 'src/cart/total.ts'],
@@ -83,7 +83,7 @@ it('names everything that travels and what stays before it hands off to a worker
   ]);
 });
 
-it('names the scheduled work that stops when the chat moves', async () => {
+it('names the scheduled work that stops when the session moves', async () => {
   const scheduled = { ...reviewOf(), scheduled: ['Watch the queue'] };
   await openWorker(suggestion('worker', 'Studio server'), { 'POST /api/chats/c1/move/review': scheduled });
   const body = within(await ready('Studio server'));
@@ -140,7 +140,7 @@ it('sends a person an offer and moves nothing yet', async () => {
   expect(await screen.findByText(/Olivia has to accept/)).toBeVisible();
   await ready('Olivia');
   expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-    /Olivia gets the whole conversation.*Once they take over, you keep a read-only entry that says who has it/,
+    /Olivia gets the whole session.*Once they take over, you keep a read-only entry that says who has it/,
   );
   press('Hand off to Olivia');
   await waitFor(() => expect(close).toHaveBeenCalled());
@@ -163,7 +163,7 @@ it('lets the worker drop the files when Cloud refuses the offer', async () => {
   await ready('Olivia');
   cloud.state.refuseCreate = true;
   press('Hand off to Olivia');
-  expect(await screen.findByRole('alert')).toHaveTextContent('This chat is already offered.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('This session is already offered.');
   expect(worker.calls.find((call) => call.key.endsWith('/offer/release'))!.body).toEqual({ offerId: null });
   expect(close).not.toHaveBeenCalled();
 });
@@ -248,7 +248,7 @@ it.each(['worker', 'member'] as const)('keeps a new secret here at one press, fo
   await ready(name);
   expect(screen.queryByTestId('hand-off-secrets')).toBeNull();
   expect(screen.getByTestId('hand-off-kept')).toHaveTextContent(
-    /Kept here by you · 1.*api\/\.env\.local.*It stays in this chat’s folder on this Mac/,
+    /Kept here by you · 1.*api\/\.env\.local.*It stays in this session’s folder on this Mac/,
   );
   press(`Hand off to ${name}`);
   const agreed = kind === 'worker' ? '/move/commit' : '/move/offer';

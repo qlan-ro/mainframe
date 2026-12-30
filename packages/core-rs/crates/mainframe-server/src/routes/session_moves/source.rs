@@ -97,7 +97,7 @@ pub(super) async fn source(
         return Err(conflict(reason));
     }
     if expected.is_some_and(|stamp| stamp != chat.updated_at) {
-        return Err(conflict("The conversation changed. Review it again."));
+        return Err(conflict("The session changed. Review it again."));
     }
     let root = manager
         .get_effective_path(id)
@@ -204,7 +204,7 @@ pub(super) async fn commit(
             stop_moved(&ctx, &id).await;
             return Ok(ok(existing));
         }
-        return Err(conflict("This conversation moved elsewhere."));
+        return Err(conflict("This session moved elsewhere."));
     }
     let guard = lock(&ctx, &id).await?;
     handoffs::refuse_offered(&ctx, &id).await?;

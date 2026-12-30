@@ -17,7 +17,7 @@ async fn a_worker_without_a_cloud_address_offers_nothing() {
             StatusCode::SERVICE_UNAVAILABLE,
             "{route}: {refusal}"
         );
-        let expected = "This worker needs a Mainframe Cloud connection to hand chats over.";
+        let expected = "This worker needs a Mainframe Cloud connection to hand sessions over.";
         assert_eq!(refusal["error"], expected, "{route}");
     }
     assert_eq!(world.kept_files(), 0);

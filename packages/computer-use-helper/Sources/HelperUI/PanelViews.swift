@@ -34,7 +34,7 @@ struct ApprovalView: View {
     var body: some View {
         PanelLayout(icon: icon, title: "Let an agent use \(question.app.name.quoted(40))?") {
             VStack(alignment: .leading, spacing: 12) {
-                Text("The chat \(question.chatTitle.quoted(120)) is asking.")
+                Text("The session \(question.chatTitle.quoted(120)) is asking.")
                 abilities
                 if question.app.isBrowser { Text(browserRisk) }
                 if question.app.process == nil { Text("The app isn’t open yet. Allowing this opens it.") }
@@ -48,7 +48,7 @@ struct ApprovalView: View {
 
     var receivers: String {
         let provider = question.provider?.plain(40) ?? ""
-        let seen = "What it sees is sent to \(provider.isEmpty ? "the chat’s AI provider" : provider)"
+        let seen = "What it sees is sent to \(provider.isEmpty ? "the session’s AI provider" : provider)"
         let other = question.reportsTo?.plain(40) ?? ""
         return other.isEmpty ? "\(seen)." : "\(seen), and its report to \(other)."
     }
@@ -60,7 +60,7 @@ struct ApprovalView: View {
 
     private var always: String {
         let isBoundToBuild = question.app.identity?.hasPrefix("code:") == true
-        return "“Always” covers every chat until you take it back in Mainframe’s settings."
+        return "“Always” covers every session until you take it back in Mainframe’s settings."
             + (isBoundToBuild ? " No known developer signed this app, so each new build asks again." : "")
     }
 
@@ -109,7 +109,7 @@ struct ConfirmationView: View {
         PanelLayout(icon: icon, title: "Let the agent press \(subject.label.quoted(80)) in \(app)?") {
             VStack(alignment: .leading, spacing: 8) {
                 Text("This may send, delete, publish or buy something.")
-                Text("The chat \(question.chatTitle.quoted(120)) is asking.")
+                Text("The session \(question.chatTitle.quoted(120)) is asking.")
                 if !subject.window.plain(80).isEmpty {
                     Text("Window: \(subject.window.quoted(80))").foregroundStyle(.secondary)
                 }

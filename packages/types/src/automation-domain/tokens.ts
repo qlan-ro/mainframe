@@ -194,7 +194,7 @@ function producedBy(step: AutomationStep, catalog: ActionCatalogEntry[]): TokenD
           source,
           description: RESULT_TOKEN_DESCRIPTION,
         },
-        { ref: { stepId: step.id, output: 'chatId' }, label: 'Chat', type: 'text', sourceKind: 'agent', source },
+        { ref: { stepId: step.id, output: 'chatId' }, label: 'Session', type: 'text', sourceKind: 'agent', source },
       ];
       for (const expected of step.expects ?? []) {
         const descriptor: TokenDescriptor = {

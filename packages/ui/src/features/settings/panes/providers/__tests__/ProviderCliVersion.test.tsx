@@ -85,7 +85,7 @@ it.each<[string, boolean, Partial<ProviderCliStatus>, Record<string, string | Re
     'impossible for an unknown install',
     false,
     { installMethod: 'unknown', canUpdate: false },
-    { version: /can't tell how this CLI was installed/, 'manual-command': 'brew upgrade claude-code' },
+    { version: /can't tell how this program was installed/, 'manual-command': 'brew upgrade claude-code' },
     ['update-button'],
   ],
 ])('when the update is %s, shows its outcome and what to do next', (_name, canStart, over, shown, hidden) => {

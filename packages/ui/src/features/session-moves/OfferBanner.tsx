@@ -56,9 +56,9 @@ function bannerText({ offer, to }: ChatOffer, prepared?: AcceptedOffer['prepared
     case 'accepted':
       return acceptedText(to, prepared);
     case 'declined':
-      return `${to} declined. The chat is still yours.`;
+      return `${to} declined. The session is still yours.`;
     case 'expired':
-      return `${to} didn’t answer within a week. The chat is still yours.`;
+      return `${to} didn’t answer within a week. The session is still yours.`;
     default:
       return undefined;
   }

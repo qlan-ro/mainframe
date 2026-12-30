@@ -103,7 +103,7 @@ it.each<[string, object, string, (RegExp | string)[]]>([
   ['Home', { chatId: 'mine', noProject: true }, 'Home', []],
 ])('names %s, and offers only what applies to it', (_, identity, name, controls) => {
   show(identity);
-  expect(screen.getByRole('button', { name: `Switch conversation, now in ${name}` })).toBeVisible();
+  expect(screen.getByRole('button', { name: `Switch session, now in ${name}` })).toBeVisible();
   const offered = [SHARE, COORDINATOR, SETTINGS, 'QA'].filter((label) => screen.queryByRole('button', { name: label }));
   expect(offered).toEqual(controls);
   expect(screen.getByRole('banner')).toContainElement(screen.getByTestId('session-actions'));
@@ -122,8 +122,8 @@ it('names a teammate’s session that has the column, with its own actions, and 
   followShare({ localId: 'p', share });
   show({ chatId: 'fix', projectId: 'p' }, <SharedSessionView port={port} share={share} projectId="p" owner="James" />);
   const header = screen.getByRole('banner');
-  expect(screen.getAllByRole('button', { name: /^Switch conversation/ })).toEqual([
-    within(header).getByRole('button', { name: 'Switch conversation, now in Northwind / Launch copy' }),
+  expect(screen.getAllByRole('button', { name: /^Switch session/ })).toEqual([
+    within(header).getByRole('button', { name: 'Switch session, now in Northwind / Launch copy' }),
   ]);
   expect(header).toHaveTextContent('Shared by James · Read-only');
   expect(within(header).getByRole('button', { name: 'Fork privately' })).toBeEnabled();
@@ -135,7 +135,7 @@ it('opens search from the name, and hides the sidebar', async () => {
   const onOpenChange = show({ chatId: 'lead', projectId: 'p' });
   await user.click(screen.getByRole('button', { name: 'Hide sidebar' }));
   expect(onOpenChange).toHaveBeenCalledWith(false);
-  await user.click(screen.getByRole('button', { name: /^Switch conversation/ }));
+  await user.click(screen.getByRole('button', { name: /^Switch session/ }));
   expect(useOverlaysStore.getState().paletteOpen).toBe(true);
 });
 

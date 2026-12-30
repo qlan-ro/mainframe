@@ -23,7 +23,7 @@ export function createSetupAdvisorApi(http: Pick<ReturnType<typeof createHttpCli
 
     const issue = parsed.error.issues[0];
     const at = issue ? issue.path.join('.') : '';
-    throw new Error(`The daemon returned a report this app can't read${at ? ` (at ${at})` : ''}.`);
+    throw new Error(`The worker returned a report this app can't read${at ? ` (at ${at})` : ''}.`);
   }
 
   return { getAutomationRecommendations };

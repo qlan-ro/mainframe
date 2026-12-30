@@ -136,7 +136,7 @@ function CommandsPanel({ text, onType }: { text: string; onType: (text: string) 
           onChange={(event) => onType(event.target.value)}
         />
         <p className={DETAIL}>
-          One command per line. Kept for this project, also for tasks and automations that get a worktree.
+          One command per line. Kept for this project, also for sub-agents and automations that get a worktree.
         </p>
       </div>
     </>

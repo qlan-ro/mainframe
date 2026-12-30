@@ -46,8 +46,7 @@ const TaskChatSteps = lazy(() => import('./TaskChatSteps').then((module) => ({ d
 
 const NOTES: Partial<Record<RowStatus, string>> = {
   queued: 'Starts when a slot frees up.',
-  stopped: 'Stopped.',
-  interrupted: 'Interrupted when the daemon restarted. Open its chat to continue.',
+  interrupted: 'Interrupted when the worker restarted. Open it to continue.',
 };
 
 /** The task itself is live: its own stop route, as the panel's and its tab's. Not a finished one whose chat goes on. */

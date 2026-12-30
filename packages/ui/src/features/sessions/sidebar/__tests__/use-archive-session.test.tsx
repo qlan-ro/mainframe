@@ -114,7 +114,7 @@ it('says a discard failed and lets the user try again, leaving no discard staged
 it('says why an archive was refused and leaves no choice staged', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   onTestFinished(() => warn.mockRestore());
-  const refusal = 'The session of chat chat-1 did not stop, so nothing was archived. Try again.';
+  const refusal = 'The session did not stop, so nothing was archived. Try again.';
   archive.mockRejectedValueOnce(new Error(refusal));
   await row('/wt/c1', false).click();
   await act(async () => useArchivePrompt.getState().resolve({ deleteWorktree: false }));

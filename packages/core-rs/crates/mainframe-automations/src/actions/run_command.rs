@@ -170,7 +170,7 @@ async fn resolve_cwd(
                 .await
                 .ok_or_else(|| {
                     ActionError(format!(
-                        "run_command custom cwd '{requested}' is outside the project root"
+                        "run_command custom cwd '{requested}' is outside the project folder"
                     ))
                 })
         }

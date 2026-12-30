@@ -113,7 +113,7 @@ it('keeps the shell gated until /health passes, behind a card that outlasts the 
   await advance(STARTUP_CARD_DELAY_MS - 1);
   expect(startupCard()).toBeNull();
   await advance(1);
-  expect(startupCard()).toHaveTextContent('Starting up…Connecting to the daemon.');
+  expect(startupCard()).toHaveTextContent('Starting up…Connecting to the worker.');
   await connect({ state: 'disconnected', failure: 'Another program is using port 31415.' }, view);
   expect(startupCard()).toHaveTextContent('Starting up…Another program is using port 31415.');
   expect(screen.queryByTestId('sidebar')).toBeNull();

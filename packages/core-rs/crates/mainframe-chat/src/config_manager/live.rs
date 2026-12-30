@@ -31,7 +31,7 @@ impl ChatConfigManager {
         chat_id: &str,
     ) -> Result<Arc<Mutex<ActiveChat>>, ConfigError> {
         self.active_chat(chat_id)
-            .ok_or_else(|| NotFound::new("Chat", chat_id).into())
+            .ok_or_else(|| NotFound::new("Session", chat_id).into())
     }
 
     pub(super) async fn detach_session(

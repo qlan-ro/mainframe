@@ -74,7 +74,7 @@ it('lists each change under what it does and where, and sends them all', () => {
 
   expect(listed()).toEqual(['Always allow saves 14 changes:', ...changes.flatMap(([, lines]) => lines)]);
   expect(screen.queryByTestId('chat-permission-omitted')).toBeNull();
-  expect(offered()).toEqual(['Allow once', 'Always allow14 changes', 'Reject']);
+  expect(offered()).toEqual(['Allow once', 'Always allow14 changes', 'Deny']);
   expect(saved()).toEqual(changes.map(([change]) => change));
 });
 
@@ -150,7 +150,7 @@ it.each<[string, unknown, string]>([
   expect(listed()).toEqual(['Always allow saves in this project’s local settings:', 'Bash(cargo test *)']);
   expect(omitted()).toEqual([line]);
   expect(screen.getByTestId('chat-permission-omitted')).toHaveTextContent(/^Left out of Always allow/);
-  expect(offered()).toEqual(['Allow once', 'Always allowBash(cargo test *)', 'Reject']);
+  expect(offered()).toEqual(['Allow once', 'Always allowBash(cargo test *)', 'Deny']);
   expect(saved()).toEqual([CARGO]);
 });
 
@@ -158,7 +158,7 @@ it('does not offer an "Always allow" that would save nothing', () => {
   // Not a list either: whatever arrives is read as suggestions.
   show(gate({}, { suggestions: mode('bypassPermissions') }));
 
-  expect(offered()).toEqual(['Allow once', 'Reject']);
+  expect(offered()).toEqual(['Allow once', 'Deny']);
   expect(screen.queryByTestId('chat-permission-grants')).toBeNull();
   expect(screen.getByTestId('chat-permission-omitted')).toHaveTextContent(/^Always allow is not offered/);
   expect(omitted()).toEqual(['switching permissions to Unattended']);
@@ -169,7 +169,7 @@ it.each([[[]], [undefined], [null]])('keeps an adapter’s own "always" when it 
   front.entry.request.suggestions = suggestions as never;
   show(front);
 
-  expect(offered()).toEqual(['Allow once', 'Always allow', 'Reject']);
+  expect(offered()).toEqual(['Allow once', 'Always allow', 'Deny']);
   expect(screen.queryByTestId('chat-permission-grants')).toBeNull();
   expect(screen.queryByTestId('chat-permission-omitted')).toBeNull();
 });

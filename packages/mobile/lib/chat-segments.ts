@@ -59,9 +59,9 @@ export function providerSwitchLabel(marker: ProviderSwitchDetails): string {
       : `Switched to ${to} · context hands off with your next message`;
   }
   const leftOut = itemsLeftOut(handoff.omittedCount);
-  if (handoff.fellBackToFresh) return `Back to ${to} · new session · it has the conversation so far${leftOut}`;
+  if (handoff.fellBackToFresh) return `Back to ${to} · new session · it has everything so far${leftOut}`;
   if (marker.resumed) return `Back to ${to} · resumed earlier session · caught up${leftOut}`;
-  return `Switched to ${to} · it has the conversation so far${leftOut}`;
+  return `Switched to ${to} · it has everything so far${leftOut}`;
 }
 
 /** The expanded divider's lines: target model, the closed segment's totals, and why a return started fresh. */
@@ -91,7 +91,7 @@ export function providerSwitchBlockedReason(
 ): string | null {
   if (!chat) return null;
   if (isSideChat(chat)) return "Side chats keep their parent's provider";
-  if (chat.temporary) return "Temporary chats can't switch providers";
+  if (chat.temporary) return "Temporary sessions can't switch providers";
   if (live.running || chat.processState === 'working' || chat.displayStatus === 'waiting') {
     return 'Wait for the current turn to finish or interrupt it';
   }

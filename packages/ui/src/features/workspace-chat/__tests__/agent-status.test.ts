@@ -145,7 +145,7 @@ it.each<[isError: boolean, result: unknown, text: string]>([
   (isError, result, text) => {
     const world = { result, isError, list: tasks('completed') };
     expect(describeWorld(world).result).toBe(text);
-    expect(reports(world)).toEqual(text.trim() === '' ? ['Task summary: Summary 0'] : []);
+    expect(reports(world)).toEqual(text.trim() === '' ? ['Summary: Summary 0'] : []);
     expect(describeWorld({ ...world, background: true }).result).toBe(text);
   },
 );
@@ -190,7 +190,7 @@ it('reports each task, then each child’s last answer, under a call with no tex
     for (const [name, list] of Object.entries(LISTS))
       for (const background of BOTH) {
         const shown = background || own.result === undefined;
-        const expected = shown ? [...(list ?? []).map(({ summary }) => `Task summary: ${summary}`), ...answers] : [];
+        const expected = shown ? [...(list ?? []).map(({ summary }) => `Summary: ${summary}`), ...answers] : [];
         const label = `${result}, ${name}, in the background: ${background}`;
         expect(reports({ ...own, list, background, children }), label).toEqual(expected);
       }
@@ -200,7 +200,7 @@ it('reports each task, then each child’s last answer, under a call with no tex
     { ...tasks('failed')[0], startedAt: 1, summary: ' First ' },
     { ...tasks('completed')[0], startedAt: 2, summary: ' ' },
   ] as BackgroundTask[];
-  expect(reports({ list })).toEqual(['Task summary: First', 'Task summary: Third']);
+  expect(reports({ list })).toEqual(['Summary: First', 'Summary: Third']);
 });
 
 it('finds a call at any depth in its top-level message, as the same object until the call itself changes', () => {

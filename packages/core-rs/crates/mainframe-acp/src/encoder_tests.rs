@@ -231,7 +231,7 @@ fn content_encodes_to_segments_in_source_order() {
             json!([{"type": "provider_switch", "marker": switch}]),
             json!([said(
                 0,
-                "Switched to Codex · it has the conversation so far, with 1 item left out",
+                "Switched to Codex · it has everything so far, with 1 item left out",
                 json!({"kind": "system", "providerSwitch": switch})
             )]),
         ),
@@ -247,7 +247,7 @@ fn content_encodes_to_segments_in_source_order() {
             json!([
                 reading("message:0:top:m", NONE),
                 said(0, "first", NONE),
-                {"is": "ToolCall", "id": "tool:m", "title": "Subagent task", "kind": "think",
+                {"is": "ToolCall", "id": "tool:m", "title": "Sub-agent", "kind": "think",
                     "status": "in_progress", "raw_input": {}, "content": [],
                     "meta": {"containerId": "m", "sourceToolCallId": "m", "subagent": true}},
                 message(

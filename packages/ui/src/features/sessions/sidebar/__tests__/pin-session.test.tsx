@@ -146,8 +146,8 @@ const lastAction = (notice: typeof toast.error) =>
   (notice.mock.lastCall![1] as { action: { onClick: () => void } }).action;
 
 it.each([
-  ['Pin', true, 'Couldn’t pin the chat', 'recent'],
-  ['Unpin', false, 'Couldn’t unpin the chat', 'pinned'],
+  ['Pin', true, 'Couldn’t pin the session', 'recent'],
+  ['Unpin', false, 'Couldn’t unpin the session', 'pinned'],
 ] as const)('%s that the daemon rejects stays put, says so and retries', async (label, pinned, title, place) => {
   save('chat-saved', { pinned: !pinned });
   mount(sidebar);
@@ -181,9 +181,9 @@ it('a pin saved before the list fails to refresh is reported as saved, never as 
   expect(daemon.get('chat-saved')!.pinned).toBe(true);
   expect(toast.error).not.toHaveBeenCalled();
   expect(toast.warning).toHaveBeenCalledTimes(1);
-  expect(toast.warning).toHaveBeenCalledWith('Chat pinned', {
+  expect(toast.warning).toHaveBeenCalledWith('Session pinned', {
     id: 'pin-chat-chat-saved',
-    description: 'The chat list didn’t refresh, so the chat may still show in its old group.',
+    description: 'The session list didn’t refresh, so the session may still show in its old group.',
     action: { label: 'Refresh', keepOpen: true, onClick: expect.any(Function) },
   });
 

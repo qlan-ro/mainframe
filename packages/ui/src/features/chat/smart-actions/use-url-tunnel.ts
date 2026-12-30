@@ -72,7 +72,7 @@ export function useUrlTunnel(href: string, port: number): UrlTunnelController {
     const openNow = () => {
       settle();
       openExternal(address);
-      mfToast.success(`Tunnel open — anyone with this link can reach port ${port} on the daemon machine`, {
+      mfToast.success(`Tunnel open — anyone with this link can reach port ${port} on the worker`, {
         id: toastId,
       });
     };

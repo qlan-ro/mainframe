@@ -114,7 +114,7 @@ pub(super) async fn lock(ctx: &AppCtx, offer: &str) -> tokio::sync::OwnedMutexGu
 pub(super) fn cloud(services: &Services) -> Result<&Cloud, ApiError> {
     services.cloud.as_ref().ok_or_else(|| {
         ApiError::Unavailable(
-            "This worker needs a Mainframe Cloud connection to hand chats over.".into(),
+            "This worker needs a Mainframe Cloud connection to hand sessions over.".into(),
         )
     })
 }
@@ -244,7 +244,7 @@ async fn unpack(stream: &FsPath, folder: &FsPath, project_id: &str) -> Result<()
         project_id: project_id.to_owned(),
         parcel,
     };
-    let json = serde_json::to_vec(&received).map_err(|_| conflict("Invalid conversation."))?;
+    let json = serde_json::to_vec(&received).map_err(|_| conflict("The session can’t be read."))?;
     tokio::fs::write(folder.join(PARCEL), json)
         .await
         .map_err(io)?;

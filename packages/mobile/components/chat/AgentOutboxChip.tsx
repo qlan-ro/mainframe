@@ -76,8 +76,8 @@ function StalledRow({ chatId, entry, onHide }: { chatId: string; entry: AgentOut
         console.warn('[chat] retryAgentOutboxEntry failed', err);
         showToast(
           err instanceof ApiRequestError && err.status === 409
-            ? 'Task result is still queued'
-            : 'Could not retry task result delivery',
+            ? 'The sub-agent’s result is still queued'
+            : 'Couldn’t deliver the sub-agent’s result',
         );
       }),
     );
@@ -127,7 +127,7 @@ function StalledResults({
   const [choice, setChoice] = useState<boolean>();
   const single = entries.length === 1;
   const expanded = choice ?? single;
-  const summary = single ? 'Task result not delivered' : `${entries.length} task results not delivered`;
+  const summary = single ? 'Sub-agent’s result not delivered' : `${entries.length} sub-agent results not delivered`;
   return (
     <>
       <TrayHeader
@@ -137,7 +137,7 @@ function StalledResults({
         expanded={expanded}
         onToggle={() => setChoice(!expanded)}
         toggleTestID="chat-agent-outbox-stalled-toggle"
-        accessibilityLabel={`${expanded ? 'Hide' : 'Show'} ${single ? 'undelivered task result' : `${entries.length} undelivered task results`}`}
+        accessibilityLabel={`${expanded ? 'Hide' : 'Show'} ${single ? 'undelivered sub-agent result' : `${entries.length} undelivered sub-agent results`}`}
       />
       {expanded &&
         entries.map((entry) => (
@@ -152,7 +152,7 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
   const chats = useChatsStore((s) => s.chats);
   const [expanded, setExpanded] = useState(false);
   const { pending, run } = usePendingSet();
-  const titleOf = (id: string) => `"${chats.find((c) => c.id === id)?.title ?? 'another chat'}"`;
+  const titleOf = (id: string) => `"${chats.find((c) => c.id === id)?.title ?? 'another session'}"`;
   const cancel = (entryId: string) =>
     run(entryId, () =>
       cancelAgentOutboxEntry(chatId, entryId).catch((err: unknown) => {

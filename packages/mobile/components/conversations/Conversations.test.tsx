@@ -38,7 +38,7 @@ it('lists every worker without switching and opens only the selected one', async
   }
   await act(async () => useServersStore.getState().setActive('north'));
   expect(screen.queryByText('Transcript home')).toBeNull();
-  expect(await screen.findByText(/conversation is unavailable on south/)).toBeVisible();
+  expect(await screen.findByText(/session is unavailable on south/)).toBeVisible();
 });
 
 it('keeps an open chat through a lost connection, and drops it after new pairing', async () => {
@@ -68,7 +68,7 @@ it('refuses to open a replacement thread when the directory changes', async () =
   world.home = 'replacement';
   fireEvent.click(row);
   view.rerender(<ConversationScreen />);
-  expect(await screen.findByText(/conversation is unavailable/)).toBeVisible();
+  expect(await screen.findByText(/session is unavailable/)).toBeVisible();
   expect(fetchWorker.mock.calls.some(([url]) => /\/chats\/./.test(url))).toBe(false);
 });
 
@@ -160,7 +160,7 @@ it.each([
     name: 'stays put when its conversation changed',
     change: () => (world.home = 'replacement'),
     expectResult: async () => {
-      expect(await screen.findByText(/conversation is unavailable on south/)).toBeVisible();
+      expect(await screen.findByText(/session is unavailable on south/)).toBeVisible();
       expect(screen.queryByText('Retry')).toBeNull();
       expect(useServersStore.getState().activeId).toBe('north');
       expect(fetchWorker.mock.calls.some(([url]) => /\/chats\/./.test(url))).toBe(false);
@@ -199,7 +199,7 @@ it.each([
   await act(async () => breakPairing());
   fireEvent.click(screen.queryByText('Retry') ?? document.body);
   await status('north', 'connected');
-  expect(await screen.findByText('Pair north again, then open this conversation from Projects.')).toBeVisible();
+  expect(await screen.findByText('Pair north again, then open this session from Projects.')).toBeVisible();
   expect(screen.queryByText('Retry')).toBeNull();
   expect(screen.queryByText('Transcript ideas')).toBeNull();
   expect(useServersStore.getState().activeId).toBe('north');

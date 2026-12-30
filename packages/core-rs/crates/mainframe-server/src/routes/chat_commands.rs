@@ -117,7 +117,7 @@ async fn interrupt(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Re
             tracing::error!(chat_id = id, error = %err, "Stop task failed");
             return fail(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Could not stop the chat.",
+                "Could not stop the session.",
             );
         }
     };
@@ -128,7 +128,7 @@ async fn interrupt(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Re
             format!("interrupt failed chat_id={id}"),
             &err,
             if codex || matches!(err, mainframe_chat::chat_manager::SendError::Adapter(_)) {
-                "Could not stop the chat."
+                "Could not stop the session."
             } else {
                 "Could not save the queue before stopping."
             },

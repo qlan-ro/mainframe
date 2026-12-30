@@ -35,7 +35,7 @@ export function describeTuningChange(change: TuningChange, contextTokens: number
     title: `Change ${noun} for this session?`,
     body:
       `Changing model or reasoning effort will invalidate cached context, ` +
-      `so your next message re-sends the conversation${size} as new input, ` +
+      `so your next message re-sends the session${size} as new input, ` +
       `contributing to your usage or cost.`,
     confirmLabel: `Change ${noun}`,
   };

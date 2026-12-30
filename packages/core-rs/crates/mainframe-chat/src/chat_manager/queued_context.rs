@@ -91,7 +91,7 @@ impl ChatManager {
             .map_err(|error| AdapterError::DeliveryRejected(error.to_string()))?;
         if input.private_context && !preamble.private {
             return Err(AdapterError::DeliveryRejected(
-                "This chat can no longer use the queued message’s private instructions.".into(),
+                "This session can no longer use the queued message’s private instructions.".into(),
             ));
         }
         Ok(self.preface(chat_id, &preamble, text))

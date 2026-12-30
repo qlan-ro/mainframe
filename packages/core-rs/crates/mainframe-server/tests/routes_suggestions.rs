@@ -112,9 +112,9 @@ async fn returns_a_todo_suggestion_for_a_clean_repo_with_todo_comments() {
                 {
                     "icon": "list-checks",
                     "tint": "amber",
-                    "title": "Clean up the 1 TODO comments in the project root",
+                    "title": "Clean up the 1 TODO comments in the project folder",
                     "meta": "code · 1 matches",
-                    "prefill": "Find and address the TODO/FIXME comments in `the project root`.",
+                    "prefill": "Find and address the TODO/FIXME comments in `the project folder`.",
                 }
             ],
         })

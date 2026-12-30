@@ -72,7 +72,7 @@ async fn provider_actions_the_chat_cannot_take_name_the_reason() {
         Ok(chat.id)
     });
     let unarchive = format!(
-        "POST /api/chats/{}/native-session/unarchive | | This chat has no provider session to unarchive
+        "POST /api/chats/{}/native-session/unarchive | | This session has no provider session to unarchive
         POST /api/chats/{}/native-session/unarchive | | this adapter cannot unarchive a session",
         chat.id,
         resumable.await.unwrap()

@@ -106,7 +106,7 @@ export function MoveChoose({ request, choice, cloning, disabled, reconnect }: Mo
       <TargetSelect targets={targets} value={target && targetId(target)} disabled={disabled} onChange={retarget} />
       {wanted && !target && targets.settled && (
         <p className="text-xs text-muted-foreground" data-testid="hand-off-unknown-target">
-          The agent suggested {wanted}, which isn’t available. Choose where the chat goes.
+          The agent suggested {wanted}, which isn’t available. Choose where the session goes.
         </p>
       )}
       {worker && failed && <WorkerFailed text={failed} retry={reconnect} />}

@@ -43,7 +43,7 @@ export function PendingTuning({ warning, contextTokens, modelLocked }: ModelPick
       className="flex flex-wrap items-center gap-2 border-t border-picker-hair px-3 py-2 text-meta text-picker-sub"
     >
       <span role="status" className="flex-1">
-        Next message re-sends {tokens ? `${tokens} tokens` : 'the conversation'}
+        Next message re-sends {tokens ? `${tokens} tokens` : 'the session'}
       </span>
       <Button
         variant="outline"

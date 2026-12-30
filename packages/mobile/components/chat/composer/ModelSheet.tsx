@@ -40,7 +40,7 @@ function DrillValue({ value }: { value: string }) {
   );
 }
 
-const SWITCH_NOTE = 'Switching keeps this chat. The new provider gets its history with your next message.';
+const SWITCH_NOTE = 'Switching keeps this session. The new provider gets its history with your next message.';
 
 /** The provider whose models are listed: the one in use, or another one looked at before a switch. */
 export function listedProvider(config: ComposerConfig, browsingId: string | undefined) {

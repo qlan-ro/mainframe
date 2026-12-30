@@ -104,7 +104,7 @@ it.each([
   ['a sub-agent’s steps', entry(), () => undefined, 'agent'],
   ['a tab that was already in front', entry(), () => openSubagentTab(target), 'agent'],
   ['a tab that was open behind another', entry(), () => (openSubagentTab(target), openOther()), 'agent'],
-  ['a delegated task’s transcript', task, () => undefined, 'chat-viewport'],
+  ['a sub-agent’s transcript', task, () => undefined, 'chat-viewport'],
   ['the composer that took it on opening', task, () => (composer.takesFocus = true), 'message'],
   [
     'a body with nothing to scroll',

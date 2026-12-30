@@ -182,7 +182,7 @@ pub(super) fn refusal(error: &SendError) -> JsonRpcErrorObject {
         error.to_string()
     } else {
         format!(
-            "Could not confirm that the agent received this message ({error}). Check the conversation before sending it again."
+            "Could not confirm that the agent received this message ({error}). Check the chat before sending it again."
         )
     };
     let archived = matches!(
@@ -230,7 +230,7 @@ mod tests {
             mainframe_types::acp::prompt::PROMPT_REFUSED
         );
         assert!(
-            unanswered.message.contains("Check the conversation"),
+            unanswered.message.contains("Check the chat"),
             "{}",
             unanswered.message
         );

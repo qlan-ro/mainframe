@@ -49,8 +49,8 @@ function StalledActions({ retry, dismiss }: { retry: () => Promise<void>; dismis
     } catch (error) {
       mfToast.warning(
         error instanceof ApiRequestError && error.status === 409
-          ? 'Task result is still queued'
-          : 'Couldn’t deliver the task result',
+          ? 'The sub-agent’s result is still queued'
+          : 'Couldn’t deliver the sub-agent’s result',
       );
     } finally {
       setPending(false);
@@ -165,13 +165,13 @@ export function TaskResultToasts({ port }: { port: number }) {
         continue;
       if (useIsWriting.getState()) {
         // Its mark in the sidebar is enough for one that is done.
-        if (task.status === 'failed') holdFailure({ chatId, session: child.title ?? 'Delegated task' });
+        if (task.status === 'failed') holdFailure({ chatId, session: child.title ?? 'Sub-agent' });
         continue;
       }
       mfToast({
         id: `task-result-${port}-${task.taskId}`,
         type: 'warning',
-        title: child.title ?? 'Delegated task',
+        title: child.title ?? 'Sub-agent',
         description: outcome(task.status),
         chatId,
       });

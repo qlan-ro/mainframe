@@ -21,9 +21,9 @@ export interface HandOffFacts {
 
 export function handOffBlock(facts: HandOffFacts): string | undefined {
   if (facts.bot) return 'Bot chats stay on their worker';
-  if (facts.temporary) return 'Temporary chats can’t be handed off';
-  if (facts.automation) return 'Automation chats can’t be handed off';
-  if (facts.projectless) return 'Only chats in a project can be handed off';
+  if (facts.temporary) return 'Temporary sessions can’t be handed off';
+  if (facts.automation) return 'Automation sessions can’t be handed off';
+  if (facts.projectless) return 'Only sessions in a project can be handed off';
   if (facts.handedTo) return `Already handed off to ${facts.handedTo}`;
   if (facts.movingTo) return `Moving to ${facts.movingTo}`;
   if (!facts.connected) return 'Hand off when its worker is online';

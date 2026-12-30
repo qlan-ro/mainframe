@@ -70,7 +70,7 @@ impl Default for LaunchTimings {
 
 #[derive(Debug, thiserror::Error)]
 pub enum LaunchError {
-    #[error("Daemon is shutting down")]
+    #[error("Mainframe is shutting down")]
     ShuttingDown,
     #[error(
         "Port {port} is already in use. Stop the server that uses it, then run \"{name}\" again."

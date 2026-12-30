@@ -41,7 +41,7 @@ it.each<[name: string, event: DaemonEvent, reads: string[], banners?: unknown[][
   ['a side chat answer', updated({ temporary: true, parentChatId: 'p' }, 'completed'), ['p']],
   ['a side chat', updated({ temporary: true, parentChatId: 'p', displayStatus: 'waiting' }), ['p']],
   ['a pull request', { type: 'chat.prDetected', chatId: 'c1', pr: {} as DetectedPr }, ['c1']],
-  ['a delegated task', { type: 'delegated_task.updated', task: DELEGATED }, ['child', 'c1']],
+  ['a sub-agent', { type: 'delegated_task.updated', task: DELEGATED }, ['child', 'c1']],
   ['a started background task', { type: 'background_task.started', chatId: 'c1', task: TASK }, ['c1']],
   ['an updated background task', { type: 'background_task.updated', chatId: 'c1', task: TASK }, ['c1']],
   ['an ended background task', { type: 'background_task.ended', chatId: 'c1', task: TASK }, ['c1']],

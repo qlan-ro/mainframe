@@ -38,7 +38,7 @@ pub(super) struct ModelSpec {
 pub(super) const CURRENT_MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "default",
-        label: "Use CLI setting",
+        label: "Use Claude Code’s setting",
         description: Some("Let Claude Code choose"),
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,

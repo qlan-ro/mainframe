@@ -31,7 +31,7 @@ function catalog(adapterId: string, models: object[]) {
   useAdaptersStore.setState({ adapters: [{ id: adapterId, name: adapterId, models }] as unknown as ComposerAdapter[] });
 }
 
-describe('the effort options of a live chat after "Use CLI setting"', () => {
+describe('the effort options of a live chat after "Use the provider’s setting"', () => {
   beforeEach(() => {
     vi.mocked(getCliDefaults).mockReset();
     useProviderSettingsStore.setState({ settings: {} });
@@ -57,7 +57,7 @@ describe('the effort options of a live chat after "Use CLI setting"', () => {
   ])(
     'follow the model a %s session switched to when the defaults read beat the acknowledgement (%s first)',
     async (adapterId, first) => {
-      catalog(adapterId, [{ ...small, id: 'default', label: 'Use CLI setting' }, small, big]);
+      catalog(adapterId, [{ ...small, id: 'default', label: 'Use Claude Code’s setting' }, small, big]);
       const live: Chat = { ...chat, adapterId, model: 'small', sessionEffort: 'low', processState: 'idle' };
       useChatsStore.setState({ chats: [live] });
       let accept!: () => void;

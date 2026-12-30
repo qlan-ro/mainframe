@@ -54,7 +54,7 @@ export function DesktopThreadComposer({ variant, readOnly }: { variant: ChatThre
       {!readOnly && <RefusedKeys chatId={chatId} />}
       {readOnly ? (
         <p data-testid="chat-read-only-note" className="py-2 text-center text-xs text-muted-foreground">
-          Delegated task transcript · read-only
+          Sub-agent · read-only
         </p>
       ) : (
         <>

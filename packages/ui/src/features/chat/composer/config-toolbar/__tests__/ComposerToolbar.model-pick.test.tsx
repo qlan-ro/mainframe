@@ -138,7 +138,7 @@ it.each([true, false])("another provider's model switches the chat in place (dae
 
   fireEvent.click(providerTab('codex'));
   expect(screen.getByTestId('composer-provider-note')).toHaveTextContent(
-    'Picking a model switches this chat to Codex. It gets the history with your next message.',
+    'Picking a model switches this session to Codex. It gets the history with your next message.',
   );
   expect(api.switchChatProvider).not.toHaveBeenCalled();
 

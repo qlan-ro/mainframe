@@ -1,6 +1,7 @@
-import type { BackgroundTask } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, BackgroundTask } from '@qlan-ro/mainframe-types';
 import { parseDelegateResult } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
 import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { subAgentName } from '@/lib/sub-agent-name';
 import { resolveResultText } from '@/features/chat/tools/shared';
 import type { DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 import { resultRecord, string, type ToolRef } from './activity-tools';
@@ -87,13 +88,13 @@ export function taskEntries(tasks: readonly BackgroundTask[], tools: readonly To
           : kind === 'command'
             ? command
             : kind === 'background'
-              ? 'Background task'
+              ? 'Background work'
               : 'Workflow';
     return [
       {
         id: `task:${task.id}`,
         kind,
-        title: title || (kind === 'background' ? 'Background task' : kind),
+        title: title || (kind === 'background' ? 'Background work' : kind),
         detail,
         state: task.status,
         startedAt: task.startedAt,
@@ -127,7 +128,11 @@ function delegatedState(row: DelegatedTaskRow): ActivityState {
   }
 }
 
-export function delegatedEntries(rows: readonly DelegatedTaskRow[], tools: readonly ToolRef[]): ActivityEntry[] {
+export function delegatedEntries(
+  rows: readonly DelegatedTaskRow[],
+  tools: readonly ToolRef[],
+  adapters: Readonly<Record<string, Pick<AdapterInfo, 'name'>>> = {},
+): ActivityEntry[] {
   const sources = new Map<string, ToolRef>();
   for (const tool of tools) {
     if (toolKind(tool.toolName) !== 'delegate') continue;
@@ -142,7 +147,11 @@ export function delegatedEntries(rows: readonly DelegatedTaskRow[], tools: reado
       id: `delegated:${row.taskId}`,
       kind: 'delegated',
       title: row.title,
-      detail: [row.resumedState ? `Resumed chat · task ${row.status}` : 'Child chat', row.adapterId, row.model]
+      detail: [
+        subAgentName(adapters[row.adapterId ?? '']?.name),
+        row.model,
+        row.resumedState && `resumed, earlier ${row.status}`,
+      ]
         .filter(Boolean)
         .join(' · '),
       state,

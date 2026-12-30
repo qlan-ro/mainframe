@@ -42,7 +42,7 @@ export function parseRemoteUrl(input: string): RemoteUrlParts {
   try {
     u = new URL(prefixed);
   } catch {
-    throw new Error(`Invalid daemon URL: "${input}"`);
+    throw new Error(`Invalid worker address: "${input}"`);
   }
 
   const scheme = u.protocol.slice(0, -1) as 'http' | 'https';

@@ -110,7 +110,7 @@ fn archived_thread_refusal_becomes_native_session_archived_with_codex_text() {
     };
     assert_eq!(
         text,
-        "This chat's Codex thread is archived in Codex, so it can't continue. \
+        "This session is archived in Codex, so it can't continue. \
          Unarchive it, then send again.\n\n\
          Codex: session 01a17a31-64d5-7bc1-a2dd-59063dcadd4e is archived. Run \
          `codex unarchive 01a17a31-64d5-7bc1-a2dd-59063dcadd4e` to unarchive it first."

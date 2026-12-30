@@ -69,11 +69,11 @@ export async function openOnWorker(
     throw new WorkerUnavailable(`Couldn’t switch to ${workerInSentence(api.label)}.`);
   const chat = await (await workerApi(dest.workerId)).chat(opened.id);
   if (chat.id !== opened.id || !inProject(chat, dest.projectId))
-    throw new Error(`${api.label} didn’t confirm this conversation. Nothing was opened.`);
+    throw new Error(`${api.label} didn’t confirm this chat. Nothing was opened.`);
   superseded();
   const shown = await openSessionOn(dest.workerId, chat.id, isCurrent);
   superseded();
-  if (!shown) throw new Error('Try opening the conversation again.');
+  if (!shown) throw new Error('Try opening the chat again.');
   return { workerId: dest.workerId, projectId: dest.projectId, chatId: chat.id };
 }
 
@@ -114,7 +114,7 @@ async function chatOn(workerId: string, chatId: string): Promise<Chat | undefine
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 404) return undefined;
     if (error instanceof WorkerUnavailable)
-      throw new WorkerUnavailable(`${error.message} Your conversation may have started there, so nothing opened.`);
+      throw new WorkerUnavailable(`${error.message} Your chat may have started there, so nothing opened.`);
     throw error;
   }
 }
@@ -124,7 +124,7 @@ async function startedElsewhere(slot: string, args: HomeArgs): Promise<boolean> 
   const opened = usePlacement.getState().opened[slot];
   if (!opened || opened.workerId === getActiveDaemon().id) return false;
   if (!isPaired(opened.workerId)) {
-    throw new WorkerUnavailable('Pair the original worker again to check where this conversation started.');
+    throw new WorkerUnavailable('Pair the original worker again to check where this chat started.');
   }
   const chat = await chatOn(opened.workerId, opened.chatId);
   if (!chat || !conversationStarted(chat)) {

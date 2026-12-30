@@ -23,7 +23,7 @@ function HistoryResults({ query, port }: SearchProps) {
   const page = 'Worktrees and history';
   return (
     <>
-      {matches(query, page, 'worktree directory folder relative path project roots') && (
+      {matches(query, page, 'worktree directory folder relative path project folders') && (
         <div data-setting-row="">
           <WorktreeDirectorySettings port={port} />
         </div>

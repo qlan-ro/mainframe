@@ -141,7 +141,7 @@ export function turnPhase(
   return shown === 'none' ? THINKING : QUIET;
 }
 
-/** "1 running task" / "3 running tasks". */
+/** "3 running in the background". */
 export function runningTasksLabel(count: number): string {
-  return `${count} running task${count === 1 ? '' : 's'}`;
+  return `${count} running in the background`;
 }

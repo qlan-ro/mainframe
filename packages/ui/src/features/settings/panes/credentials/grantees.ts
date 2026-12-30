@@ -19,8 +19,8 @@ function chatTitles(port: number, grants: CredentialGrant[]) {
   return Promise.all(
     ids.map(async (id): Promise<[string, string]> => {
       const title = await getChat(port, id).then(
-        (chat) => chat.title || 'Untitled chat',
-        () => 'A deleted chat',
+        (chat) => chat.title || 'Untitled session',
+        () => 'A deleted session',
       );
       return [id, title];
     }),
@@ -52,7 +52,7 @@ export interface GrantHolder {
 export function grantHolder({ grantee, chatId }: CredentialGrant, names: Grantees): GrantHolder {
   if (grantee.kind === 'every_session') return { id: grantee.id, name: 'Every session', chat: false };
   if (grantee.kind === 'project' && chatId)
-    return { id: chatId, name: names.get(chatId) ?? 'Unknown chat', chat: true };
+    return { id: chatId, name: names.get(chatId) ?? 'Unknown session', chat: true };
   return { id: grantee.id, name: names.get(grantee.id) ?? 'Unknown bot', chat: false };
 }
 
@@ -64,5 +64,5 @@ export function grantScope({ grantee, duration, access, chatId }: CredentialGran
   const much = duration === 'once' ? `${what}, one request` : what;
   if (grantee.kind === 'bot') return `${much} in “${names.get(chatId ?? '') ?? 'Unknown chat'}”`;
   const project = names.get(grantee.id);
-  return project ? `${much}. A chat in the project ${project}` : much;
+  return project ? `${much}. A session in the project ${project}` : much;
 }

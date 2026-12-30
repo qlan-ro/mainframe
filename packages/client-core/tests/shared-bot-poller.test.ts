@@ -92,7 +92,7 @@ it('hands on only what changed, and says when the worker is back', async () => {
   expect(states.map(({ status }) => status)).toEqual(['ready', 'offline', 'ready']);
   read.mockRejectedValueOnce(new CloudError(404, 'gone', 'Gone'));
   await pass(60_000);
-  expect(states.at(-1)).toEqual({ status: 'lost', message: 'This shared conversation is unavailable.' });
+  expect(states.at(-1)).toEqual({ status: 'lost', message: 'This shared chat is unavailable.' });
   const reads = read.mock.calls.length;
   await pass(60_000);
   expect(read).toHaveBeenCalledTimes(reads);

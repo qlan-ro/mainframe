@@ -202,7 +202,7 @@ pub enum ContinuationStatus {
 /// Why a continuation step refused or failed. Nothing is left behind on error.
 #[derive(Debug, thiserror::Error)]
 pub enum ContinuationError {
-    #[error("Handing off a chat needs the top folder of a Git repository, and {0} isn’t one.")]
+    #[error("Handing off a session needs the top folder of a Git repository, and {0} isn’t one.")]
     NotRepositoryRoot(PathBuf),
     #[error("Unsupported repository: {0}")]
     UnsupportedRepository(&'static str),

@@ -63,7 +63,7 @@ export function BotComposer({ draft, botName, readers, busy, send, stop, voice }
       {!sendAloud && (
         <p className="flex items-center gap-1.5 text-meta text-muted-foreground" data-testid="shared-bot-audience">
           <UsersIcon className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0">{readers} can read this conversation, and so can people added later.</span>
+          <span className="min-w-0">{readers} can read this chat, and so can people added later.</span>
         </p>
       )}
       <InputGroup className="flex-col items-stretch rounded-[16px] border-0 bg-card px-2 py-1.5 shadow-card dark:bg-card">

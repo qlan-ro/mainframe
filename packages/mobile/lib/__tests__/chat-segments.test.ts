@@ -77,16 +77,16 @@ describe('providerSwitchLabel', () => {
       fellBackToFresh,
     });
     expect(providerSwitchLabel(marker({ handoff: handoff(12, 0) }))).toBe(
-      'Switched to Codex · it has the conversation so far',
+      'Switched to Codex · it has everything so far',
     );
     expect(providerSwitchLabel(marker({ handoff: handoff(1, 2) }))).toBe(
-      'Switched to Codex · it has the conversation so far, with 2 items left out',
+      'Switched to Codex · it has everything so far, with 2 items left out',
     );
     expect(providerSwitchLabel(marker({ resumed: true, handoff: handoff(4, 0) }))).toBe(
       'Back to Codex · resumed earlier session · caught up',
     );
     expect(providerSwitchLabel(marker({ resumed: true, handoff: handoff(4, 1, true) }))).toBe(
-      'Back to Codex · new session · it has the conversation so far, with 1 item left out',
+      'Back to Codex · new session · it has everything so far, with 1 item left out',
     );
   });
 
@@ -144,7 +144,7 @@ describe('providerSwitchBlockedReason', () => {
 
   it('refuses temporary and side chats', () => {
     expect(providerSwitchBlockedReason({ ...chat, temporary: true } as Chat, idle, 'Claude')).toBe(
-      "Temporary chats can't switch providers",
+      "Temporary sessions can't switch providers",
     );
     expect(providerSwitchBlockedReason({ ...chat, temporary: true, parentChatId: 'p' } as Chat, idle, 'Claude')).toBe(
       "Side chats keep their parent's provider",

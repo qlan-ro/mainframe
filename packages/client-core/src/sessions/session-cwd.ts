@@ -47,7 +47,7 @@ function draftCwd(draft: SessionDraft, roots: SessionRoots): string {
   if (cwd) return cwd;
   throw new Error(
     draft.projectId === undefined
-      ? 'The daemon did not advertise a scratch root'
+      ? 'The worker has no folder for sessions without a project. Update Mainframe on it.'
       : `Unknown project ${draft.projectId}`,
   );
 }

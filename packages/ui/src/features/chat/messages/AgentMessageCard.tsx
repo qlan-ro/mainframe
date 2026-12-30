@@ -16,7 +16,7 @@ import type {
 function ChatName({ chatId, written }: { chatId: string; written?: string }) {
   const title = useChatTitle(chatId) ?? written;
   const open = useOpenSender(chatId);
-  const label = title ?? 'another chat';
+  const label = title ?? 'another session';
   return open ? (
     <Hint label="Open this session">
       <button
@@ -45,7 +45,7 @@ function TaskResultLine({ result }: { result: TaskResultMarker }) {
       rowKey={`task-result:${result.taskId}`}
       testId={`chat-task-result-${result.taskId}`}
       icon={ListChecks}
-      label="Task result"
+      label="Sub-agent’s result"
       target={title ?? result.chatId}
       mono={title === undefined}
       receipt={status}
@@ -60,8 +60,8 @@ function TaskResultLine({ result }: { result: TaskResultMarker }) {
 function DroppedBody({ chatId, body }: { chatId: string; body: string }) {
   const title = useChatTitle(chatId);
   const { reason, unsent } = droppedContent(body);
-  const named = reason.split(`${chatId}'s`).join("that chat's").split(chatId);
-  const note = named.join(title ? `“${title}”` : 'another chat').replace(/^.*? was not delivered[.:]\s*/s, '');
+  const named = reason.split(`${chatId}'s`).join("that session's").split(chatId);
+  const note = named.join(title ? `“${title}”` : 'another session').replace(/^.*? was not delivered[.:]\s*/s, '');
   const why = note.charAt(0).toUpperCase() + note.slice(1);
   return unsent ? <DroppedDraft chatId={chatId} text={unsent} reason={why} /> : <Prose text={why} />;
 }
@@ -79,7 +79,7 @@ function DroppedMessage({ message, messageId }: { message: AgentMessage; message
         icon={TriangleAlert}
         state="failed"
         label="Not delivered to"
-        target={useChatTitle(chatId) ?? fromTitle ?? 'another chat'}
+        target={useChatTitle(chatId) ?? fromTitle ?? 'another session'}
       >
         <DroppedBody chatId={chatId} body={body} />
       </MarkerPill>

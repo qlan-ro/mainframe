@@ -33,7 +33,7 @@ export function RemoveSharedBot({ localId, bot, anchor, scope, removed, close }:
       anchor={anchor}
       title="Remove shared bot?"
       name={bot.name}
-      body="Nobody can send it messages any more. Everyone who could use it can still read its conversations."
+      body="Nobody can send it messages any more. Everyone who could use it can still read its chats."
       action={remove}
       confirmLabel="Remove bot"
       pendingLabel="Removing…"

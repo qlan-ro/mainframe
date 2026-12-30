@@ -39,7 +39,7 @@ export function agentTiming(call: SubagentCall, tasks: AgentTasks): ToolTiming |
 
 /** Text that is not the call's own result, and where it is from. */
 export interface AgentReport {
-  source: 'Task summary' | 'Final answer';
+  source: 'Summary' | 'Final answer';
   text: string;
 }
 
@@ -136,7 +136,7 @@ export function agentStanding({ facts, tasks, goes, live }: AgentEvidence): Agen
 function taskSummaries(tasks: AgentTasks): AgentReport[] {
   return [...(tasks ?? [])]
     .sort((a, b) => a.startedAt - b.startedAt)
-    .map((task) => ({ source: 'Task summary', text: task.summary?.trim() ?? '' }));
+    .map((task) => ({ source: 'Summary', text: task.summary?.trim() ?? '' }));
 }
 
 /** A Codex turn id is its thread's id and its own, in JSON. */

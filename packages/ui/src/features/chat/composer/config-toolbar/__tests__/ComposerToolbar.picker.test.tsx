@@ -103,7 +103,7 @@ it('the keyboard walks search, list and levels: ↓ into the list, → sweeps, E
   ]);
 
   await act(async () => {});
-  // Use CLI setting, Sonnet, then past the top into the search.
+  // The provider’s setting, Sonnet, then past the top into the search.
   await user.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}');
   expect(search()).toHaveFocus();
   await user.keyboard('s');

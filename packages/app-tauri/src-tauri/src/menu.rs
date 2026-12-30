@@ -9,7 +9,7 @@
 //! Menu structure:
 //!   Mainframe  — About · Check for Updates… · sep · Services · sep · Hide · Hide Others · sep · Quit
 //!   Edit       — Undo · Redo · sep · Cut · Copy · Paste · Select All
-//!   Window     — Minimize · Maximize · Previous Chat · sep · Previous Workspace Tab · Next Workspace Tab
+//!   Window     — Minimize · Maximize · Previous Session · sep · Previous Workspace Tab · Next Workspace Tab
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, Wry};
@@ -75,7 +75,7 @@ pub fn build_menu(app: &AppHandle) -> Result<Menu<Wry>, tauri::Error> {
         &[
             &PredefinedMenuItem::minimize(app, None)?,
             &PredefinedMenuItem::maximize(app, None)?,
-            &MenuItem::with_id(app, CLOSE_TAB_ID, "Previous Chat", true, Some("CmdOrCtrl+W"))?,
+            &MenuItem::with_id(app, CLOSE_TAB_ID, "Previous Session", true, Some("CmdOrCtrl+W"))?,
             &PredefinedMenuItem::separator(app)?,
             // A web page in the workspace gets no ⌘ keys, so only the menu can take these there.
             &MenuItem::with_id(

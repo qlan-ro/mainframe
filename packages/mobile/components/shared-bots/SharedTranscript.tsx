@@ -16,7 +16,7 @@ export function SharedTranscript(props: BotPageProps) {
   if (failure) return <TranscriptFailure failure={failure} retry={retry} />;
   return (
     <View
-      accessibilityLabel="Conversation"
+      accessibilityLabel="Messages"
       testID="shared-bot-transcript"
       className="flex-1 bg-mv-content"
       // Leave the iOS edge recognizer room beside the WebView's scroll view.

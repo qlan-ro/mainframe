@@ -11,14 +11,14 @@ export function offerNote(to: string | undefined, state: 'pending' | HandoffRead
   const accepted = `${to ?? 'Someone in the project'} accepted`;
   switch (state) {
     case 'waiting':
-      return `${accepted}. The chat moves while both workers are online.`;
+      return `${accepted}. The session moves while both workers are online.`;
     case 'ready':
-      return `${accepted} and still has to finish taking the chat over. To go on here, take it back.`;
+      return `${accepted} and still has to finish taking the session over. To go on here, take it back.`;
     case 'busy':
-      return `${accepted}. The chat goes over ${detail ?? 'once the agent is done'}.`;
+      return `${accepted}. The session goes over ${detail ?? 'once the agent is done'}.`;
     case 'review':
-      return `${accepted}, but something new in the chat needs your OK before it goes. ${detail ?? ''}`.trim();
+      return `${accepted}, but something new in the session needs your OK before it goes. ${detail ?? ''}`.trim();
     default:
-      return `${accepted}, but the chat can’t go yet. ${detail ?? ''}`.trim();
+      return `${accepted}, but the session can’t go yet. ${detail ?? ''}`.trim();
   }
 }

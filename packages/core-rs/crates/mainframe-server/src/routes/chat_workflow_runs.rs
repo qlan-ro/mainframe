@@ -134,7 +134,12 @@ async fn agent_files(
 ) -> Response {
     let session = match session_of_run(&ctx, &id, &run_id).await {
         Ok(Some(session)) => session,
-        Ok(None) => return fail(StatusCode::NOT_FOUND, "Chat has no Claude session"),
+        Ok(None) => {
+            return fail(
+                StatusCode::NOT_FOUND,
+                "This session has not started in Claude Code yet",
+            );
+        }
         Err(err) => {
             tracing::error!(chat_id = id, error = %err, "Workflow session lookup failed");
             return fail(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error");

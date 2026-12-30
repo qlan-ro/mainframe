@@ -29,8 +29,8 @@ afterEach(() => {
 });
 
 it.each<[HandoffReadiness, RegExp]>([
-  ['busy', /The agent is still working in Olivia’s chat\. It comes over when that’s done/],
-  ['review', /Something new came up in the chat\. Olivia has to check it/],
+  ['busy', /The agent is still working in Olivia’s session\. It comes over when that’s done/],
+  ['review', /Something new came up in the session\. Olivia has to check it/],
   ['files', /a changed file that can’t be sent\. Olivia has to sort that out/],
   ['size', /too large to send\. Olivia has to push them first/],
   ['git', /Olivia’s Git repository isn’t in a state that can be sent/],

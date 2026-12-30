@@ -72,7 +72,13 @@ function DraftPicker({ chip, pending }: { chip: string; pending: boolean }) {
   return (
     <DropdownMenu onOpenChange={(open) => open && load()}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" disabled={pending} data-testid="consult-draft" variant="ghost" className="max-w-full">
+        <Button
+          type="button"
+          disabled={pending}
+          data-testid="consult-draft"
+          variant="ghost"
+          className="-ml-2.5 max-w-full"
+        >
           <Paperclip />
           <FadeLabel>{current ? `${current.title} · revision ${current.revision}` : 'Attach private draft'}</FadeLabel>
         </Button>

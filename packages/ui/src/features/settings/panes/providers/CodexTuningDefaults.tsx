@@ -4,14 +4,14 @@ import type { ProviderSaveErrors } from './use-provider-config';
 
 const INHERIT = 'inherit';
 const SUMMARY_OPTIONS = [
-  { id: INHERIT, label: 'Use CLI setting', description: 'Use the summary setting from the Codex CLI.' },
+  { id: INHERIT, label: 'Use Codex’s setting', description: 'The summary setting saved in Codex.' },
   { id: 'auto', label: 'Auto', description: 'Ask for the most detailed summary the model supports.' },
   { id: 'concise', label: 'Concise', description: 'Ask for a short summary of the model’s reasoning.' },
   { id: 'detailed', label: 'Detailed', description: 'Ask for a fuller account of how the model reached its answer.' },
   { id: 'none', label: 'None', description: 'Skip the reasoning summary.' },
 ] as const;
 const PERSONALITY_OPTIONS = [
-  { id: INHERIT, label: 'Use CLI setting', description: 'Use the personality setting from the Codex CLI.' },
+  { id: INHERIT, label: 'Use Codex’s setting', description: 'The personality setting saved in Codex.' },
   { id: 'none', label: 'None', description: 'Leave out the model’s personality instructions.' },
   {
     id: 'friendly',

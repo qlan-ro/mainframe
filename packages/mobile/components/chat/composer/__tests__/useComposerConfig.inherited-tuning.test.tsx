@@ -94,7 +94,7 @@ describe('a chat that leaves its model or effort to the CLI', () => {
   it.each([
     ['claude', [{ ...small, id: 'default', label: 'Default' }, big]],
     ['codex', [small, big]],
-  ])('after "Use CLI setting" a live %s chat tunes the model it switched to', async (adapterId, models) => {
+  ])('after "Use the provider’s setting" a live %s chat tunes the model it switched to', async (adapterId, models) => {
     useAdaptersStore.setState({
       adapters: [{ id: adapterId, name: adapterId, models }] as unknown as ComposerAdapter[],
     });

@@ -32,7 +32,7 @@ pub(super) struct Parcel {
 
 impl Parcel {
     fn encode(&self) -> Result<Vec<u8>, ApiError> {
-        let json = serde_json::to_vec(self).map_err(|_| conflict("Invalid conversation."))?;
+        let json = serde_json::to_vec(self).map_err(|_| conflict("The session can’t be read."))?;
         let length = u32::try_from(json.len()).map_err(|_| too_large())?;
         Ok([MAGIC.as_slice(), &length.to_be_bytes(), &json].concat())
     }
@@ -68,14 +68,14 @@ impl Parcel {
         let mut json = vec![0; length];
         input.read_exact(&mut json).await.map_err(io)?;
         serde_json::from_slice(&json)
-            .map_err(|_| conflict("The conversation arrived damaged. Try again."))
+            .map_err(|_| conflict("The session arrived damaged. Try again."))
     }
 }
 
 fn too_large() -> ApiError {
     ApiError::Refused {
         code: "move_too_large",
-        message: "This chat and its changes are over the 50 MB limit. Push the branch first, then hand off again.".into(),
+        message: "This session and its changes are over the 50 MB limit. Push the branch first, then hand off again.".into(),
     }
 }
 

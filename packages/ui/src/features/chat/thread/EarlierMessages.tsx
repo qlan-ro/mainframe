@@ -16,7 +16,7 @@ export { HISTORY_PREPEND_EVENT } from './use-prepend-anchor';
 
 /** One page is asked for at a time, and a lost connection ends the wait with its own Retry. */
 const LOADING_EARLIER = 'Loading earlier messages…';
-const BEGINNING = 'Beginning of conversation';
+const BEGINNING = 'Beginning';
 
 /** The date of the first message says it in sight. */
 const HiddenBeginning = ({ children }: { children: ReactNode }) => <span className="sr-only">{children}</span>;

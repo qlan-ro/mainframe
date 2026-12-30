@@ -126,8 +126,9 @@ it.each([
   await screen.findByTestId('hand-off-withdraws');
   cloud.state.offers = [offerOf({ status: 'accepted', decidedAt: 'then' })];
   press(`Hand off to ${name}`);
-  if (kind === 'worker') await waitFor(() => expect(whyItStayed()).toMatch(/Olivia accepted this chat.*take it back/));
-  else expect(await screen.findByRole('alert')).toHaveTextContent(/Olivia accepted this chat.*take it back/);
+  if (kind === 'worker')
+    await waitFor(() => expect(whyItStayed()).toMatch(/Olivia accepted this session.*take it back/));
+  else expect(await screen.findByRole('alert')).toHaveTextContent(/Olivia accepted this session.*take it back/);
   expect(cloud.state.offers).toMatchObject([{ status: 'accepted' }]);
   expect(state).toEqual({ held: true, offerId: 'o1' });
   expect(steps('worker release', 'worker commit', 'worker offer')).toEqual([]);
@@ -138,7 +139,7 @@ it('can’t be confirmed any more once the recipient accepted', async () => {
   const { cloud } = await review('member', 'Noah');
   cloud.state.offers = [offerOf({ status: 'accepted', decidedAt: 'then' })];
   await act(async () => void (await refreshOffers(cloud.account, cloud.project.id)));
-  expect(screen.getByRole('alert')).toHaveTextContent('Olivia accepted this chat');
+  expect(screen.getByRole('alert')).toHaveTextContent('Olivia accepted this session');
   expect(screen.getByRole('button', { name: 'Hand off to Noah' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
 });
@@ -158,7 +159,7 @@ it('asks first when another of this person’s devices made an offer meanwhile',
   expect(screen.queryByTestId('hand-off-withdraws')).toBeNull();
   cloud.state.offers = [offerOf({ recipientId: 'm-noah' })];
   press('Hand off to Studio server');
-  await waitFor(() => expect(whyItStayed()).toContain('This chat is offered to Noah'));
+  await waitFor(() => expect(whyItStayed()).toContain('This session is offered to Noah'));
   expect(steps('cloud supersede', 'worker commit')).toEqual([]);
 });
 
@@ -227,7 +228,7 @@ it.each([
   async (kind, name, files, notes) => {
     attach(...files);
     await review(kind, name);
-    expect(screen.queryAllByText(/^If you quit Mainframe before the chat arrives/)).toHaveLength(notes);
+    expect(screen.queryAllByText(/^If you quit Mainframe before the session arrives/)).toHaveLength(notes);
   },
 );
 

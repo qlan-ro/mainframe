@@ -19,8 +19,8 @@ const recipientOf = ({ projectId, recipientId }: CloudHandoffOffer) =>
   memberName(useOffersStore.getState().projects[projectId]?.members, recipientId);
 
 export const acceptedProblem = (to: string): Problem => ({
-  title: `${to} accepted this chat`,
-  detail: 'It’s on its way there. To give it to someone else or move it, take it back in the chat first.',
+  title: `${to} accepted this session`,
+  detail: 'It’s on its way there. To give it to someone else or move it, take it back in the session first.',
 });
 
 /** Withdraws it unless the recipient was faster. */
@@ -61,7 +61,7 @@ export async function makeWay(
   if (known && known !== 'gone' && isOpenOffer(known)) {
     if (known.id !== shown)
       throw new ExplainedError({
-        title: `This chat is offered to ${recipientOf(known)}`,
+        title: `This session is offered to ${recipientOf(known)}`,
         detail: 'Handing it off withdraws that offer. Try again if you want that.',
       });
     await withdraw(account, known);

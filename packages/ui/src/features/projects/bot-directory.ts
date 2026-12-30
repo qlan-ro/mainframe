@@ -120,7 +120,7 @@ async function openHere(port: number, id: string, bot: ProjectBot, adapterId: st
   if (reading) void refreshBots(port, id);
   if (await openSessionById(chat.id, isCurrent)) return true;
   if (!isCurrent()) return false;
-  throw new Error('Try opening the conversation again.');
+  throw new Error('Try opening the chat again.');
 }
 
 function useDefaultAdapterId() {
@@ -180,7 +180,7 @@ export function useOpenBot() {
     } catch (error) {
       if (!isCurrent()) return;
       endOpening();
-      mfToast.error('Couldn’t open conversation', {
+      mfToast.error('Couldn’t open the chat', {
         description: error instanceof Error ? error.message : undefined,
       });
     }

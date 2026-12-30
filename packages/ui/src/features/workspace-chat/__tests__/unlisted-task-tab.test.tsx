@@ -1,4 +1,4 @@
-/** The tab of a delegated task, which the session list leaves out: its whole chat, down to its answer. */
+/** The tab of a sub-agent, which the session list leaves out: its whole chat, down to its answer. */
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -78,7 +78,7 @@ it.each([
   );
   messages.held = [user('Look for races', 'u1'), assistant(content, 'a1', { stamps })];
   show('completed');
-  expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent('Delegated task·read-onlydone');
+  expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent('Sub-agent·read-onlydone');
   expect(screen.getByText('No races found.')).toBeVisible();
   expect(screen.getByTestId('chat-user-bubble')).toHaveTextContent('Look for races');
   expect(screen.queryByText('Result')).toBeNull();

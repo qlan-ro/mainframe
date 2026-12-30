@@ -21,10 +21,10 @@ import { useHandOffAction } from '../session-actions/use-hand-off-action';
 import { declineMoveRequest } from './move-requests';
 
 function question({ target }: MoveRequest): string {
-  if (!target) return 'Continue this chat somewhere else?';
+  if (!target) return 'Continue this session somewhere else?';
   return target.kind === 'member'
-    ? `Hand this chat to ${target.name}?`
-    : `Continue this chat on ${workerInSentence(target.name)}?`;
+    ? `Hand this session to ${target.name}?`
+    : `Continue this session on ${workerInSentence(target.name)}?`;
 }
 
 function HandOffButton({ request, busy }: { request: MoveRequest; busy: boolean }) {
@@ -70,7 +70,7 @@ export default function MoveRequestCard({ request }: { request: MoveRequest }) {
       )}
       {touch && (
         <p className={`${GATE_BODY_INSET} pr-4 pb-2 text-meta/[1.45] text-muted-foreground`}>
-          To hand it off, open this chat in Mainframe on your computer.
+          To hand it off, open this session in Mainframe on your computer.
         </p>
       )}
       <GateActions>

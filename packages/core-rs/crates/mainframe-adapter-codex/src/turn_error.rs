@@ -100,7 +100,7 @@ fn known_failure(envelope: &Envelope) -> Option<String> {
     let code = envelope.error.code.as_deref();
     let text = match (code, envelope.status) {
         (Some("context_length_exceeded"), _) => {
-            "The conversation no longer fits the model's context window. Compact it or start a new chat.".to_string()
+            "The session no longer fits the model's context window. Compact it or start a new session.".to_string()
         }
         (Some("insufficient_quota"), _) => {
             "The OpenAI account Codex uses has run out of quota. Check its billing, then retry."

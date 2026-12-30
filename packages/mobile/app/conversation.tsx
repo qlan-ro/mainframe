@@ -23,7 +23,7 @@ interface Selection {
   project: string;
 }
 
-const repairCopy = (label: string) => `Pair ${label} again, then open this conversation from Projects.`;
+const repairCopy = (label: string) => `Pair ${label} again, then open this session from Projects.`;
 
 function useConversationFocus(open: boolean, chatId: string) {
   useFocusEffect(
@@ -158,9 +158,7 @@ function Opening(selection: Selection) {
     return <ConversationNotice message={repairCopy(server.label)} />;
   if (failure === 'unavailable' || stale) {
     return (
-      <ConversationNotice
-        message={`This conversation is unavailable on ${server.label}. Go back and refresh Projects.`}
-      />
+      <ConversationNotice message={`This session is unavailable on ${server.label}. Go back and refresh Projects.`} />
     );
   }
   const next = active ? `${selection.conversation.title} opens when it reconnects.` : 'Retry when it is back online.';

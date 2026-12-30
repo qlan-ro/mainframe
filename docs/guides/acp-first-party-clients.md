@@ -32,7 +32,7 @@ The sidebar still lists chats with REST `listChats`. `session/list` leaves out a
 
 Both apps rename with `session/set_title` on the chat's adapter connection: `renameAcpSession` in `ui/src/lib/daemon/acp-sessions.ts` and `renameSession` in `mobile/lib/rename-session.ts`. Each shows the title the daemon stored. Mobile shows the trimmed title at once and rolls it back if the call fails. `setSessionTitle` and `deleteSession` in `client-core` send nothing when the daemon did not advertise `capabilities.session.title` or `capabilities.session.delete`. A `-32002` for a close or a delete counts as done.
 
-Neither app sends `session/delete`. Their "Delete chat" and archive actions archive over REST, and a temporary chat is discarded over REST. Both stay, because they differ from `session/delete`: an archive can be undone and can remove the worktree, and a discard erases the temporary chat's files.
+Neither app sends `session/delete`. Their archive actions archive over REST, and a temporary chat is discarded over REST. Both stay, because they differ from `session/delete`: an archive can be undone and can remove the worktree, and a discard erases the temporary chat's files.
 
 A delete, archive or discard from any client, a plain ACP client included, reaches every window and phone as the side-band `chat.ended`, whether or not it subscribed to the chat. The desktop drops the chat's held messages and unsent drafts and reloads its list. Mobile hides the chat at once and reloads. A `session/close`, a detach or a provider exit sends no `chat.ended` and removes nothing.
 

@@ -46,10 +46,10 @@ pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
 pub(crate) fn summary_or_status(summary: Option<&str>, status: Option<&str>) -> String {
     summary
         .unwrap_or(match status {
-            Some("failed") => "Background task failed",
-            Some("stopped" | "cancelled") => "Background task stopped",
-            Some("completed") => "Background task finished",
-            _ => "Background task update",
+            Some("failed") => "Background work failed",
+            Some("stopped" | "cancelled") => "Background work stopped",
+            Some("completed") => "Background work finished",
+            _ => "Background work update",
         })
         .to_string()
 }

@@ -69,7 +69,7 @@ it('offers prompt answering only to control clients and sends the choice', async
   fireEvent.change(await screen.findByLabelText('Client name'), { target: { value: 'Voice' } });
   fireEvent.click(screen.getByRole('checkbox', { name: 'Demo' }));
   expect(screen.queryByRole('checkbox', { name: 'Answer prompts' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('radio', { name: 'Control chats' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Control sessions' }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'Answer prompts' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add client' }));
   await waitFor(() =>

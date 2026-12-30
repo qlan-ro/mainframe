@@ -54,7 +54,7 @@ describe('work that outlived its turn', () => {
       prompt('u2', 'u2'),
       assistant('a2', [text('4')], stamped([answer('u2')])),
       assistant('h1', [text('Done')], {
-        hiddenPromptEvent: 'Background task finished',
+        hiddenPromptEvent: 'Background work finished',
         ...stamped([answer('h1', { completes: [{ call: 'agent', status: 'failed' }] })]),
       }),
     ]);

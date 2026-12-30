@@ -64,7 +64,7 @@ export const VERB_META: Record<VerbKind, VerbMeta> = {
     iconClass: agentStyle.iconClass,
     tintClass: agentStyle.tintClass,
     label: 'Ask agent',
-    hint: 'give it a task',
+    hint: 'give it work',
   },
   ask_me: {
     // Same glyph as RunStepRow's "Open agent chat" button — one lucide family for the artboard's single "chat" SF symbol.

@@ -92,7 +92,7 @@ fn validate_shape(b: &CreateChatBody) -> Result<(String, ChatHome), crate::respo
     {
         return Err(crate::respond::ApiError::new(
             StatusCode::BAD_REQUEST,
-            "a non-project chat cannot have a worktree",
+            "a session without a project cannot have a worktree",
         ));
     }
     validate_bound_folder(b, &home)?;
@@ -133,7 +133,7 @@ fn validate_bound_folder(
     if matches!(home, ChatHome::NoProject) {
         return Err(crate::respond::ApiError::new(
             StatusCode::BAD_REQUEST,
-            "a non-project chat cannot bind a project folder",
+            "a session without a project cannot use a project folder",
         ));
     }
     if b.worktree_path.is_some() {

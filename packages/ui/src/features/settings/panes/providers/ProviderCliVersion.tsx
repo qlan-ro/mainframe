@@ -145,7 +145,7 @@ function UpdateDetails({ status, adapterId, actionError }: VersionProps & { acti
       {status.updateAvailable && !status.canUpdate && (
         <ProviderCliManualCommand
           adapterId={adapterId}
-          lead="Mainframe can't tell how this CLI was installed. Run this in a terminal:"
+          lead="Mainframe can't tell how this program was installed. Run this in a terminal:"
           command={status.updateCommand}
         />
       )}

@@ -81,7 +81,7 @@ const app = (at: number | null = port) => (
   </>
 );
 
-it('shows only new visible results once across remounts with Task Complete off', async () => {
+it('shows only new visible results once across remounts with Session finished off', async () => {
   useSettingsStore.getState().patchGeneral({ notifications: { chat: { taskComplete: false } } });
   list('running');
   const view = render(app());
@@ -232,12 +232,12 @@ it('offers to retry a stalled result, and once dismissed stays quiet until it st
   expect(first).toBeVisible();
   f.requestEmpty.mockRejectedValueOnce(new ApiRequestError('Still queued', [], 409));
   await userEvent.click(screen.getByRole('button', { name: 'Retry delivery' }));
-  expect(await screen.findByText('Task result is still queued')).toBeVisible();
+  expect(await screen.findByText('The sub-agent’s result is still queued')).toBeVisible();
   expect(f.requestEmpty).toHaveBeenCalledWith('POST', '/api/chats/parent/agent-outbox/held');
 
   f.requestEmpty.mockRejectedValueOnce(new Error('Offline'));
   await userEvent.click(screen.getByRole('button', { name: 'Retry delivery' }));
-  expect(await screen.findByText('Couldn’t deliver the task result')).toBeVisible();
+  expect(await screen.findByText('Couldn’t deliver the sub-agent’s result')).toBeVisible();
 
   const stallAgain = () => {
     list('completed');

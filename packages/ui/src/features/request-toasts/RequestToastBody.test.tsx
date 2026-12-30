@@ -46,8 +46,8 @@ const TOOL_OPTIONS = [
 ];
 
 it.each([
-  ['the whole request', { command: 'ls' }, ['*Allow once', 'Always allow', 'Reject', 'Open session']],
-  ['part of the request', { command: 'ls\nrm -rf build' }, ['*Open session', 'Reject']],
+  ['the whole request', { command: 'ls' }, ['*Allow once', 'Always allow', 'Deny', 'Open session']],
+  ['part of the request', { command: 'ls\nrm -rf build' }, ['*Open session', 'Deny']],
 ])('showing %s, it leads with %j', (_shown, input, labels) => {
   const request = { requestId: 'r', toolName: 'Bash', toolUseId: 't', input, suggestions: [] };
   const entry = { requestId: 'r', askedAt: 0, options: TOOL_OPTIONS, request };
@@ -117,7 +117,7 @@ it('offers no answer to another tool while its description is out of sight', () 
   const input = { command: 'restart', description: 'All production servers' };
   const request = { requestId: 'r', toolName: 'mcp__ops__run', toolUseId: 't', input, suggestions: [] };
   const { actions } = describeGate({ requestId: 'r', askedAt: 0, options: TOOL_OPTIONS, request }, vi.fn(), 'c');
-  expect(actions.map(({ label }) => label)).toEqual(['Open session', 'Reject']);
+  expect(actions.map(({ label }) => label)).toEqual(['Open session', 'Deny']);
 });
 
 it('tells apart two files that differ by a space', () => {

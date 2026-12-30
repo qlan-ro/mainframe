@@ -105,7 +105,7 @@ export function KeptHere({ keeping, checking }: { keeping: Keeping; checking: bo
         )}
       />
       <p className="text-xs text-muted-foreground">
-        {files.length === 1 ? 'It stays' : 'They stay'} in this chat’s folder on {workerInSentence(where)}.
+        {files.length === 1 ? 'It stays' : 'They stay'} in this session’s folder on {workerInSentence(where)}.
       </p>
     </div>
   );

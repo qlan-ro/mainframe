@@ -8,7 +8,7 @@ import { PermissionGate } from '../chat/gates/PermissionGate';
 /** The two answers a worker takes, in the order and words of the app's other requests. */
 const OPTIONS: PermissionOption[] = [
   { optionId: 'allow', name: 'Allow once', kind: 'allow_once' },
-  { optionId: 'deny', name: 'Reject', kind: 'reject_once' },
+  { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
 ];
 
 interface Props {

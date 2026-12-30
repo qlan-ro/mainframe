@@ -17,11 +17,7 @@ it('connects Cloud through device sign-in without touching personal workers, and
   fireEvent.click(await screen.findByText('Garden', undefined, { timeout: 3000 }));
   view.rerender(<Stack />);
   expect(
-    await screen.findByRole(
-      'button',
-      { name: /^Garden, Atlas, Shared bot · Start your conversation/ },
-      { timeout: 3000 },
-    ),
+    await screen.findByRole('button', { name: /^Garden, Atlas, Shared bot · Start your chat/ }, { timeout: 3000 }),
   ).toBeVisible();
   expect(screen.getByText('Shared')).toBeVisible();
   expect(JSON.stringify(stored.writes)).not.toMatch(/access-|ticket-/);
@@ -41,7 +37,7 @@ it('does not offer to start a conversation on a worker that did not answer', asy
   world.cloud.state.botOffline = true;
   await signIn();
   expect(await screen.findByRole('button', { name: /^Garden, Atlas, Offline · Shared bot$/ })).toBeVisible();
-  expect(screen.queryByRole('button', { name: /Start your conversation/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Start your chat/ })).toBeNull();
 });
 
 it('shows a chat someone handed over, and declines it', async () => {
@@ -62,7 +58,7 @@ it('shows a chat someone handed over, and declines it', async () => {
     { text: string; onPress?: () => void }[],
   ];
   expect(title).toBe('Fix the pump');
-  expect(message).toBe('Olivia handed you this chat. To take it over, open Mainframe on your computer.');
+  expect(message).toBe('Olivia handed you this session. To take it over, open Mainframe on your computer.');
   buttons.find(({ text }) => text === 'Decline')?.onPress?.();
   await waitFor(() => expect(screen.queryByText('Fix the pump')).toBeNull());
   expect(world.cloud.state.offers[0]?.status).toBe('declined');

@@ -10,12 +10,12 @@ import { isOngoing, type ActivityEntry, type ActivityKind, type ActivityState } 
 
 export const ACTIVITY_KIND_LABEL: Record<ActivityKind, string> = {
   workflow: 'Workflow',
-  subagent: 'Agent',
-  delegated: 'Delegated task',
+  subagent: 'Sub-agent',
+  delegated: 'Sub-agent',
   monitor: 'Monitor',
   scheduled: 'Scheduled',
   command: 'Background command',
-  background: 'Background task',
+  background: 'Background work',
 };
 
 export interface ActivityStatus {

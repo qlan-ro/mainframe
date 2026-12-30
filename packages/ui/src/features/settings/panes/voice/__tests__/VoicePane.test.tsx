@@ -174,7 +174,7 @@ it('says whose key the phone uses, and what it does once a key is gone', async (
   keys = { 'http://127.0.0.1:4000': true, 'https://studio.example': true };
   await show(STUDIO);
   expect(screen.getByTestId('voice-keys')).toHaveTextContent(
-    'Your phone uses the key of the worker its chat runs on, or of another paired worker if that one has none.',
+    'Your phone uses the key of the worker its session runs on, or of another paired worker if that one has none.',
   );
   for (const [id, text] of [
     ['studio', 'A phone connected to Studio then uses the key of another paired worker, if there is one.'],

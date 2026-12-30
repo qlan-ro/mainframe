@@ -46,7 +46,7 @@ fn validated(body: &PrivateForkRequest) -> Result<NewPrivateFork, ApiError> {
     }
     let rows = completed_turns(&body.rows);
     if rows.is_empty() {
-        return Err(invalid("The conversation has no completed turn to fork"));
+        return Err(invalid("The session has no completed turn to fork"));
     }
     Ok(NewPrivateFork {
         continuation: None,

@@ -77,7 +77,7 @@ it('prepares the chat before Cloud hears that it is ready, and sends it after th
 it('takes no messages while the chat is on its way, until it is taken back', async () => {
   const { cloud, to } = await start({ state: 'ready' });
   expect(banner()).toHaveTextContent(
-    'Olivia accepted and still has to finish taking the chat over. To go on here, take it back.',
+    'Olivia accepted and still has to finish taking the session over. To go on here, take it back.',
   );
   expect(composer()).toBeNull();
   press('Take back');
@@ -88,7 +88,7 @@ it('takes no messages while the chat is on its way, until it is taken back', asy
 
 it('waits for the agent, and asks again until it is done', async () => {
   const { cloud, mac, to } = await start(blocked('busy', { message: 'working' }));
-  expect(banner()).toHaveTextContent('Olivia accepted. The chat goes over once the agent is done.');
+  expect(banner()).toHaveTextContent('Olivia accepted. The session goes over once the agent is done.');
   expect(composer()).toBeVisible();
   expect(cloud.state.source).toBe('busy');
   expect(to('/offer/serve')).toEqual([]);
@@ -121,7 +121,7 @@ async function openCheck() {
   const started = await start(blocked('review', { unseen }), accepted, {
     'POST /api/chats/c1/move/offer-review': newReview,
   });
-  expect(banner()).toHaveTextContent('Olivia accepted, but something new in the chat needs your OK before it goes.');
+  expect(banner()).toHaveTextContent('Olivia accepted, but something new in the session needs your OK before it goes.');
   press('Check…');
   await screen.findByTestId('hand-off-unseen');
   return started;
@@ -132,7 +132,7 @@ it('lets the sender confirm what they had not seen, and sends exactly that', asy
   const news = screen.getByTestId('hand-off-unseen');
   expect(news).toHaveTextContent('notes/plan.md stayed here before');
   expect(news).toHaveTextContent('api/.env.local can hold passwords or keys');
-  expect(news).toHaveTextContent('The agent scheduled work, which stops when the chat moves.');
+  expect(news).toHaveTextContent('The agent scheduled work, which stops when the session moves.');
   expect(cloud.state.source).toBe('review');
   mac.state.prepared = { state: 'ready' };
   press('Hand off to Olivia');
@@ -147,7 +147,7 @@ it('lets the sender confirm what they had not seen, and sends exactly that', asy
 it('shows the chat again when it changed while the sender looked', async () => {
   await openCheck();
   press('Hand off to Olivia');
-  expect(await screen.findByText('The chat changed while you looked')).toBeVisible();
+  expect(await screen.findByText('The session changed while you looked')).toBeVisible();
   expect(screen.getByTestId('hand-off-unseen')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Hand off to Olivia' })).toBeEnabled();
 });

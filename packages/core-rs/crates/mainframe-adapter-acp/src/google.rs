@@ -20,9 +20,9 @@ pub fn google(path: ResolvedPath) -> AcpAdapter {
                 ..Default::default()
             },
             login_hint: if cfg!(target_os = "macos") {
-                "Sign in with agy in Terminal, then retry the chat. For Gemini for Mac, run Gemini.app/Contents/Helpers/agy from the Applications folder."
+                "Sign in with agy in Terminal, then send your message again. For Gemini for Mac, run Gemini.app/Contents/Helpers/agy from the Applications folder."
             } else {
-                "Sign in with agy in a terminal, then retry the chat."
+                "Sign in with agy in a terminal, then send your message again."
             },
         },
         path,

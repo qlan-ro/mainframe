@@ -37,7 +37,12 @@ export function activeModel({
 }: ActiveModelInput): ActiveModel {
   const active = adapter ?? adapters.find((a) => a.installed) ?? adapters[0] ?? null;
   const currentModelId = model?.id ?? chat.model ?? '';
-  const { report, reportDetail } = modelReport(nextModel, runningModel, active?.name ?? 'The CLI', showCurrentModel);
+  const { report, reportDetail } = modelReport(
+    nextModel,
+    runningModel,
+    active?.name ?? 'The provider',
+    showCurrentModel,
+  );
   const displayed = nextModel ?? { id: '', label: '' };
   const modelLabel =
     (nextModel && nextModel !== model ? nextModel.label : undefined) ??

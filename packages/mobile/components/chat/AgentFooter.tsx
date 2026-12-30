@@ -57,7 +57,7 @@ export function TaskFooter({ chat }: { chat: Chat | undefined }) {
   const going = chat?.parentChatId && task && !isTerminalTaskStatus(task.status);
   return (
     <AgentFooter
-      title={chat?.title ?? 'delegated task'}
+      title={chat?.title ?? 'sub-agent'}
       stopping={task ? pending.has(task.taskId) : false}
       onStop={going ? () => void cancel(task.taskId) : undefined}
     />

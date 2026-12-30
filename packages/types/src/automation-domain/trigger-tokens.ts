@@ -30,7 +30,7 @@ export function triggerTokens(triggers: AutomationTrigger[]): TokenDescriptor[] 
       if (trigger.event === 'session.finished') {
         out.push({
           ref: { stepId: TOKEN_STEP_TRIGGER, output: 'chatId' },
-          label: 'Chat',
+          label: 'Session',
           type: 'text',
           sourceKind: 'trigger',
           source: 'Trigger',

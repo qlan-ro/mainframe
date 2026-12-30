@@ -9,9 +9,9 @@ use mainframe_services::workspace::{
 pub enum KeepError {
     #[error(transparent)]
     Store(#[from] mainframe_types::seam_error::SeamError),
-    #[error("the chat “{0}” couldn’t be read, so the files it links to aren’t known")]
+    #[error("the session “{0}” couldn’t be read, so the files it links to aren’t known")]
     Unreadable(String),
-    #[error("a file the chat “{chat}” links to couldn’t be kept: {source}")]
+    #[error("a file the session “{chat}” links to couldn’t be kept: {source}")]
     Copy {
         chat: String,
         source: std::io::Error,

@@ -272,7 +272,7 @@ async function daemonConnection() {
   if (!baseUrl || !token) throw new Error('Pairing required');
   const url = new URL(baseUrl);
   if (!['http:', 'https:'].includes(url.protocol) || url.href !== url.origin + '/') {
-    throw new Error('Invalid daemon origin');
+    throw new Error('Invalid worker address');
   }
   return { endpoint: url.origin, token, label: label || undefined };
 }

@@ -24,7 +24,7 @@ it('asks once on a press, keeps the points through Hide and a switch of sessions
   expect(catchUp).not.toHaveBeenCalled();
 
   press('Catch me up');
-  expect(row()).toHaveTextContent('Reading the whole chat…');
+  expect(row()).toHaveTextContent('Reading the whole session…');
   const points = await screen.findByTestId('composer-catch-up-points');
   expect(points).toHaveTextContent('DoneRefunds in the web statementDecidedA refund counts on its day');
   expect(points).not.toHaveTextContent('Open');

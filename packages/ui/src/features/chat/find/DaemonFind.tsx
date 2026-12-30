@@ -43,7 +43,7 @@ export function DaemonFind() {
       matches: [],
       activeIndex: 0,
       unseen: false,
-      error: unavailable ? 'Search needs a newer daemon' : null,
+      error: unavailable ? 'Update Mainframe on the worker to search here' : null,
     });
     return () => {
       useFind.setState({ daemon: false, serverTotal: null });

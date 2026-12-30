@@ -51,7 +51,7 @@ pub enum EngineError {
     Store(#[from] StoreError),
     #[error(transparent)]
     Credential(#[from] CredentialError),
-    #[error("Could not remove the automation’s chats. Try deleting the automation again.")]
+    #[error("Could not remove the automation’s sessions. Try deleting the automation again.")]
     ChatCleanup,
     #[error("A new run started during deletion. Try deleting the automation again.")]
     NewRun,

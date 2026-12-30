@@ -38,7 +38,7 @@ pub(super) async fn load(ctx: &AppCtx, id: &str) -> Result<Conversation, ApiErro
     let messages = manager
         .try_get_messages(id, false)
         .await
-        .map_err(|_| ApiError::Unavailable("Couldn’t read this conversation. Try again.".into()))?;
+        .map_err(|_| ApiError::Unavailable("Couldn’t read this session. Try again.".into()))?;
     let exchanges = bot_exchanges::read(ctx, id).await?;
     // Loading history can update the chat, so its stamp is read afterwards.
     let chat = manager.get_chat(id).ok_or_else(ApiError::chat_not_found)?;
@@ -85,11 +85,11 @@ fn completed(
     kept.retain(|row| !is_move_suggestion(row));
     let (rows, copied) = weave(kept, messages, exchanges);
     let bytes = serde_json::to_vec(&rows)
-        .map_err(|_| conflict("Couldn’t read this conversation."))?
+        .map_err(|_| conflict("Couldn’t read this session."))?
         .len();
     if rows.len() > MAX_FORK_ROWS || bytes > MAX_FORK_BODY_BYTES {
         return Err(conflict(&format!(
-            "This conversation is too long to move. A move carries at most {MAX_FORK_ROWS} messages and {} MB of text. Start a new session on the other worker instead.",
+            "This session is too long to move. A move carries at most {MAX_FORK_ROWS} messages and {} MB of text. Start a new session on the other worker instead.",
             MAX_FORK_BODY_BYTES / 1024 / 1024
         )));
     }

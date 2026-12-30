@@ -57,7 +57,7 @@ impl OrchestrationService {
             &task.child_chat_id,
             kind,
             result_body(task),
-            task.title.as_deref().unwrap_or("Delegated task"),
+            task.title.as_deref().unwrap_or("Sub-agent"),
             steer,
         );
     }

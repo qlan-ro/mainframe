@@ -89,7 +89,7 @@ function normalizer() {
 export async function readMainChat(controller: AcpChatController): Promise<MainChatText> {
   await controller.load();
   const state = controller.getState();
-  if (state.loadState.type !== 'ready') throw new Error('Chat history is unavailable');
+  if (state.loadState.type !== 'ready') throw new Error('The session’s history is unavailable');
   const shown = new Set(state.messages.map(({ id }) => id));
   const older = new AcpItemAccumulator();
   const rows = new TurnRowBook();
