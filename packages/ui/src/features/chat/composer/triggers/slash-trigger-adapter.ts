@@ -15,6 +15,8 @@ export function buildSlashTriggerAdapter(
   skills: Skill[],
   commands: CustomCommand[],
   group: (items: TriggerItem[]) => TriggerItem[],
+  /** The app's own commands that start with what was typed. */
+  ownCommands: (typed: string) => TriggerItem[] = () => [],
 ): TriggerAdapter {
   const skillsAdapter = buildSkillsTriggerAdapter(skills);
   const commandItems = commands.map(toItem);
@@ -27,7 +29,10 @@ export function buildSlashTriggerAdapter(
       if (!q) return group([...commandItems, ...skillsAdapter.categoryItems('')]);
       const needle = q.toLowerCase();
       const matched = commands.filter((c) => `${c.name} ${c.description}`.toLowerCase().includes(needle));
-      return closestNames([...matched.map(toItem), ...(skillsAdapter.search?.(q) ?? [])], needle);
+      const own = ownCommands(needle);
+      const named = own.filter((item) => item.id === needle);
+      const begun = own.filter((item) => item.id !== needle);
+      return closestNames([...named, ...matched.map(toItem), ...(skillsAdapter.search?.(q) ?? []), ...begun], needle);
     },
   };
 }

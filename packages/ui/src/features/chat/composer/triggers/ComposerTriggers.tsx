@@ -35,6 +35,7 @@ import { getSessionFiles, searchFiles, getFileTree, browseFilesystem } from '@/l
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { recentSlash } from './recent-slash';
 import { buildSlashTriggerAdapter } from './slash-trigger-adapter';
+import { appCommands, isAppCommand, runAppCommand } from './app-commands';
 import { commandItemTestId } from './command-trigger-wiring';
 import { mentionItemTestId, useMentionItems } from './bot-mention-wiring';
 import { createMentionCache } from './mention-adapter';
@@ -46,9 +47,17 @@ import {
 } from './directive-formatter';
 import { useTriggerField, type TriggerField } from '@/components/trigger-engine/use-trigger-field';
 import { TriggerFieldPopover } from '@/components/trigger-engine/TriggerFieldPopover';
-import type { TriggerConfig } from '@/components/trigger-engine/types';
+import type { TriggerConfig, TriggerItem } from '@/components/trigger-engine/types';
 import { TriggerFieldAriaProvider } from './trigger-field-aria-context';
+import { useComposerCard } from '../composer-card-context';
+import { readLiveComposerState } from '../read-live-composer-state';
 import { useMaskedText, type LexicalComposerBridge } from '../lexical/lexical-bridge';
+
+const SLASH_COMMAND = literalDirectiveFormatter('/');
+/** One of the app's own leaves nothing in the message. */
+const SLASH_FORMATTER = {
+  serialize: (item: TriggerItem) => (isAppCommand(item) ? '' : SLASH_COMMAND.serialize(item)),
+};
 
 /**
  * Builds the `/` skills and `@` mention trigger configs for the active chat,
@@ -72,10 +81,14 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
   const agents = useChatAgents();
   const scope = JSON.stringify([getActiveDaemon().id, projectId, adapterId]);
   const recent = useMemo(() => recentSlash(scope), [scope]);
-  const slashAdapter = useMemo(
-    () => buildSlashTriggerAdapter(slash.skills, slash.commands, recent.group),
-    [slash, recent],
-  );
+  const card = useComposerCard();
+  const aui = useAui();
+  const slashAdapter = useMemo(() => {
+    // Only where the agent would read a command: at the start of the message.
+    const own = (typed: string) =>
+      readLiveComposerState(aui.composer).text.startsWith('/') ? appCommands(card, typed) : [];
+    return buildSlashTriggerAdapter(slash.skills, slash.commands, recent.group, own);
+  }, [slash, recent, card, aui]);
 
   const mentionCache = useMemo(
     () =>
@@ -118,11 +131,16 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
       {
         char: '/',
         adapter: slashAdapter,
-        formatter: literalDirectiveFormatter('/'),
+        formatter: SLASH_FORMATTER,
         itemTestIdPrefix: 'composer-skill-item',
         itemTestId: commandItemTestId,
         inlineDetails: true,
-        onInserted: recent.remember,
+        closeOnInsert: (item: TriggerItem) => !isAppCommand(item),
+        onInserted: (item: TriggerItem) => {
+          // Later: the field takes the focus back first, which would close a menu.
+          if (isAppCommand(item)) setTimeout(() => runAppCommand(card, item));
+          else recent.remember(item);
+        },
       },
       {
         char: '@',
@@ -135,7 +153,7 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
         closeOnInsert: shouldCloseTriggerOnInsert,
       },
     ],
-    [slashAdapter, mentionAdapter, insertion, recent],
+    [slashAdapter, mentionAdapter, insertion, recent, card],
   );
 
   return { triggers, refreshSessions: sessions.refresh };

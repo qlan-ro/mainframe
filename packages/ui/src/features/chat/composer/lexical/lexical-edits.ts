@@ -51,6 +51,10 @@ export function insertTriggerPick(editor: LexicalEditor, request: TriggerInsertR
     const parts = found.node.splitText(found.start, found.caret);
     const target = found.start === 0 ? parts[0] : parts[1];
     if (!target) return;
+    if (!request.directive) {
+      target.remove();
+      return;
+    }
     if (!request.appendSpace) {
       const text = $createTextNode(request.directive);
       target.replace(text);
