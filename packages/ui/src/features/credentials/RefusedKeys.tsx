@@ -25,19 +25,20 @@ import { replaceKey, settleRefusal, useRefusedKeys } from './replace-key';
 interface Shown {
   role: string;
   content: readonly { type: string }[];
+  createdAt?: Date;
 }
 
 /** By key: the last call of the turn says whether the service takes it. */
 export function refusedIn(messages: readonly Shown[]): RefusedKey[] {
   const start = messages.map(({ role }) => role).lastIndexOf('user');
   const refused = new Map<string, RefusedKey>();
-  for (const { content } of messages.slice(start + 1))
+  for (const { content, createdAt } of messages.slice(start + 1))
     for (const part of content) {
       if (part.type !== 'tool-call') continue;
       const tool = part as unknown as ToolPart;
       const found = refusedKey(tool);
       const name = String((tool.args as { credential?: unknown } | undefined)?.credential).toLowerCase();
-      if (found) refused.set(name, found);
+      if (found) refused.set(name, { ...found, at: found.at ?? createdAt?.getTime() });
       else if (found === null) refused.delete(name);
     }
   return [...refused.values()];
@@ -61,6 +62,8 @@ export function RefusedKeys({ chatId }: { chatId: string | null }) {
 
 function useCredentialNamed(name: string): Credential | undefined {
   const [found, setFound] = useState<Credential>();
+  // Another session on screen may have replaced the same key.
+  const settled = useRefusedKeys((s) => s.settled);
   useEffect(() => {
     let current = true;
     credentialsApi.list().then(
@@ -74,18 +77,19 @@ function useCredentialNamed(name: string): Credential | undefined {
     return () => {
       current = false;
     };
-  }, [name]);
+  }, [name, settled]);
   return found;
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
 
-function RefusedKeyCard({ refused: { callId, name, host }, chatId }: { refused: RefusedKey; chatId: string }) {
+function RefusedKeyCard({ refused: { callId, name, host, at }, chatId }: { refused: RefusedKey; chatId: string }) {
   const credential = useCredentialNamed(name);
   const worker = workerLabel(useActiveWorkerId());
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  if (!credential) return null;
+  const changedSince = !!credential && at !== undefined && Date.parse(credential.updatedAt) > at;
+  if (!credential || changedSince) return null;
   async function replace(known: Credential) {
     setBusy(true);
     setProblem(null);

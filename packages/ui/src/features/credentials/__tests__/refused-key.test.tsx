@@ -102,6 +102,22 @@ it('sends nothing when the new key is declined, and keeps the card', async () =>
   expect(card()).not.toBeNull();
 });
 
+it.each([
+  ['the call says when it was refused', { timing: { startedAt: 1, completedAt: Date.parse('2026-03-05') } }, undefined],
+  ['only its message has a time', {}, new Date('2026-03-05')],
+])('goes once the key was replaced elsewhere (%s)', async (_case, timing, createdAt) => {
+  const [asked, refused] = turn(answered(401, timing));
+  shown.thread.messages = [asked!, { ...refused, createdAt }];
+  const { unmount } = render(<RefusedKeys chatId="chat-1" />);
+  await screen.findByRole('region', { name: 'Key refused' });
+  unmount();
+
+  worker.credentials = [credential({ name: 'Postbox', updatedAt: '2026-03-06T12:00:00Z' })];
+  render(<RefusedKeys chatId="chat-1" />);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(card()).toBeNull();
+});
+
 it('goes with Not now', async () => {
   render(<RefusedKeys chatId="chat-1" />);
   fireEvent.click(await screen.findByTestId('refused-key-later'));

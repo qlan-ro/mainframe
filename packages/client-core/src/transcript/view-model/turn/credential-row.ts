@@ -64,6 +64,8 @@ export interface RefusedKey {
   readonly callId: string;
   readonly name: string;
   readonly host: string;
+  /** When the service said so, epoch milliseconds. */
+  readonly at?: number;
 }
 
 /** The key a call shows to be refused, `null` when the call shows that it works, undefined when it shows neither. */
@@ -71,5 +73,6 @@ export function refusedKey(part: ToolPart): RefusedKey | null | undefined {
   const status = answerOf(part)?.httpStatus;
   if (typeof status !== 'number') return undefined;
   const name = displayText(record(part.args)?.credential);
-  return status === 401 && name ? { callId: part.toolCallId, name, host: askedHost(part) } : null;
+  if (status !== 401 || !name) return null;
+  return { callId: part.toolCallId, name, host: askedHost(part), at: part.timing?.completedAt };
 }
