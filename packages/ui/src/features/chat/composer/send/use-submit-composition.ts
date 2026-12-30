@@ -63,6 +63,7 @@ import type { DraftStash } from '../../runtime/draft-stash';
 import { composeDraft, referenceId, taskId } from '../draft-content/compose-message';
 import { useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
 import { useSessionReferences } from '../sessions/session-reference-store';
+import { bringAside } from '../../outbox/aside';
 import { submitBox } from '../../outbox/keep-box';
 import { clearPlaced, getRecord, outboxMetadata, setupInBox } from '../../outbox/outbox';
 import { useFileReferences, withFileReference } from '../../file-reference/file-reference-store';
@@ -206,6 +207,7 @@ export function useSubmitComposition(): SubmitComposition {
     useDraftContent.getState().clear(threadId);
     useSessionReferences.getState().clear(threadId);
     useFileReferences.getState().clear(threadId, chosen);
+    bringAside(getRecord(unsentId)?.chat ?? threadId);
   });
 }
 

@@ -81,7 +81,7 @@ function filesOf(rows: readonly OutboxRecord[], box: DraftStash) {
 /** How many files of the messages to a chat, in its box or in a row, quitting the app takes. */
 export function filesAtRisk(chat: string, box: DraftStash): 'all' | 'some' | undefined {
   const { uploaded, lost } = filesOf(placedIn(chat), box);
-  const rows = recordsOf(chat).filter(({ state }) => state !== 'placed' && state !== 'accepted');
+  const rows = recordsOf(chat).filter(({ state, aside }) => (state !== 'placed' || aside) && state !== 'accepted');
   const isUploaded = ({ message }: OutboxRecord) => (message?.attachmentIds?.length ?? 0) > 0;
   const inMemory = ({ message, draft }: OutboxRecord) => (message?.attachments ?? draft?.attachments ?? []).length > 0;
   const atRisk = lost.length > 0 || box.rest?.file || rows.some((row) => !isUploaded(row) && inMemory(row));
@@ -141,7 +141,7 @@ export function submitBox(chat: string, input: NewRecord & { message: Message })
   return again?.id;
 }
 
-function recordOf(rows: OutboxRecord[], box: DraftStash, setup?: DraftCfg) {
+export function recordOf(rows: OutboxRecord[], box: DraftStash, setup?: DraftCfg) {
   const written = draftOf(box);
   const { uploaded, lost, files, ids, cards } = filesOf(rows, box);
   const fileReference = box.rest?.file?.reference;

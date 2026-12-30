@@ -86,6 +86,14 @@ export const SHORTCUTS = [
     editorYielding: true,
   },
   {
+    id: 'chat.set-aside',
+    chord: { code: 'KeyS', mod: true },
+    label: 'Set your message aside, or bring it back',
+    group: 'Chat',
+    editorYielding: true,
+    ignoreRepeat: true,
+  },
+  {
     id: 'chat.stop',
     chord: { code: 'Period', mod: true },
     label: 'Stop the agent and its sub-agents',

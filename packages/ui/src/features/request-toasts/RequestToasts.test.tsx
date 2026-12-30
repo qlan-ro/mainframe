@@ -192,7 +192,7 @@ describe('request toast sync', () => {
     await expectToasts(0);
     act(endWriting);
     await expectToasts(1);
-    fireEvent.click(await screen.findByRole('button', { name: '1 more waiting, 1 failed' }));
+    fireEvent.click(await ready('1 more waiting, 1 failed'));
     expect(await screen.findByRole('button', { name: /Export statements\s*Failed/ })).toBeVisible();
   });
 

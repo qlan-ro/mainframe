@@ -2,7 +2,7 @@
 
 /** The composer's `+` (C4): attach files, mention a file or agent, or pick a command or skill. */
 import { useRef, useState, type RefObject } from 'react';
-import { AtSignIcon, FileTextIcon, PlusIcon, WrenchIcon } from 'lucide-react';
+import { AtSignIcon, CornerDownRightIcon, FileTextIcon, PlusIcon, WrenchIcon } from 'lucide-react';
 import { PaperclipIcon } from '@/components/ui/glyphs';
 import { ComposerPrimitive, useAui } from '@assistant-ui/react';
 import {
@@ -13,6 +13,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { InputGroupButton } from '@/components/ui/input-group';
+import { chordHint } from '@/features/shortcuts/chord-hint';
+import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
+import { asideIn } from '../../outbox/aside';
+import { useShownRecords } from '../../outbox/use-bring-back';
+import { focusVisibleComposer } from '../focus-composer';
+import { useHasDraft } from '../send/use-submit-composition';
 import { ComposerHint } from '../composer-card-context';
 import { toolbarButton } from '../config-toolbar/toolbar-button';
 import { readLiveComposerState } from '../read-live-composer-state';
@@ -35,10 +41,27 @@ function useOpenMention(textareaRef: RefObject<HTMLTextAreaElement | null>): (ma
   };
 }
 
+/** Only with something to set aside, and only one at a time. */
+function SetAsideItem({ onSelect }: { onSelect: () => void }) {
+  const hasDraft = useHasDraft();
+  const aside = asideIn(useShownRecords());
+  const chord = useKeybindingsStore(() => chordHint('chat.set-aside'));
+  if (!hasDraft || aside) return null;
+  return (
+    <DropdownMenuItem data-testid="composer-add-aside" onSelect={onSelect}>
+      <CornerDownRightIcon />
+      Set aside, answer first
+      {chord && <DropdownMenuShortcut>{chord}</DropdownMenuShortcut>}
+    </DropdownMenuItem>
+  );
+}
+
 export function ComposerAddMenu({
   textareaRef,
   onOpenMention,
+  onSetAside,
 }: {
+  onSetAside?: () => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   /** The chip field opens the menu through its editor instead (`lexical-bridge.ts`). */
   onOpenMention?: (marker?: string) => void;
@@ -128,6 +151,16 @@ export function ComposerAddMenu({
             Run a command or skill…
             <DropdownMenuShortcut>/</DropdownMenuShortcut>
           </DropdownMenuItem>
+          {onSetAside && (
+            <SetAsideItem
+              onSelect={() => {
+                afterClose.current = () => {
+                  onSetAside();
+                  focusVisibleComposer();
+                };
+              }}
+            />
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </>

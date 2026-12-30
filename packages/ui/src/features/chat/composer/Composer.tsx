@@ -34,6 +34,7 @@ import { ComposerTriggers } from './triggers/ComposerTriggers';
 import { ComposerField, useChipFieldBridge } from './composer-field';
 import { QueuedRows } from './queue/QueuedRows';
 import { BotMentionNotice } from './BotMentionNotice';
+import { useSetAside } from './unsent/SetAside';
 import { useNotesTyping } from './use-notes-typing';
 import { useRecipientAsk } from './use-recipient';
 import { useBotLook } from '../messages/bot/bot-look';
@@ -116,6 +117,8 @@ function ComposerCard({
   const send = useSubmitComposition();
   const longTextPaste = useLongTextPaste(threadId);
   const typing = useNotesTyping();
+  const cardBody = useRef<HTMLDivElement>(null);
+  const setAside = useSetAside(cardBody);
   const enterWhileRunning = useEnterMode();
   const canSteer = useCanSteer();
   const words = useVoiceField();
@@ -161,7 +164,9 @@ function ComposerCard({
     [isRunning, sendFromKeyboard],
   );
 
-  const addMenu = <ComposerAddMenu textareaRef={textareaRef} onOpenMention={chipField?.openMention} />;
+  const addMenu = (
+    <ComposerAddMenu textareaRef={textareaRef} onSetAside={setAside} onOpenMention={chipField?.openMention} />
+  );
   return (
     <ComposerTriggers textareaRef={textareaRef} lexical={chipField}>
       <ComposerPrimitive.Root
@@ -186,6 +191,7 @@ function ComposerCard({
         <ComposerPrimitive.AttachmentDropzone asChild>
           <InputGroup
             {...typing}
+            ref={cardBody}
             data-testid="composer-dropzone"
             showControlFocus={false}
             className={cn(
