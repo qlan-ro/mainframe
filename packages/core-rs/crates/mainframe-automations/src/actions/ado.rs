@@ -118,6 +118,24 @@ pub(crate) fn create_item_manifest() -> ActionManifest {
     )
 }
 
+/// The user-authored parts go in as whole path segments, so a `/`, `?` or `#`
+/// in one of them cannot reshape the endpoint.
+fn create_item_url(base: &str, input: &CreateItemInput) -> Option<reqwest::Url> {
+    let mut url = reqwest::Url::parse(base).ok()?;
+    let item_type = format!("${}", input.item_type);
+    url.path_segments_mut().ok()?.pop_if_empty().extend([
+        input.org.as_str(),
+        &input.project,
+        "_apis",
+        "wit",
+        "workitems",
+        &item_type,
+    ]);
+    url.query_pairs_mut()
+        .append_pair("api-version", API_VERSION);
+    Some(url)
+}
+
 impl Action for AdoCreateItemAction {
     fn manifest(&self) -> ActionManifest {
         create_item_manifest()
@@ -131,10 +149,8 @@ impl Action for AdoCreateItemAction {
         Box::pin(async move {
             const OP: &str = "Azure DevOps create item";
             let input: CreateItemInput = parse_input("ado.create_item", params)?;
-            let url = format!(
-                "{}/{}/{}/_apis/wit/workitems/${}?api-version={API_VERSION}",
-                self.base, input.org, input.project, input.item_type
-            );
+            let url = create_item_url(&self.base, &input)
+                .ok_or_else(|| ActionError(format!("{OP} failed: invalid base URL")))?;
 
             let mut request = self
                 .client
