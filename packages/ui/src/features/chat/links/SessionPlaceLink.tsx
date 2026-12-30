@@ -18,7 +18,7 @@ export function SessionPlaceLink({ place, ...props }: Props): ReactElement {
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (native) native(place.chatId, 'fork');
+        if (native) native(place.chatId, 'place');
         else void openSessionPlace(place);
       }}
     />

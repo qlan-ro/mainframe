@@ -1,7 +1,7 @@
 import { CircleQuestionMark, ShieldIcon, SquareCheck } from 'lucide-react';
-import { clock } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { formatClock } from '@/lib/format-clock';
 import { requestSummary } from './request-summary';
 import type { PendingGate } from './use-gate-queue';
 import { visibleLine } from './visible-text';
@@ -49,7 +49,7 @@ export function RequestLine({ gate, more, onAnswer }: { gate: PendingGate; more:
       </span>
       {gate.goesOnAt !== undefined && (
         <span data-testid="chat-request-line-clock" className="shrink-0 text-meta text-muted-foreground">
-          Goes on at {clock(gate.goesOnAt)}
+          Goes on at {formatClock(gate.goesOnAt)}
         </span>
       )}
       {more > 0 && <span className="shrink-0 text-meta text-muted-foreground tabular-nums">{more} more</span>}

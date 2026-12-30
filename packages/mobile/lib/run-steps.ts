@@ -1,5 +1,6 @@
 /** A run as one list of steps, for a screen too narrow for the tree the desktop draws. */
 import { formatDuration, previewLine, readResult } from '@qlan-ro/mainframe-client-core/automations/step-result';
+import { formatClock } from '@qlan-ro/mainframe-client-core/format-clock';
 import { stepLabel } from '@qlan-ro/mainframe-types';
 import type {
   ActionCatalogEntry,
@@ -100,7 +101,6 @@ const WORDS: Record<AutomationRunSummary['status'], string> = {
 /** "Failed at 02:43", with the day when that was not today. */
 export function runMoment({ status, startedAt, finishedAt }: AutomationRunSummary, now: number): string {
   const at = new Date(status === 'running' || status === 'waiting' ? startedAt : (finishedAt ?? startedAt));
-  const clock = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const today = at.toDateString() === new Date(now).toDateString();
-  return `${WORDS[status]} ${clock}${today ? '' : ` on ${at.toLocaleDateString([], { month: 'short', day: 'numeric' })}`}`;
+  return `${WORDS[status]} ${formatClock(at)}${today ? '' : ` on ${at.toLocaleDateString([], { month: 'short', day: 'numeric' })}`}`;
 }

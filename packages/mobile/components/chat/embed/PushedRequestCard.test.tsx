@@ -56,17 +56,17 @@ it('leaves the request to the session once that shows it', async () => {
 it.each([
   ['before it was opened', () => worker.pending.mockResolvedValue(null)],
   ['while it was read', () => worker.send.mockRejectedValue(new ApiRequestError('Answered', [], 409))],
-])('says that somebody answered %s, and can be closed', async (_, answered) => {
+])('says that a request answered %s no longer waits, and can be closed', async (_, answered) => {
   answered();
   const { rerender } = open();
   await act(async () => {});
   const allow = screen.queryByText('Allow once');
   if (allow) fireEvent.click(allow);
-  expect(await screen.findByText('Somebody has answered this already')).toBeVisible();
+  expect(await screen.findByText('This no longer waits for an answer')).toBeVisible();
   expect(screen.queryByText('Allow once')).toBeNull();
   rerender(<PushedRequestCard chatId="c" loaded pending={false} />);
   fireEvent.click(screen.getByText('Close'));
-  expect(screen.queryByText('Somebody has answered this already')).toBeNull();
+  expect(screen.queryByText('This no longer waits for an answer')).toBeNull();
 });
 
 it('takes no answer when the worker asks for something else by now', async () => {

@@ -19,7 +19,7 @@ const KINDS = {
 const ANSWERED = {
   allowed: 'Allowed once',
   rejected: 'Rejected',
-  answered: 'Somebody has answered this already',
+  answered: 'This no longer waits for an answer',
 };
 
 function Head({ request }: { request: PushedRequest }) {

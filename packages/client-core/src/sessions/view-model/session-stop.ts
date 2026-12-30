@@ -1,10 +1,10 @@
 /** What the clients say about a chat that a usage limit, a restart or a refused login stopped. */
 import type { ProviderQuota, QueuedMessageRef, StoppedBy } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from './session-custom';
+import { formatClock } from '../../format-clock';
 import { QUOTA_PROVIDERS } from '../../side-band/quota';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-export const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export interface LimitStop {
   /** Epoch ms. Absent when the provider named no reset, or it has passed. */
@@ -26,8 +26,8 @@ export const queuePause = (ref: QueuedMessageRef, stopped: StoppedBy | undefined
 
 /** `15:00` within a day, else `Friday at 15:00`: a weekly limit resets days from now. */
 function resetTime(resetsAt: number, now: number): string {
-  if (resetsAt - now < DAY_MS) return clock(resetsAt);
-  return `${new Date(resetsAt).toLocaleDateString([], { weekday: 'long' })} at ${clock(resetsAt)}`;
+  if (resetsAt - now < DAY_MS) return formatClock(resetsAt);
+  return `${new Date(resetsAt).toLocaleDateString([], { weekday: 'long' })} at ${formatClock(resetsAt)}`;
 }
 
 /** `at 15:00` or `on Friday at 15:00`. */
@@ -37,7 +37,7 @@ export const resetWhen = (resetsAt: number, now: number): string =>
 /** The list's word for it: `at 15:00`, `on Fri`, or `Limit` when it waits. */
 export function limitWord({ byItself, resetsAt }: LimitStop, now: number): string {
   if (!byItself || resetsAt == null) return 'Limit';
-  if (resetsAt - now < DAY_MS) return `at ${clock(resetsAt)}`;
+  if (resetsAt - now < DAY_MS) return `at ${formatClock(resetsAt)}`;
   return `on ${new Date(resetsAt).toLocaleDateString([], { weekday: 'short' })}`;
 }
 
@@ -51,7 +51,7 @@ export function limitLine(stop: LimitStop, provider: string, now: number): strin
 /** The same line for a chat a restart cut off. */
 export function restartLine(at: number, now: number): string {
   const day = new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' });
-  return `Cut off by a restart ${now - at < DAY_MS ? '' : `on ${day} `}at ${clock(at)}`;
+  return `Cut off by a restart ${now - at < DAY_MS ? '' : `on ${day} `}at ${formatClock(at)}`;
 }
 
 const isFull = (quota: ProviderQuota, now: number) =>
