@@ -58,8 +58,7 @@ impl ChatManager {
     pub(super) async fn drain_scheduled_queue(&self, chat_id: &str) -> Result<(), SendError> {
         let wait = std::time::Duration::from_secs(120);
         if !self
-            .shared
-            .chat_or_db(chat_id)
+            .get_chat(chat_id)
             .is_some_and(|chat| self.shared.holds_turn_queue(&chat.adapter_id))
         {
             return self.drain_maintenance_queue_with_wait(chat_id, wait).await;
