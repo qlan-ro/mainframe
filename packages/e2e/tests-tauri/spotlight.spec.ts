@@ -203,6 +203,7 @@ test.describe('§spotlight', () => {
     await page.keyboard.press('ControlOrMeta+k');
     await page.getByTestId('search-palette-input').fill('>sidebar');
     await page.getByTestId('search-palette-command-row-sidebar').click();
+    await expect(page.getByTestId('search-palette')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('show-sidebar-button')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('sidebar-action-new-thread')).toBeVisible({ timeout: 5_000 });
   });
