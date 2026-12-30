@@ -98,7 +98,7 @@ Open Activity agents with their live transcript steps and status. Use the task t
 - Switching to another session clears the message, viewed files and scope. The shortcuts that switch sessions do nothing while a dialog is open.
 - Until the changed files are known, show a loading line, or the error with Retry, and no counts.
 - Fold unchanged lines between changes. Expand a fold with a click or Enter. Click or drag in the gutter to write a comment and add it to the message. Click a comment below its code to edit it. ⌘⇧M comments on the selected lines.
-- Ask now sends the words to the session's side chat with the lines they are about. The answer shows under the line, also after a change of file. The question asks for an answer and no edits. The side chat's tab stays closed unless it needs the person. A comment can still be written below the answer.
+- Ask now sends the words to the session's side chat with the lines they are about. The answer shows under the line, also after a change of file. The side chat can only read while it answers. It says so when it is busy with other work, and takes no other message until the answer is there. The side chat's tab stays closed unless it needs the person. A comment can still be written below the answer.
 - The old side makes the same room as a comment, so the lines stay side by side.
 - A comment typed but not added keeps its row, marked “Not in your message”, with Add. It survives a change of tab.
 - Check comments against the files again when their code may have changed, so the message says which lines are different.

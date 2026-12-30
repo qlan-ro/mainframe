@@ -72,6 +72,7 @@ impl AdapterSession for ClaudeSession {
             default_model: None,
             no_persistence: None,
             orchestration_mcp: None,
+            read_only: false,
         });
         Box::pin((ClaudeSession::spawn(self, options, sink)).instrument(self.span.clone()))
     }

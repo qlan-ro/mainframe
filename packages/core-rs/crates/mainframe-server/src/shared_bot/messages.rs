@@ -129,6 +129,7 @@ async fn ask_once(ctx: &AppCtx, chat_id: &str, key: &str, question: &str) -> Res
         route: PromptRoute::Now,
         message_id: Some(message_id),
         turn_context: None,
+        read_only: false,
     };
     manager
         .submit_prompt(chat_id, submission)

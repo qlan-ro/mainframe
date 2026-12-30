@@ -17,7 +17,7 @@ use crate::session::spawn_temp_app_server;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const UNREADABLE: AdapterError = AdapterError::Unavailable(
-    "Computer Use didn't start, because Mainframe couldn't read which MCP servers Codex has. Run \
+    "The session didn't start, because Mainframe couldn't read which MCP servers Codex has. Run \
      `codex mcp list` in the project's folder to see what is wrong.",
 );
 
@@ -88,6 +88,15 @@ pub(crate) fn without_servers(servers: &[String]) -> Option<String> {
         .map(|name| format!("{}={{enabled=false}}", toml_string(name)))
         .collect();
     (!off.is_empty()).then(|| format!("mcp_servers={{{}}}", off.join(",")))
+}
+
+/// The sandbox stops a command from writing. An app, a plugin or an MCP server
+/// works outside of it.
+pub(crate) fn keep_to_reading(cmd: &mut tokio::process::Command, servers: &[String]) {
+    let off = ["features.apps=false", "features.plugins=false"].map(str::to_owned);
+    for entry in without_servers(servers).into_iter().chain(off) {
+        cmd.arg("-c").arg(entry);
+    }
 }
 
 /// Goes after Mainframe's own entries. Its tools need the approval ahead,

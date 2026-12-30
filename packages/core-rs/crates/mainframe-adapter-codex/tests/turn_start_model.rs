@@ -81,9 +81,7 @@ fn write_fake_app_server(
     fake
 }
 
-/// The one place the `SessionSpawnOptions` literal is built. Group 2 (todo
-/// #303) adds a `default_model` field to that struct — this is the only
-/// helper it needs to touch.
+/// The one place the `SessionSpawnOptions` literal is built.
 fn spawn_options(
     model: Option<&str>,
     plan_mode: Option<bool>,
@@ -100,6 +98,7 @@ fn spawn_options(
         default_model: None,
         no_persistence: None,
         orchestration_mcp: None,
+        read_only: false,
     }
 }
 

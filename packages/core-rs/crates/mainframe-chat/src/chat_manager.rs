@@ -112,6 +112,7 @@ mod resume_history;
 mod task_links;
 mod task_result_retry;
 pub use resume_history::HistoryRetry;
+mod read_only;
 mod release_forks;
 mod send;
 mod send_entry;

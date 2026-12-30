@@ -90,6 +90,7 @@ async fn send_and_capture(
                 default_model: None,
                 no_persistence: None,
                 orchestration_mcp: None,
+                read_only: false,
             }),
             Some(recorder.sink()),
         )

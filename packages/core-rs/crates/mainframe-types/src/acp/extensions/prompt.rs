@@ -36,6 +36,9 @@ pub struct PromptSendMeta {
     pub delivery: Option<PromptDelivery>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_context: Option<crate::turn_context::TurnContext>,
+    /// The agent can read to answer, and change nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
 }
 
 /// How a prompt meets running foreground work. Absent means [`Self::Hold`].

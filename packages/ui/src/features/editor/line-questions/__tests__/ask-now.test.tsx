@@ -12,6 +12,7 @@ const fakes = vi.hoisted(() => ({
   chat: { messages: [] as object[], running: false, gates: {} as object },
   sent: [] as string[],
   keys: [] as string[],
+  metas: [] as object[],
   outcome: vi.fn(),
   heard: new Set<() => void>(),
 }));
@@ -44,8 +45,9 @@ vi.mock('@/features/sessions/runtime/chat-controller-registry', () => {
     subscribeLive: () => () => undefined,
     holdActive: () => () => undefined,
     load: async () => undefined,
-    sendKeyed: async (text: string, key: string) => (
+    sendKeyed: async (text: string, key: string, meta: object) => (
       fakes.sent.push(text),
+      fakes.metas.push(meta),
       fakes.keys.push(key),
       { outcome: fakes.outcome() }
     ),
@@ -92,7 +94,13 @@ beforeEach(() => {
   useDraftContent.setState({ byThread: {} });
   usePendingNotesStore.setState({ bySession: {} });
   useLayoutStore.setState({ run: null, activeSessionId: 'chat-1' });
-  Object.assign(fakes, { remoteId: 'chat-1', sent: [], keys: [], chat: { messages: [], running: false, gates: {} } });
+  Object.assign(fakes, {
+    remoteId: 'chat-1',
+    sent: [],
+    keys: [],
+    metas: [],
+    chat: { messages: [], running: false, gates: {} },
+  });
   controller.refresh();
   fakes.openSideChat.mockReset().mockResolvedValue({ id: 'side' });
   fakes.outcome.mockReset().mockResolvedValue({ kind: 'inserted', messageId: 'q1' });
@@ -104,6 +112,7 @@ it('asks the side chat with the line, answers under it, and still takes a commen
   expect(fakes.openSideChat).toHaveBeenCalledExactlyOnceWith(31415, 'chat-1');
   expect(fakes.sent).toEqual([expect.stringContaining('throw new Error();')]);
   expect(fakes.sent[0]).toContain('src/columns.ts');
+  expect(fakes.metas).toEqual([{ readOnly: true }]);
   expect(fakes.sent[0]).toContain('Why stop here?');
   expect(screen.getByText('The side chat is reading…')).toBeInTheDocument();
   expect(field()).toHaveValue('');

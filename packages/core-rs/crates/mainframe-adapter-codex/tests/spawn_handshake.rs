@@ -49,6 +49,7 @@ async fn refused_spawn(dir: &Path) -> String {
         default_model: None,
         no_persistence: None,
         orchestration_mcp: None,
+        read_only: false,
     };
     let error = session.spawn(Some(options), None).await.unwrap_err();
     assert!(!session.is_spawned());

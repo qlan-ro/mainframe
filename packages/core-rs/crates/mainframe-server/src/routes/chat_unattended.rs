@@ -57,6 +57,7 @@ async fn change(
             route: PromptRoute::Steer,
             message_id: None,
             turn_context: None,
+            read_only: false,
         };
         let sent = chats.submit_prompt(&id, submission).await;
         if sent.is_ok() {
