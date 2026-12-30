@@ -195,7 +195,8 @@ impl WorkspacePort for FakeDeps {
         if worktree_path.is_some()
             && let Some((file, text)) = self.workspace.written_until_sweep.lock_recover().take()
         {
-            std::fs::write(file, text).expect("write in the fake worktree");
+            let written = std::fs::write(file, text);
+            assert!(written.is_ok(), "{written:?}");
         }
         Box::pin(async {})
     }

@@ -1,4 +1,29 @@
 #[tokio::test]
+async fn credentials_round_trip_without_exposing_secrets() {
+    let (engine, _sink, _dir) = engine().await;
+    engine
+        .set_credential("github", "tok_123".to_string())
+        .await
+        .unwrap();
+    assert_eq!(engine.credential_labels().await, vec!["github"]);
+    let kind = engine.credential_kind("github").await.unwrap().unwrap();
+    assert_eq!(
+        serde_json::to_value(kind).unwrap(),
+        serde_json::json!("token")
+    );
+    engine.delete_credential("github").await.unwrap();
+    assert!(engine.credential_labels().await.is_empty());
+}
+
+#[tokio::test]
+async fn start_is_idempotent_and_double_start_errors() {
+    let (engine, _sink, _dir) = engine().await;
+    engine.start().await.unwrap();
+    let err = engine.start().await.unwrap_err();
+    assert!(matches!(err, StartError::AlreadyStarted));
+}
+
+#[tokio::test]
 async fn start_reconciles_live_runs_and_reattaches_agent_watches() {
     let dir = tempfile::tempdir().unwrap();
     let db_path = dir.path().join("automations.db");

@@ -217,8 +217,9 @@ async fn a_working_chat_is_asked_for_what_it_says_now_and_not_for_what_its_trans
 
     chat.process_state = Some(Some(ProcessState::Working));
     seed_active(&mgr, "solo", chat, Arc::new(FakeSession::spawned()));
-    let mut messages = mgr.shared.messages.lock().unwrap();
-    messages.append("solo", says("See second.html"));
-    drop(messages);
+    {
+        let mut messages = mgr.shared.messages.lock().unwrap();
+        messages.append("solo", says("See second.html"));
+    }
     assert_eq!(linked().await.as_deref(), Some("second.html"));
 }

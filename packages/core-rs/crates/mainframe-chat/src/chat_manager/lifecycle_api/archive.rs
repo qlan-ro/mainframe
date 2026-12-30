@@ -154,13 +154,7 @@ impl ChatManager {
             (Some((path, _)), Some(side)) if !in_use => self.links_of(path, side).await,
             _ => Ok(LinkedFiles::default()),
         };
-        self.end_agent_calls(chat_id).await;
-        if let Some(side_chat_id) = side_chat_id
-            && let Err(err) = self.discard_chat(&side_chat_id).await
-        {
-            tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
-        }
-        self.archive_finished_helpers(chat_id).await;
+        self.end_what_it_started(chat_id, side_chat_id).await;
         let goes = worktree.is_some() && !in_use;
         let shared = self
             .lifecycle
@@ -175,13 +169,27 @@ impl ChatManager {
             .await
             .or(kept);
         self.settle_closed_queue(chat_id, written).await;
+        self.forget_archived(chat_id);
+        Ok(removal)
+    }
+
+    async fn end_what_it_started(&self, chat_id: &str, side_chat_id: Option<String>) {
+        self.end_agent_calls(chat_id).await;
+        if let Some(side_chat_id) = side_chat_id
+            && let Err(err) = self.discard_chat(&side_chat_id).await
+        {
+            tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
+        }
+        self.archive_finished_helpers(chat_id).await;
+    }
+
+    fn forget_archived(&self, chat_id: &str) {
         self.teardown.clear(chat_id, TeardownMode::Archive);
         self.shared.deps.tracker_remove_chat(chat_id);
         self.event_handler
             .notify_chat_surface(crate::chat_surface::ChatSurfaceEvent::ChatEnded {
                 chat_id: chat_id.to_string(),
             });
-        Ok(removal)
     }
 
     /// A finished sub-agent's session shows in no list, so it goes with the one that asked for it.
