@@ -40,7 +40,7 @@ it('saves only the notification that changed, whatever else was toggled just bef
 
 const request = (name: string) => within(screen.getByRole('group', { name }));
 const inMainframe = (name: string) => request(name).getByRole('combobox', { name: 'In Mainframe' });
-const pushToPhone = (name: string) => request(name).getByRole('switch', { name: 'Push to phone' });
+const pushToPhone = (name: string) => request(name).getByRole('switch', { name: 'Banner or push' });
 
 it.each([
   ['Tool request', 'tool', 'toolRequest'],

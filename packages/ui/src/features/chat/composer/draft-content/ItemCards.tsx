@@ -115,6 +115,26 @@ export function QuoteCard(card: CardOf<DraftQuote>) {
   );
 }
 
+/** Text selected in another app: it is what the message is about, so it stands there in full. */
+export function SelectedQuote({ item: { id, quote, app }, threadId }: Pick<CardOf<DraftQuote>, 'item' | 'threadId'>) {
+  return (
+    <blockquote
+      data-testid="composer-selected-text"
+      className="group/tile relative w-full min-w-0 border-s-2 border-input ps-2.5 pe-8 text-muted-foreground"
+    >
+      <p tabIndex={0} className="max-h-24 overflow-y-auto text-body wrap-anywhere whitespace-pre-wrap">
+        {quote}
+      </p>
+      {app && <footer className="text-meta">From {app}</footer>}
+      <RemoveTileButton
+        data-testid="composer-draft-item-remove"
+        label="Remove this quote"
+        onClick={() => useDraftContent.getState().remove(threadId, id)}
+      />
+    </blockquote>
+  );
+}
+
 /** A note whose file or task is not here: a restart lost it, or it stayed on another worker. */
 export function LeftNoteCard(card: CardOf<DraftNote>) {
   const { name, on } = card.item;

@@ -120,9 +120,16 @@ export class FakeHostBridge implements HostBridge {
     },
   };
 
-  notify(_title: string, _body?: string): Promise<void> {
+  notify(..._banner: Parameters<HostBridge['notify']>): Promise<void> {
     return Promise.resolve();
   }
+
+  quit: HostBridge['quit'] = { now: () => Promise.resolve(), closeWindow: () => Promise.resolve() };
+
+  arrivals: HostBridge['arrivals'] = {
+    take: () => Promise.resolve(null),
+    onArrived: () => Promise.resolve(() => {}),
+  };
 
   setZoom(_factor: number): void {
     /* no-op in browser/dev — page zoom is a native-shell capability */

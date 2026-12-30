@@ -5,7 +5,10 @@ import { SettingGroup } from '../shared/SettingGroup';
 import { useNotification } from './use-notification';
 function PushNotifications({ port }: { port: number }) {
   return (
-    <SettingGroup title="Push to phone">
+    <SettingGroup
+      title="Banner or push"
+      note="A banner on this computer while another app is in front. A push to your phone while you are away."
+    >
       <ToggleRow
         label="Task complete"
         description="A task finished."
@@ -20,7 +23,6 @@ function PushNotifications({ port }: { port: number }) {
       />
       <ToggleRow
         label="When Claude asks for your attention"
-        description="Also shows a notification on this computer."
         {...useNotification(port, 'chat', 'attentionRequest')}
         testId="settings-notify-attention-request-toggle"
       />

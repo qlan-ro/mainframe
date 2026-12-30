@@ -20,7 +20,6 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2.13", features = ["macos-private-api", "unstable"] }
 tauri-plugin-opener = "2"
-tauri-plugin-notification = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-window-state = "2"
 serde = { version = "1", features = ["derive"] }
@@ -71,10 +70,15 @@ mcp-bridge-qa = ["mcp-bridge"]
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# macOS has its own banners (`banner/macos.rs`): only they say which one was pressed.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tauri-plugin-notification = "2"
+
 # macOS-only deps for the preview child-webview native snapshot (Task 5).
 # Pin to the same major versions as Tauri 2.13 itself to avoid duplicate
 # crate copies and type-incompatibility when casting the WKWebView pointer.
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2-user-notifications = "0.3"
 raw-window-handle = "0.6"
 window-vibrancy = "0.8"
 objc2 = "0.6"

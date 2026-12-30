@@ -40,10 +40,12 @@ const isQuote = (item: DraftItem): item is DraftQuote => item.kind === 'quote';
 const isNote = (item: DraftItem): item is DraftNote => item.kind === 'note' && item.note.trim() !== '';
 const joined = (...parts: (string | undefined)[]) => parts.filter((part) => part?.trim()).join('\n\n');
 
-const origin = ({ from }: DraftQuote) =>
+const origin = ({ from, app }: DraftQuote) =>
   from
     ? `\n\n${sourceAt(fromSession(from.title, from.place), from.at === undefined ? undefined : new Date(from.at))}`
-    : '';
+    : app
+      ? `\n\nFrom ${app}`
+      : '';
 
 const quoted = (item: DraftQuote) =>
   joined(

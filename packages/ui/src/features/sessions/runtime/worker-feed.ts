@@ -7,8 +7,8 @@ import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { isSideChat, sessionListNeedsReload } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import { openWorkerEvents, type WorkerEvents } from '@/lib/daemon/worker-events';
-import { getHost } from '@/lib/host';
 import { isDraftSessionId } from '@/store/layout-persist';
+import { raiseBanner } from '../../banners/raise-banner';
 import { recentIds } from '../../recent-chats/recent-chats';
 import { takeProjectChoices } from '../../projects/project-choices';
 import { workerApi, type WorkerApi } from '../../projects/placement/worker-client';
@@ -57,12 +57,6 @@ function listed(chats: readonly Chat[]) {
   return withoutTaskChats(own).filter((item) => item.status === 'regular');
 }
 
-function raiseBanner({ title, body }: { title: string; body: string }): void {
-  getHost()
-    .notify(title, body)
-    .catch((error: unknown) => console.warn('[sessions/worker-feed] notify failed', error));
-}
-
 class WorkerFeed {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private due = 0;
@@ -72,11 +66,9 @@ class WorkerFeed {
   private bots: Record<string, WorkerBot> | undefined;
   private reading = false;
   private stale = false;
-  private readAt = 0;
   private stopped = false;
 
   constructor(private readonly workerId: string) {
-    document.addEventListener('visibilitychange', this.onVisible);
     void this.refresh();
   }
 
@@ -84,19 +76,16 @@ class WorkerFeed {
     this.stopped = true;
     clearTimeout(this.timer);
     this.events?.close();
-    document.removeEventListener('visibilitychange', this.onVisible);
   }
-
-  private onVisible = () => this.plan(Math.max(0, this.readAt + RETRY_MS - Date.now()));
 
   private plan(delay: number): void {
     clearTimeout(this.timer);
     this.due = Date.now() + delay;
-    if (!this.stopped && !document.hidden) this.timer = setTimeout(() => void this.refresh(), delay);
+    if (!this.stopped) this.timer = setTimeout(() => void this.refresh(), delay);
   }
 
   private async refresh(): Promise<void> {
-    if (this.stopped || this.reading || document.hidden) return;
+    if (this.stopped || this.reading) return;
     const wait = (retries.get(this.workerId)?.at ?? 0) - Date.now();
     if (wait > 0) return this.plan(wait);
     this.reading = true;
@@ -108,7 +97,6 @@ class WorkerFeed {
       if (!this.stopped) this.lose();
     }
     this.reading = false;
-    this.readAt = Date.now();
     const retry = retries.get(this.workerId);
     if (retry) this.plan(retry.at - Date.now());
     else if (this.stale) this.plan(COALESCE_MS);
@@ -148,7 +136,8 @@ class WorkerFeed {
   }
 
   private onEvent = (event: DaemonEvent) => {
-    if (event.type === 'chat.notification' && event.kind === 'attention_request') raiseBanner(event);
+    if (event.type === 'chat.notification' && event.kind === 'attention_request')
+      raiseBanner(event.title, event.body, { workerId: this.workerId, chatId: event.chatId });
     if (event.type === 'project.changed') return this.reload();
     if (!sessionListNeedsReload(event)) return;
     if (event.type !== 'chat.updated' || !this.known.has(event.chat.id)) return this.reload();

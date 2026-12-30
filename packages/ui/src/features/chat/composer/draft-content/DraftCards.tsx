@@ -18,7 +18,7 @@ import {
   type DraftItem,
 } from './draft-content-store';
 import { DraftTile, ExtensionLead, RemoveTileButton } from './DraftTile';
-import { CaptureCard, CodeCard, LeftNoteCard, QuoteCard } from './ItemCards';
+import { CaptureCard, CodeCard, LeftNoteCard, QuoteCard, SelectedQuote } from './ItemCards';
 import { CardPopover, CardTrigger, NoteInput, oneLine, type NoteOpen } from './NoteCard';
 
 function removeGroup(threadId: string, items: DraftCodeNote[], name: string) {
@@ -173,6 +173,8 @@ export function DraftCards({ present, ...props }: { present: readonly (string | 
     };
     if (item.kind === 'capture')
       return <CaptureCard key={item.id} item={item} label={labels.get(item.id)!} {...open} />;
+    if (item.kind === 'quote' && item.app !== undefined)
+      return <SelectedQuote key={item.id} item={item} threadId={threadId} />;
     if (item.kind === 'quote') return <QuoteCard key={item.id} item={item} {...open} />;
     if (item.kind === 'note')
       return present.includes(item.id) ? null : <LeftNoteCard key={item.id} item={item} {...open} />;

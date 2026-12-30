@@ -26,7 +26,11 @@ pub(super) fn setup(
     app.manage(crate::tunnel_awake::start(port));
 
     #[cfg(target_os = "macos")]
-    crate::quit::install_native_quit(app.handle());
+    {
+        crate::quit::install_native_quit(app.handle());
+        crate::banner::listen(app.handle());
+        crate::selected_text::offer_service(app.handle());
+    }
     create_window(app, port);
     #[cfg(feature = "mcp-bridge")]
     crate::mcp_bridge::grant_capability(app.handle());

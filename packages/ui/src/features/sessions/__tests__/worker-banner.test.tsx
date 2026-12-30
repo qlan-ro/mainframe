@@ -38,5 +38,8 @@ it('raises a banner when a session on another worker asks for attention, and for
   send('task_complete');
   expect(notify).not.toHaveBeenCalled();
   send('attention_request');
-  expect(notify).toHaveBeenCalledExactlyOnceWith('Approval needed', 'Approve it');
+  expect(notify).toHaveBeenCalledExactlyOnceWith('Approval needed', 'Approve it', {
+    workerId: 'studio',
+    chatId: 'c1',
+  });
 });
