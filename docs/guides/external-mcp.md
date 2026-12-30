@@ -24,6 +24,8 @@ bearer_token_env_var = "MAINFRAME_EXTERNAL_MCP_TOKEN"
 
 Provide the key through `MAINFRAME_EXTERNAL_MCP_TOKEN` in the environment of the Codex process. A shell variable set after a desktop app starts will not update that running process. Keep credentials out of project configuration, source control, command history and logs. See [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) for supported credential sources.
 
+Codex also loads this server in chats that run inside Mainframe. Agents there are told to use the built-in `mainframe` tools, because a chat started through `mainframe_external` doesn't report back.
+
 ## Tools
 
 | Tool | Access | Behavior |

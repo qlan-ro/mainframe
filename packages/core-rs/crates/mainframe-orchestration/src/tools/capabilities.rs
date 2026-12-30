@@ -24,9 +24,10 @@ pub(super) fn definition() -> ToolDef {
         description: "Describe the calling chat (adapter, model, permission mode, plan mode, \
             orchestration depth), the installed adapters with their models and reasoning efforts, \
             the permission modes this chat may grant on each adapter, and the orchestration \
-            limits. A chat without a project also gets the user's projects. Call this before launching or delegating to pick a valid adapter, model and \
-            effort. An adapter's defaultEffort is what its user configured (null: each model's own \
-            defaultEffort applies; unknown: it could not be read); defaultUltracode true runs \
+            limits. A chat without a project also gets the user's projects. Call this before \
+            launching or delegating to pick a valid adapter, model and effort. An adapter's \
+            defaultEffort is what its user configured (null: each model's own defaultEffort applies; \
+            unknown: it could not be read); defaultUltracode true runs \
             models that support it at xhigh whatever effort you pass.",
         input_schema: object_schema(json!({}), &[]),
         read_only: true,

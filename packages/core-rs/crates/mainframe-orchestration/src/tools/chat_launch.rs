@@ -34,8 +34,8 @@ pub(super) fn definition() -> ToolDef {
         description: "Start a separate top-level chat the user can open, optionally with a first \
             prompt. Use it when the user or your own instructions ask for a separate session. When \
             its work is over, or it needs the user, one message arrives in this chat: end your turn \
-            instead of waiting for it. Set effort to what the work needs. Defaults: the caller's project, \
-            adapter, model, permission mode, and plan mode; workspace project_root. Overrides \
+            instead of waiting for it. Set effort to what the work needs. Defaults: the caller's \
+            project, adapter, model, permission mode, and plan mode; workspace project_root. Overrides \
             may only narrow privileges. The result's effort is null until the provider \
             has confirmed one. There is no retry key: if a launch result is lost, call chat_list \
             before launching again. promptDelivery queued means the prompt goes out once the new \

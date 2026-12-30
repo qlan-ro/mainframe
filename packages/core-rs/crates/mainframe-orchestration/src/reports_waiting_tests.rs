@@ -69,6 +69,20 @@ async fn what_chat_wait_already_returned_is_not_sent_again() {
     assert!(received(&f, "parent").is_empty());
 }
 
+/// The person went on in the chat before the starter heard of the first outcome.
+#[tokio::test]
+async fn an_outcome_read_while_the_chat_works_again_is_not_sent_again() {
+    let f = fixture();
+    let chat = start(&f).await;
+    finish(&f, &chat, "the answer").await;
+    f.port.update(&chat, |c| c.working = true);
+    let wait = json!({ "chatId": chat, "timeoutMs": 1000 });
+    let out = call(&f, &f.ctx, Tool::ChatWait, wait).await;
+    assert_eq!(out["report"]["status"], "completed");
+    finish(&f, "parent", "done").await;
+    assert!(received(&f, "parent").is_empty());
+}
+
 #[tokio::test]
 async fn chat_wait_leaves_a_report_open_while_nested_work_runs() {
     let f = fixture();

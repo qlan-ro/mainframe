@@ -96,6 +96,7 @@ impl OrchestrationService {
                 continue;
             }
             latest = Some(match state {
+                _ if report.status.is_terminal() => self.advance_for_read(ctx, &report.id).await?,
                 ChatState::Idle | ChatState::Ended => {
                     self.advance_for_read(ctx, &report.id).await?
                 }
