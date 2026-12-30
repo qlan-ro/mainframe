@@ -4,7 +4,12 @@
  */
 import type { RefCallback } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { AssistantRuntimeProvider, ThreadPrimitive, useExternalStoreRuntime } from '@assistant-ui/react';
+import {
+  AssistantRuntimeProvider,
+  ComposerPrimitive,
+  ThreadPrimitive,
+  useExternalStoreRuntime,
+} from '@assistant-ui/react';
 import type { ThreadMessageLike } from '@assistant-ui/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -20,7 +25,9 @@ import { emitUserSent } from '../../controller/user-sent';
 import { bottom, driveLayout, layout, resized, runFrame } from './scroll-owner-fixture';
 
 // A drawn row, as the real transcript carries: the boot cover waits for one.
-vi.mock('../../messages/turn/TurnTranscript', () => ({ TurnTranscript: () => <div data-message-id="m1" /> }));
+vi.mock('../../messages/turn/TurnTranscript', () => ({
+  TurnTranscript: () => <button data-message-id="m1">Step</button>,
+}));
 vi.mock('../ThreadFooter', () => ({
   ThreadFooter: ({ footerRef }: { footerRef: RefCallback<HTMLDivElement> }) => (
     <div ref={footerRef} data-testid="footer" />
@@ -55,6 +62,10 @@ function Chat({ messages = MESSAGES, isRunning = false }: { messages?: ThreadMes
     <AssistantRuntimeProvider runtime={runtime}>
       <ThreadPrimitive.Root data-surface="chat">
         <ChatThreadViewport variant="main" />
+        <ComposerPrimitive.Root>
+          <ComposerPrimitive.Input autoFocus aria-label="Message" />
+          <button type="button">Model</button>
+        </ComposerPrimitive.Root>
       </ThreadPrimitive.Root>
     </AssistantRuntimeProvider>
   );
@@ -238,3 +249,22 @@ it('lifts the boot cover once the plain viewport shows its rows at the tail (#10
   expect(isBootRestoring()).toBe(false);
   resetBootRestore();
 });
+
+it.each(['plain', 'shadcn', 'virtualized'] as const)(
+  'leaves the keyboard in the messages when a turn starts by itself (%s)',
+  async (transcriptScroller) => {
+    useUiPrefs.setState({ transcriptScroller });
+    const { rerender } = render(<Chat />);
+    const startsATurn = async () => {
+      rerender(<Chat isRunning />);
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+      rerender(<Chat />);
+    };
+    act(() => screen.getByRole('button', { name: 'Model' }).focus());
+    await startsATurn();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+    act(() => screen.getByRole('button', { name: 'Step' }).focus());
+    await startsATurn();
+    expect(screen.getByRole('button', { name: 'Step' })).toHaveFocus();
+  },
+);
