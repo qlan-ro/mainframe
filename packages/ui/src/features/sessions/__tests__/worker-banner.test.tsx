@@ -39,7 +39,7 @@ it('raises a banner when a session on another worker asks for attention, and for
   const send = (kind: string) =>
     studio.send({
       type: 'chat.notification',
-      chatId: 'c1',
+      chatId: 'asks',
       level: 'success',
       title: 'Approval needed',
       body: 'Approve it',
@@ -50,7 +50,7 @@ it('raises a banner when a session on another worker asks for attention, and for
   send('attention_request');
   expect(notify).toHaveBeenCalledExactlyOnceWith('Approval needed', 'Approve it', {
     workerId: 'studio',
-    chatId: 'c1',
+    chatId: 'asks',
   });
 });
 

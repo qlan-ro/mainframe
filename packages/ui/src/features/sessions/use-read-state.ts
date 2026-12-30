@@ -24,11 +24,13 @@ async function tellWorker(port: number, chatId: string, unreadAt: string): Promi
   sending.delete(read);
 }
 
+type Mark = [chatId: string, unreadAt: string | undefined, custom?: SessionItem['custom']];
+
 /** Every chat with a mark of its own: a side chat has no row, so its parent carries it. */
-function marksOf(items: readonly SessionItem[]): [chatId: string, unreadAt: string | undefined][] {
-  return items.flatMap(({ id, remoteId, custom }): [string, string | undefined][] => [
-    [remoteId ?? id, custom.unreadAt],
-    ...(custom.sideChatId ? [[custom.sideChatId, custom.sideChatUnreadAt] as [string, string | undefined]] : []),
+function marksOf(items: readonly SessionItem[]): Mark[] {
+  return items.flatMap(({ id, remoteId, custom }): Mark[] => [
+    [remoteId ?? id, custom.unreadAt, custom],
+    ...(custom.sideChatId ? [[custom.sideChatId, custom.sideChatUnreadAt] as Mark] : []),
   ]);
 }
 
@@ -39,7 +41,7 @@ export function unreadSessions(
   items: readonly SessionItem[],
 ): ReadonlySet<string> {
   const fresh = marksOf(items).filter(([id, unreadAt]) => isNew(marks, worker, id, unreadAt));
-  return new Set(fresh.flatMap(([id]) => attentionSession(worker, id) ?? []));
+  return new Set(fresh.flatMap(([id, , custom]) => attentionSession(worker, id, custom) ?? []));
 }
 
 /** `viewed` are the chats on screen. They are read once somebody is at the window and the worker is there to hear it. */
@@ -53,12 +55,12 @@ export function useReadState(items: readonly SessionItem[], viewed: ReadonlySet<
     const unread = new Set([...unreadSessions(marks, worker, items)].filter((id) => !viewed.has(id)));
     const read = new Map<string, string>();
     const known: string[] = [];
-    for (const [id, unreadAt] of marksOf(items)) {
+    for (const [id, unreadAt, custom] of marksOf(items)) {
       if (!unreadAt) {
         known.push(id);
         continue;
       }
-      const session = attentionSession(worker, id);
+      const session = attentionSession(worker, id, custom);
       const fresh = isNew(marks, worker, id, unreadAt);
       const seen = viewed.has(id) || (!!session && viewed.has(session));
       if (fresh && seen && here && reads) read.set(id, unreadAt);

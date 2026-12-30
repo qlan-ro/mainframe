@@ -12,12 +12,11 @@
 import { errorMessage } from '@/lib/error-message';
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
-import { openSideChat } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
 import { openLateChat } from '@/features/workspace-chat/late-chat';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useLayoutStore } from '@/store/layout';
-import { finishDiscarded } from './discard-side-chat';
+import { openFreshSideChat } from './discard-side-chat';
 import { registerSideChat } from './side-chat-ids';
 import { prepareSideChat } from './side-chat-context';
 import { claimFirstOpen } from './side-chat-tab-store';
@@ -47,8 +46,7 @@ export function useOpenSideChat(): OpenSideChatFn {
         // A failed switch shows its own error, and the side chat still opens in its parent's workspace.
         const arrived = Promise.resolve(switched).catch(() => undefined);
         const request = prepareSideChat(parentChatId, selection, source).then(async (attach) => {
-          await finishDiscarded(parentChatId);
-          const opened = await openSideChat(port, parentChatId);
+          const opened = await openFreshSideChat(port, parentChatId);
           attach(opened.id);
           await arrived;
           return opened;

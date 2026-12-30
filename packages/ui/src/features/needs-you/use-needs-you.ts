@@ -12,6 +12,7 @@ import { useWaitingHandOffs } from '../session-moves/waiting-hand-offs';
 import { useWaitingBotChats } from '../shared-bots/listed-chats';
 import { useThreadItems } from '../sessions/runtime/use-thread-items';
 import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
+import { threadItemsToSessionItems } from '../sessions/view-model/chat-to-thread-custom';
 import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-chats';
 import { needsYou, waitingElsewhere, type NeedsYouItem } from './needs-you';
 
@@ -31,6 +32,7 @@ export function useNeedsYou(): NeedsYouItem[] {
   // Only a draft taken from a shared project can fall behind it.
   const { drafts } = useOwnDrafts(projects.flatMap((p) => (work && boundProject(work.account, p)) ?? []));
   const sessions = useMemo(() => listedThreadItemsToSessionItems(threads), [threads]);
+  const loaded = useMemo(() => threadItemsToSessionItems(threads), [threads]);
   const byChat = useMoves((s) => s.byChat);
   const stoppedOf = useStoppedMoves();
   const active = getActiveDaemon().id;
@@ -38,6 +40,7 @@ export function useNeedsYou(): NeedsYouItem[] {
   const issues = work?.snapshot?.issues;
   return needsYou({
     sessions,
+    loaded,
     stoppedOf,
     elsewhere,
     botChats,

@@ -6,6 +6,7 @@ import { useSettingsStore } from '@/store/settings';
 import { markRead } from '../../sessions/read-marks';
 import { markOffline, recordWorker, useWorkerSessions } from '../../sessions/runtime/worker-sessions';
 import { chatToSessionItem } from '../../sessions/view-model/chat-to-thread-custom';
+import { tellAttention } from '../raise-banner';
 import { SHARED_MS, watchSessions } from '../session-banners';
 
 const START = Date.parse('2026-12-30T10:00:00Z');
@@ -116,4 +117,14 @@ it('keeps what happens until the switches are known, then tells only what they a
   expect(banners.mock.calls).toEqual([
     ['Session b', 'Permission to run pnpm test', { workerId: 'local', chatId: 'b' }],
   ]);
+});
+
+it.each([
+  ['finished', ended('b'), []],
+  ['failed', failed('b'), [['Session b', 'Failed', { workerId: 'local', chatId: 'b' }]]],
+])('tells a session that %s right after its own notice only when that is news', (_name, item, told) => {
+  tellAttention('local', 'b', 'Session b', 'Build is green');
+  list([item]);
+  vi.advanceTimersByTime(SHARED_MS);
+  expect(banners.mock.calls.slice(1)).toEqual(told);
 });

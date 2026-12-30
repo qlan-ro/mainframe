@@ -1,14 +1,17 @@
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { useDraftContent } from '../chat/composer/draft-content/draft-content-store';
 import { chatControllerRegistry } from '../sessions/runtime/chat-controller-registry';
+import { isDeleted } from '../undo-delete/pending';
 import { mainChatHeading } from './main-chat-quote';
 import { readMainChat } from './main-chat-text';
 import { knownSideChats } from './side-chat-ids';
 
-/** The main chat for a side chat that isn't there yet; null once it is. */
+/** The main chat for a side chat that isn't there yet; null once it is. One being discarded no longer counts. */
 export async function mainQuote(parentId: string) {
   const controller = chatControllerRegistry.get(parentId);
-  if (!controller || controller.getState().chatConfig?.sideChatId) return null;
+  const side = controller?.getState().chatConfig?.sideChatId;
+  if (!controller || (side && !isDeleted({ kind: 'side-chat', worker: getActiveDaemon().id, key: side }))) return null;
   try {
     const { text, cut, until } = await readMainChat(controller);
     if (!text) return null;

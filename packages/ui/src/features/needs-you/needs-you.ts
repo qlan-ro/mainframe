@@ -47,6 +47,8 @@ export type NeedsYouItem =
 
 export interface NeedsYouSources {
   sessions: readonly SessionItem[];
+  /** Every loaded chat, also the tasks and bots' answers that `sessions` leaves out. */
+  loaded?: readonly SessionItem[];
   /** Whether a session's hand-off stopped. */
   stoppedOf?: StoppedOf;
   elsewhere?: readonly WaitingSession[];
@@ -124,19 +126,33 @@ export function assignedIssues(projects: readonly CloudProject[], issues: readon
 }
 
 /** Whether a listed credential request is all this session waits for, so one decision has one row. */
-function waitsOnlyFor(requests: readonly CredentialRequest[], { id, remoteId, custom }: SessionItem): boolean {
+function waitsOnlyFor(
+  requests: readonly CredentialRequest[],
+  { id, remoteId, custom }: SessionItem,
+  loaded: readonly SessionItem[],
+): boolean {
+  const own = remoteId ?? id;
   const asks = (chatId?: string | null) => !!chatId && requests.some(({ grant }) => grant?.chatId === chatId);
-  if (custom.delegatedWaiting || custom.computerWaiting) return false;
-  return (!custom.hasPending || asks(remoteId ?? id)) && (!custom.sideChatWaiting || asks(custom.sideChatId));
+  if (custom.computerWaiting) return false;
+  if (custom.delegatedWaiting) {
+    const waiting = loaded.filter(
+      ({ status, custom: its }) =>
+        status !== 'archived' &&
+        sessionStatus(its) === 'needs-you' &&
+        (its.askedByChatId === own || (its.delegation && its.parentChatId === own)),
+    );
+    if (!waiting.length || !waiting.every((chat) => waitsOnlyFor(requests, chat, loaded))) return false;
+  }
+  return (!custom.hasPending || asks(own)) && (!custom.sideChatWaiting || asks(custom.sideChatId));
 }
 
 /** Everything waiting for this person. Stopped work comes first, then what teammates wait for, then their own tasks. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
-  const { handOffs, botChats = [], proposals = [], credentials = [] } = sources;
+  const { handOffs, botChats = [], proposals = [], credentials = [], loaded = [] } = sources;
   return [
     ...waitingSessions(sessions, sources.stoppedOf).filter(
-      ({ session, stopped }) => stopped || !waitsOnlyFor(credentials, session),
+      ({ session, stopped }) => stopped || !waitsOnlyFor(credentials, session, loaded),
     ),
     ...elsewhere,
     ...botChats.map((chat) => ({ kind: 'bot' as const, id: chat.entry.id, ...chat })),

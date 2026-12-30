@@ -6,7 +6,8 @@ import { daemonWs } from '@/lib/daemon/ws-client';
 import { resetHostForTesting } from '@/lib/host';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUnreadStore } from '@/store/unread-store';
-import { rememberConsults, useConsultChats } from '../../projects/consults/consult-chats';
+import { useConsultChats } from '../../projects/consults/consult-chats';
+import { waitingElsewhere } from '../../needs-you/needs-you';
 import { endTurn } from '../navigation-turn';
 import { resetWorkerRetries } from '../runtime/worker-feed';
 import { useWorkerSessions } from '../runtime/worker-sessions';
@@ -36,17 +37,13 @@ beforeEach(async () => {
   local.chats = [
     chat('open', 'On screen', 'p-local', 1),
     chat('asked', 'Is the total right?', 'p-local', 5),
-    chat('answer', 'Reviewer consult', 'p-local', 4),
+    chat('answer', 'Reviewer consult', 'p-local', 4, { askedByChatId: 'asked' }),
   ];
   studio.projects = [project('p-studio', 'Docs')];
-  studio.chats = [chat('asked', 'Which date?', 'p-studio', 5), chat('answer', 'Editor consult', 'p-studio', 4)];
-  for (const [workerId, projectId] of [
-    ['local', 'p-local'],
-    ['studio', 'p-studio'],
-  ] as const)
-    rememberConsults({ workerId, projectId, chatId: 'asked' }, [
-      { botId: 'reviewer', name: 'Reviewer', question: '?', chatId: 'answer' },
-    ]);
+  studio.chats = [
+    chat('asked', 'Which date?', 'p-studio', 5),
+    chat('answer', 'Editor consult', 'p-studio', 4, { askedByChatId: 'asked' }),
+  ];
 });
 afterEach(() => {
   cleanup();
@@ -90,9 +87,26 @@ it('says that the session that asked needs the person while its bot does, and li
   await waitFor(() => expect(local.sockets.size).toBeGreaterThan(0));
   local.chats = local.chats.map((c) => (c.id === 'asked' ? { ...c, delegatedWaiting: true } : c));
   act(() => local.send({ type: 'chat.updated', chat: local.chats.find((c) => c.id === 'asked')! } as DaemonEvent));
-  push(local, { displayStatus: 'waiting', askedByChatId: 'asked' });
+  push(local, { displayStatus: 'waiting' });
   await waitFor(() => expect(statusOf(asked)).toBe('needs-you'));
   expect(screen.queryByText('Reviewer consult')).toBeNull();
+});
+
+it('keeps a bot’s request on another worker in the session that asked, and its answer after that', async () => {
+  show();
+  const asked = 'Which date?';
+  await screen.findByText(asked);
+  await waitFor(() => expect(studio.sockets.size).toBeGreaterThan(0));
+  const listed = () => waitingElsewhere(useWorkerSessions.getState().workers, 'local').map((item) => item.session.id);
+  act(() => studio.update({ id: 'asked', delegatedWaiting: true }));
+  push(studio, { displayStatus: 'waiting' });
+  expect(listed()).toEqual(['asked']);
+
+  act(() => studio.update({ id: 'asked', delegatedWaiting: false }));
+  push(studio, { displayStatus: 'idle', unreadAt: '2026-12-30T12:50:00.000Z' }, 'completed');
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  await waitFor(() => expect(statusOf(asked)).toBe('unread'));
+  expect(screen.queryByText('Editor consult')).toBeNull();
 });
 
 it('marks nothing unread while the session that asked is on screen', async () => {
@@ -105,7 +119,7 @@ it('marks nothing unread while the session that asked is on screen', async () =>
 });
 
 it('lists an answer again once the session that asked is gone', async () => {
-  local.chats = local.chats.filter((c) => c.id !== 'asked');
+  local.chats = local.chats.flatMap((c) => (c.id === 'asked' ? [] : { ...c, askedByChatId: undefined }));
   show();
   expect(await screen.findByText('Reviewer consult')).toBeInTheDocument();
 });

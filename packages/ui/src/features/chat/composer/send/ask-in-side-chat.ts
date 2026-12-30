@@ -1,11 +1,11 @@
 /** ⇧⌘Enter: what the message box holds goes to the chat's side chat, while its agent works on. */
 import type { AppendMessage } from '@assistant-ui/react';
-import { openSideChat } from '@/lib/api/chats';
 import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
 import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { temporaryAt } from '@/features/sessions/new-thread/draft-privacy';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
+import { openFreshSideChat } from '@/features/side-chat/discard-side-chat';
 import { findMainChat } from '@/features/side-chat/main-chat-quote';
 import { mainQuote } from '@/features/side-chat/side-chat-context';
 import { registerSideChat } from '@/features/side-chat/side-chat-ids';
@@ -55,7 +55,7 @@ async function ask(input: Ask): Promise<void> {
   const here = watchPlace(threadId);
   const before = content();
   const main = await mainQuote(chatId);
-  const { id: sideChatId } = await openSideChat(port, chatId);
+  const { id: sideChatId } = await openFreshSideChat(port, chatId);
   registerSideChat(sideChatId, chatId);
   if (sessionId) {
     claimFirstOpen(sessionId, sideChatId, chatId);

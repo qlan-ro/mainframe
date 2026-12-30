@@ -27,7 +27,7 @@ import type { LexicalComposerBridge } from './lexical/lexical-bridge';
 import { readLiveComposerState } from './read-live-composer-state';
 import { chosenFileFor, useFileReferences } from '../file-reference/file-reference-store';
 import { referenceRefusal } from '../file-reference/submit-guard';
-import type { SubmitComposition } from './send/use-submit-composition';
+import { useCheckedNotes, type SubmitComposition } from './send/use-submit-composition';
 
 type LiveAttachments = readonly Attachment[];
 
@@ -170,51 +170,73 @@ function confirmOrdinary(threadId: string | undefined, text: string) {
   forgetBot(threadId);
 }
 
-export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: SubmitComposition) {
+type Reject = (draft: BotMentionDraft | null, message: string) => void;
+
+const composerNow = (composer: ReturnType<typeof useAui>['composer']) =>
+  readLiveComposerState(composer.__internal_getRuntime?.() ?? composer);
+
+function useAskBot(bridge: LexicalComposerBridge | null, reject: Reject, clear: () => void) {
   const mentions = useBotMentions();
-  const aui = useAui();
+  const { composer } = useAui();
   const threadId = useActiveThreadId();
   const { pending, busy, run } = useConsult(bridge);
-  const [failure, setFailure] = useState<Failure | null>(null);
-  const selected = mentions?.selection;
-  const text = useAuiState((s) => s.composer.text);
 
-  const submit: SubmitComposition = (mode) => {
-    if (busy()) return;
-    const composer = aui.composer.__internal_getRuntime?.() ?? aui.composer;
-    const draft = bridge?.getBotDraft() ?? null;
-    const reject = (message: string) => setFailure({ draft, choice: selected?.choice, message, text });
-    if (!draft) {
-      const warning = confirmOrdinary(threadId, readLiveComposerState(composer).text);
-      return warning ? reject(warning) : send(mode);
-    }
-    if (!mentions) return reject('Remove the bot mention and choose an available bot again.');
-    const state = readLiveComposerState(composer);
+  const ask = useCheckedNotes(threadId, () => {
+    const draft = bridge?.getBotDraft();
+    if (!draft || !threadId) return;
+    if (!mentions) return reject(draft, 'Remove the bot mention and choose an available bot again.');
+    const state = composerNow(composer);
     if (state.text !== draft.text) return;
-    if (!threadId) return reject(ONLY_A_QUESTION);
     const target = consultTarget(mentions, draft, threadId, state.attachments);
-    if (typeof target === 'string') return reject(target);
+    if (typeof target === 'string') return reject(draft, target);
     const { bot, sharedSend, choice, chosen, question } = target;
 
     const here = watchBox(threadId);
     const items = itemsAt(threadId);
-    setFailure(null);
+    clear();
     const consult = async () => {
       if (sharedSend) await sharedSend(bot.id, draft.question);
       else await sendQuestion(mentions, bot.id, question.text, choice, chosen?.reference, question.uploads);
       if (!here()) return;
       emitUserSent([threadId]);
       if (chosen) useFileReferences.getState().clear(threadId, chosen);
-      const now = readLiveComposerState(composer);
+      const now = composerNow(composer);
       const sentAll = now.attachments.length === state.attachments.length && itemsAt(threadId) === items;
       if (bridge?.getBotDraft() === draft && now.text === state.text && sentAll) {
         forgetBot(threadId);
-        emptyComposer(threadId, aui.composer, { chosen }, chatControllerRegistry.get(threadId)?.getDaemonId());
+        emptyComposer(threadId, composer, { chosen }, chatControllerRegistry.get(threadId)?.getDaemonId());
         bringAside(chatControllerRegistry.get(threadId)?.getDaemonId() ?? threadId);
       }
     };
-    run(mentions, draft, () => keepingTask(threadId, here, consult), reject);
+    run(
+      mentions,
+      draft,
+      () => keepingTask(threadId, here, consult),
+      (message) => reject(draft, message),
+    );
+  });
+  return { ask, pending, busy };
+}
+
+export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: SubmitComposition) {
+  const choice = useBotMentions()?.selection?.choice;
+  const { composer } = useAui();
+  const threadId = useActiveThreadId();
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const text = useAuiState((s) => s.composer.text);
+  const reject: Reject = (draft, message) => setFailure({ draft, choice, message, text });
+  const { ask, pending, busy } = useAskBot(bridge, reject, () => setFailure(null));
+
+  const submit: SubmitComposition = (mode) => {
+    if (busy()) return;
+    const draft = bridge?.getBotDraft() ?? null;
+    if (!draft) {
+      const warning = confirmOrdinary(threadId, composerNow(composer).text);
+      return warning ? reject(null, warning) : send(mode);
+    }
+    if (!threadId) return reject(draft, ONLY_A_QUESTION);
+    ask(mode);
   };
-  const current = failure && failure.choice === selected?.choice && (failure.draft || failure.text === text);
+  const current = failure && failure.choice === choice && (failure.draft || failure.text === text);
   return { submit, pending, failure: current ? failure : null };
 }
