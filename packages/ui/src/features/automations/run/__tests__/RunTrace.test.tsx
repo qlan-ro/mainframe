@@ -84,7 +84,7 @@ it('shows the plan and the current step while the agent works', async () => {
   });
   render(<RunTrace runId="run-1" onProgress={onProgress} />);
   expect(await screen.findByRole('img', { name: 'Upcoming' })).toBeInTheDocument();
-  expect(onProgress).toHaveBeenCalledWith({ runId: 'run-1', label: 'running · step 1 of 2' });
+  await waitFor(() => expect(onProgress).toHaveBeenCalledWith({ runId: 'run-1', label: 'running · step 1 of 2' }));
 });
 
 it.each<[string, string, Partial<AutomationTimelineEntry>]>([

@@ -34,6 +34,8 @@ struct Record {
     /// A notification that came while a turn ran: no boundary of the turn it
     /// came in, which goes on through it, but the wake of the turn after.
     queued: Option<Prompt>,
+    /// What a notification the running turn took in said ended.
+    taken_in: Option<NotifiedEnd>,
     /// An assistant record that ended its turn.
     ends_turn: bool,
 }
@@ -42,7 +44,8 @@ struct Record {
 struct Prompt {
     group: String,
     event: Option<String>,
-    end: Option<NotifiedEnd>,
+    /// What it says ended, after what notifications no reply came to said.
+    ends: Vec<NotifiedEnd>,
 }
 
 /// A record's prompt group, and the ends of notifications that came while its
@@ -102,6 +105,8 @@ pub(crate) fn continues_prompt(entry: &Value) -> bool {
 pub(crate) struct PromptGroups {
     records: HashMap<String, Record>,
     unlinked_prompt: Option<Record>,
+    /// What the notifications since the last reply or prompt said ended.
+    unanswered: Vec<NotifiedEnd>,
     /// Loaded-message index of each assistant message and its native uuid.
     tracked: Vec<(usize, String)>,
     launches: Launches,
@@ -133,24 +138,16 @@ impl PromptGroups {
             if entry["isSidechain"] != true {
                 self.unlinked_prompt = None;
             }
-            let event = notification_summary(entry);
-            let session = text_field(entry, "sessionId").unwrap_or(session_id);
-            let notified = event.is_some();
-            let prompt = PromptIdentity::from_entry(entry, notified).map(|identity| Prompt {
-                group: identity.group_key(session),
-                event,
-                end: ends::notified_end(entry),
-            });
-            if notified && turn_running {
-                record.queued = prompt;
-            } else {
-                record.prompt = prompt;
-            }
+            self.observe_prompt(entry, session_id, turn_running, &mut record);
         }
         if kind == Some("result") {
             self.unlinked_prompt = None;
         }
+        if kind == Some("attachment") {
+            record.taken_in = ends::taken_in_end(entry);
+        }
         if kind == Some("assistant") && entry["isSidechain"] != true {
+            self.unanswered.clear();
             // Replies can link directly to the parent of a UUID-less prompt.
             record.prompt = self
                 .unlinked_prompt
@@ -168,6 +165,34 @@ impl PromptGroups {
             self.records.insert(uuid.to_string(), record);
         } else if kind == Some("user") && record.prompt.is_some() && entry["isSidechain"] != true {
             self.unlinked_prompt = Some(record);
+        }
+    }
+
+    /// The prompt a `user` record sends, or the notification it brings.
+    fn observe_prompt(
+        &mut self,
+        entry: &Value,
+        session_id: &str,
+        turn_running: bool,
+        record: &mut Record,
+    ) {
+        let event = notification_summary(entry);
+        let session = text_field(entry, "sessionId").unwrap_or(session_id);
+        let notified = event.is_some();
+        let queued = notified && turn_running;
+        if !notified || queued {
+            self.unanswered.clear();
+        }
+        self.unanswered.extend(ends::notified_end(entry));
+        let prompt = PromptIdentity::from_entry(entry, notified).map(|identity| Prompt {
+            group: identity.group_key(session),
+            event,
+            ends: self.unanswered.clone(),
+        });
+        if queued {
+            record.queued = prompt;
+        } else {
+            record.prompt = prompt;
         }
     }
 
@@ -195,7 +220,7 @@ impl PromptGroups {
             }
             let ended = ends::once_each(
                 group
-                    .end
+                    .ends
                     .iter()
                     .chain(&ended)
                     .filter_map(|end| self.launches.resolve(end)),
@@ -232,7 +257,7 @@ impl PromptGroups {
         visited: &mut HashSet<&'a str>,
         memo: &mut HashMap<(String, bool), Resolved>,
     ) -> Resolved {
-        let mut path: Vec<(&str, bool, Option<NotifiedEnd>)> = Vec::new();
+        let mut path: Vec<(&str, bool, Vec<NotifiedEnd>)> = Vec::new();
         let mut found = loop {
             let Some(current) = cursor else {
                 break (None, Vec::new());
@@ -251,16 +276,17 @@ impl PromptGroups {
             }
             match &record.queued {
                 Some(wake) if ended => break (Some(wake.clone()), Vec::new()),
-                Some(wake) => path.push((current, ended, wake.end.clone())),
-                None => path.push((current, ended, None)),
+                Some(wake) => path.push((current, ended, wake.ends.clone())),
+                None => {
+                    let taken_in = record.taken_in.clone().filter(|_| !ended);
+                    path.push((current, ended, taken_in.into_iter().collect()));
+                }
             }
             ended |= record.ends_turn;
             cursor = record.parent.as_deref();
         };
-        for (node, ended, end) in path.into_iter().rev() {
-            if let Some(end) = end {
-                found.1.insert(0, end);
-            }
+        for (node, ended, ends) in path.into_iter().rev() {
+            found.1.splice(0..0, ends);
             memo.insert((node.to_string(), ended), found.clone());
         }
         found

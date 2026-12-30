@@ -188,6 +188,7 @@ impl ClaudeSession {
             tracing::warn!(session_id = %self.id, task_id = %task_id, "stdin unavailable");
             return Err(AdapterError::NotSpawned(self.id.clone()));
         };
+        self.expect_quiet_stop(&task_id);
         let raw = self
             .control
             .send_awaiting(
@@ -206,7 +207,10 @@ impl ClaudeSession {
             .and_then(Value::as_str)
         {
             Some("success") => Ok(()),
-            _ => Err(super::controls::control_failure(raw.as_ref(), "stop_task")),
+            _ => {
+                self.stop_refused(&task_id);
+                Err(super::controls::control_failure(raw.as_ref(), "stop_task"))
+            }
         }
     }
 }

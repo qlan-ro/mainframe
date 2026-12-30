@@ -37,16 +37,21 @@ pub(crate) fn notification_field<'a>(payload: &'a str, open: &str, close: &str) 
 pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
     let payload = notification_body(entry)?;
     let field = |open, close| notification_field(payload, open, close);
-    Some(
-        field("<summary>", "</summary>")
-            .unwrap_or(match field("<status>", "</status>") {
-                Some("failed") => "Background task failed",
-                Some("stopped" | "cancelled") => "Background task stopped",
-                Some("completed") => "Background task finished",
-                _ => "Background task update",
-            })
-            .to_string(),
-    )
+    Some(summary_or_status(
+        field("<summary>", "</summary>"),
+        field("<status>", "</status>"),
+    ))
+}
+
+pub(crate) fn summary_or_status(summary: Option<&str>, status: Option<&str>) -> String {
+    summary
+        .unwrap_or(match status {
+            Some("failed") => "Background task failed",
+            Some("stopped" | "cancelled") => "Background task stopped",
+            Some("completed") => "Background task finished",
+            _ => "Background task update",
+        })
+        .to_string()
 }
 
 /// A notification's end, before its launch is known.
@@ -61,20 +66,46 @@ pub(crate) struct NotifiedEnd {
 /// end (a progress update) says nothing ended.
 pub(crate) fn notified_end(entry: &Value) -> Option<NotifiedEnd> {
     let payload = notification_body(entry)?;
-    let field = |open, close| notification_field(payload, open, close).map(str::to_string);
-    let status = field("<status>", "</status>").and_then(|word| {
-        matches!(
-            word.as_str(),
-            "completed" | "failed" | "stopped" | "cancelled" | "killed"
-        )
-        .then(|| CompletionStatus::parse(&word))
-        .flatten()
-    })?;
-    let (call, task) = (
+    let field = |open, close| notification_field(payload, open, close);
+    end_of(
         field("<tool-use-id>", "</tool-use-id>"),
         field("<task-id>", "</task-id>"),
-    );
-    (call.is_some() || task.is_some()).then_some(NotifiedEnd { call, task, status })
+        field("<status>", "</status>"),
+    )
+}
+
+/// [`notified_end`] of a notification a running turn took in, which the CLI
+/// stores as an attachment.
+pub(crate) fn taken_in_end(entry: &Value) -> Option<NotifiedEnd> {
+    let attachment = entry.get("attachment")?;
+    (text_field(attachment, "commandMode") == Some("task-notification"))
+        .then(|| serde_json::json!({"message": {"content": attachment["prompt"]}}))
+        .and_then(|notification| notified_end(&notification))
+}
+
+/// [`notified_end`] of the CLI's `system/task_notification`.
+pub(crate) fn system_end(event: &Value) -> Option<NotifiedEnd> {
+    end_of(
+        text_field(event, "tool_use_id"),
+        text_field(event, "task_id"),
+        text_field(event, "status"),
+    )
+}
+
+fn end_of(call: Option<&str>, task: Option<&str>, status: Option<&str>) -> Option<NotifiedEnd> {
+    let status = status
+        .filter(|word| {
+            matches!(
+                *word,
+                "completed" | "failed" | "stopped" | "cancelled" | "killed"
+            )
+        })
+        .and_then(CompletionStatus::parse)?;
+    (call.is_some() || task.is_some()).then(|| NotifiedEnd {
+        call: call.map(str::to_string),
+        task: task.map(str::to_string),
+        status,
+    })
 }
 
 /// What a background launch's work is and what its row calls it.

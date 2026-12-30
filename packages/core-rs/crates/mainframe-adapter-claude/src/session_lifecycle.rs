@@ -67,6 +67,7 @@ impl ClaudeSession {
         self.send_control(stdin.as_ref(), &json!({ "subtype": "interrupt" }));
         let stopping = self.tasks_to_stop(with_background);
         for task_id in &stopping {
+            self.expect_quiet_stop(task_id);
             self.send_control(
                 stdin.as_ref(),
                 &json!({ "subtype": "stop_task", "task_id": task_id }),
