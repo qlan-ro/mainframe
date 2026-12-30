@@ -3,6 +3,7 @@ use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::sync::LockExt as _;
 use std::sync::{Arc, Mutex};
 
+use mainframe_adapter_api::AdapterSession;
 use mainframe_types::chat::Chat;
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::http_status::NotFound;
@@ -10,7 +11,7 @@ use tracing::warn;
 
 use crate::chat_cwd::chat_cwd;
 use crate::no_persistence;
-use crate::types::ActiveChat;
+use crate::types::{ActiveChat, running_session};
 
 use super::{ChatLifecycleManager, LifecycleError};
 
@@ -66,22 +67,13 @@ impl ChatLifecycleManager {
         // A start is a use, whether or not it ends up spawning.
         self.touch(chat_id);
         let notify = loop {
-            if let Some(cell) = self.get_active(chat_id) {
-                let (spawned, process) = {
-                    let guard = cell.lock_recover();
-                    let spawned = guard.session.as_ref().is_some_and(|s| s.is_spawned());
-                    let process = guard.session.as_ref().and_then(|s| s.get_process_info());
-                    (spawned, process)
-                };
-                if spawned {
-                    if !opening && let Some(process) = process {
-                        self.shared.emit(DaemonEvent::ProcessStarted {
-                            chat_id: chat_id.to_string(),
-                            process,
-                        });
-                    }
-                    return Ok(());
+            if let Some(cell) = self.get_active(chat_id)
+                && let Some(session) = running_session(&cell)
+            {
+                if !opening {
+                    self.announce_running(chat_id, session.as_ref());
                 }
+                return Ok(());
             }
             match self.claim_start(chat_id).await {
                 super::StartSlot::Claimed(claim) => break claim,
@@ -206,6 +198,15 @@ impl ChatLifecycleManager {
         Ok(())
     }
 
+    fn announce_running(&self, chat_id: &str, session: &dyn AdapterSession) {
+        if let Some(process) = session.get_process_info() {
+            self.shared.emit(DaemonEvent::ProcessStarted {
+                chat_id: chat_id.to_string(),
+                process,
+            });
+        }
+    }
+
     async fn do_start_chat(&self, chat_id: &str, opening: bool) -> Result<(), LifecycleError> {
         self.load_chat_for_start(chat_id).await?;
 
@@ -213,24 +214,12 @@ impl ChatLifecycleManager {
             .get_active(chat_id)
             .ok_or_else(|| LifecycleError::NotLoaded(chat_id.to_string()))?;
 
-        let (spawned, process, mut chat) = {
-            let guard = cell.lock_recover();
-            (
-                guard.session.as_ref().is_some_and(|s| s.is_spawned()),
-                guard.session.as_ref().and_then(|s| s.get_process_info()),
-                guard.chat.clone(),
-            )
-        };
-        if spawned {
-            if let Some(process) = process {
-                self.shared.emit(DaemonEvent::ProcessStarted {
-                    chat_id: chat_id.to_string(),
-                    process,
-                });
-            }
+        if let Some(session) = running_session(&cell) {
+            self.announce_running(chat_id, session.as_ref());
             return Ok(());
         }
 
+        let mut chat = cell.lock_recover().chat.clone();
         self.bind_start_directory(&cell, &mut chat).await?;
         let project_path = self.shared.deps.chat_project_path(&chat);
         // Clear a dead resume target (and stamp the loss) before it is read

@@ -50,13 +50,7 @@ impl ChatManager {
 
     pub fn is_chat_running(&self, chat_id: &str) -> bool {
         self.get_active(chat_id)
-            .map(|c| {
-                c.lock_recover()
-                    .session
-                    .as_ref()
-                    .is_some_and(|s| s.is_spawned())
-            })
-            .unwrap_or(false)
+            .is_some_and(|cell| crate::types::running_session(&cell).is_some())
     }
 
     pub fn get_session_for_chat(&self, chat_id: &str) -> Option<Arc<dyn AdapterSession>> {

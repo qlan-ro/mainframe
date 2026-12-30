@@ -43,6 +43,7 @@ impl IdleTestSession {
             during_steer: Mutex::new(None),
             interrupt_failure: Mutex::new(None),
             context_report: Mutex::new(None),
+            lock_probe: Default::default(),
         }
     }
 }
