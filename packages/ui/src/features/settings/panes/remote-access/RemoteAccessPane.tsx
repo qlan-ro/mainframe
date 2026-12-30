@@ -1,40 +1,28 @@
 import { SearchItem } from '../shared/SearchItem';
-import { useCallback, useState } from 'react';
 import { SettingsSection } from '../shared/SettingsSection';
 import { ActivePortTunnelsSection } from './ActivePortTunnelsSection';
-import { DevicesSection } from './DevicesSection';
+import { DevicesSection, useDevices } from './DevicesSection';
 import { KeepAwake } from './KeepAwake';
 import { PairingSection } from './PairingSection';
 import { TunnelControl } from './TunnelControl';
-import { useTunnelStatus, type UseTunnelStatusResult } from './use-tunnel-status';
+import { usePairing } from './use-pairing';
+import { useTunnelStatus } from './use-tunnel-status';
 
 interface RemoteAccessPaneProps {
   port: number;
 }
 
-/** Why a device cannot be paired now, or null when it can: it reaches the daemon only through a
- *  working tunnel. */
-function pairingOffReason({ loading, loadFailed, state }: UseTunnelStatusResult): string | null {
-  if (loading) return 'Checking the tunnel…';
-  if (loadFailed) return 'Pairing is off because the tunnel couldn’t be loaded.';
-  switch (state) {
-    case 'ready':
-      return null;
-    case 'starting':
-    case 'verifying':
-      return 'You can pair a device when the tunnel is ready.';
-    case 'unreachable':
-      return 'Pairing is off until the tunnel address can be reached.';
-    case 'idle':
-    case 'error':
-      return 'Start a tunnel to pair a device.';
-  }
-}
-
 export function RemoteAccessPane({ port }: RemoteAccessPaneProps): React.ReactElement {
-  const [revision, setRevision] = useState(0);
-  const paired = useCallback(() => setRevision((n) => n + 1), []);
   const tunnel = useTunnelStatus(port);
+  const devices = useDevices(port);
+  const pairing = usePairing(port, tunnel, devices.load);
+  // An unread list may hold devices, so the switch stays reachable.
+  const known = devices.devices !== null || devices.loadFailed;
+  const offerSwitch = tunnel.kept || devices.loadFailed || !!devices.devices?.length;
+  const pair = <PairingSection key="pair" tunnel={tunnel} pairing={pairing} />;
+  const control = (
+    <TunnelControl key="tunnel" tunnel={tunnel} port={port} offerSwitch={known || tunnel.kept ? offerSwitch : null} />
+  );
 
   return (
     <div data-testid="settings-pane-remote-access">
@@ -42,19 +30,12 @@ export function RemoteAccessPane({ port }: RemoteAccessPaneProps): React.ReactEl
         title="Connection"
         description="Use Mainframe from your phone. Paired devices reach this worker through a Cloudflare tunnel."
       >
-        <TunnelControl tunnel={tunnel} port={port} />
+        {known && !offerSwitch ? [pair, control] : [control, pair]}
         <KeepAwake />
       </SettingsSection>
       <SettingsSection title="Devices">
-        <PairingSection
-          key={tunnel.url ?? 'off'}
-          address={tunnel.url}
-          onPaired={paired}
-          port={port}
-          offReason={pairingOffReason(tunnel)}
-        />
         <SearchItem words="Paired devices">
-          <DevicesSection key={revision} port={port} />
+          <DevicesSection {...devices} />
         </SearchItem>
       </SettingsSection>
       <SearchItem words="Active port tunnels">

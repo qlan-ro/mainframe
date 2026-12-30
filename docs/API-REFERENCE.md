@@ -665,10 +665,10 @@ tunnel, kept in its own file).
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/tunnel/status` | Whether the daemon's cloudflared tunnel is running, and its verified URL | — | `{ running, url, verified }` |
+| `GET /api/tunnel/status` | Whether the daemon's cloudflared tunnel is running, and its verified URL | — | `{ running, url, verified, pairing }`: `pairing` is true while the tunnel belongs to an open pairing |
 | `GET /api/tunnel/config` | Whether a tunnel token is configured, and the last known URL | — | `{ hasToken, url }` |
-| `POST /api/tunnel/start` | Start the daemon tunnel | Optional `{ token, url }` | `{ url, saved, saveError? }`: `saved: false` when the tunnel runs but its config was not persisted |
-| `POST /api/tunnel/stop` | Stop the daemon tunnel | Optional `{ clearConfig }` | `{ saved, saveError? }`; the disabled flag and, with `clearConfig`, the cleared credentials are one atomic write; 500 when `clearConfig` is set and that write fails (the tunnel is already stopped, and the saved config is unchanged) |
+| `POST /api/tunnel/start` | Start the daemon tunnel | Optional `{ token, url, pairing }`; with `pairing` nothing is saved, and the tunnel closes when nobody pairs or renews the code for six minutes | `{ url, saved, saveError? }`: `saved: false` when the tunnel runs but its config was not persisted |
+| `POST /api/tunnel/stop` | Stop the daemon tunnel | Optional `{ clearConfig, pairing }`; `pairing` closes only a tunnel that a pairing opened | `{ saved, saveError? }`; the disabled flag and, with `clearConfig`, the cleared credentials are one atomic write; 500 when `clearConfig` is set and that write fails (the tunnel is already stopped, and the saved config is unchanged) |
 | `GET /api/tunnel/ports` | List active per-port quick tunnels | — | `{ tunnels: [{ port, url, state, scheme, dnsVerified }], daemonPort, httpsOrigins: true }`; `dnsVerified` is `false` after a timed-out DNS check, `null` while starting |
 | `POST /api/tunnel/ports/start` | Start (or join) a quick tunnel for a local port | `{ port, chatId, consumerId?, scheme? }`: `scheme` is `http` (default) or `https`; a `consumerId` holds the tunnel until released, none pins it until a stop | `{ url, port, scheme }`; 409 when the port is already tunnelled over the other scheme; 422 when an `https` dev server's certificate is not trusted by the daemon's machine (checked before launch; cloudflared keeps verifying it); 429 when the tunnel already has 256 holders |
 | `POST /api/tunnel/ports/stop` | Stop a quick tunnel for every consumer | `{ port }` | `ok_empty` |

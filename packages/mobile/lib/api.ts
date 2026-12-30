@@ -2,6 +2,7 @@ import type { GeneralConfigPatch, LaunchConfiguration, SwitchProviderBody } from
 import type { UploadAttachmentItem } from '@qlan-ro/mainframe-client-core/api/attachments';
 import { createAutomationsApi } from '@qlan-ro/mainframe-client-core/api/automations';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
+import { createCredentialsApi } from '@qlan-ro/mainframe-client-core/api/credentials';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
 import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
 import { createSettingsApi } from '@qlan-ro/mainframe-client-core/api/settings';
@@ -95,6 +96,13 @@ export const getChatSegments = (chatId: string) =>
 
 export const switchChatProvider = (chatId: string, body: SwitchProviderBody) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).switchChatProvider(0, chatId, body));
+
+export const getEnvKeys = (chatId: string) => withDaemon((http) => createCredentialsApi(http).envKeys(chatId));
+
+export const fillEnvKey = (id: string, value: string) =>
+  withDaemon((http) => createCredentialsApi(http).fillEnvKey(id, value));
+
+export const skipEnvKey = (id: string) => withDaemon((http) => createCredentialsApi(http).skipEnvKey(id));
 
 export const continueChat = (chatId: string, adapterId?: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).continueChat(0, chatId, adapterId));

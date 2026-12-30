@@ -1885,7 +1885,8 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2347) minus e2e ref
 
 - `pairing-address-copy`
 - `pairing-code-copy`
-- `pairing-regenerate-code`
+- `pairing-cancel`
+- `pairing-code`
 
 ## pasted (3)
 

@@ -8,13 +8,7 @@ import { requestConfirm } from '@/lib/confirm-bridge';
 import { getDevices, removeDevice } from '../../../../lib/api/remote-access';
 import type { Device } from '@qlan-ro/mainframe-types';
 
-interface DevicesSectionProps {
-  port: number;
-}
-
-export function DevicesSection({ port }: DevicesSectionProps): React.ReactElement {
-  const { devices, loadFailed, load, remove } = useDevices(port);
-
+export function DevicesSection({ devices, loadFailed, load, remove }: ReturnType<typeof useDevices>) {
   return (
     <div data-testid="settings-remote-access-devices-section">
       {loadFailed ? (
@@ -43,7 +37,7 @@ export function DevicesSection({ port }: DevicesSectionProps): React.ReactElemen
   );
 }
 
-function useDevices(port: number) {
+export function useDevices(port: number) {
   /** null until the daemon first answers. */
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);

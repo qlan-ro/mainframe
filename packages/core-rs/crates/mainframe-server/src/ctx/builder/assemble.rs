@@ -46,6 +46,11 @@ fn services_ctx(
     }
 }
 
+fn with_command_env(chats: Arc<ChatManager>, core: &CoreCtx) -> Arc<ChatManager> {
+    (chats.worktree_setups()).run_with(command_env(&core.resolved_path));
+    chats
+}
+
 impl AppCtxBuilder {
     pub(super) fn assemble(self) -> Result<AppCtx, BuildError> {
         let services = required!(self, services);
@@ -67,8 +72,7 @@ impl AppCtxBuilder {
             personal_worker: self.personal_worker.unwrap_or_else(from_env),
         };
         let credentials = required!(self, credentials);
-        let chat_manager = required!(self, chat_manager);
-        (chat_manager.worktree_setups()).run_with(command_env(&core.resolved_path));
+        let chat_manager = with_command_env(required!(self, chat_manager), &core);
         Ok(AppCtx {
             services: services_ctx(
                 &core,
@@ -82,6 +86,7 @@ impl AppCtxBuilder {
             infra: InfraCtx {
                 tunnel_boot: Default::default(),
                 tunnel_decided: Default::default(),
+                pairing_tunnel: Default::default(),
                 tunnel_manager: required!(self, tunnel_manager),
                 port_tunnels: required!(self, port_tunnels),
                 launch_registry: required!(self, launch_registry),

@@ -211,6 +211,7 @@ fn credential_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::automation_admin::router())
         .merge(routes::automation_credentials_github::router())
         .merge(routes::credentials::router())
+        .merge(routes::env_keys::router())
 }
 
 fn http_routes() -> Router<Arc<AppCtx>> {

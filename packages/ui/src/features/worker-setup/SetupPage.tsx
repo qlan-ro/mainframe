@@ -1,8 +1,9 @@
+import { useEffect } from 'react';
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useWorkerProviders } from '../daemon/use-worker-providers';
-import { WorkerProviderRow } from '../daemon/WorkerProviderRow';
+import { CheckAgain, WorkerProviderRow } from '../daemon/WorkerProviderRow';
 import { WorkerSignInPanel } from '../daemon/WorkerSignInPanel';
 import { acceptSignIn, continueWithout, runSetup, type SetupRun } from './run-setup';
 import { setupName, type WorkerSetup } from './setups';
@@ -25,11 +26,15 @@ function SigningIn({ setup, run, close }: Omit<Props, 'edit'>) {
     (p) => state.statuses[p]?.installed && state.statuses[p].account !== 'signed-out',
   );
   const later = setup.providers.filter((p) => !ready.includes(p));
+  const all = setup.providers.every((p) => state.statuses[p]?.account === 'signed-in');
+  useEffect(() => {
+    if (all) acceptSignIn(setup.id, setup.providers);
+  }, [all, setup]);
   const detail = (
     <div className="grid min-w-0 gap-3">
       <div className="flex min-w-0 flex-col divide-y">
         {setup.providers.map((p) => (
-          <WorkerProviderRow key={p} provider={p} state={state} fixed />
+          <WorkerProviderRow key={p} provider={p} state={state} />
         ))}
       </div>
       <WorkerSignInPanel state={state} label={setupName(setup)} />
@@ -40,12 +45,13 @@ function SigningIn({ setup, run, close }: Omit<Props, 'edit'>) {
     <>
       <StepList setup={setup} run={run} detail={detail} />
       <DialogFooter>
+        <CheckAgain state={state} providers={setup.providers} />
         <Button type="button" variant="outline" onClick={close}>
           Finish later
         </Button>
         <Button
           type="button"
-          disabled={state.checking || state.installing !== null || !!state.signIn}
+          disabled={state.checking || state.installing !== null || state.signIn?.exited === false}
           disabledReason={ready.length ? undefined : 'Sign in to a provider first'}
           onClick={() => acceptSignIn(setup.id, ready)}
           data-testid="worker-setup-signed-in"

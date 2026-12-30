@@ -48,6 +48,55 @@ async fn exclude_worktree_dir(project_path: &str, dir_name: &str) -> Result<(), 
     Ok(())
 }
 
+/// How `keep_out_of_git` left a file.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Kept {
+    Out,
+    /// Git has the file already, and no ignore rule changes that.
+    Tracked,
+    NoRepository,
+}
+
+/// Has git ignore `<folder>/<name>`, by the local list when no rule does yet.
+/// An error means that git would still take the file.
+pub async fn keep_out_of_git(folder: &str, name: &str) -> Result<Kept, WorktreeError> {
+    let git = |args: Vec<String>| async move {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        run_worktree_git(&args, folder, GitTimeout::Default).await
+    };
+    let owned = |args: &[&str]| args.iter().map(ToString::to_string).collect::<Vec<_>>();
+    if !in_repository(folder) {
+        return Ok(Kept::NoRepository);
+    }
+    if !git(owned(&["ls-files", "-z", "--", name]))
+        .await?
+        .is_empty()
+    {
+        return Ok(Kept::Tracked);
+    }
+    let ignored = owned(&["check-ignore", "-q", "--", name]);
+    // expected: git exits 1 for a path it does not ignore
+    if git(ignored.clone()).await.is_ok() {
+        return Ok(Kept::Out);
+    }
+    let prefix = git(owned(&["rev-parse", "--show-prefix"])).await?;
+    let file = git(owned(&["rev-parse", "--git-path", "info/exclude"])).await?;
+    let pattern = format!("/{}{name}", escape_pattern(prefix.trim_end_matches('\n')));
+    let file = Path::new(folder).join(file.trim_end_matches('\n'));
+    append_line(&file, &pattern).await?;
+    // A rule like `!.env*` in the project wins over the local list.
+    git(ignored).await?;
+    Ok(Kept::Out)
+}
+
+/// By the folder itself: a git that fails must not read as "no repository".
+#[must_use]
+pub fn in_repository(folder: &str) -> bool {
+    Path::new(folder)
+        .ancestors()
+        .any(|dir| dir.join(".git").symlink_metadata().is_ok())
+}
+
 fn escape_pattern(path: &str) -> String {
     let mut escaped = String::with_capacity(path.len());
     for c in path.chars() {

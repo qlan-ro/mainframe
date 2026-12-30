@@ -127,7 +127,7 @@ function AddressFields({ form, verify: handleVerify }: { form: Form; verify: () 
         <Server size={16} color={t.text4} />
       </View>
       <Text className="pt-2 text-mv-13 text-mv-text-3">
-        Copy the address from Remote access in the worker’s settings.
+        In the worker’s settings, open Connections and press Pair….
       </Text>
       <PairError testID={`${testID}-error`} error={error} />
       <View className="mt-5">

@@ -19,11 +19,11 @@ ACP defines stdio as its transport and lets implementations add their own. Mainf
 
 On the daemon's machine, connect to `ws://127.0.0.1:31415/acp/claude` with no token. The daemon trusts loopback callers.
 
-From another machine, you reach the daemon through its Cloudflare tunnel, which you turn on in **Settings → Remote Access** (see [Cloudflare tunnel](./cloudflare-tunnel.md)). A caller that comes through the tunnel needs a paired device token, sent as `?token=` on the upgrade URL. Without a valid token the upgrade gets `401`. An unknown profile gets `404`, checked after the token.
+From another machine, you reach the daemon through its Cloudflare tunnel, which you turn on in **Settings → Connections** (see [Cloudflare tunnel](./cloudflare-tunnel.md)). A caller that comes through the tunnel needs a paired device token, sent as `?token=` on the upgrade URL. Without a valid token the upgrade gets `401`. An unknown profile gets `404`, checked after the token.
 
 To get a token:
 
-1. On the daemon's machine, open **Settings → Remote Access → Generate Pairing Code** in the app, or run `mainframe pair` with a standalone daemon. The six-character code works for five minutes.
+1. On the daemon's machine, open **Settings → Connections → Pair…** in the app, or run `mainframe pair` with a standalone daemon. The six-character code works for five minutes.
 2. On the client machine, exchange the code for a token at `POST /api/auth/confirm`, the one pairing route that needs no token. This writes the token to a file only you can read and prints nothing but an error:
 
    ```sh
@@ -42,7 +42,7 @@ To get a token:
      --url wss://<tunnel-host>/acp/claude --cwd /home/me/projects/demo
    ```
 
-The token is a credential for the whole daemon, not just ACP. Remove the device under **Settings → Remote Access → Paired Devices** to revoke it.
+The token is a credential for the whole daemon, not just ACP. Remove the device under **Settings → Connections → Devices** to revoke it.
 
 ## Run it
 

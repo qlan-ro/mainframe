@@ -13,7 +13,7 @@ import { mfToast } from '@/lib/toast';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useWorkerProviders, type WorkerProvidersState } from './use-worker-providers';
 import { PROVIDERS } from './worker-providers';
-import { WorkerProviderRow } from './WorkerProviderRow';
+import { CheckAgain, WorkerProviderRow } from './WorkerProviderRow';
 import { WorkerSignInPanel } from './WorkerSignInPanel';
 
 interface Props {
@@ -22,7 +22,7 @@ interface Props {
 }
 
 function Footer({ state, close }: { state: WorkerProvidersState; close: () => void }) {
-  const ready = PROVIDERS.some((p) => state.selected[p] && state.statuses[p]?.account === 'signed-in');
+  const ready = PROVIDERS.some((p) => state.statuses[p]?.account === 'signed-in');
   const busy = state.installing !== null;
   function leave() {
     if (!ready) mfToast.info('Finish provider setup later from Account and workers.');
@@ -30,23 +30,14 @@ function Footer({ state, close }: { state: WorkerProvidersState; close: () => vo
   }
   return (
     <DialogFooter>
-      <Button
-        className="mr-auto"
-        variant="outline"
-        data-testid="worker-providers-refresh"
-        disabledReason={busy ? 'Wait for the install to finish' : undefined}
-        busy={state.checking}
-        onClick={() => void state.refresh()}
-      >
-        Check again
-      </Button>
+      <CheckAgain state={state} providers={PROVIDERS} />
       <Button
         data-testid="worker-providers-done"
         variant={ready ? 'default' : 'outline'}
         disabledReason={busy ? 'Wait for the install to finish' : undefined}
         onClick={leave}
       >
-        {ready ? 'Done' : 'Skip for now'}
+        Done
       </Button>
     </DialogFooter>
   );
@@ -65,9 +56,7 @@ export function WorkerProvidersDialog({ worker, close }: Props) {
       <DialogContent showCloseButton={false} data-testid="worker-providers-dialog">
         <DialogHeader>
           <DialogTitle fade>AI providers on {workerInSentence(worker.label)}</DialogTitle>
-          <DialogDescription>
-            Choose the providers this worker runs. Each one uses its own account, signed in on the worker.
-          </DialogDescription>
+          <DialogDescription>Each provider uses its own account, signed in on the worker.</DialogDescription>
         </DialogHeader>
         <div className="flex min-w-0 flex-col divide-y">
           {PROVIDERS.map((p) => (

@@ -1,0 +1,142 @@
+//! Keys a program reads from its environment. An agent asks for one by name,
+//! the person types it, and it goes into the session's `.env.local`. Here are
+//! only the names that wait. They live in memory: after a restart the agent
+//! asks again.
+
+use std::collections::HashSet;
+use std::sync::Mutex;
+
+use mainframe_chat::chat_cwd::chat_cwd;
+use mainframe_services::workspace::env_file::{EnvFileError, fill_in};
+use mainframe_types::sync::LockExt as _;
+use serde::Serialize;
+
+use super::{CredentialFailure, CredentialService};
+
+const MAX_PER_CHAT: usize = 5;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvKeyRequest {
+    pub id: String,
+    pub chat_id: String,
+    pub name: String,
+    /// The folder belongs to a repository, which will ignore the file.
+    pub git: bool,
+}
+
+#[derive(Default)]
+pub(super) struct EnvKeys(Mutex<Vec<EnvKeyRequest>>);
+
+impl EnvKeys {
+    pub(super) fn chats(&self) -> HashSet<String> {
+        let waiting = self.0.lock_recover();
+        waiting.iter().map(|one| one.chat_id.clone()).collect()
+    }
+
+    /// Whether any of `ids` waited.
+    pub(super) fn withdraw(&self, ids: &[String]) -> bool {
+        let mut waiting = self.0.lock_recover();
+        let before = waiting.len();
+        waiting.retain(|one| !ids.contains(&one.id));
+        waiting.len() != before
+    }
+
+    pub(super) fn of_chat(&self, chat_id: &str) -> Vec<EnvKeyRequest> {
+        let waiting = self.0.lock_recover();
+        let of_chat = waiting.iter().filter(|one| one.chat_id == chat_id);
+        of_chat.cloned().collect()
+    }
+
+    fn take(&self, id: &str) -> Option<EnvKeyRequest> {
+        let mut waiting = self.0.lock_recover();
+        let at = waiting.iter().position(|one| one.id == id)?;
+        Some(waiting.remove(at))
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum EnvKeyFailure {
+    #[error("The agent no longer waits for this key.")]
+    NotFound,
+    #[error(transparent)]
+    File(#[from] EnvFileError),
+    #[error(transparent)]
+    Store(#[from] CredentialFailure),
+}
+
+impl CredentialService {
+    /// The folder the chat's session works in, read from what is stored.
+    async fn folder_of(&self, chat_id: &str) -> Result<Option<String>, CredentialFailure> {
+        let id = chat_id.to_string();
+        self.query(move |db| {
+            let Some(chat) = db.chats.get(&id)? else {
+                return Ok(None);
+            };
+            let project = db.projects.get(&chat.project_id)?;
+            Ok(chat_cwd(&chat, project.map(|project| project.path)))
+        })
+        .await
+    }
+
+    /// Asks once per name while it waits.
+    pub(crate) async fn ask_env_key(
+        &self,
+        chat_id: &str,
+        name: &str,
+    ) -> Result<(), CredentialFailure> {
+        let folder = self.folder_of(chat_id).await?;
+        let folder = folder.ok_or(CredentialFailure::InvalidGrant("no such chat"))?;
+        let git = mainframe_services::workspace::in_repository(&folder);
+        {
+            let mut waiting = self.env_keys.0.lock_recover();
+            let of_chat = waiting.iter().filter(|one| one.chat_id == chat_id);
+            if of_chat.clone().any(|one| one.name == name) {
+                return Ok(());
+            }
+            if of_chat.count() >= MAX_PER_CHAT {
+                return Err(CredentialFailure::TooManyRequests);
+            }
+            waiting.push(EnvKeyRequest {
+                id: nanoid::nanoid!(),
+                chat_id: chat_id.to_string(),
+                name: name.to_string(),
+                git,
+            });
+        }
+        if let Some(attention) = self.attention.get() {
+            attention.needs_key(chat_id, name);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn env_keys(&self, chat_id: &str) -> Vec<EnvKeyRequest> {
+        self.env_keys.of_chat(chat_id)
+    }
+
+    /// Writes the key, or goes on without it for `None`. A key that could not
+    /// be written is asked for still.
+    pub(crate) async fn answer_env_key(
+        &self,
+        id: &str,
+        value: Option<&str>,
+    ) -> Result<EnvKeyRequest, EnvKeyFailure> {
+        let request = self.env_keys.take(id).ok_or(EnvKeyFailure::NotFound)?;
+        if let Some(value) = value {
+            let folder = self.folder_of(&request.chat_id).await;
+            let written = match folder {
+                Ok(Some(folder)) => fill_in(&folder, &request.name, value)
+                    .await
+                    .map_err(Into::into),
+                Ok(None) => Err(EnvKeyFailure::NotFound),
+                Err(error) => Err(error.into()),
+            };
+            if let Err(error) = written {
+                self.env_keys.0.lock_recover().insert(0, request);
+                return Err(error);
+            }
+        }
+        self.settled(Some(&request.chat_id));
+        Ok(request)
+    }
+}

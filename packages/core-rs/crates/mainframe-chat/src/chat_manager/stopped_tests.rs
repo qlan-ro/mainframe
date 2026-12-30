@@ -171,3 +171,24 @@ async fn a_signed_out_chat_says_so_and_goes_on_when_asked() {
     assert!(sent(&session)[1].contains("after=\"sign-in\""));
     assert_eq!(stop(&manager), None);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replaced_key_is_tried_once_and_only_by_an_idle_chat() {
+    let (manager, _, session) = fixture(claude()).await;
+    manager
+        .retry_replaced_key("c", "The \"old\" key")
+        .await
+        .unwrap();
+    let [text] = &sent(&session)[..] else {
+        panic!("one message")
+    };
+    assert!(text.contains("after=\"key\"") && text.contains("key=\"The &quot;old&quot; key\""));
+    assert!(
+        continuation_words(text)
+            .unwrap()
+            .contains("“The \"old\" key”")
+    );
+
+    manager.retry_replaced_key("c", "Postbox").await.unwrap();
+    assert_eq!(sent(&session).len(), 1, "it works on the first");
+}

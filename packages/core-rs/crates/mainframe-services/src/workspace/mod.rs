@@ -7,6 +7,7 @@ mod changed_copies;
 mod commit_log;
 mod default_branch;
 mod disk_space;
+pub mod env_file;
 mod git_exclude;
 mod ignored;
 mod kept_files;
@@ -24,7 +25,7 @@ pub use default_branch::{
     BranchWork, DefaultBranch, LooseCommit, branch_work, default_branch, refresh_default_branch,
 };
 pub use disk_space::{FolderSpace, folder_space, free_space};
-pub use git_exclude::hide_worktree_dir;
+pub use git_exclude::{hide_worktree_dir, in_repository};
 pub use ignored::{
     CopyFailure, INCLUDE_FILE, copy_ignored, default_copies, folder_in_repository, ignored_files,
     keep_ignored,
