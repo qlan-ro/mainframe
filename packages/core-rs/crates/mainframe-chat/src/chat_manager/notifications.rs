@@ -134,8 +134,7 @@ impl super::ChatManager {
             .when_notification_enabled(gate, move || shared.deps.send_push(push));
     }
 
-    /// Tells the user that the chat's agent waits for a stored credential, also
-    /// with a banner on the computer: only Mainframe on a Mac can approve it.
+    /// Tells the user that the chat's agent waits for a stored credential.
     pub fn announce_credential_request(&self, chat_id: &str) {
         self.announce_key(
             chat_id,
@@ -152,21 +151,27 @@ impl super::ChatManager {
         self.announce_key(chat_id, "env_key_request", "Key needed", body);
     }
 
+    /// The clients tell of a wait in a session they list. An automation's chat is
+    /// in no list, so it gets an event of its own.
     fn announce_key(&self, chat_id: &str, tool: &'static str, title: &'static str, body: String) {
         self.emit_chat_updated(chat_id);
+        let unlisted =
+            (self.get_chat(chat_id)).is_some_and(|chat| chat.automation_run_id.is_some());
         let (shared, chat_id) = (self.shared.clone(), chat_id.to_string());
         let gate = NotificationGate::Permission(tool.into());
         let still_waiting = self.shared.still_waiting(&chat_id, |shared, chat_id| {
             shared.credential_chats().contains(chat_id)
         });
         self.shared.when_notification_enabled(gate, move || {
-            shared.emit(DaemonEvent::ChatNotification {
-                chat_id: chat_id.clone(),
-                title: title.into(),
-                body: body.clone(),
-                level: ChatNotificationLevel::Success,
-                kind: Some(ChatNotificationKind::AttentionRequest),
-            });
+            if unlisted {
+                shared.emit(DaemonEvent::ChatNotification {
+                    chat_id: chat_id.clone(),
+                    title: title.into(),
+                    body: body.clone(),
+                    level: ChatNotificationLevel::Success,
+                    kind: Some(ChatNotificationKind::AttentionRequest),
+                });
+            }
             let push = crate::event_handler::PushOut {
                 chat_id,
                 title: title.into(),
@@ -185,6 +190,8 @@ impl super::ChatManager {
 
 #[cfg(test)]
 mod tests {
+    use super::super::idle_compaction_tests::fixture;
+    use super::super::idle_test_session::IdleTestSession;
     use super::*;
     #[test]
     fn notification_callbacks_do_not_read_settings() {
@@ -204,5 +211,19 @@ mod tests {
             0
         );
         assert!(deps.store.updates.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_key_wait_is_announced_apart_only_in_a_chat_no_list_shows() {
+        for (run, announced) in [(None, 0), (Some("run"), 1)] {
+            let (manager, deps, _) = fixture(IdleTestSession::new()).await;
+            let cell = manager.shared.active("c").unwrap();
+            cell.lock_recover().chat.automation_run_id = run.map(str::to_owned);
+            *deps.push.permission.lock_recover() = true;
+            manager.announce_credential_request("c");
+            let told = |event: &DaemonEvent| matches!(event, DaemonEvent::ChatNotification { .. });
+            assert_eq!(deps.events().iter().filter(|e| told(e)).count(), announced);
+            assert_eq!(deps.push.pushes().len(), 1);
+        }
     }
 }
