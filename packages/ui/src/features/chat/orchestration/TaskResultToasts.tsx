@@ -158,11 +158,12 @@ export function TaskResultToasts({ port }: { port: number }) {
       if (notify && (!child.custom.parentChatId || !visible.has(child.custom.parentChatId))) continue;
       seen.finished.add(task.taskId);
       if (!notify) continue;
+      if (task.status === 'completed') continue;
       if (task.status === 'cancelled' && wasStoppedHere(delegatedStopKey(child.custom.parentChatId, task.taskId)))
         continue;
       mfToast({
         id: `task-result-${port}-${task.taskId}`,
-        type: task.status === 'completed' ? 'success' : 'warning',
+        type: 'warning',
         title: child.title ?? 'Delegated task',
         description: outcome(task.status),
         chatId,

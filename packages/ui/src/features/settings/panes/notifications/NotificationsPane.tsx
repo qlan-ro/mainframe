@@ -35,7 +35,7 @@ function AppOnlyNotifications({ port }: { port: number }) {
     <SettingGroup title="Only in Mainframe">
       <ToggleRow
         label="Delegated chat results"
-        description="Show a toast when a delegated chat finishes, fails or stops. Delivery problems still appear."
+        description="Show a toast when a delegated chat fails or stops. Delivery problems still appear."
         checked={delegatedChatResults}
         onChange={setDelegatedChatResults}
         testId="settings-notify-delegated-chat-results-toggle"
