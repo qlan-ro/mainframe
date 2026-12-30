@@ -82,6 +82,13 @@ export async function showFilesTree(page: Page): Promise<void> {
   await page.getByTestId('file-tree-root').waitFor({ timeout: 10_000 });
 }
 
+/** Idempotent: the right column leaves its room to what stands beside it. */
+export async function hideRightColumn(page: Page): Promise<void> {
+  const toggle = page.getByTestId('right-column-toggle');
+  if ((await toggle.getAttribute('aria-pressed')) === 'true') await toggle.click();
+  await expect(page.getByTestId('right-column')).toHaveCount(0);
+}
+
 export function workspace(page: Page) {
   return {
     root: () => page.getByTestId('workspace-surface'),

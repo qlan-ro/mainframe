@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { focusMessageOrRequest } from '../../composer/focus-composer';
 import { endWriting, noteText, noteTyping } from '../../composer/writing';
-import { arm, gate, layout, option, press, reply, show, showRest } from './gate-fixture';
+import { arm, gate, layout, option, press, reply, show, showRest, slot } from './gate-fixture';
 
 const COMMAND = gate({ command: 'pnpm test' });
 const line = () => screen.queryByTestId('chat-request-line');
@@ -95,4 +95,26 @@ it('a number typed in the message answers nothing', () => {
   show(COMMAND, 0, withBox);
   fireEvent.keyDown(box(), { key: '1' });
   expect(reply).not.toHaveBeenCalled();
+});
+
+it('shows the numbers for the keyboard, and never changes the row while a press is on it', () => {
+  show(COMMAND, 0, withBox);
+  const numbered = () => slot().hasAttribute('data-gate-keys');
+  const reject = option('reject-once');
+  fireEvent.pointerDown(reject);
+  act(() => reject.focus());
+  expect(numbered()).toBe(false);
+  fireEvent.pointerUp(reject);
+  act(() => vi.runOnlyPendingTimers());
+  expect(numbered()).toBe(false);
+
+  act(() => option('allow-once').focus());
+  expect(numbered()).toBe(true);
+  // WebKit takes the focus off the request as the press begins.
+  fireEvent.pointerDown(reject);
+  act(() => option('allow-once').blur());
+  expect(numbered()).toBe(true);
+  fireEvent.pointerUp(reject);
+  act(() => vi.runOnlyPendingTimers());
+  expect(numbered()).toBe(false);
 });

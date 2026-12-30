@@ -36,8 +36,11 @@ function Rule({ line: { subject, tool } }: { line: GrantLine }) {
   );
 }
 
-/** Everything "Always allow" saves, in full, before it is pressed. A long list scrolls by itself, down to its last line. */
-export function GrantList({ grants }: { grants: readonly GrantLine[] }) {
+/**
+ * Everything "Always allow" saves, in full, before it is pressed. A long list scrolls by itself, down to its last line.
+ * `noteBelow`: a note stands between it and the answers, which have to stay in the card.
+ */
+export function GrantList({ grants, noteBelow }: { grants: readonly GrantLine[]; noteBelow: boolean }) {
   const [first] = grants;
   if (!first) return null;
   const groups = grouped(grants);
@@ -56,7 +59,10 @@ export function GrantList({ grants }: { grants: readonly GrantLine[] }) {
         data-allowed-part="grants"
         data-part-scrolls
         tabIndex={-1}
-        className="scroll-fade-y mt-0.5 max-h-[clamp(5rem,calc(45vh_-_15rem),20rem)] overflow-auto rounded-sm focus-visible:focus-line-inset"
+        className={cn(
+          'scroll-fade-y mt-0.5 overflow-auto rounded-sm focus-visible:focus-line-inset',
+          noteBelow ? 'max-h-[clamp(5rem,calc(45vh_-_15rem),20rem)]' : 'max-h-[clamp(5rem,calc(45vh_-_13.5rem),20rem)]',
+        )}
       >
         {groups.map(({ heading, lines }, index) => {
           const rules = lines.filter((line) => !line.whole);

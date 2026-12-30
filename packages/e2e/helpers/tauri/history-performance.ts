@@ -5,7 +5,7 @@ import path from 'node:path';
 import { daemonFetch } from '../../fixtures/daemon.js';
 import { launchTauriApp, closeTauriApp } from '../../fixtures/app-tauri.js';
 import { WINDOWED_RECORDING_KEY, windowedCount } from '../../fixtures/windowed-history.js';
-import { composer, sessionsSidebar } from './page-objects.js';
+import { composer, hideRightColumn, sessionsSidebar } from './page-objects.js';
 import type { seedWindowedHistory } from './windowed-history.js';
 import { HistoryPerformanceWire } from './history-performance-wire.js';
 import { createHeadlessChat } from './headless-chat.js';
@@ -152,6 +152,8 @@ export async function measureHistory(
     await wire.waitForReplay(other, 0);
     await expect(app.page.getByTestId('chat-user-message')).toHaveCount(0);
     await expect(app.page.getByTestId('chat-thread-loading')).toHaveCount(0);
+    // The budgets are the transcript's own, set in a window too narrow for the session panel.
+    await hideRightColumn(app.page);
     await painted(app.page);
     expect(wire.resumeRequests.get(seed.chatId) ?? 0).toBe(0);
     if (!warm) expect(() => historyLoadMs(dataDir, seed.chatId)).toThrow('Missing daemon history_load_ms');

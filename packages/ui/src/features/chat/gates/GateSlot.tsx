@@ -6,7 +6,7 @@ import { useWaitingCardRef } from '../messages/bot/waiting-card';
 import { focusAnswerIn } from '../composer/focus-composer';
 import { GateGuard, useGateArmed } from './GateGuard';
 import { GateHandle, GateLine } from './GateHandle';
-import { pressNumbered } from './use-gate-focus';
+import { pressNumbered, useGateKeys } from './use-gate-focus';
 import type { ReplyFn } from './gate-types';
 import { useGateFold } from './use-gate-fold';
 
@@ -90,12 +90,14 @@ export function GateSlot({
   const waitingRef = useWaitingCardRef();
   const slot = useRef<HTMLDivElement>(null);
   const { folded, head, fold, unfold, pull } = useGateFold(slot);
+  const keys = useGateKeys();
   const touch = isTouchTranscript() && !inChat;
   const again = `Show the ${question ? 'question' : 'request'} again`;
   return (
     <div
       ref={inChat ? waitingRef : slot}
       {...(touch && pull)}
+      {...keys}
       data-gate-folded={folded || undefined}
       onKeyDown={folded ? undefined : pressNumbered}
       data-testid="chat-thread-gate-slot"

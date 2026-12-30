@@ -1,5 +1,5 @@
 /** Where the keyboard goes around a request: a number answers it, and after the answer the cursor is back in the message. */
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react';
 import { focusComposerOf } from '../composer/focus-composer';
 
 const isField = (target: EventTarget) =>
@@ -18,6 +18,40 @@ export function pressNumbered(event: KeyboardEvent<HTMLElement>): void {
   if (!answer) return;
   event.preventDefault();
   answer.click();
+}
+
+/**
+ * Whether the answers show their numbers: while the keyboard is on the request.
+ * Nothing changes during a press, which would move the button away from under the pointer.
+ */
+export function useGateKeys() {
+  const [keys, setKeys] = useState(false);
+  const pressed = useRef(false);
+  return {
+    'data-gate-keys': keys || undefined,
+    onPointerDownCapture: ({ currentTarget }: PointerEvent<HTMLElement>) => {
+      if (pressed.current) return;
+      pressed.current = true;
+      const press = new AbortController();
+      const release = () => {
+        press.abort();
+        // The click comes right after the release.
+        setTimeout(() => {
+          pressed.current = false;
+          if (!currentTarget.contains(document.activeElement)) setKeys(false);
+        });
+      };
+      window.addEventListener('pointerup', release, { signal: press.signal });
+      window.addEventListener('pointercancel', release, { signal: press.signal });
+    },
+    onFocus: ({ currentTarget, target }: FocusEvent<HTMLElement>) => {
+      // React also bubbles focus here from the dialogs the card opens.
+      if (!pressed.current && currentTarget.contains(target)) setKeys(true);
+    },
+    onBlur: ({ currentTarget, relatedTarget }: FocusEvent<HTMLElement>) => {
+      if (!pressed.current && !currentTarget.contains(relatedTarget)) setKeys(false);
+    },
+  };
 }
 
 /** After the answer, once no key is held: a key still down would type or send. A focus that went elsewhere stays there. */

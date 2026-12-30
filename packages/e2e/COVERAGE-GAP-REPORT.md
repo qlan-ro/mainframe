@@ -13,9 +13,9 @@ read in both directions._
 
 | Metric | Count |
 |---|---|
-| Defined | 2347 |
-| Referenced | 613 |
-| Unused | 1734 |
+| Defined | 2397 |
+| Referenced | 612 |
+| Unused | 1785 |
 | Dead selectors | 16 |
 
 ## Dead selectors
@@ -63,7 +63,7 @@ read in both directions._
 | facade-queued-prompt.spec.ts | 0 | 0 |
 | facade-reconnect-mid-stream.spec.ts | 1 | 0 |
 | facade-streaming-segments.spec.ts | 0 | 0 |
-| files-tree.spec.ts | 48 | 0 |
+| files-tree.spec.ts | 49 | 0 |
 | find-in-files.spec.ts | 19 | 0 |
 | focus-line.spec.ts | 6 | 0 |
 | fork-from-message.spec.ts | 22 | 0 |
@@ -84,9 +84,9 @@ read in both directions._
 | navigation.ts | 6 | 0 |
 | new-session-prefill.spec.ts | 18 | 0 |
 | overlay-scrollbars.spec.ts | 8 | 0 |
-| page-objects.ts | 21 | 0 |
+| page-objects.ts | 23 | 0 |
 | pages.ts | 5 | 0 |
-| personal-workers.spec.ts | 30 | 0 |
+| personal-workers.spec.ts | 31 | 0 |
 | plan-clear-context.spec.ts | 6 | 1 |
 | port-guard.ts | 0 | 0 |
 | preview.spec.ts | 35 | 0 |
@@ -95,10 +95,10 @@ read in both directions._
 | provider-switch.spec.ts | 7 | 0 |
 | raw-ws-client.ts | 0 | 0 |
 | recent-chats.spec.ts | 7 | 0 |
-| review-panel.spec.ts | 62 | 0 |
+| review-panel.spec.ts | 60 | 0 |
 | selection-hold.spec.ts | 11 | 0 |
 | session-panel-jumps.spec.ts | 10 | 0 |
-| session-panel.spec.ts | 98 | 0 |
+| session-panel.spec.ts | 102 | 0 |
 | session-panel.ts | 1 | 0 |
 | sessions-draft-empty.spec.ts | 24 | 0 |
 | sessions-draft-helpers.ts | 11 | 0 |
@@ -109,11 +109,11 @@ read in both directions._
 | sessions-tags.spec.ts | 45 | 0 |
 | sessions.spec.ts | 50 | 0 |
 | settings-providers.spec.ts | 36 | 0 |
-| settings.spec.ts | 30 | 0 |
+| settings.spec.ts | 29 | 0 |
 | settings.ts | 5 | 0 |
 | setup.ts | 2 | 0 |
 | sidebar-chrome.spec.ts | 17 | 0 |
-| sidebar-view.spec.ts | 34 | 0 |
+| sidebar-view.spec.ts | 35 | 0 |
 | spotlight.spec.ts | 38 | 2 |
 | stress-matrix.spec.ts | 12 | 0 |
 | tasks-projects.spec.ts | 18 | 0 |
@@ -147,28 +147,28 @@ read in both directions._
 
 | Surface | Defined | Unused |
 |---|---|---|
-| chat | 325 | 215 |
-| composer | 163 | 115 |
+| chat | 328 | 217 |
+| composer | 176 | 128 |
+| automations | 102 | 91 |
 | artifact | 88 | 88 |
-| automations | 98 | 87 |
 | project | 103 | 81 |
 | cloud | 80 | 80 |
 | tasks | 120 | 77 |
-| bot | 70 | 65 |
+| bot | 69 | 64 |
 | shared | 61 | 61 |
-| worker | 51 | 48 |
+| worker | 50 | 47 |
 | session | 83 | 45 |
 | voice | 42 | 42 |
-| settings | 53 | 34 |
+| settings | 54 | 36 |
 | credentials | 33 | 33 |
 | run | 34 | 32 |
+| sessions | 87 | 32 |
 | workspace | 60 | 31 |
-| sessions | 85 | 30 |
 | hand | 37 | 27 |
 | skills | 27 | 27 |
+| review | 41 | 26 |
 | approval | 23 | 23 |
 | published | 23 | 23 |
-| review | 34 | 18 |
 | computer | 17 | 17 |
 | editor | 34 | 17 |
 | external | 18 | 17 |
@@ -179,18 +179,20 @@ read in both directions._
 | viewer | 24 | 12 |
 | cleanup | 11 | 11 |
 | placement | 11 | 11 |
+| search | 18 | 11 |
 | consult | 10 | 10 |
-| search | 17 | 10 |
 | coordinator | 10 | 9 |
 | directory | 22 | 9 |
 | git | 40 | 9 |
 | remote | 9 | 9 |
 | html | 9 | 8 |
+| sidebar | 26 | 8 |
 | device | 7 | 7 |
+| free | 7 | 7 |
 | image | 9 | 7 |
 | my | 9 | 7 |
 | request | 7 | 7 |
-| sidebar | 25 | 7 |
+| automation | 6 | 6 |
 | daemon | 21 | 6 |
 | files | 12 | 6 |
 | handoff | 6 | 6 |
@@ -203,7 +205,6 @@ read in both directions._
 | toast | 5 | 5 |
 | account | 5 | 4 |
 | advisor | 5 | 4 |
-| automation | 4 | 4 |
 | csv | 4 | 4 |
 | error | 4 | 4 |
 | file | 15 | 4 |
@@ -212,16 +213,18 @@ read in both directions._
 | move | 4 | 4 |
 | named | 8 | 4 |
 | overview | 4 | 4 |
+| pairing | 5 | 4 |
 | provider | 4 | 4 |
+| quit | 4 | 4 |
 | restart | 4 | 4 |
 | tool | 8 | 4 |
 | trusted | 4 | 4 |
 | bots | 3 | 3 |
 | content | 3 | 3 |
 | draft | 3 | 3 |
+| env | 3 | 3 |
 | gate | 3 | 3 |
 | output | 3 | 3 |
-| pairing | 4 | 3 |
 | pasted | 3 | 3 |
 | setup | 3 | 3 |
 | shortcuts | 3 | 3 |
@@ -237,6 +240,7 @@ read in both directions._
 | md | 2 | 2 |
 | news | 2 | 2 |
 | reading | 2 | 2 |
+| refused | 2 | 2 |
 | save | 2 | 2 |
 | smart | 2 | 2 |
 | tour | 3 | 2 |
@@ -249,6 +253,7 @@ read in both directions._
 | column | 1 | 1 |
 | confirm | 1 | 1 |
 | delete | 1 | 1 |
+| ended | 1 | 1 |
 | fork | 1 | 1 |
 | hide | 1 | 1 |
 | knowledge | 1 | 1 |

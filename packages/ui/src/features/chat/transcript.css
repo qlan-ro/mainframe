@@ -322,7 +322,8 @@ sup > [data-footnote-ref] {
     padding-block: 20px 4px;
   }
   [data-testid='chat-time-marker'] + [data-tr-user] {
-    padding-top: 0;
+    /* Not less padding: the row keeps its box when earlier messages bring the marker, so the scroll stays. */
+    margin-top: -20px;
   }
   /* The record's line has the message's time and buttons at its right end. */
   [data-tr-user='work-below'] {
@@ -381,7 +382,7 @@ sup > [data-footnote-ref] {
 }
 
 /* The number that presses an answer, while the request has the keyboard. */
-html:not([data-transcript-density='touch']) [data-chat-gate]:focus-within [data-gate-actions] {
+html:not([data-transcript-density='touch']) [data-chat-gate][data-gate-keys] [data-gate-actions] {
   counter-reset: gate-answer;
 
   & > button:not([data-gate-show-rest]) {

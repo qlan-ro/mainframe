@@ -92,6 +92,8 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
             <ChatThreadLoadingSpinner />
             <div
               ref={setContent}
+              // assistant-ui's message box takes the focus from its own thread root when a turn starts. Here it stays.
+              data-aui-thread-root=""
               className={`relative mx-auto w-[calc(100%-1.75rem)] max-w-(--mf-transcript-width) flex-1 px-5 pt-(--mf-edge-fade-size) ${shadcn ? '' : 'pb-(--mf-edge-fade-size)'}`}
             >
               <TranscriptWidthHandle side="left" rootRef={rootRef} />

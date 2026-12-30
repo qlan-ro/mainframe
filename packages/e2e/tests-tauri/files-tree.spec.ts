@@ -219,8 +219,10 @@ test.describe('§files-tree — workspace Files sidebar', () => {
       'Files of ' + path.basename(project.projectPath),
     );
     await rootLabel.click({ button: 'right' });
-    await expect(page.getByTestId('file-tree-find-in-folder')).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId('file-tree-refresh')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('file-tree-reveal')).toBeVisible();
+    // The panel's own search field covers the whole project.
+    await expect(page.getByTestId('file-tree-find-in-folder')).toHaveCount(0);
     await closeMenus(page);
   });
 

@@ -86,6 +86,8 @@ test.describe('§sidebar-view folded projects', () => {
   test('a session opened in an unfolded project stays listed when the project is folded', async () => {
     const { page } = app;
     await sessionsSidebar(page).row(plain).click();
+    // The arrow of an open project shows while its row is pointed at.
+    await page.getByTestId(`project-home-${project.projectId}`).hover();
     await page.getByTestId(`project-fold-${project.projectId}`).click();
     await expect(sessionsSidebar(page).row(plain).getByTestId('sessions-row-title')).toHaveText('Out of the way');
   });

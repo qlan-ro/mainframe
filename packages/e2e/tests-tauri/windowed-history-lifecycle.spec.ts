@@ -1,4 +1,4 @@
-import { expandActivity } from '../helpers/tauri/activity.js';
+import { answerBackgroundTasks, backgroundTask, expandActivity } from '../helpers/tauri/activity.js';
 import { test, expect } from '@playwright/test';
 import { rmSync } from 'node:fs';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
@@ -36,7 +36,7 @@ test.describe('windowed history lifecycle', () => {
       rmSync(seed.recordingsDir, { recursive: true, force: true });
     }
   });
-  test.beforeEach(async () => {
+  const reopen = async () => {
     await app.page.reload();
     await waitConnected(app.page);
     await unfoldProject(app.page, seed.project.projectId);
@@ -47,7 +47,8 @@ test.describe('windowed history lifecycle', () => {
     );
     await expect(app.page.getByTestId('chat-load-earlier')).toBeVisible();
     await expect(app.page.getByText('Needle turn 249', { exact: true })).toBeInViewport();
-  });
+  };
+  test.beforeEach(reopen);
 
   test('keeps earlier pages across chat switches and a socket reconnect', async () => {
     const page = app.page;
@@ -110,6 +111,9 @@ test.describe('windowed history lifecycle', () => {
 
   test('Activity loads one earlier page without losing the bottom pin', async () => {
     const page = app.page;
+    // Activity stands in the panel only with something to list.
+    await answerBackgroundTasks(page, [backgroundTask('monitor', 'other', 'window-tool-244-1')]);
+    await reopen();
     const toggle = page.getByTestId('right-column-toggle');
     if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
     await expandActivity(page);
