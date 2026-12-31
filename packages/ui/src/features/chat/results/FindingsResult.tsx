@@ -71,7 +71,7 @@ export function FindingsResult({ shown: { findings, folder }, id }: { shown: Sho
             type="button"
             data-testid={`shown-findings-all-${id}`}
             onClick={() => setAll(true)}
-            className="w-full rounded-md border-t border-border py-[7px] pl-4.5 text-left text-sm/5 text-muted-foreground hover:text-foreground focus-visible:focus-line-inset"
+            className="w-full border-t border-border py-[7px] pl-4.5 text-left text-sm/5 text-muted-foreground hover:text-foreground focus-visible:focus-line-inset"
           >
             Show all {ranked.length}
           </button>

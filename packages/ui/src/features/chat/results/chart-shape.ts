@@ -8,11 +8,11 @@ const ROOMY = 12;
 
 export const valueText = ({ value, text }: ChartPoint): string => text || value.toLocaleString();
 
-/** Every how many points a label fits, counted back from the last. */
+/** Every how many points a label fits, counted back from the last, which needs more room as it ends at the edge. */
 export function labelStep(points: readonly ChartPoint[]): number {
-  const longest = Math.max(...points.map(({ label }) => label.length));
-  const fit = Math.max(1, Math.floor(LABEL_ROOM / Math.max(1, longest)));
-  return Math.ceil(points.length / fit);
+  const longest = Math.max(1, ...points.map(({ label }) => label.length));
+  const fit = Math.floor(LABEL_ROOM / longest);
+  return points.length <= fit ? 1 : Math.ceil(points.length / Math.max(1, fit - 1));
 }
 
 /** The points whose value stands beside them: the last of a row of bars with the one before, the ends of a line. */

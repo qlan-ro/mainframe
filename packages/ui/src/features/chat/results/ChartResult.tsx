@@ -125,8 +125,7 @@ function Figures({ columns, rows }: NonNullable<ShownChart['table']>) {
 export function ChartResult({ chart: { title, points, style, table } }: { chart: ShownChart }) {
   return (
     <div className="flex flex-col gap-3">
-      <figure>
-        <figcaption className="sr-only">{title}</figcaption>
+      <figure aria-label={title}>
         <ul className="sr-only">
           {points.map((point, index) => (
             <li key={index}>

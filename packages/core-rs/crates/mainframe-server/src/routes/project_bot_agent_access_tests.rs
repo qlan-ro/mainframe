@@ -75,3 +75,28 @@ async fn no_agent_writes_into_or_interrupts_a_bots_conversation() {
     typed.await.unwrap();
     assert_eq!(bots.sent_to(&direct).len(), 1);
 }
+
+#[tokio::test]
+async fn an_assistant_shows_a_sessions_pictures_and_they_outlive_its_folder() {
+    let bots = Bots::start("bot-result-show").await;
+    let (home, token) = bots.working(&bots.coordinator().await).await;
+    let session = bots.session().await;
+    let folder = std::env::temp_dir().join("mf-route-project-bot-result-show");
+    for name in ["before.png", "after.png"] {
+        std::fs::write(folder.join(name), "GIF89a").unwrap();
+    }
+
+    let arguments = json!({ "kind": "change", "chatId": session, "before": "before.png", "after": "after.png" });
+    let call = json!({ "name": "result_show", "arguments": arguments });
+    let answer = bots.mcp(&token, "tools/call", call).await;
+    std::fs::remove_dir_all(&folder).unwrap();
+
+    let pictures = &answer["structuredContent"]["pictures"];
+    assert_eq!(pictures["chatId"], home, "{answer}");
+    let route = format!(
+        "GET /api/chats/{home}/attachments/{}",
+        pictures["after"].as_str().unwrap()
+    );
+    let picture = bots.client.data(&route, "").await;
+    assert_eq!(picture["mediaType"], "image/gif", "{picture}");
+}
