@@ -17,6 +17,7 @@ pub(crate) mod expects;
 pub(crate) mod markers;
 pub(crate) mod notify_verb;
 mod out_of_band;
+pub(crate) mod report_note;
 pub(crate) use out_of_band::SettleError;
 #[cfg(test)]
 mod out_of_band_settle_tests;

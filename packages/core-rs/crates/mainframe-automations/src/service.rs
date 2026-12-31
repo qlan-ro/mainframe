@@ -14,9 +14,7 @@ use crate::actions::{ActionCatalogEntry, ActionRegistry};
 use crate::credentials::{
     CredentialError, CredentialKind, CredentialStore, Credentials, RefreshingCredentialStore,
 };
-use crate::domain::{
-    AutomationCreateInput, AutomationDefinition, ValidationError, ValidationLevel, validate_save,
-};
+use crate::domain::ValidationError;
 use crate::engine::{AgentVerb, Interpreter};
 use crate::error::StoreError;
 use crate::interactions::{InteractionError, InteractionService};
@@ -31,9 +29,11 @@ use crate::triggers::{
 };
 
 mod build;
-mod news;
+pub(crate) mod news;
 mod registration;
+mod reports;
 mod runs;
+mod saving;
 mod sign_in;
 mod start;
 mod step_tokens;
@@ -41,6 +41,7 @@ mod summary;
 mod verb_ports;
 
 pub use registration::WebhookState;
+pub use reports::FinishedRun;
 pub use start::StartError;
 pub use summary::AutomationSummary;
 
@@ -153,35 +154,6 @@ impl AutomationsEngine {
         }
     }
 
-    pub async fn create(
-        &self,
-        mut input: AutomationCreateInput,
-    ) -> Result<AutomationSummary, EngineError> {
-        registration::strip(&mut input.definition);
-        validated(&input, None)?;
-        self.check_dates(&input.definition, None)?;
-        let record = self.automations.create(input).await?;
-        self.summary(&record).await
-    }
-
-    pub async fn update(
-        &self,
-        id: &str,
-        mut input: AutomationCreateInput,
-    ) -> Result<AutomationSummary, EngineError> {
-        registration::strip(&mut input.definition);
-        let saved = self.automations.get(id).await?;
-        let saved = saved.ok_or_else(|| StoreError::NotFound {
-            kind: "automation",
-            id: id.to_string(),
-        })?;
-        validated(&input, Some(&saved.definition))?;
-        self.check_dates(&input.definition, Some(&saved.definition))?;
-        let record = self.automations.update(id, input).await?;
-        self.forget_step_tokens(&saved.definition).await;
-        self.summary(&record).await
-    }
-
     /// Disabling disarms triggers (derived state: the sweep/router skip
     /// disabled rows); manual runs stay allowed.
     pub async fn set_enabled(
@@ -265,21 +237,6 @@ impl AutomationsEngine {
     /// read. `None` for a hook nobody has registered.
     pub async fn webhook_state(&self, hook_id: &str) -> Result<Option<WebhookState>, EngineError> {
         registration::read(self, hook_id).await
-    }
-}
-
-fn validated(
-    input: &AutomationCreateInput,
-    saved: Option<&AutomationDefinition>,
-) -> Result<(), EngineError> {
-    let errors: Vec<_> = validate_save(&input.definition, saved)
-        .into_iter()
-        .filter(|e| e.level == ValidationLevel::Error)
-        .collect();
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(EngineError::Validation { errors })
     }
 }
 

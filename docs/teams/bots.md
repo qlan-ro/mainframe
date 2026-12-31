@@ -24,7 +24,7 @@ The [journey audit](JOURNEYS.md#evidence-and-limits) covers revision `135069c72`
 
 **Project Home (D34, confirmed).** Each project starts with one coordinator template. Each member gets a private coordinator from it, with their own provider, model, memory and Home conversation. The coordinator is an ordinary bot with coordination instructions. The personal assistant is a private bot scoped to a person across projects.
 
-**Longer work (default).** The coordinator and the personal assistant answer short questions, plan and track. Anything that takes more than a few minutes becomes a separate session, which they start with a full brief and name to the member. The session reports back to the conversation that started it, and the assistant checks the result before passing it on. These are the default instructions. A member who edited them keeps their own text.
+**Longer work (default).** The coordinator and the personal assistant answer short questions, plan and track. Anything that takes more than a few minutes becomes a separate session, which they start with a full brief and name to the member. The session reports back to the conversation that started it, and the assistant checks the result before passing it on. The assistant shows the result in the form that fits: before and after pictures for a visible change, one ranked table for a review, a chart for numbers over time, and plain text for a short answer. These are the default instructions. A member who edited them keeps their own text.
 
 **Coordinator changes (D14, under review in R14).** Editing or replacing the coordinator template starts a fresh Home conversation for every member. Only the old conversation is archived. The project overview stays in place. A branch is a separate session started from a reply. It stays in the sidebar. See [J05 and J08](JOURNEYS.md#local-projects-sessions-and-bots).
 
@@ -56,7 +56,7 @@ In every mode, members can open a direct conversation with any specialist availa
 
 **Mentioning a coordinator from Home (confirmed).** In Home, a member mentions a project's coordinator by project and name. The message and everything attached to it go to that coordinator's own conversation, as if typed there. Home keeps a line that opens it and shows when the answer is there. Nothing asks the member how to send it. The rest of the personal conversation stays private.
 
-**Schedules (default).** Bots run no schedules or watches at first. A later watch needs an owner, an expiry and a limit.
+**Schedules.** A coordinator, for its own project, and a personal assistant, for any project, can propose an automation: one question that an agent answers on a schedule. They can also propose to change one, turn it on or off, or delete it. Each proposal is a card in the conversation, and nothing happens until the member confirms it there (confirmed). Every result comes back to that conversation, and the assistant presents it. When nothing is new, it says so in one short sentence (confirmed). A run can't propose anything itself. Other bots have no schedules. A watch that reacts to events needs an owner, an expiry and a limit first.
 
 ## Bots working with bots
 

@@ -1,8 +1,10 @@
 use super::*;
-use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::project_bots::{COORDINATOR_INSTRUCTIONS, PERSONAL_ASSISTANT_INSTRUCTIONS};
 
 const OLD_COORDINATOR: &str = "You are this project's coordinator. Help the user plan and track the project's work, answer directly when you can, and suggest which specialist to ask when a question needs one.";
+const V114_COORDINATOR: &str = "You are this project's coordinator. Answer short questions, and plan and track the work yourself. Don't do longer work here. Anything that takes more than a few minutes becomes a separate session: start it with chat_launch and a full brief, tell the user which session does the work, and end your turn. When its result arrives, check it and report it. Suggest a specialist when a question needs one.";
+const V114_PERSONAL: &str = "You are the user's personal assistant. Answer short questions, and help them plan and track their day. Don't do longer work here. Anything that takes more than a few minutes becomes a separate session: start it in the right project with chat_launch and a full brief, tell the user which session does the work, and end your turn. When its result arrives, check it and report it. Ask which project only when that is unclear, and share only what the work needs.";
+const V116_RESULTS: &str = "\n\nWhen you have result_show, use it for a result that says more than words: before and after pictures for a UI change, findings for a review or an audit, a chart for numbers over time. Answer in plain text when a sentence is enough. A UI change needs a screenshot before and one after, taken the same way and saved uncommitted in the working folder, not in a temporary folder outside it. Do so when you make the change yourself, and ask for it and for the paths in a brief.";
 const OLD_PERSONAL: &str = "Help the user organize their day. Ask which project they mean before handing off work. Only share the question they chose to send.";
 
 #[test]
@@ -36,7 +38,7 @@ fn assistants_get_the_new_text_only_where_nobody_edited_the_old_one() {
     run_migrations(&db, 113).unwrap();
     seed_project(&db);
     let edited = format!("{OLD_COORDINATOR} Be brief.");
-    for project in ["p2", "p3"] {
+    for project in ["p2", "p3", "p4", "p5"] {
         db.execute(
             "INSERT INTO projects (id, name, path, created_at, last_opened_at) VALUES (?1, ?1, ?1, 'c', 'c')",
             [project],
@@ -47,6 +49,13 @@ fn assistants_get_the_new_text_only_where_nobody_edited_the_old_one() {
         ("default", "p1", true, OLD_COORDINATOR),
         ("edited", "p2", true, &edited),
         ("empty", "p3", true, ""),
+        ("last release", "p4", true, V114_COORDINATOR),
+        (
+            "edited since",
+            "p5",
+            true,
+            &format!("{V114_COORDINATOR} Be brief."),
+        ),
         ("personal", "mainframe-no-project", true, OLD_PERSONAL),
         ("specialist", "p1", false, OLD_COORDINATOR),
     ] {
@@ -64,13 +73,49 @@ fn assistants_get_the_new_text_only_where_nobody_edited_the_old_one() {
     };
     assert_eq!(text("default"), COORDINATOR_INSTRUCTIONS);
     assert_eq!(text("personal"), PERSONAL_ASSISTANT_INSTRUCTIONS);
+    assert_eq!(text("last release"), COORDINATOR_INSTRUCTIONS);
+    assert_eq!(
+        text("edited since"),
+        format!("{V114_COORDINATOR} Be brief.")
+    );
     assert_eq!(text("edited"), edited);
     assert_eq!(text("empty"), "");
     assert_eq!(text("specialist"), OLD_COORDINATOR);
 }
 
 #[test]
-fn coordinators_still_called_atlas_become_coordinator() {
+fn assistants_from_before_automations_learn_to_offer_them() {
+    let db = Connection::open_in_memory().unwrap();
+    run_migrations(&db, 116).unwrap();
+    seed_project(&db);
+    let coordinator = format!("{V114_COORDINATOR}{V116_RESULTS}");
+    let edited = format!("{coordinator} Be brief.");
+    let personal = format!("{V114_PERSONAL}{V116_RESULTS}");
+    for (id, project, text) in [
+        ("default", "p1", &coordinator),
+        ("edited", "p1", &edited),
+        ("personal", "mainframe-no-project", &personal),
+    ] {
+        db.execute(
+            "INSERT INTO project_bots (id, project_id, name, coordinator, instructions, removed_at, created_at)
+             VALUES (?1, ?2, ?1, 1, ?3, CASE ?1 WHEN 'edited' THEN 'c' END, 'c')",
+            [id, project, text],
+        )
+        .unwrap();
+    }
+    run_migrations(&db, LATEST_VERSION).unwrap();
+    let texts = strings(&db, "SELECT instructions FROM project_bots ORDER BY id");
+    assert_eq!(
+        texts,
+        [
+            COORDINATOR_INSTRUCTIONS,
+            &edited,
+            PERSONAL_ASSISTANT_INSTRUCTIONS
+        ]
+    );
+}
+
+fn upgraded_from_114() -> Connection {
     let db = Connection::open_in_memory().unwrap();
     run_migrations(&db, 114).unwrap();
     seed_project(&db);
@@ -91,7 +136,18 @@ fn coordinators_still_called_atlas_become_coordinator() {
            ('home', 'mainframe-no-project', 'Atlas', 1, NULL, NULL, 'c');",
     )
     .unwrap();
+    db.execute(
+        "UPDATE project_bots SET instructions = iif(id = 'home', ?2, ?1)",
+        [V114_COORDINATOR, V114_PERSONAL],
+    )
+    .unwrap();
     run_migrations(&db, LATEST_VERSION).unwrap();
+    db
+}
+
+#[test]
+fn coordinators_still_called_atlas_become_coordinator() {
+    let db = upgraded_from_114();
     assert_eq!(
         strings(
             &db,
@@ -119,116 +175,22 @@ fn coordinators_still_called_atlas_become_coordinator() {
     );
 }
 
-/// A database of an earlier `version` with one project and `seed`, opened by this one.
-fn upgraded_from(version: i64, seed: &str) -> (tempfile::TempDir, mainframe_db::DatabaseManager) {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("mainframe.db");
-    let db = Connection::open(&path).unwrap();
-    run_migrations(&db, version).unwrap();
-    seed_project(&db);
-    db.execute_batch(seed).unwrap();
-    drop(db);
-    let db = mainframe_db::DatabaseManager::open(&path).unwrap();
-    (dir, db)
-}
-
 #[test]
-fn coordinators_keep_atlas_beside_a_bot_without_a_project_called_coordinator() {
-    let seed =
-        "INSERT INTO personal_bots (id, name, created_at) VALUES ('mine', 'Coordinator', 'c');
-             INSERT INTO project_bots (id, project_id, name, coordinator, created_at)
-               VALUES ('lead', 'p1', 'Atlas', 1, 'c');";
-    let (_dir, db) = upgraded_from(114, seed);
-    db.connection()
-        .execute_batch(
-            "INSERT INTO projects (id, name, path, created_at, last_opened_at)
-               VALUES ('later', 'Later', '/tmp/later', 'c', 'c')",
-        )
-        .unwrap();
-    for project in ["p1", "later"] {
-        let directory = db.project_bots.directory(project).unwrap();
-        let names: Vec<_> = directory
-            .bots
-            .iter()
-            .map(|b| (b.name.as_str(), b.coordinator))
-            .collect();
-        assert_eq!(names, [("Atlas", true)], "{project}");
-    }
-}
-
-/// Finch has a copy in three projects and Wren was removed. Robin only ever had one project.
-const COPIED_BOTS: &str = "INSERT INTO projects (id, name, path, created_at, last_opened_at) VALUES
-      ('p2', 'Two', '/tmp/two', 'c', 'c'), ('p3', 'Three', '/tmp/three', 'c', 'c');
-    INSERT INTO personal_bots (id, name, instructions, skills, delegation, adapter_id,
-        model, created_at, memory, removed_at) VALUES
-      ('finch', 'Finch', 'Review.', '[\"tone\"]', 'manual', 'claude', 'opus', 'c', 'Navy', NULL),
-      ('wren', 'Wren', '', '[]', 'ask', NULL, NULL, 'c', '', 'gone');
-    INSERT INTO chats (id, adapter_id, project_id, created_at, updated_at) VALUES
-      ('home', 'claude', 'p1', 'c', 'c'), ('direct', 'claude', 'p1', 'c', 'c'),
-      ('asked', 'claude', 'p2', 'c', 'c'), ('old', 'claude', 'p1', 'c', 'c');
-    INSERT INTO project_bots (id, project_id, name, chat_id, created_at, personal_id,
-        removed_at) VALUES
-      ('f1', 'p1', 'Finch', 'direct', 'c', 'finch', NULL),
-      ('f2', 'p2', 'Finch', NULL, 'c', 'finch', NULL),
-      ('f3', 'p3', 'Finch', NULL, 'c', 'finch', NULL),
-      ('w1', 'p1', 'Wren', 'old', 'c', 'wren', 'gone'),
-      ('w2', 'p2', 'Wren', NULL, 'c', 'wren', 'gone'),
-      ('own', 'p1', 'Robin', NULL, 'c', NULL, NULL);
-    INSERT INTO project_bot_consults (bot_id, request_id, question, chat_id, created_at,
-        home_chat_id, bot_name, accepted_at) VALUES
-      ('f2', 'r', 'Q', 'asked', 'c', 'home', 'Finch', 'c'),
-      ('f1', 'handoff:ran', 'Q', NULL, 'c', 'home', 'Finch', 'c');
-    INSERT INTO project_handoff_proposals (id, bot_id, home_chat_id, question, status,
-        created_at) VALUES
-      ('waits', 'f3', 'home', 'Q1', 'pending', 'c'),
-      ('ran', 'f1', 'home', 'Q2', 'approved', 'c'),
-      ('stuck', 'f1', 'home', 'Q3', 'approved', 'c'),
-      ('refused', 'w2', 'home', 'Q4', 'declined', 'c');";
-
-#[test]
-fn a_bot_of_every_project_becomes_one_bot_and_leaves_every_chat_readable() {
-    let (_dir, db) = upgraded_from(115, COPIED_BOTS);
-    let rows = "SELECT id || ' ' || project_id || ' ' || COALESCE(chat_id, '-') || ' ' ||
-        CASE WHEN removed_at IS NULL THEN 'active' ELSE 'removed' END FROM project_bots
-        WHERE coordinator = 0 ORDER BY id";
-    assert_eq!(
-        strings(db.connection(), rows),
-        [
-            "f1 p1 direct removed",
-            "f2 p2 - removed",
-            "finch mainframe-no-project - active",
-            "own p1 - active",
-            "w1 p1 old removed",
-        ]
-    );
-    let [finch] = &db.project_bots.askable_bots(NO_PROJECT_ID).unwrap()[..] else {
-        panic!("one bot without a project")
+fn renamed_coordinators_get_the_new_text_and_the_fresh_schema() {
+    let db = upgraded_from_114();
+    let fresh = Connection::open_in_memory().unwrap();
+    initialize_schema(&fresh).unwrap();
+    assert_eq!(schema_sql(&db), schema_sql(&fresh));
+    let with_text = |text: &str| {
+        let read = format!(
+            "SELECT id FROM project_bots WHERE instructions = '{}' ORDER BY id",
+            text.replace('\'', "''")
+        );
+        strings(&db, &read)
     };
     assert_eq!(
-        (&*finch.instructions, &*finch.memory, &finch.skills[..]),
-        ("Review.", "Navy", &["tone".to_owned()][..])
+        with_text(COORDINATOR_INSTRUCTIONS),
+        ["clash", "default", "renamed", "titled"]
     );
-    assert_eq!(
-        (finch.adapter_id.as_deref(), finch.model.as_deref()),
-        (Some("claude"), Some("opus"))
-    );
-    let proposals = "SELECT id || ' ' || bot_id || ' ' || status FROM project_handoff_proposals
-        ORDER BY id";
-    assert_eq!(
-        strings(db.connection(), proposals),
-        [
-            "ran f1 approved",
-            "stuck finch approved",
-            "waits finch pending"
-        ]
-    );
-    let removed = db.project_bots.directory("p1").unwrap().removed;
-    assert_eq!(removed.len(), 2, "{removed:?}");
-    let chats = "SELECT id FROM chats ORDER BY id";
-    assert_eq!(
-        strings(db.connection(), chats),
-        ["asked", "direct", "home", "old"]
-    );
-    let gone = "SELECT name FROM sqlite_master WHERE sql LIKE '%personal_%'";
-    assert!(strings(db.connection(), gone).is_empty());
+    assert_eq!(with_text(PERSONAL_ASSISTANT_INSTRUCTIONS), ["home"]);
 }

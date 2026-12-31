@@ -19,7 +19,7 @@ use crate::steer_text::random_id;
 use crate::tasks::now;
 
 /// Tells a report whose row went with its chat from a deleted task's result.
-const REPORT_ID_PREFIX: &str = "report_";
+pub(crate) const REPORT_ID_PREFIX: &str = "report_";
 
 pub(crate) fn is_report(task: &DelegatedTask) -> bool {
     task.role == TaskRole::Session

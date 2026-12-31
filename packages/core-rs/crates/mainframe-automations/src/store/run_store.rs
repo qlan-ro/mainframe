@@ -20,7 +20,7 @@ use super::{
 
 #[derive(Clone)]
 pub struct RunStore {
-    db: AutomationDb,
+    pub(super) db: AutomationDb,
 }
 
 impl RunStore {

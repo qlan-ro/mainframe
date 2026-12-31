@@ -53,11 +53,12 @@ export function formatTimeOfDay(at: string): string {
   return Number.isNaN(date.getTime()) ? at : formatClock(date);
 }
 
-/** A saved local date as "Sat, Aug 1". */
+/** A saved local date as "Sat, Aug 1", with its year when that isn't this one. */
 export function formatDate(day: string): string {
   const date = new Date(`${day}T00:00`);
   if (Number.isNaN(date.getTime())) return day;
-  return date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  const year = date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
+  return date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year });
 }
 
 export const CLOCK = { time: formatTimeOfDay, date: formatDate };

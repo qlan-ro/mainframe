@@ -20,6 +20,7 @@ import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-mo
 import { useMessageSelector } from '../../view-model/message-data';
 import { taskResultsIn } from '@qlan-ro/mainframe-client-core/transcript/markers/task-results';
 import type { TaskResultMarker } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
+import { Checkpoint } from '../Checkpoint';
 import { Prose } from './Prose';
 import { useTurnSelector } from './turn-context';
 
@@ -156,15 +157,25 @@ function DeliveredResult({ result }: { result: TaskResultMarker }) {
 
 /**
  * A delivered task result: the turn it opens starts with "Agent finished: <task>", never with the viewer's message.
- * Its task's own row, when loaded, shows what came back.
+ * Its task's own row, when loaded, shows what came back. An automation's run opens with its name.
  */
 export function TaskResultOpener() {
   const results = useMessageSelector(taskResultsIn);
   return (
     <div data-testid="chat-finished-opener" className="mf-tr-finished flex min-w-0 flex-col gap-1 py-[3px]">
-      {results.map((result) => (
-        <DeliveredResult key={result.taskId} result={result} />
-      ))}
+      {results.map((result) =>
+        result.automation ? (
+          <Checkpoint
+            key={result.taskId}
+            data-testid={`chat-automation-ran-${result.taskId}`}
+            className="mf-tr-divider"
+          >
+            {result.status === 'failed' ? `${result.automation}: failed` : result.automation}
+          </Checkpoint>
+        ) : (
+          <DeliveredResult key={result.taskId} result={result} />
+        ),
+      )}
     </div>
   );
 }

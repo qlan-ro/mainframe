@@ -70,7 +70,7 @@ impl OrchestrationService {
     }
 
     async fn refuse_caller(&self, ctx: &CallCtx, tool: Tool) -> Result<(), ToolError> {
-        self.refuse_shared_bot_caller(ctx, tool).await?;
+        self.refuse_unoffered(ctx, tool).await?;
         self.refuse_beyond_goal(ctx, tool).await
     }
 

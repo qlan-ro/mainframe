@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { describeNextRuns, formatDate, formatNextRun, formatTimeOfDay } from '../moments';
 
 const NOW = new Date(2026, 11, 26, 12, 0).getTime();
@@ -28,5 +28,8 @@ it('shows a saved time and date the way the rest of the app does, and a broken o
     new Date(2026, 0, 1, 21, 5).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
   );
   expect(formatTimeOfDay('soon')).toBe('soon');
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
   expect(formatDate('2026-08-01')).toBe('Sat, Aug 1');
+  expect(formatDate('2027-01-09')).toBe('Sat, Jan 9, 2027');
+  vi.useRealTimers();
 });

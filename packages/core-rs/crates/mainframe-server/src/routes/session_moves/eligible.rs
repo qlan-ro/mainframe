@@ -14,7 +14,10 @@ pub(crate) fn bot_kind(db: &DatabaseManager, chat_id: &str) -> Result<Option<Bot
         return Ok(Some(BotKind::Shared));
     }
     let private = db.project_bots.turn_instructions(chat_id)?;
-    Ok(private.map(|_| BotKind::Private))
+    Ok(private.map(|turn| match turn.personal {
+        Some(_) => BotKind::Assistant,
+        None => BotKind::Private,
+    }))
 }
 
 /// Why `chat` cannot move, or `None` when it can.

@@ -75,3 +75,59 @@ async fn no_agent_writes_into_or_interrupts_a_bots_conversation() {
     typed.await.unwrap();
     assert_eq!(bots.sent_to(&direct).len(), 1);
 }
+
+#[tokio::test]
+async fn an_assistant_shows_a_sessions_pictures_and_they_outlive_its_folder() {
+    let bots = Bots::start("bot-result-show").await;
+    let (home, token) = bots.working(&bots.coordinator().await).await;
+    let session = bots.session().await;
+    let folder = std::env::temp_dir().join("mf-route-project-bot-result-show");
+    for name in ["before.png", "after.png"] {
+        std::fs::write(folder.join(name), "GIF89a").unwrap();
+    }
+
+    let arguments = json!({ "kind": "change", "chatId": session, "before": "before.png", "after": "after.png" });
+    let call = json!({ "name": "result_show", "arguments": arguments });
+    let answer = bots.mcp(&token, "tools/call", call).await;
+    std::fs::remove_dir_all(&folder).unwrap();
+
+    let pictures = &answer["structuredContent"]["pictures"];
+    assert_eq!(pictures["chatId"], home, "{answer}");
+    let route = format!(
+        "GET /api/chats/{home}/attachments/{}",
+        pictures["after"].as_str().unwrap()
+    );
+    let picture = bots.client.data(&route, "").await;
+    assert_eq!(picture["mediaType"], "image/gif", "{picture}");
+}
+
+#[tokio::test]
+async fn only_an_assistant_in_its_own_conversation_shows_results() {
+    let bots = Bots::start("bot-result-show-who").await;
+    let (home, home_token) = bots.working(&bots.coordinator().await).await;
+    let finch = bots.finch().await;
+    let (_, direct_token) = bots.working(&finch).await;
+    let (_, asked) = bots.consult(&finch, &home, "r1", "Check the dates").await;
+    let consult = asked["data"]["chatId"].as_str().unwrap();
+    let orchestration = &bots.client.ctx.chat.orchestration;
+    let consult = orchestration.issue_launch(consult, "s").await;
+    let chart = json!({ "kind": "chart", "title": "Test time",
+        "points": [{ "label": "Mon", "value": 1 }, { "label": "Tue", "value": 2 }] });
+    for (who, token, shows) in [
+        ("the coordinator", home_token.as_str(), true),
+        ("a specialist", &direct_token, false),
+        ("a consult", consult.token.expose(), false),
+        ("a session", &bots.agent().await, false),
+    ] {
+        let tools = bots.mcp(token, "tools/list", json!({})).await;
+        let mut tools = tools["tools"].as_array().unwrap().iter();
+        assert_eq!(tools.any(|t| t["name"] == "result_show"), shows, "{who}");
+        let call = json!({ "name": "result_show", "arguments": chart });
+        let answer = bots.mcp(token, "tools/call", call).await;
+        if shows {
+            assert_eq!(answer["structuredContent"]["shown"], "chart", "{answer}");
+        } else {
+            refused(&answer, "Only a coordinator or the personal assistant");
+        }
+    }
+}
