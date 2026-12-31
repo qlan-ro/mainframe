@@ -1,9 +1,8 @@
-import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readFileSync, statfsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { failedTests } from './failures.mjs';
-import { run, takeLock } from './heavy.mjs';
+import { TOO_LONG, run, takeLock } from './heavy.mjs';
 import { secondsLeft } from './time.mjs';
 
 /** Rust builds write gigabytes, and a full disk stops every agent on the machine. */
@@ -13,20 +12,12 @@ const LOG_TAIL = 60;
 /** The wait for another job took too long. What passed so far is remembered. */
 export class StillWaiting extends Error {}
 
-function light(command, { stdio, cwd, env }) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command[0], command.slice(1), { stdio, cwd, env: { ...process.env, ...env } });
-    child.once('error', reject);
-    child.once('close', (code) => resolve(code ?? 1));
-  });
-}
-
-async function logged(command, log, { lock, ...options }) {
+async function logged(command, log, { lock = {}, ...options }) {
   const fd = openSync(log, 'w');
   try {
-    const settings = { ...options, stdio: ['ignore', fd, fd] };
-    const status = await (lock ? run(command, lock, settings) : light(command, settings));
-    return { ok: status === 0, output: readFileSync(log, 'utf8') };
+    const status = await run(command, lock, { ...options, stdio: ['ignore', fd, fd] });
+    const late = status === TOO_LONG && options.minutes ? `Stopped after ${options.minutes} minutes.\n` : '';
+    return { ok: status === 0, late, output: readFileSync(log, 'utf8') };
   } finally {
     closeSync(fd);
   }
@@ -41,7 +32,7 @@ async function flaky(command, failures, retry) {
   return again.ok ? failures : failures.filter((name) => !still.includes(name));
 }
 
-async function runCheck(check, pr, { logs, lock }) {
+async function runCheck(check, pr, { logs, lock, minutes }) {
   if (check.rust) {
     const { bavail, bsize } = statfsSync(pr.root);
     const free = (bavail * bsize) / 1e9;
@@ -51,14 +42,14 @@ async function runCheck(check, pr, { logs, lock }) {
   const command = typeof check.run === 'function' ? check.run(pr, (line) => left.push(line)) : check.run;
   if (!command) return { result: 'nothing affected', left };
   const log = join(logs, `${check.id}.log`);
-  const options = { lock, cwd: join(pr.root, check.cwd ?? '.'), env: check.env };
-  const { ok, output } = await logged(command, log, options);
+  const options = { lock, minutes, cwd: join(pr.root, check.cwd ?? '.'), env: check.env };
+  const { ok, late, output } = await logged(command, log, options);
   if (ok) return { result: 'passed', left };
   const failures = failedTests(output);
   const unsteady = await flaky(command, failures, (again) => logged(again, `${log}.again`, options));
   const names = failures.map((name) => `  ${name}${unsteady.includes(name) ? ' (flaky: passed on a second try)' : ''}`);
   const tail = output.trimEnd().split('\n').slice(-LOG_TAIL).join('\n');
-  return { result: 'failed', left, detail: [names.length ? names.join('\n') : tail, `Log: ${log}`].join('\n') };
+  return { result: 'failed', left, detail: late + [names.length ? names.join('\n') : tail, `Log: ${log}`].join('\n') };
 }
 
 /** Runs every check of a stage, so one run shows all its failures. Returns a row per check. */
@@ -73,7 +64,7 @@ export async function runStage(stage, pr, { known, logs, ...rest }) {
     for (const check of stage.checks) {
       const before = known(check);
       if (before) rows.push({ id: check.id, result: 'passed before', seconds: 0, left: before.left });
-      else rows.push(await timed(check, pr, { ...rest, logs, lock }));
+      else rows.push(await timed(check, pr, { ...rest, logs, lock, minutes: stage.minutes }));
     }
     return rows;
   } finally {
@@ -81,11 +72,11 @@ export async function runStage(stage, pr, { known, logs, ...rest }) {
   }
 }
 
-async function timed(check, pr, { store, keyOf, say, logs, lock }) {
-  if (lock && secondsLeft() === 0) throw new StillWaiting();
+async function timed(check, pr, { store, keyOf, say, ...options }) {
+  if (options.lock && secondsLeft() === 0) throw new StillWaiting();
   say(`${check.id} …`);
   const started = Date.now();
-  const { result, detail, left } = await runCheck(check, pr, { logs, lock });
+  const { result, detail, left } = await runCheck(check, pr, options);
   if (result === 'failed') say(`${check.id} failed\n${detail}`);
   else {
     pr.repo.requireExactly(pr.head);

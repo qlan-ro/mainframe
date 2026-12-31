@@ -74,31 +74,37 @@ test('refuses a base that holds the commit, and a pass against one base is none 
   assert.equal(await run([check('any', 'exit 1')]), false);
 });
 
-test('captures stale boards after the checks and accepts the commit that brings them', async (t) => {
-  const board = 'design/canvas/project/Board.dc.html';
-  const { git, write, run, accepted, said } = setup(t, {
-    [board]: 'old\n',
-    'design/canvas/desktop-capture.json': '{}\n',
-    'design/tools/check.mjs': '',
+for (const [name, text, ready] of [
+  ['and accepts the commit that brings them', 'new', true],
+  ['and refuses the commit when they break the design tests', 'broken', false],
+]) {
+  test(`captures stale boards after the checks ${name}`, async (t) => {
+    const board = 'design/canvas/project/Board.dc.html';
+    const { git, write, run, accepted, said } = setup(t, {
+      [board]: 'old\n',
+      'design/canvas/desktop-capture.json': '{}\n',
+      'design/tools/check.mjs': '',
+      'package.json': JSON.stringify({ scripts: { 'test:design': `! grep broken ${board}` } }),
+    });
+    const head = git('rev-parse', 'HEAD');
+    write(board, `${text}\n`);
+    const patch = `${git('diff')}\n`;
+    git('checkout', '-q', '--', '.');
+    const hub = {
+      openPr: async () => undefined,
+      runs: async () => [{ id: 1, status: 'completed', conclusion: 'success' }],
+      async download(_, folder) {
+        writeFileSync(join(folder, 'desktop.patch'), patch);
+        writeFileSync(join(folder, 'revision.txt'), head);
+      },
+    };
+    const staleBoards = () => (git('show', `:${board}`) === 'old' ? ['Board'] : []);
+    assert.equal(await run([check('any', 'exit 0')], { hub, staleBoards }), ready, said.join('\n'));
+    assert.equal(git('rev-parse', 'HEAD^'), head);
+    assert.equal(git('show', `HEAD:${board}`), text);
+    assert.equal(accepted(), ready);
   });
-  const head = git('rev-parse', 'HEAD');
-  write(board, 'new\n');
-  const patch = `${git('diff')}\n`;
-  git('checkout', '-q', '--', '.');
-  const hub = {
-    openPr: async () => undefined,
-    runs: async () => [{ id: 1, status: 'completed', conclusion: 'success' }],
-    async download(_, folder) {
-      writeFileSync(join(folder, 'desktop.patch'), patch);
-      writeFileSync(join(folder, 'revision.txt'), head);
-    },
-  };
-  const staleBoards = () => (git('show', `:${board}`) === 'old' ? ['Board'] : []);
-  assert.equal(await run([check('any', 'exit 0')], { hub, staleBoards }), true, said.join('\n'));
-  assert.equal(git('rev-parse', 'HEAD^'), head);
-  assert.equal(git('show', `HEAD:${board}`), 'new');
-  assert.equal(accepted(), true);
-});
+}
 
 test('no PR is fine, and any other answer of GitHub is shown', async (t) => {
   const { cwd } = testRepo(t);

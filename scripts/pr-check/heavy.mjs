@@ -11,6 +11,8 @@ const LOCK = process.env.MAINFRAME_HEAVY_LOCK ?? `/tmp/mainframe-heavy-${process
 /** Shorter than the ten minutes after which an agent's command is cut. */
 const WAIT_SECONDS = 540;
 const BUSY = 75;
+export const TOO_LONG = 124;
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
 const LIMITS = {
   CARGO_BUILD_JOBS: '4',
@@ -56,24 +58,35 @@ export async function takeLock(tool, { cwd, seconds = WAIT_SECONDS } = {}) {
 }
 
 /**
- * Runs `command` at low priority under a lock from `takeLock`, which it also holds, and returns its exit status.
- * A signal ends the command first and then this process, whatever it had left to do.
+ * Runs `command` at low priority under a lock from `takeLock`, which it also holds, and returns its exit status, or
+ * TOO_LONG when `minutes` ran out. A signal ends the command with all it started, and then this process.
  */
-export async function run(command, lock, { env = {}, stdio = ['inherit', 'inherit', 'inherit'], cwd } = {}) {
+export async function run(command, lock, { env = {}, stdio = ['inherit', 'inherit', 'inherit'], cwd, minutes } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), 'mainframe-heavy-'));
   const child = spawn(SLOW[0], [...SLOW.slice(1), ...command], {
     cwd,
+    detached: true,
     env: { ...LIMITS, MAINFRAME_DATA_DIR: dataDir, ...process.env, MAINFRAME_HEAVY: '1', ...env },
     stdio: lock.fd === undefined ? stdio : [...stdio, lock.fd],
   });
+  const end = (signal) => {
+    try {
+      process.kill(-child.pid, signal);
+    } catch {
+      // It ended in the meantime.
+    }
+  };
   let stopped;
-  const forward = (signal) => child.kill((stopped = signal));
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, forward);
+  const forward = (signal) => end((stopped = signal));
+  for (const signal of SIGNALS) process.on(signal, forward);
+  let late = false;
+  const timer = minutes && setTimeout(() => end((late = 'SIGKILL')), minutes * 60_000);
   try {
     const [code] = await once(child, 'close');
-    return code ?? 1;
+    return late ? TOO_LONG : (code ?? 1);
   } finally {
-    for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, forward);
+    clearTimeout(timer);
+    for (const signal of SIGNALS) process.off(signal, forward);
     rmSync(dataDir, { recursive: true, force: true });
     if (stopped) process.kill(process.pid, stopped);
   }

@@ -68,17 +68,23 @@ const design = (...options) => ({
   ],
 });
 
-/** Runs once more when a capture brought new boards. */
-export const AFTER_CAPTURE = { name: 'New boards', checks: [design()] };
+const DESIGN_TESTS = { id: 'design-tests', areas: null, fresh: true, run: ['node', '--run', 'test:design'] };
+
+/** Longer than any quick check needs, so only a stuck one is ended. */
+const QUICK_MINUTES = 10;
+
+/** What reads the boards, once more when a capture brought new ones. */
+export const AFTER_CAPTURE = { name: 'New boards', minutes: QUICK_MINUTES, checks: [DESIGN_TESTS, design()] };
 
 /**
  * `areas` null means every PR. `run` is a command, or a function that returns one, or false when nothing is affected.
  * It tells its second argument what it leaves to GitHub. A `fresh` check is never remembered. Neither is one that
- * `builds` what the other JavaScript checks of this worktree read.
+ * `builds` what the other JavaScript checks of this worktree read. `minutes` is how long each check of a stage may take.
  */
 export const STAGES = [
   {
     name: 'Quick checks',
+    minutes: QUICK_MINUTES,
     checks: [
       { id: 'changeset', areas: null, run: ({ base }) => ['pnpm', 'exec', 'changeset', 'status', `--since=${base}`] },
       {
@@ -115,7 +121,7 @@ export const STAGES = [
         run: ['node', 'bin/acp-conformance.mjs', 'verify'],
       },
       { id: 'workflow-tests', areas: null, run: ['node', '--run', 'test:workflows'] },
-      { id: 'design-tests', areas: null, run: ['node', '--run', 'test:design'] },
+      DESIGN_TESTS,
       design('--before-capture'),
     ],
   },

@@ -5,7 +5,7 @@ import { selectAreas } from '../../.github/scripts/ci-areas.mjs';
 
 export const hash = (...parts) => createHash('sha256').update(parts.join('\0')).digest('hex').slice(0, 24);
 
-/** What `pnpm design:refresh` commits. No other check reads it. */
+/** What `pnpm design:refresh` commits. Only `fresh` checks may depend on it, since the keys of the others leave it out. */
 export const REFRESHED = ['design/canvas/project', 'design/canvas/desktop-capture.json'];
 
 export const isRefreshed = (path) => REFRESHED.some((entry) => path === entry || path.startsWith(`${entry}/`));

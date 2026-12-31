@@ -51,9 +51,9 @@ test('a process left behind keeps the lock under the name of its job', async (t)
   assert.match(second.output.text, /^Waiting for sh on /);
 });
 
-test('stopping a job frees the lock', async (t) => {
+test('stopping a job ends what it started and frees the lock', async (t) => {
   const { heavy } = locked(t);
-  const first = heavy('sh', '-c', 'echo started; exec sleep 60');
+  const first = heavy('sh', '-c', 'echo started; sleep 60; true');
   await once(first.child.stdout, 'data');
   first.child.kill('SIGTERM');
   await first.closed;
@@ -62,29 +62,71 @@ test('stopping a job frees the lock', async (t) => {
   assert.equal(second.output.text, 'free\n');
 });
 
-for (const signal of ['SIGTERM', 'SIGINT']) {
+/** Runs a stage of two checks, each of which logs the ID of a process it started and waits for it. */
+function stage({ dir, env }, options) {
+  const source = `
+    import { runStage } from '${new URL('./run-checks.mjs', import.meta.url)}';
+    const wait = (id) => ({ id, run: ['sh', '-c', "sh -c 'echo $$; exec sleep 60'; true"] });
+    const say = (line) => console.log(line);
+    const pr = { root: '${dir}', repo: { requireExactly() {} } };
+    const stage = { ...${JSON.stringify(options)}, checks: [wait('one'), wait('two')] };
+    await runStage(stage, pr, { known() {}, logs: '${dir}', say, keyOf: String, store: { add() {} } });
+  `;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', source], {
+    env,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const output = { text: '' };
+  child.stdout.on('data', (chunk) => (output.text += chunk));
+  /** The process that the check started, once it runs. */
+  const started = async (id) => {
+    const log = join(dir, `${id}.log`);
+    while (!existsSync(log) || !readFileSync(log, 'utf8').endsWith('\n')) await sleep(20);
+    return Number(readFileSync(log, 'utf8'));
+  };
+  return { child, output, started };
+}
+
+async function gone(pid) {
+  for (let tries = 0; tries < 100; tries++) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+    await sleep(20);
+  }
+  return false;
+}
+
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
   test(`${signal} ends the whole run of checks and frees the lock`, async (t) => {
     const { dir, env, heavy } = locked(t);
-    const source = `
-      import { runStage } from '${new URL('./run-checks.mjs', import.meta.url)}';
-      const wait = (id) => ({ id, run: ['sh', '-c', 'echo; exec sleep 60'] });
-      const say = (line) => console.log(line);
-      const pr = { root: '${dir}', repo: { requireExactly() {} } };
-      await runStage({ heavy: true, checks: [wait('one'), wait('two')] }, pr, { known() {}, logs: '${dir}', say, keyOf: String, store: { add() {} } });
-    `;
-    const run = spawn(process.execPath, ['--input-type=module', '-e', source], {
-      env,
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    let text = '';
-    run.stdout.on('data', (chunk) => (text += chunk));
-    while (!existsSync(join(dir, 'one.log')) || !readFileSync(join(dir, 'one.log')).length) await sleep(20);
-    run.kill(signal);
-    const [, ended] = await once(run, 'exit');
+    const run = stage({ dir, env }, { heavy: true });
+    await run.started('one');
+    run.child.kill(signal);
+    const [, ended] = await once(run.child, 'exit');
     assert.equal(ended, signal);
-    assert.equal(text, 'one …\n');
+    assert.equal(run.output.text, 'one …\n');
     const after = heavy('echo', 'free');
     await after.closed;
     assert.equal(after.output.text, 'free\n');
   });
 }
+
+test('stopping quick checks ends what they started', async (t) => {
+  const { dir, env } = locked(t);
+  const run = stage({ dir, env }, {});
+  const pid = await run.started('one');
+  run.child.kill('SIGTERM');
+  await once(run.child, 'exit');
+  assert.equal(await gone(pid), true);
+});
+
+test('a check that takes too long is ended and named, and the next one runs', async (t) => {
+  const { dir, env } = locked(t);
+  const run = stage({ dir, env }, { minutes: 0.01 });
+  await once(run.child, 'close');
+  assert.match(run.output.text, /^one …\none failed\nStopped after 0\.01 minutes\.\n[^]*two …\ntwo failed/);
+  for (const id of ['one', 'two']) assert.equal(await gone(await run.started(id)), true);
+});

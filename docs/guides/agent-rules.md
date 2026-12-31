@@ -20,7 +20,7 @@ Run `pnpm pr:check` on the committed branch before you open or update a PR, and 
 - Give it the longest timeout your tool has. If it is cut off or stops with exit status 75, run it again. It remembers what passed and continues the capture.
 - Never open or update a PR with a known failure. A test that passes on a second try is reported as flaky and is still a failure.
 - If `main` fails the same way, fix that first in its own PR or report it to the coordinator. Do not push past it.
-- The push hook refuses a commit without a recorded pass. `git push --no-verify` is for the owner only.
+- The push hook refuses a commit without a recorded pass, unless `origin/main` already holds it. `git push --no-verify` is for the owner only.
 - When only the desktop boards are out of date, the check captures them on GitHub and commits them to your branch. Do not capture them locally.
 - The owner merges. Agents never merge a PR or turn on auto-merge.
 

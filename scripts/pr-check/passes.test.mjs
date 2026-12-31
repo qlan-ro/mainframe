@@ -100,11 +100,13 @@ test('git refuses a branch without a pass, judged by the pushed commit and not b
     `#!/bin/sh\nexec '${process.execPath}' '${fileURLToPath(new URL('./push-hook.mjs', import.meta.url))}'\n`,
   );
   chmodSync(hook, 0o755);
-  const push = () => spawnSync('git', ['push', 'origin', 'topic'], { cwd, encoding: 'utf8' });
+  const push = (branch = 'topic') => spawnSync('git', ['push', 'origin', branch], { cwd, encoding: 'utf8' });
   git('switch', '-q', 'main');
   const refused = push();
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /Not pushed: topic .*pnpm pr:check/);
   rememberCommit(repo, store, 'topic', 'origin/main');
   assert.equal(push().status, 0);
+  git('branch', 'same', 'main');
+  assert.equal(push('same').status, 0, 'a commit of origin/main has nothing left to check');
 });

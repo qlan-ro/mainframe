@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// .husky/pre-push: refuses a commit that `pnpm pr:check` has not passed.
+// .husky/pre-push: refuses a commit that `pnpm pr:check` has not passed, unless main already holds it.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -19,10 +19,19 @@ export function unchecked(lines, passed) {
     .map(([, sha, remote]) => ({ sha, branch: remote.slice('refs/heads/'.length) }));
 }
 
+function onMain(repo, sha) {
+  try {
+    repo.git('merge-base', '--is-ancestor', sha, 'origin/main');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const repo = repository(process.cwd());
   const store = passes(repo);
-  const refused = unchecked(readFileSync(0, 'utf8'), (sha) => commitPassed(repo, store, sha));
+  const refused = unchecked(readFileSync(0, 'utf8'), (sha) => onMain(repo, sha) || commitPassed(repo, store, sha));
   for (const { sha, branch } of refused) {
     const here = sha === repo.git('rev-parse', 'HEAD');
     process.stderr.write(

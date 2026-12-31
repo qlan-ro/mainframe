@@ -75,8 +75,7 @@ export function designRefresh({ repo, hub, say, stillStale, pause = 15_000, expi
   const ref = `design-refresh/${branch}`;
   const held = () => repo.git('ls-remote', 'origin', `refs/heads/${ref}`).split('\t')[0];
   const list = () => hub.runs(ref, head);
-  const lease = `--force-with-lease=refs/heads/${ref}:${head}`;
-  const drop = () => held() === head && repo.git('push', '--quiet', lease, 'origin', '--delete', `refs/heads/${ref}`);
+  const drop = () => held() === head && repo.git('push', '--quiet', 'origin', '--delete', `refs/heads/${ref}`);
 
   /** Starts a capture of HEAD, or finds the one an earlier call started. */
   async function start() {
