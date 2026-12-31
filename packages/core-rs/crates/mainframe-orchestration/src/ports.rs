@@ -72,6 +72,10 @@ pub struct ChatView {
     pub queued_only: bool,
     /// A program's key the person has not given yet, or not told the agent of.
     pub awaits_key: bool,
+    /// An archive, a delete or a project removal is under way. It can still fail.
+    pub closing: bool,
+    /// The daemon stopped the CLI mid-turn, so an idle chat did not finish.
+    pub cut_short: bool,
     pub pending_permission: Option<PendingPermissionView>,
     pub temporary: bool,
     /// Created by an automation run; such chats are not agent-addressable.

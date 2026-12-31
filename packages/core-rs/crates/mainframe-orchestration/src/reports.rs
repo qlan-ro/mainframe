@@ -4,6 +4,7 @@
 //! the role `session`, so it ends, is delivered and survives a restart exactly
 //! as a task's result does.
 
+use mainframe_types::chat::ChatStatus;
 use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskRole, TaskStatus};
 use mainframe_types::sync::LockExt as _;
 
@@ -162,12 +163,28 @@ impl OrchestrationService {
         )
     }
 
+    /// A close stops the CLI well before the chat reads as closed, so the idle
+    /// chat seen until then is no outcome. A later event or tick finds how it ended.
+    pub(crate) async fn is_closing_or_closed(&self, chat_id: &str) -> Result<bool, ToolError> {
+        let chat = self.port.chat(chat_id).await?;
+        Ok(chat.is_none_or(|chat| chat.closing || chat.status == ChatStatus::Archived))
+    }
+
     /// Whether `report` covers work sent after the turn an Interrupted event
     /// tells of: that event can arrive once the chat has its next message.
     pub(crate) fn outlives_interrupt(&self, report: &DelegatedTask, child: &ChatView) -> bool {
         let sent = |entry: &OutboxEntry| entry.kind == OutboxKind::Send;
         is_report(report)
             && (child.turn_running() || self.outbox.list_for(&child.id).iter().any(sent))
+    }
+
+    /// Whether what is held for `chat_id` is work it is about to do. A report
+    /// on hold is not: it waits for a turn someone else starts.
+    pub(crate) fn has_work_held(&self, chat_id: &str) -> bool {
+        let on_hold = self.is_held(chat_id);
+        let held = self.outbox.list_for(chat_id);
+        held.iter()
+            .any(|entry| !on_hold || report_of(entry).is_none())
     }
 
     pub(crate) fn forget_waiting(&self, report: &DelegatedTask) {

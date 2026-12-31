@@ -52,9 +52,7 @@ impl OrchestrationService {
         let dropped = self
             .drop_held_messages(chat_id, |entry| report_of(entry).is_none())
             .await;
-        if self.outbox.has_for(chat_id) {
-            self.hold(chat_id);
-        }
+        self.hold_undelivered(chat_id);
         if dropped > 0 || !cancelled.is_empty() {
             tracing::info!(
                 chat_id,
@@ -123,6 +121,7 @@ impl OrchestrationService {
         }
         let child = &task.child_chat_id;
         self.begin_stop(child).await;
+        self.hold_undelivered(child);
         cancelled.extend(self.cancel_delegated(child.clone(), reason).await);
         let _ = /* expected */ self.port.interrupt(child).await;
         recorded?;

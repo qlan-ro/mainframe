@@ -131,9 +131,12 @@ differs from a task as follows:
 - There is no report once either chat is archived or deleted, or when the starting chat stopped the
   other one itself with `chat_interrupt`. The user's Stop on a started chat is reported as `interrupted`.
   One exception: a starting chat that owes a result itself is told `interrupted` when a chat it started is
-  closed, because its own result depends on it.
+  closed, because its own result depends on it. While a chat is being closed its report waits, since its
+  process stops first. If the close then fails and the chat stays open, the report ends as `interrupted`
+  when its turn was cut off, and otherwise when the chat finishes.
 - A Stop on the starting chat leaves its started chats running. They still report. A report it had not
-  received yet waits for its next turn.
+  received yet waits for its next turn, or for the next report that finishes. Until then the chat reads as
+  idle. The same holds for a delegated task that a Stop cancels.
 - A chat that waits for a report is not idle: it can't move to another worker, and archiving idle
   sessions skips it.
 

@@ -157,40 +157,48 @@ impl OrchestrationService {
         };
         let task = self.record_effort(task, &child).await?;
         let state = self.state_of(&child);
-        let noun = noun(&task);
-        let interrupted = reason == Some(ChatUpdatedReason::Interrupted)
-            && !self.outlives_interrupt(&task, &child);
-        let next = match state {
-            ChatState::Ended | ChatState::Archived => {
-                let closed = Outcome::without_summary(
-                    TaskStatus::Interrupted,
-                    &format!("The {noun}'s chat was closed."),
-                );
-                return self.finalize(guard, task, closed).await;
+        if let Some(outcome) = self.ending(&task, &child, state, reason).await? {
+            if is_report(&task) && self.is_closing_or_closed(&child.id).await? {
+                return Ok(task);
             }
-            _ if interrupted || (state == ChatState::Idle && self.is_stopping(&child.id)) => {
+            return self.finalize(guard, task, outcome).await;
+        }
+        let next = match state {
+            ChatState::WaitingForPermission => TaskStatus::Waiting,
+            ChatState::Idle if child.awaits_key => TaskStatus::Waiting,
+            _ => TaskStatus::Running,
+        };
+        self.update_status(task, next, &child).await
+    }
+
+    /// How `task` ended, or `None` while its child still has work to do.
+    async fn ending(
+        &self,
+        task: &DelegatedTask,
+        child: &ChatView,
+        state: ChatState,
+        reason: Option<ChatUpdatedReason>,
+    ) -> Result<Option<Outcome>, ToolError> {
+        let noun = noun(task);
+        let interrupted =
+            reason == Some(ChatUpdatedReason::Interrupted) && !self.outlives_interrupt(task, child);
+        let stopped = child.cut_short || self.is_stopping(&child.id);
+        Ok(match state {
+            ChatState::Ended | ChatState::Archived => Some(Outcome::without_summary(
+                TaskStatus::Interrupted,
+                &format!("The {noun}'s chat was closed."),
+            )),
+            _ if interrupted || (state == ChatState::Idle && stopped) => {
                 let messages = self.port.messages(&child.id).await;
-                return self
-                    .finalize(guard, task, interrupted_outcome(&messages, noun))
-                    .await;
+                Some(interrupted_outcome(&messages, noun))
             }
             _ if reason == Some(ChatUpdatedReason::Error) => {
                 let messages = self.port.messages(&child.id).await;
-                return self
-                    .finalize(guard, task, failed_outcome(&messages, noun))
-                    .await;
+                Some(failed_outcome(&messages, noun))
             }
-            ChatState::WaitingForPermission => TaskStatus::Waiting,
-            ChatState::Idle if child.awaits_key => TaskStatus::Waiting,
-            ChatState::Working => TaskStatus::Running,
-            ChatState::Idle => {
-                if let Some(outcome) = self.idle_task_outcome(&child).await? {
-                    return self.finalize(guard, task, outcome).await;
-                }
-                TaskStatus::Running
-            }
-        };
-        self.update_status(task, next, &child).await
+            ChatState::Idle if !child.awaits_key => self.idle_task_outcome(child).await?,
+            _ => None,
+        })
     }
 
     async fn idle_task_outcome(&self, child: &ChatView) -> Result<Option<Outcome>, ToolError> {
@@ -249,6 +257,10 @@ impl OrchestrationService {
         self.untrack_child(&task.child_chat_id);
         self.forget_waiting(&task);
         if task.delivery == TaskDelivery::Owed {
+            // A Stop held what was there then, not what finishes later.
+            if is_report(&task) && !self.is_stopping(&task.parent_chat_id) {
+                self.release(&task.parent_chat_id);
+            }
             self.queue_delivery(&task);
         }
         tracing::info!(

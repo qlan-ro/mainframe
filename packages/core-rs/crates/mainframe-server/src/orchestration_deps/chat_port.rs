@@ -76,6 +76,7 @@ impl DaemonOrchestrationPort {
         let mut view = chat_view(chat, pending, queued);
         view.awaits_key = self.chats.awaits_env_key(&view.id);
         view.background_work |= provider_busy;
+        view.cut_short = self.chats.was_cut_short(&view.id);
         view.effort = session.and_then(|session| session.effort().applied);
         view
     }
@@ -84,12 +85,17 @@ impl DaemonOrchestrationPort {
 impl OrchestrationPort for DaemonOrchestrationPort {
     fn chat<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<Option<ChatView>, PortError>> {
         Box::pin(async move {
+            // Before the chat: once this is false again, the chat shows how the close ended.
+            let closing = self.chats.is_closing(chat_id);
             let chat = self
                 .chats
                 .try_get_chat(chat_id)
                 .map_err(|error| PortError::Internal(error.to_string()))?;
             Ok(match chat {
-                Some(chat) => Some(self.view(chat).await),
+                Some(chat) => Some(ChatView {
+                    closing,
+                    ..self.view(chat).await
+                }),
                 None => None,
             })
         })

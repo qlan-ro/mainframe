@@ -5,8 +5,8 @@ use serde_json::json;
 
 use super::tests::{call, received, start};
 use super::waiting_tests::ask;
-use crate::test_fixture::{Fixture, finish, fixture};
-use crate::test_support::{announce, wire_chat};
+use crate::test_fixture::{Fixture, delegated, finish, fixture};
+use crate::test_support::{announce, call_ctx, wire_chat};
 use crate::tools::Tool;
 
 /// The end of the stopped turn, which can arrive after the next message.
@@ -80,7 +80,7 @@ async fn a_stopped_chat_reports_that_it_was_stopped_whatever_it_holds() {
     let f = fixture();
     let chat = start(&f).await;
     finish(&f, "parent", "started").await;
-    let ctx = crate::test_support::call_ctx(&f.svc, &chat);
+    let ctx = call_ctx(&f.svc, &chat);
     let out = call(&f, &ctx, Tool::ChatLaunch, json!({ "prompt": "part" })).await;
     finish(&f, out["chatId"].as_str().unwrap(), "the part").await;
     f.svc.cascade_stop(&chat, None).await;
@@ -104,4 +104,60 @@ async fn archiving_the_starter_drops_the_reports_its_stop_kept() {
     announce(&f.svc, "parent").await;
     assert!(!f.svc.outbox.has_for("parent"));
     assert_eq!(f.tasks.all()[0].delivery, TaskDelivery::Dropped);
+}
+
+/// The person stops the parent while its task waits for a session of its own.
+#[tokio::test]
+async fn a_cancelled_task_is_not_restarted_by_what_it_held() {
+    let f = fixture();
+    let child = delegated(&f).await.child_chat_id;
+    let ctx = call_ctx(&f.svc, &child);
+    let out = call(&f, &ctx, Tool::ChatLaunch, json!({ "prompt": "part" })).await;
+    let started = out["chatId"].as_str().unwrap();
+    ask(&f, started);
+    announce(&f.svc, started).await;
+    let before = received(&f, &child).len();
+
+    f.svc.cascade_stop("parent", None).await;
+    announce_interrupted(&f, &child).await;
+    assert_eq!(received(&f, &child).len(), before);
+    assert!(f.svc.outbox.has_for(&child));
+}
+
+#[tokio::test]
+async fn a_report_that_finishes_after_a_stop_wakes_the_stopped_chat() {
+    let f = fixture();
+    let (before, after) = (start(&f).await, start(&f).await);
+    finish(&f, &before, "the first answer").await;
+    f.svc.cascade_stop("parent", None).await;
+    f.port.update("parent", |c| c.working = false);
+    announce_interrupted(&f, "parent").await;
+    assert!(received(&f, "parent").is_empty());
+
+    finish(&f, &after, "the second answer").await;
+    let got = received(&f, "parent").join("\n");
+    assert!(
+        got.contains("the first answer") && got.contains("the second answer"),
+        "{got}"
+    );
+}
+
+#[tokio::test]
+async fn a_stopped_chat_that_holds_a_report_reads_as_idle() {
+    let f = fixture();
+    let started = start(&f).await;
+    finish(&f, &started, "the answer").await;
+    f.svc.cascade_stop("parent", None).await;
+    f.port.update("parent", |c| c.working = false);
+    announce_interrupted(&f, "parent").await;
+
+    f.port.add_chat("other");
+    let ctx = call_ctx(&f.svc, "other");
+    let wait = json!({ "chatId": "parent", "timeoutMs": 1000 });
+    let out = call(&f, &ctx, Tool::ChatWait, wait).await;
+    assert_eq!(
+        (&out["state"], &out["matched"]),
+        (&json!("idle"), &json!("idle"))
+    );
+    assert!(f.svc.outbox.has_for("parent"), "it still gets the report");
 }

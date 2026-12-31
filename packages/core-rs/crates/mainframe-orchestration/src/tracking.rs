@@ -5,28 +5,41 @@ use mainframe_types::sync::LockExt as _;
 
 use crate::service::OrchestrationService;
 
+pub(crate) struct TrackedTask {
+    task_id: String,
+    /// Kept for when the row is gone: its parent still shows that it waits.
+    parent_chat_id: String,
+}
+
 impl OrchestrationService {
     pub(crate) fn track_child(&self, task: &DelegatedTask) {
+        let tracked = TrackedTask {
+            task_id: task.id.clone(),
+            parent_chat_id: task.parent_chat_id.clone(),
+        };
         self.active_children
             .lock_recover()
-            .insert(task.child_chat_id.clone(), task.id.clone());
+            .insert(task.child_chat_id.clone(), tracked);
     }
 
     pub(crate) fn untrack_child(&self, child_chat_id: &str) {
         self.active_children.lock_recover().remove(child_chat_id);
     }
 
-    pub(crate) fn untrack_task(&self, task_id: &str) {
+    /// Drops a task whose row is gone and returns the parents that waited for it.
+    pub(crate) fn untrack_task(&self, task_id: &str) -> Vec<String> {
         self.active_children
             .lock_recover()
-            .retain(|_, tracked| tracked != task_id);
+            .extract_if(|_, tracked| tracked.task_id == task_id)
+            .map(|(_, tracked)| tracked.parent_chat_id)
+            .collect()
     }
 
     pub(crate) fn tracked_task(&self, child_chat_id: &str) -> Option<String> {
         self.active_children
             .lock_recover()
             .get(child_chat_id)
-            .cloned()
+            .map(|tracked| tracked.task_id.clone())
     }
 
     pub(crate) fn has_tracked_tasks(&self) -> bool {
@@ -37,7 +50,7 @@ impl OrchestrationService {
         self.active_children
             .lock_recover()
             .values()
-            .cloned()
+            .map(|tracked| tracked.task_id.clone())
             .collect()
     }
 }

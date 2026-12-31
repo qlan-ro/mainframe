@@ -36,6 +36,13 @@ impl OrchestrationService {
         self.held.lock_recover().insert(chat_id.to_string());
     }
 
+    /// What a Stop leaves in the outbox waits for the next turn, so it starts none.
+    pub(crate) fn hold_undelivered(&self, chat_id: &str) {
+        if self.outbox.has_for(chat_id) {
+            self.hold(chat_id);
+        }
+    }
+
     pub(crate) fn is_held(&self, chat_id: &str) -> bool {
         self.held.lock_recover().contains(chat_id)
     }
