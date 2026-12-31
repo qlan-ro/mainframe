@@ -1,5 +1,6 @@
 ---
 "@qlan-ro/mainframe-app-tauri": patch
+"@qlan-ro/mainframe-mobile": patch
 "@qlan-ro/mainframe-ui": patch
 ---
 

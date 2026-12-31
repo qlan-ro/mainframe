@@ -159,6 +159,36 @@ async fn a_chat_without_a_project_opens_the_files_of_its_own_folder() {
 }
 
 #[tokio::test]
+async fn a_chat_whose_own_folder_is_gone_still_opens_files_elsewhere() {
+    let server = spawn_test_server(None).await;
+    let chat = create_chat(&server, NO_PROJECT_ID).await;
+    let folder = PathBuf::from(chat.scratch_path.as_deref().unwrap());
+    write(folder.join("note.md"), "note");
+    fs::remove_dir_all(&folder).unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let note = write(outside.path().join("note.md"), "note");
+    let page = write(outside.path().join("page.html"), "<p>page</p>");
+
+    for (path, expected) in [
+        (note, StatusCode::OK),
+        (folder.join("note.md"), StatusCode::NOT_FOUND),
+        ("note.md".into(), StatusCode::NOT_FOUND),
+    ] {
+        let (status, _) = read_in(&server, &path, Some(&chat.id)).await;
+        assert_eq!(status, expected, "{path:?}");
+    }
+    for (path, expected) in [
+        (page, StatusCode::OK),
+        (folder.join("page.html"), StatusCode::NOT_FOUND),
+        ("page.html".into(), StatusCode::NOT_FOUND),
+    ] {
+        let request = json!({ "purpose": "source", "path": path, "chatId": chat.id });
+        let status = post_html(&server, "", &request).await.status();
+        assert_eq!(status, expected, "{path:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_path_in_a_chats_own_folder_does_not_lead_out_of_it() {
     let server = spawn_test_server(None).await;
     let chat = create_chat(&server, NO_PROJECT_ID).await;

@@ -5,6 +5,7 @@
 //! fallback to the primary folder.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use axum::http::StatusCode;
 use mainframe_acp::session_setup::same_path;
@@ -141,11 +142,13 @@ pub(crate) async fn resolve_work_scope(
     })
 }
 
-/// The folder of a chat without a project. The routes that write take no such chat.
+/// The folder of a chat without a project, or `None` when it is gone and `requested` needs none.
+/// The routes that write take no such chat.
 pub(crate) async fn resolve_own_folder(
     ctx: &AppCtx,
     chat_id: &str,
-) -> Result<ResolvedGitScope, ApiError> {
+    requested: &str,
+) -> Result<Option<ResolvedGitScope>, ApiError> {
     let id = chat_id.to_owned();
     let chat = ctx.core.db.call(move |db| db.chats.get(&id)).await?;
     let chat = chat.ok_or_else(ApiError::chat_not_found)?;
@@ -155,10 +158,11 @@ pub(crate) async fn resolve_own_folder(
         ));
     }
     match chat.directory_override() {
-        Some(path) if is_directory_present_async(path).await => Ok(ResolvedGitScope {
+        Some(path) if is_directory_present_async(path).await => Ok(Some(ResolvedGitScope {
             path: path.to_owned(),
             root: path.to_owned(),
-        }),
+        })),
+        _ if Path::new(requested).is_absolute() => Ok(None),
         _ => Err(ApiError::NotFound("File not found".into())),
     }
 }

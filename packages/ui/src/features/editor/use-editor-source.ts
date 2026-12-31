@@ -29,6 +29,11 @@ interface FileRequest {
   port: number;
 }
 
+interface TabRequest extends FileRequest {
+  tabId: string;
+  base?: string;
+}
+
 async function readSource(
   { path, projectId, chatId, noProject, draftFolder, port }: FileRequest,
   signal: AbortSignal,
@@ -66,20 +71,8 @@ function acceptSource(
   return { ...target, status: 'ready', value: draft?.dirty ? draft.value : content, external };
 }
 
-export function useEditorSource(
-  {
-    path,
-    projectId,
-    chatId,
-    noProject,
-    draftFolder,
-    port,
-    tabId,
-    base,
-  }: FileRequest & { tabId: string; base?: string },
-  key: string,
-  openRequest?: number,
-) {
+export function useEditorSource(request: TabRequest, key: string, openRequest?: number) {
+  const { path, projectId, chatId, noProject, draftFolder, port, tabId, base } = request;
   const resolveTab = useLayoutStore((s) => s.resolveHtmlTab);
   const [state, setState] = useState<LoadState>(() => {
     const cached = !isHtmlFile(path) && useEditorStore.getState().getBuffer(key);

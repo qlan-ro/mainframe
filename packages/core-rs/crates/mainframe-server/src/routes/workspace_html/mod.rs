@@ -166,7 +166,9 @@ impl Request {
         let (chat, folder) = (self.chat_id.as_deref(), self.folder.as_deref());
         match (&self.project_id, chat) {
             (Some(id), _) => resolve_work_scope(ctx, id, chat, folder).await.map(Some),
-            (None, Some(chat)) if folder.is_none() => resolve_own_folder(ctx, chat).await.map(Some),
+            (None, Some(chat)) if folder.is_none() => {
+                resolve_own_folder(ctx, chat, &self.path).await
+            }
             (None, None) if path.is_absolute() && folder.is_none() => Ok(None),
             _ => Err(invalid()),
         }

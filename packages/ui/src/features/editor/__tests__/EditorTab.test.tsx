@@ -293,9 +293,7 @@ describe('EditorTab — routing and LSP', () => {
     setup();
     render(<EditorTab tabId="t" path="/project/src/index.ts" />);
     await screen.findByTestId('cm-editor-mock');
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await act(async () => {});
     expect(lspClientManager.ensureDocumentOpen).not.toHaveBeenCalled();
     expect(lastCm().extraExtensions ?? []).toEqual([]);
   });

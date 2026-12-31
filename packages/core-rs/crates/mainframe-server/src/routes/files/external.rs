@@ -141,11 +141,11 @@ pub(super) async fn content(
     }
     let is_base64 = encoding.is_some();
     let folder = match qget(&q, "chatId") {
-        Some(chat) => Some(resolve_own_folder(&ctx, chat).await?.path),
+        Some(chat) => resolve_own_folder(&ctx, chat, &requested).await?,
         None => None,
     };
     let resolved = tokio::task::spawn_blocking(move || {
-        let folder = folder.as_deref().map(Path::new);
+        let folder = folder.as_ref().map(|scope| Path::new(&scope.path));
         resolve(&ctx.core.own_files, folder, &requested)
     })
     .await
