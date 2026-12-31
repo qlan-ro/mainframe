@@ -9,6 +9,7 @@ use mainframe_orchestration::ports::{BoxFuture, PictureRequest, SessionFiles};
 use mainframe_runtime::fs::resolve_and_validate_path;
 use mainframe_services::attachment::attachment_store::AttachmentKind;
 use mainframe_services::attachment::{AttachmentStore, StoredAttachment};
+use mainframe_services::workspace::worktree::is_directory_present_async;
 use mainframe_types::chat::NO_PROJECT_ID;
 
 use crate::bounded_read::{self, MIB, ReadError};
@@ -63,7 +64,11 @@ impl StoredSessionFiles {
         let id = chat_id.to_owned();
         let chat = self.db.call(move |db| db.chats.get(&id)).await;
         let chat = chat.map_err(|error| PortError::Internal(error.to_string()))?;
-        Ok(chat.and_then(|chat| chat.directory_override().map(str::to_owned)))
+        let folder = chat.and_then(|chat| chat.directory_override().map(str::to_owned));
+        Ok(match folder {
+            Some(path) if is_directory_present_async(&path).await => Some(path),
+            _ => None,
+        })
     }
 
     async fn picture(&self, folder: &str, path: &str) -> Result<StoredAttachment, PortError> {

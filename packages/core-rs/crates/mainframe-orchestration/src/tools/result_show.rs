@@ -23,8 +23,10 @@ pub(super) fn definition() -> ToolDef {
             kind=findings: the findings of a review or an audit as one table, worst first, with \
             links to the code (findings). kind=chart: numbers over time (title, style, points, \
             table). Set chatId to the session that did the work. Pictures must be saved inside \
-            its working folder, not in a temporary or scratch folder. They are copied, so they \
-            stay when the folder is deleted. \
+            its working folder, not in a temporary folder outside it. They are copied, so they \
+            stay when the folder is deleted. Once this call succeeds, delete the ones you made for \
+            it, unless something else still needs them, such as a pull request. Never delete a \
+            picture that was already there. \
             Say what the result means in your reply without repeating it. Answer in plain text \
             when a sentence is enough.",
         input_schema: object_schema(properties(), &["kind"]),

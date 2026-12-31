@@ -151,8 +151,12 @@ async fn the_personal_assistant_shows_files_of_its_own_chat() {
     let own = PictureRequest {
         chat_id: home.clone(),
         source_project_id: NO_PROJECT_ID.into(),
-        source_chat_id: home,
+        source_chat_id: home.clone(),
         ..request
     };
     assert_eq!(files.keep_pictures(own).await.unwrap().len(), 2);
+
+    project.close().unwrap();
+    let gone = files.folder(NO_PROJECT_ID.into(), home).await;
+    assert!(matches!(gone, Err(PortError::Public(_))), "{gone:?}");
 }
