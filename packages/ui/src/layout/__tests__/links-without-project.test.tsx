@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessage } from '@assistant-ui/react';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -12,6 +13,8 @@ import { RootTranscriptScope } from '@/features/chat/messages/turn/transcript-sc
 import { assistant, stamps, text, user } from '@/features/chat/messages/turn/__tests__/fixtures';
 import { buildChatExtras } from '@/features/chat/runtime/chat-extras';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { useActiveIdentity } from '@/features/sessions/use-active-identity';
+import { useSyncActiveBases } from '@/features/sessions/use-sync-active-bases';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { useLayoutStore } from '@/store/layout';
@@ -19,9 +22,8 @@ import { useUiPrefs } from '@/store/ui-prefs';
 import { WorkspaceSurface } from '../surfaces/WorkspaceSurface';
 import { ok } from './workspace-files-daemon';
 
-vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ chatId: 'chat-fixture', noProject: true }),
-}));
+const identity = vi.hoisted(() => ({ chatId: 'chat-fixture', noProject: true, worktreePath: '', projectPath: '' }));
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => identity }));
 vi.mock('@/features/sessions/use-projects', () => ({ useProjects: () => ({ projects: [] }) }));
 vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => ({ configs: [], scopeStatuses: {} }) }));
 vi.mock('@/features/files/use-recent-files', () => ({ useRecentFiles: () => [] }));
@@ -59,8 +61,11 @@ async function daemon(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   return ok({ ...location, documentId: 'd'.repeat(22), ticket: 'e'.repeat(43) });
 }
 
-function App({ reply, folder }: { reply: string; folder?: string }) {
-  const chatConfig = { id: 'chat-fixture', projectId: 'mainframe-no-project', noProject: true, scratchPath: folder };
+type Place = Pick<Chat, 'scratchPath' | 'worktreePath' | 'boundProjectPath'>;
+
+function App({ reply, place }: { reply: string; place?: Place }) {
+  useSyncActiveBases(4321, useActiveIdentity());
+  const chatConfig = { id: 'chat-fixture', projectId: 'mainframe-no-project', noProject: true, ...place };
   const state = { ...createChatThreadState('chat-fixture'), chatConfig: chatConfig as never };
   const messages: ThreadMessage[] = [
     user('Go'),
@@ -85,7 +90,10 @@ function App({ reply, folder }: { reply: string; folder?: string }) {
     </DaemonPortProvider>
   );
 }
-const show = (reply: string) => render(<App reply={reply} folder={FOLDER} />);
+function show(reply: string, place: Place = { scratchPath: FOLDER }) {
+  Object.assign(identity, { worktreePath: place.worktreePath, projectPath: place.boundProjectPath });
+  render(<App reply={reply} place={place} />);
+}
 const tabs = () => useLayoutStore.getState().run?.panes[0]?.tabs.map((tab) => tab.path);
 
 beforeEach(async () => {
@@ -131,6 +139,17 @@ it.each<[kind: string, link: string, path: string, shown: () => Promise<void>]>(
   expect(new Set(asked)).toEqual(new Set([path]));
 });
 
+it.each<[link: string, where: string, target: string, place: Place]>([
+  ['relative', 'its old folder', 'notes.txt', { boundProjectPath: FOLDER }],
+  ['full', 'its old folder', `${FOLDER}/notes.txt`, { boundProjectPath: FOLDER }],
+  ['relative', 'its worktree', 'notes.txt', { boundProjectPath: '/repo', worktreePath: FOLDER }],
+])('opens a %s link of a fork that lost its project and works in %s', async (_link, _where, target, place) => {
+  show(`See [notes](${target}).`, place);
+  fireEvent.click(screen.getByRole('link'));
+  await notes();
+  expect(tabs()).toEqual([`${FOLDER}/notes.txt`]);
+});
+
 it('draws the page and the picture in the reply from the same full path', async () => {
   vi.stubGlobal(
     'IntersectionObserver',
@@ -153,8 +172,9 @@ it('draws the page and the picture in the reply from the same full path', async 
 it.each([
   ['theo-10-20261231.html', 'Mainframe can’t tell where this page is.'],
   ['spend.png', 'Mainframe can’t tell where this file is.'],
+  ['notes.txt', 'Mainframe can’t tell where this file is.'],
 ])('says in a sentence that %s can’t be placed while the folder is unknown', async (name, sentence) => {
-  render(<App reply={`See [it](./${name}).`} />);
+  show(`See [it](./${name}).`, {});
   fireEvent.click(screen.getByRole('link'));
   expect(await screen.findByRole('alert')).toHaveTextContent(sentence);
   expect(await screen.findByTestId('toast-description')).toHaveTextContent(sentence);

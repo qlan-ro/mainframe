@@ -39,6 +39,7 @@ async function readSource(
     return { content, location, external: location.access === 'external', keptAt };
   }
   if (projectId) return getFileForView(port, projectId, path, folderScope(chatId, draftFolder));
+  if (!path.startsWith('/')) throw new Error('Mainframe can’t tell where this file is.');
   return { content: await getExternalFile(port, path), external: true };
 }
 

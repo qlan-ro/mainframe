@@ -45,7 +45,8 @@ export function RootTranscriptScope({ children }: { children: ReactNode }) {
   );
   const given = useContext(ChatFileBasesContext);
   // A chat without a project: its file paths leave the transcript absolute.
-  const folder = extras?.state.chatConfig?.scratchPath;
+  const chat = extras?.state.chatConfig;
+  const folder = chat?.noProject ? (chat.worktreePath ?? chat.scratchPath ?? chat.boundProjectPath) : undefined;
   const bases = useMemo(() => given ?? (folder ? { worktreePath: folder } : null), [given, folder]);
   return (
     <TranscriptScopeProvider value={value}>

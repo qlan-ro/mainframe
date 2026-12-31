@@ -41,3 +41,10 @@ fn clamp_matches_ts_logic() {
         );
     }
 }
+
+#[test]
+fn the_file_links_rule_shows_a_path_with_a_space_in_angle_brackets() {
+    let example = FILE_LINKS_PROMPT.split_once("](<").expect("an example").1;
+    let (target, _) = example.split_once(">)").expect("a closed example");
+    assert!(target.starts_with('/') && target.contains(' '), "{target}");
+}
