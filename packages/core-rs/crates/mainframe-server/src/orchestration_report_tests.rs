@@ -144,3 +144,53 @@ async fn removing_a_started_sessions_project_frees_the_chat_that_waits_for_it() 
     announce_ended(&h, &started).await;
     until(|| blocker().is_none()).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_finished_session_an_agent_started_gives_its_process_up_and_takes_a_follow_up() {
+    for tool in ["delegate_task", "chat_launch"] {
+        let h = Handoff::parent(false, None).await;
+        h.live().exit_on_kill.store(true, Ordering::SeqCst);
+        let chats = &h.ctx.chat.chat_manager;
+        let (child, task) = if tool == "chat_launch" {
+            let args = json!({"prompt": "Build it", "adapterId": "claude"});
+            let child = launch(&h, &h.parent, args).await;
+            (child, h.store.awaited(&h.parent).await.unwrap().remove(0))
+        } else {
+            let task = h.delegate(&h.parent, "claude").await;
+            until(|| h.live().turn_running(&task.child_chat_id)).await;
+            (task.child_chat_id.clone(), task)
+        };
+
+        // The parent takes no input yet, so the result waits for its turn to end.
+        h.live().not_ready.store(true, Ordering::SeqCst);
+        h.end_turn(&child);
+        h.task_until(&task.id, |t| t.delivery == TaskDelivery::Owed)
+            .await;
+        h.until_idle(&child).await;
+        chats.scan_idle_sessions().await;
+        assert!(chats.is_chat_running(&child), "{tool}: not delivered yet");
+
+        h.live().not_ready.store(false, Ordering::SeqCst);
+        h.end_turn(&h.parent);
+        h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+            .await;
+        until(|| h.live().turn_running(&h.parent)).await;
+        chats.scan_idle_sessions().await;
+        assert!(!chats.is_chat_running(&child), "{tool}: released");
+        assert!(chats.is_chat_running(&h.parent), "{tool}: the person's");
+
+        let status = h
+            .call(&h.parent, "chat_wait", json!({"chatId": child}))
+            .await;
+        assert_eq!(status["state"], "idle", "{tool}: {status}");
+        let follow_up = json!({"chatId": child, "message": "And the tests?"});
+        h.call(&h.parent, "chat_send", follow_up).await;
+        until(|| {
+            let sent = h.live().sent();
+            let mut to_child = sent.iter().filter(|(chat, _)| *chat == child);
+            to_child.next_back().unwrap().1.contains("And the tests?")
+        })
+        .await;
+        assert!(chats.is_chat_running(&child), "{tool}: started again");
+    }
+}

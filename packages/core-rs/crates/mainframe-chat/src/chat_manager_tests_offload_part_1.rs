@@ -40,9 +40,7 @@ impl ChatSurface for RecordingSurface {
 /// candidate out before `ChatOffload::recheck` ever ran (AC4).
 fn offloader_for(mgr: &ChatManager) -> ChatOffload {
     ChatOffload::new(
-        mgr.shared.active_chats.clone(),
-        mgr.shared.permissions.clone(),
-        mgr.shared.queued_refs.clone(),
+        mgr.shared.clone(),
         mgr.lifecycle.clone(),
         mgr.teardown.clone(),
     )

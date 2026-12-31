@@ -158,9 +158,39 @@ result as an already finished `delegated_tasks` row of role `session`, with the 
 delivery, outbox and restart recovery of a [started chat](#started-chats). Without an open chat, the result is told to
 nobody and stays in Home's Activity.
 
-Every result starts a turn, also when nothing is new: the assistant then says so in one short sentence. The run's agent
-sees the last answer that was told to the same question, with its date, so it can say what is new since then.
-`automation_reports` keeps which runs were handled and in which chat each was told.
+Every result starts a turn, also when nothing is new: the assistant then says so in one short sentence. When the
+automation is one question without filled-in values, the run's agent sees the last answer told for the same steps, with
+its date. It starts with what is new since then and repeats its full answer, which the next run compares with.
+`automation_reports` keeps which runs were handled and in which chat each was told. Activity lists a result until the chat
+has it. When a project is removed and added again, new results go to its new coordinator.
+
+### Finished sessions
+
+A session an agent started, as a task or with `chat_launch`, gives up its process once it is finished
+(todo #680). The idle scan runs every minute and takes the same steps as the two-hour offload. The next
+message, from the user or from `chat_send`, starts the session again with its history.
+
+One of these stops the early release, and the scan looks again a minute later:
+
+- Its result has not reached the chat that waits for it.
+- It works, waits for the user, or has a queued message, a background command, a timer or unfinished
+  sessions of its own. A timer counts until a minute after it fires, so that its turn can start.
+- The user, or a waiting agent, has it open.
+- Its last turn failed. Codex keeps the error message only in memory.
+
+They stop only the early release. The [two-hour rule](2026-09-25-todo-178-idle-whole-chat-offload.md)
+still applies with its own, shorter list of exceptions, so a session with a timer days away still loses
+its process after two hours without activity.
+
+A session the user wrote in counts as theirs. It keeps its process for two hours after its last activity,
+like a session the user started. So does a session in which a project bot answers a question.
+
+Antigravity and other ACP sessions are not released early. They report no activity time, and their
+provider can run tasks and timers that Mainframe can't see. The two-hour rule skips a running ACP process
+for the same reason.
+
+A released session opens from its stored history. Until its next turn the context card has no breakdown,
+and Mainframe does not know which effort the session last ran with.
 
 ### Stop cascade
 
