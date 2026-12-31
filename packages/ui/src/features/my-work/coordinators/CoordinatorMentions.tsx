@@ -13,7 +13,7 @@ import { useDirectoryEntries } from '../../projects/bot-directory';
 import { inOrder, useExchangeAnchors, type SentTo } from '../../projects/consults/exchange-anchors';
 import { homeKey } from '../../projects/placement/consult-links';
 import { useProjects } from '../../sessions/use-projects';
-import { SentLine } from './SentLine';
+import { SentLine, SentNotice } from './SentLine';
 import { useSendToCoordinator } from './use-send-to-coordinator';
 
 function useCoordinators() {
@@ -42,7 +42,7 @@ function useSentLines(conversation: string) {
       messageId,
       node: <SentLine to={to} latest={last.get(to.chatId) === id} />,
     }));
-    return exchanges;
+    return { exchanges, last: rows[rows.length - 1] };
   }, [anchors]);
 }
 
@@ -52,8 +52,8 @@ export function CoordinatorMentions({ conversation, children }: { conversation: 
   const coordinators = useCoordinators();
   const asking = useBotMentions();
   const answers = useBotExchanges();
-  const lines = useSentLines(conversation);
-  const shown = useMemo(() => ({ ...answers, exchanges: [...answers.exchanges, ...lines] }), [answers, lines]);
+  const sent = useSentLines(conversation);
+  const shown = useMemo(() => ({ ...answers, exchanges: [...answers.exchanges, ...sent.exchanges] }), [answers, sent]);
   const leads = useMemo<BotMention[]>(
     () =>
       coordinators.map(({ project, bot }) => ({
@@ -66,7 +66,7 @@ export function CoordinatorMentions({ conversation, children }: { conversation: 
     [coordinators],
   );
   const isLead = (id: string) => leads.some((lead) => lead.id === id);
-  const send = useSendToCoordinator(conversation, (projectId) => {
+  const toLead = useSendToCoordinator(conversation, (projectId) => {
     const found = coordinators.find(({ project }) => project.id === projectId);
     return found ? placedName(found.bot.name, found.project.name) : 'the coordinator';
   });
@@ -75,9 +75,10 @@ export function CoordinatorMentions({ conversation, children }: { conversation: 
       {...asking}
       bots={[...(asking?.bots ?? []), ...leads]}
       scope={{ workerId: getActiveDaemon().id, projectId: MY_WORK }}
+      {...toLead}
       note={(bot) => !isLead(bot.id) && asking?.note?.(bot)}
       onConsult={async (id, question, ...rest) => {
-        if (isLead(id)) return send(id, question, ...rest);
+        if (isLead(id)) return toLead.onConsult(id, question, ...rest);
         if (!question.trim()) throw new ConsultRefused('Add a question for the bot.');
         await asking?.onConsult(id, question, ...rest);
       }}
@@ -85,6 +86,7 @@ export function CoordinatorMentions({ conversation, children }: { conversation: 
       textOptional
       sending={asking?.sending ?? 'Sending your message…'}
     >
+      <SentNotice last={sent.last} />
       <BotExchangesProvider value={shown}>{children}</BotExchangesProvider>
     </BotMentionProvider>
   );

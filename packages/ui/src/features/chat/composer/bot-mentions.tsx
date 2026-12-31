@@ -53,6 +53,8 @@ export interface BotMentionProviderProps {
   off?: boolean;
   sending?: string;
   cancelReview?: () => void;
+  /** The message box was emptied: what is written next is another message, also in the same words. */
+  onEmptied?: () => void;
   children: ReactNode;
 }
 

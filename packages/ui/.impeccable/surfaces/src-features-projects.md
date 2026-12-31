@@ -31,6 +31,8 @@ Most projects have a bot called Coordinator. Outside a list that stands under th
 - Activity starts with the sessions of every project that ended unopened, failed ones first. Under each name stands why it failed, or one sentence on what came out, and the project. The heading counts them. Then comes what automations did since yesterday, one row each: failures, then what did not run and why, then results in one line. Runs started by hand are left out. What teammates did follows: a session shared, an artifact published, a task of this person finished or commented on, a review they asked for finished, access that ended. An open task clears its own rows once its comments are on screen. Each row stays until it is opened or dismissed, and none of them count. An automation whose agent asks something is in Needs you. It is left out while empty.
 - Today keeps personal items on this device. Checking a team task marks it done for everyone. Checked items stay below the open ones. Click a personal title to edit it. Add an item is the last row of the list. Typing there lists matching open tasks over the rows below, each with whose it is and its project.
 - Chat is the personal assistant. It never shows as a session.
+- A message that mentions a project's coordinator goes to that coordinator's own chat. Home stays open and shows one quiet line at the right where the message was sent, such as “Sent to northwind / Coordinator”. The line opens that chat. Only the last line to a chat gets the unread dot, once an answer came. The answer itself is not repeated in Home.
+- If the message can't go, Home says why in the message box and keeps the draft. A person who has left Home by then gets the reason in a toast and finds the draft when they return.
 
 ## A project's page
 
@@ -41,8 +43,8 @@ Most projects have a bot called Coordinator. Outside a list that stands under th
 
 ## Bots
 
-- New bot asks for a name and instructions. One line below says what the bot gets, such as “Claude Code · This Mac · This project · No skills”. A press opens Provider, Runs on, Available in and Skills, and it opens by itself while one of them stops Create, such as a worker that didn’t answer. It stays open once the person works in it. A worker known to be offline says so in the line. “Who can use it” stays in sight for the owner of a shared project.
-- The Bots button opens a menu beside the project: Your bots, then Shared bots, then Bot settings, which opens the project's settings on Bots. A row only says what differs: another worker, Offline, or In all projects. A shared bot's one-line purpose is its tooltip. New bot starts private to the person.
+- New bot asks for a name and instructions. It also asks where the bot belongs: This project or No project. One line below says what else the bot gets, such as “Claude Code · This Mac · No skills”. A press opens Provider, Runs on and Skills, and it opens by itself while one of them stops Create, such as a worker that didn’t answer. It stays open once the person works in it. A worker known to be offline says so in the line. “Who can use it” stays in sight for the owner of a shared project.
+- The Bots button opens a menu beside the project: Your bots, then Shared bots, then No project, then Bot settings, which opens the project's settings on Bots. A row only says what differs: another worker or Offline. A shared bot's one-line purpose is its tooltip. New bot starts private to the person.
 - Each bot has one conversation per person. The open conversation has its own row even when the project is folded.
 - A bot's chat stays on its worker, so Hand off is off there and says so.
 - A shared bot's conversation is read by everyone in its audience. Name the readers before Send. Only the person who started a conversation can write in it, answer its requests and stop it. Others read along.
