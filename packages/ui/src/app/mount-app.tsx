@@ -4,14 +4,11 @@ import { applyStoredTheme, applyStoredScale } from '../store/theme';
 import { keepUnsavedEdits } from '../store/unsaved-edits';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getHost, HostProvider } from '../lib/host';
-import { createHttpGateway } from '../features/automations/data/http-gateway';
-import { useAutomationsStore } from '../features/automations/data/use-automations-store';
 import { App } from './App';
 
 applyStoredTheme();
 applyStoredScale();
 keepUnsavedEdits();
-useAutomationsStore.getState().setGateway(createHttpGateway());
 
 const host = getHost();
 host.init?.();
