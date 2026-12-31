@@ -45,8 +45,10 @@ function failed(workerId: string): void {
 
 export const resetWorkerRetries = () => retries.clear();
 
+const isListed = (chat: Chat) => chat.automationRunId == null && !isSideChat(chat);
+
 function listed(chats: readonly Chat[]) {
-  const own = chats.filter((chat) => chat.automationRunId == null && !isSideChat(chat)).map(chatToSessionItem);
+  const own = chats.filter(isListed).map(chatToSessionItem);
   return withoutTaskChats(own).filter((item) => item.status === 'regular');
 }
 
@@ -175,7 +177,7 @@ class WorkerFeed {
       void tellAttention(this.workerId, event.chatId, event.title, event.body);
     if (event.type === 'project.changed') return this.reload();
     if (!sessionListNeedsReload(event)) return;
-    if ('chat' in event && !isSideChat(event.chat) && !this.known?.has(event.chat.id)) this.allReadAt = 0;
+    if ('chat' in event && isListed(event.chat) && !this.known?.has(event.chat.id)) this.allReadAt = 0;
     if (event.type !== 'chat.updated' || !this.known?.has(event.chat.id)) return this.reload();
     this.patch(event.chat);
     // The read under way may be older than this.

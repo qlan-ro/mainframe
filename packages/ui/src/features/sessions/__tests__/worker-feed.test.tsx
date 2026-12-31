@@ -102,8 +102,11 @@ it('reads the bots of projects again once a minute, however often a session chan
   await ready();
   const asked = vi.spyOn(studio, 'answer');
   const count = (path: string) => asked.mock.calls.filter(([, asks]) => asks === path).length;
+  // An automation's chat is never listed.
+  const run = chat('run', 'Nightly', 'web-studio', 0, { automationRunId: 'r1' });
   for (let i = 0; i < 5; i++) {
     somethingHappens();
+    act(() => studio.send({ type: 'chat.updated', chat: run } as never));
     await pass(10_000);
   }
   expect(count('/api/chats')).toBe(5);
