@@ -86,6 +86,16 @@ describe('parseTaskResults', () => {
     expect(parseTaskResults('<mainframe-task-result task="t" chat="c" status="completed">\nbody')).toBeNull();
   });
 
+  it('names the automation whose run came back, and only from the daemon’s own words', () => {
+    const run = (task: string, body: string) =>
+      parseTaskResults(
+        `<mainframe-task-result task="${task}" chat="c" status="failed">${body}</mainframe-task-result>`,
+      )![0];
+    const said = 'Your automation "Say "hi"" failed. Tell the user what went wrong.\n\nNo network.';
+    expect(run('report_run_1', said)).toMatchObject({ automation: 'Say "hi"', body: 'No network.' });
+    expect(run('task_1', said)).toEqual({ taskId: 'task_1', chatId: 'c', status: 'failed', body: said });
+  });
+
   it('reads single-line results', () => {
     const single = '<mainframe-task-result task="t" chat="c" status="completed">done</mainframe-task-result>';
     expect(parseTaskResults(`${single}\n\n${single}`)).toEqual([

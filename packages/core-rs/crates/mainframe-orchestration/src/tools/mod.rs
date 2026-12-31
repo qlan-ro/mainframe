@@ -9,6 +9,7 @@ use crate::state::ChatState;
 mod artifact_create;
 mod artifact_read;
 mod artifact_update;
+mod automation;
 mod capabilities;
 mod catalogue;
 mod chat_interrupt;
@@ -32,6 +33,7 @@ mod env_key_request;
 mod handoff_propose;
 mod html_render;
 mod launch_common;
+mod result_show;
 mod task_status;
 
 pub(crate) use catalogue::{Tool, list};

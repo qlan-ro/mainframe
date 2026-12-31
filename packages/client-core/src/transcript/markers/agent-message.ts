@@ -28,6 +28,8 @@ export interface TaskResultMarker {
   taskId: string;
   chatId: string;
   status: string;
+  /** The automation whose run this is. Its result is no other chat's. */
+  automation?: string;
   body: string;
 }
 
@@ -40,6 +42,10 @@ const AGENT_MESSAGE_RE =
 /** What `delegate_task` tells the agent about its caller. The attribution line says it to the reader. */
 const TASK_PREFACE_RE =
   /^This is a task delegated by chat [A-Za-z0-9_-]{1,64} \("([\s\S]*?)"\)\. Your final reply is returned to it as the task result\.\s*/;
+
+/** The line the daemon puts above a run's answer, for the assistant alone. */
+const RUN_PREFACE_RE = /^Your automation "(.*?)" (?:ran|failed)\. .*\s*/;
+const RUN_REPORT = 'report_run_';
 
 const TASK_RESULT_OPEN_RE =
   /<mainframe-task-result task="([A-Za-z0-9_-]{1,128})" chat="([A-Za-z0-9_-]{1,64})" status="([a-z_]+)"(?: effort="[a-z_]+")?>/y;
@@ -86,11 +92,13 @@ export function parseTaskResults(text: string): TaskResultMarker[] | null {
     }
     if (--depth > 0) continue;
     const [, taskId, chatId, status] = block.open;
+    const body = trimmed.slice(block.from, tag.index).trim();
+    const run = taskId!.startsWith(RUN_REPORT) ? RUN_PREFACE_RE.exec(body) : null;
     results.push({
       taskId: taskId!,
       chatId: chatId!,
       status: status!,
-      body: trimmed.slice(block.from, tag.index).trim(),
+      ...(run ? { automation: run[1], body: body.slice(run[0].length) } : { body }),
     });
     block = null;
     scanned = tag.index + TASK_RESULT_CLOSE.length;

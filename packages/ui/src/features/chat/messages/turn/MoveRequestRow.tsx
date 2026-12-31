@@ -8,6 +8,7 @@ import { useAuiState } from '@assistant-ui/react';
 import type { MoveRequestStatus } from '@qlan-ro/mainframe-types';
 import { proposedMove } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 import { useMoveRequest } from '@/features/session-moves/move-requests';
+import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 import { useOwnChatState } from '../../runtime/own-chat-state';
 import { ResultBlock } from '../../tools/bodies/ResultText';
 import { RowDisclosure, traceStatus } from './RowDisclosure';
@@ -54,8 +55,10 @@ export function MoveRequestRow({ unit, part }: Pick<ToolRowProps, 'unit' | 'part
   );
   if (!request || outcome !== 'pending') return line;
   return (
-    <Suspense fallback={line}>
-      <MoveRequestCard request={request} />
-    </Suspense>
+    <MfErrorBoundary hidden>
+      <Suspense fallback={line}>
+        <MoveRequestCard request={request} />
+      </Suspense>
+    </MfErrorBoundary>
   );
 }

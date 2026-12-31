@@ -22,6 +22,7 @@ use rusqlite::Connection;
 pub mod actor;
 pub mod artifact_drafts;
 pub mod artifact_previews;
+pub mod assistant_automations;
 pub mod idle_compaction;
 pub mod idle_compaction_queue;
 pub mod sql_types;

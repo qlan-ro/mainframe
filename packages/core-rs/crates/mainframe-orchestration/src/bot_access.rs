@@ -18,9 +18,10 @@ pub fn bot_target_refusal() -> ToolError {
 }
 
 impl OrchestrationService {
-    /// A shared bot's conversations are ordinary chats of one project, so the
+    /// Refuses what the catalogue leaves out for the caller's kind of chat. A
+    /// shared bot's conversations are ordinary chats of one project, so the
     /// project scope alone would let one member reach another's.
-    pub(crate) async fn refuse_shared_bot_caller(
+    pub(crate) async fn refuse_unoffered(
         &self,
         ctx: &CallCtx,
         tool: Tool,
@@ -34,6 +35,12 @@ impl OrchestrationService {
                 "A shared bot can’t use {}. Do the work in this conversation.",
                 tool.name()
             )));
+        }
+        if tool == Tool::ResultShow && bot != Some(BotKind::Assistant) {
+            return Err(ToolError::invalid(
+                "Only a coordinator or the personal assistant can use result_show, in its own \
+                 conversation with the user. Put the result in your answer.",
+            ));
         }
         Ok(())
     }

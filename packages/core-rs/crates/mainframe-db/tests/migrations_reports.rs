@@ -2,6 +2,9 @@ use super::*;
 use mainframe_types::project_bots::{COORDINATOR_INSTRUCTIONS, PERSONAL_ASSISTANT_INSTRUCTIONS};
 
 const OLD_COORDINATOR: &str = "You are this project's coordinator. Help the user plan and track the project's work, answer directly when you can, and suggest which specialist to ask when a question needs one.";
+const V114_COORDINATOR: &str = "You are this project's coordinator. Answer short questions, and plan and track the work yourself. Don't do longer work here. Anything that takes more than a few minutes becomes a separate session: start it with chat_launch and a full brief, tell the user which session does the work, and end your turn. When its result arrives, check it and report it. Suggest a specialist when a question needs one.";
+const V114_PERSONAL: &str = "You are the user's personal assistant. Answer short questions, and help them plan and track their day. Don't do longer work here. Anything that takes more than a few minutes becomes a separate session: start it in the right project with chat_launch and a full brief, tell the user which session does the work, and end your turn. When its result arrives, check it and report it. Ask which project only when that is unclear, and share only what the work needs.";
+const V116_RESULTS: &str = "\n\nWhen you have result_show, use it for a result that says more than words: before and after pictures for a UI change, findings for a review or an audit, a chart for numbers over time. Answer in plain text when a sentence is enough. A UI change needs a screenshot before and one after, taken the same way and saved uncommitted in the working folder, not in a temporary folder outside it. Do so when you make the change yourself, and ask for it and for the paths in a brief.";
 const OLD_PERSONAL: &str = "Help the user organize their day. Ask which project they mean before handing off work. Only share the question they chose to send.";
 
 #[test]
@@ -35,7 +38,7 @@ fn assistants_get_the_new_text_only_where_nobody_edited_the_old_one() {
     run_migrations(&db, 113).unwrap();
     seed_project(&db);
     let edited = format!("{OLD_COORDINATOR} Be brief.");
-    for project in ["p2", "p3"] {
+    for project in ["p2", "p3", "p4", "p5"] {
         db.execute(
             "INSERT INTO projects (id, name, path, created_at, last_opened_at) VALUES (?1, ?1, ?1, 'c', 'c')",
             [project],
@@ -46,6 +49,13 @@ fn assistants_get_the_new_text_only_where_nobody_edited_the_old_one() {
         ("default", "p1", true, OLD_COORDINATOR),
         ("edited", "p2", true, &edited),
         ("empty", "p3", true, ""),
+        ("last release", "p4", true, V114_COORDINATOR),
+        (
+            "edited since",
+            "p5",
+            true,
+            &format!("{V114_COORDINATOR} Be brief."),
+        ),
         ("personal", "mainframe-no-project", true, OLD_PERSONAL),
         ("specialist", "p1", false, OLD_COORDINATOR),
     ] {
@@ -63,13 +73,49 @@ fn assistants_get_the_new_text_only_where_nobody_edited_the_old_one() {
     };
     assert_eq!(text("default"), COORDINATOR_INSTRUCTIONS);
     assert_eq!(text("personal"), PERSONAL_ASSISTANT_INSTRUCTIONS);
+    assert_eq!(text("last release"), COORDINATOR_INSTRUCTIONS);
+    assert_eq!(
+        text("edited since"),
+        format!("{V114_COORDINATOR} Be brief.")
+    );
     assert_eq!(text("edited"), edited);
     assert_eq!(text("empty"), "");
     assert_eq!(text("specialist"), OLD_COORDINATOR);
 }
 
 #[test]
-fn coordinators_still_called_atlas_become_coordinator() {
+fn assistants_from_before_automations_learn_to_offer_them() {
+    let db = Connection::open_in_memory().unwrap();
+    run_migrations(&db, 116).unwrap();
+    seed_project(&db);
+    let coordinator = format!("{V114_COORDINATOR}{V116_RESULTS}");
+    let edited = format!("{coordinator} Be brief.");
+    let personal = format!("{V114_PERSONAL}{V116_RESULTS}");
+    for (id, project, text) in [
+        ("default", "p1", &coordinator),
+        ("edited", "p1", &edited),
+        ("personal", "mainframe-no-project", &personal),
+    ] {
+        db.execute(
+            "INSERT INTO project_bots (id, project_id, name, coordinator, instructions, removed_at, created_at)
+             VALUES (?1, ?2, ?1, 1, ?3, CASE ?1 WHEN 'edited' THEN 'c' END, 'c')",
+            [id, project, text],
+        )
+        .unwrap();
+    }
+    run_migrations(&db, LATEST_VERSION).unwrap();
+    let texts = strings(&db, "SELECT instructions FROM project_bots ORDER BY id");
+    assert_eq!(
+        texts,
+        [
+            COORDINATOR_INSTRUCTIONS,
+            &edited,
+            PERSONAL_ASSISTANT_INSTRUCTIONS
+        ]
+    );
+}
+
+fn upgraded_from_114() -> Connection {
     let db = Connection::open_in_memory().unwrap();
     run_migrations(&db, 114).unwrap();
     seed_project(&db);
@@ -90,7 +136,18 @@ fn coordinators_still_called_atlas_become_coordinator() {
            ('home', 'mainframe-no-project', 'Atlas', 1, NULL, NULL, 'c');",
     )
     .unwrap();
+    db.execute(
+        "UPDATE project_bots SET instructions = iif(id = 'home', ?2, ?1)",
+        [V114_COORDINATOR, V114_PERSONAL],
+    )
+    .unwrap();
     run_migrations(&db, LATEST_VERSION).unwrap();
+    db
+}
+
+#[test]
+fn coordinators_still_called_atlas_become_coordinator() {
+    let db = upgraded_from_114();
     assert_eq!(
         strings(
             &db,
@@ -116,6 +173,26 @@ fn coordinators_still_called_atlas_become_coordinator() {
             "unrelated: Atlas",
         ]
     );
+}
+
+#[test]
+fn renamed_coordinators_get_the_new_text_and_the_fresh_schema() {
+    let db = upgraded_from_114();
+    let fresh = Connection::open_in_memory().unwrap();
+    initialize_schema(&fresh).unwrap();
+    assert_eq!(schema_sql(&db), schema_sql(&fresh));
+    let with_text = |text: &str| {
+        let read = format!(
+            "SELECT id FROM project_bots WHERE instructions = '{}' ORDER BY id",
+            text.replace('\'', "''")
+        );
+        strings(&db, &read)
+    };
+    assert_eq!(
+        with_text(COORDINATOR_INSTRUCTIONS),
+        ["clash", "default", "renamed", "titled"]
+    );
+    assert_eq!(with_text(PERSONAL_ASSISTANT_INSTRUCTIONS), ["home"]);
 }
 
 #[test]

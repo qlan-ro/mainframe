@@ -18,6 +18,7 @@
     )
 )]
 
+mod automation_reports;
 mod bot_access;
 mod calls;
 mod computer_access;
@@ -69,6 +70,7 @@ mod test_support;
 #[cfg(test)]
 mod test_tasks;
 
+pub use automation_reports::AutomationReport;
 pub use bot_access::bot_target_refusal;
 pub use credentials::{Caller, CredentialRegistry};
 pub use protocol::{RpcReply, is_supported_version};

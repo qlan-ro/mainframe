@@ -68,7 +68,7 @@ pub fn system_prompt(bot: Option<BotKind>) -> String {
     match bot {
         None => ORCHESTRATION_SYSTEM_PROMPT.to_owned(),
         Some(BotKind::Shared) => SHARED_BOT_PROMPT.to_owned(),
-        Some(BotKind::Private) => ORCHESTRATION_SYSTEM_PROMPT
+        Some(BotKind::Assistant | BotKind::Private) => ORCHESTRATION_SYSTEM_PROMPT
             .lines()
             .filter(|line| !line.contains(Tool::ChatMovePropose.name()))
             .collect::<Vec<_>>()
@@ -84,7 +84,12 @@ mod tests {
 
     #[test]
     fn each_prompt_names_only_tools_its_chat_is_offered() {
-        for bot in [None, Some(BotKind::Private), Some(BotKind::Shared)] {
+        for bot in [
+            None,
+            Some(BotKind::Assistant),
+            Some(BotKind::Private),
+            Some(BotKind::Shared),
+        ] {
             let prompt = system_prompt(bot);
             let words: Vec<&str> = prompt
                 .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')

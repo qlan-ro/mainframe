@@ -103,15 +103,19 @@ fn news_of(automation: &AutomationRecord, run: Option<&RunRecord>, after: i64) -
     })
 }
 
-/// The error, or the first line of the last agent's answer, or of what the last step gave.
-fn result_line(run: &RunRecord) -> String {
+/// The last agent's answer, when the run went well.
+pub(crate) fn last_answer(run: &RunRecord) -> Option<&str> {
     let answers = run.checkpoint.steps.values();
-    let answer = answers
+    answers
         .filter(|step| step.kind == StepKind::AskAgent)
         .max_by_key(|step| step.finished_at)
         .and_then(|step| step.shown_outputs()?.get("result")?.as_str())
-        .filter(|_| run.status == RunStatus::Succeeded);
-    let whole = answer.map_or_else(|| summarize_run_result(run), str::to_string);
+        .filter(|_| run.status == RunStatus::Succeeded)
+}
+
+/// The error, or the first line of the last agent's answer, or of what the last step gave.
+fn result_line(run: &RunRecord) -> String {
+    let whole = last_answer(run).map_or_else(|| summarize_run_result(run), str::to_string);
     let line = whole
         .lines()
         .map(|line| {
