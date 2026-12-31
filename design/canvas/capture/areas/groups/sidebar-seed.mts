@@ -1,6 +1,5 @@
 import { CAPTURE_TIME } from '../../determinism.mts';
 import { fetchRoute } from '../../../../../packages/e2e/fixtures/daemon.js';
-import { unfoldProject } from '../../../../../packages/e2e/helpers/tauri/projects.js';
 import type { Page } from '../../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 import { parkPointer, reload, seedChat, seedProject } from '../../seed.mts';
 import type { CaptureContext, Crop } from '../../types.mts';
@@ -73,8 +72,6 @@ async function dressList(page: Page): Promise<void> {
   });
 }
 
-/** The app's own id for sessions without a project (client-core's `MY_WORK`). */
-const NO_PROJECT = 'mainframe-no-project';
 export const row = (page: Page, title: string) => page.getByTestId('sessions-row').filter({ hasText: title });
 
 export const UNREAD = 'Show refunds in the statement';
@@ -88,7 +85,6 @@ export async function list({ page, vars }: CaptureContext): Promise<void> {
   // Only now: a session that is unread while it is open counts as read.
   await dressList(page);
   await reload(page);
-  await unfoldProject(page, NO_PROJECT);
   await row(page, 'Where is greeting defined?').click();
   await row(page, UNREAD).locator('[data-unread]').waitFor();
   await parkPointer(page);

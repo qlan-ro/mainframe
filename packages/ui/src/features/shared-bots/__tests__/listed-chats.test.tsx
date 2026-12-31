@@ -1,13 +1,14 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { botRowKey, useColumnGuest } from '../../sessions/new-thread/column-guest';
 import { linkedByProject, useLinkedChats } from '../../sessions/sidebar/linked-chats';
-import { closeSharedBot, openDirectConversation, useOpenBot } from '../api';
+import { closeSharedBot, useOpenBot } from '../api';
 import { openBotChat, useWaitingBotChats } from '../listed-chats';
-import { SharedBotRows } from '../SharedBotRows';
+import { BotFaces } from '../../projects/BotFaces';
+import { useSharedFaces } from '../shared-faces';
 import { SharedChatSource } from '../SharedChatSource';
 
 const designer = { id: 'designer', name: 'Designer', workerName: 'Studio Server' };
@@ -21,7 +22,7 @@ vi.mock('../audience', () => ({
 }));
 vi.mock('../bots', () => {
   const list = { scope: { project: { membershipId: 'james' } }, list: { bots: [], removed: [] } };
-  return { useSharedBotList: () => list, useSharedBots: () => [designer] };
+  return { useSharedBotList: () => list, useAllSharedBots: () => ({ p1: { bots: [designer] } }) };
 });
 
 function Shown() {
@@ -30,7 +31,7 @@ function Shown() {
     <>
       <output data-testid="waiting">{waiting.map(({ localId, entry }) => `${localId}/${entry.id}`).join()}</output>
       <output data-testid="guest">{useColumnGuest()?.row}</output>
-      <SharedBotRows localId="p1" onOpen={() => undefined} />
+      <BotFaces label="Bots" bots={useSharedFaces().get('p1') ?? []} />
     </>
   );
 }
@@ -53,11 +54,11 @@ afterEach(() => {
   act(closeSharedBot);
 });
 
-it('lists the person’s own conversation under the bot’s name and marks both rows while it waits', () => {
+it('lists the person’s own conversation under the bot’s name and marks its face while it waits', () => {
   open({ ...chat, id: 'own', title: 'Check the logo', membershipId: 'james' });
   expect(rows()).toMatchObject([{ title: 'Designer', state: 'needs-you', person: undefined }]);
   expect(screen.getByTestId('waiting')).toHaveTextContent('p1/own');
-  expect(screen.getByRole('button', { name: 'Designer, shared on Studio Server, needs you' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Designer, shared, needs you' })).toBeVisible();
 });
 
 it('takes only a chat that goes by the bot’s name for the bot', () => {
@@ -81,14 +82,15 @@ it('never asks this person to answer a teammate’s bot, nor one that can’t be
   );
   expect(rows()[0]).toMatchObject({ title: 'Pick a font', state: 'idle', person: 'Olivia' });
   expect(screen.getByTestId('waiting')).toBeEmptyDOMElement();
-  expect(screen.queryByTestId('shared-bot-waits-designer')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Designer, shared' })).toBeVisible();
 });
 
 it('selects the conversation’s row, whether it was opened from the bot or from the row', () => {
   const own = { ...chat, id: 'own', membershipId: 'james' };
   open(own);
-  act(() => openDirectConversation('p1', 'designer'));
+  fireEvent.click(screen.getByTestId('bot-face-shared:designer'));
   expect(screen.getByTestId('guest')).toHaveTextContent(botRowKey('designer', 'own'));
+  expect(screen.getByRole('button', { current: true })).toHaveAccessibleName(/^Designer/);
   act(closeSharedBot);
   act(() => rows()[0]!.open());
   expect(screen.getByTestId('guest')).toHaveTextContent(botRowKey('designer', 'own'));

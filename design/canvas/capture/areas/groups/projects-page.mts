@@ -1,4 +1,5 @@
 import { openProjectPage } from '../../../../../packages/e2e/helpers/tauri/pages.js';
+import { unfoldProject } from '../../../../../packages/e2e/helpers/tauri/projects.js';
 import { useMockByDefault } from '../../../../../packages/e2e/helpers/tauri/setup.js';
 import { seedTask } from '../../../../../packages/e2e/helpers/tauri/todos.js';
 import { escape, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
@@ -15,6 +16,9 @@ async function seedWithTasks(ctx: CaptureContext) {
   for (const title of ['Trim the bundle below 300 kB', 'Fix the login redirect', 'Write the upgrade guide'])
     await seedTask(ctx.vars.atlas!, title);
 }
+
+const botFace = (page: CaptureContext['page'], name: string) =>
+  page.getByRole('group', { name: /^Bots of / }).getByRole('button', { name });
 
 async function openSettings(page: CaptureContext['page'], tab: string) {
   await page.getByTestId('chat-header-project-settings').click();
@@ -143,7 +147,8 @@ export function addBots(area: CaptureArea) {
   area.boards.push({
     file: 'Projects-Bots',
     title: 'Bots',
-    subtitle: 'From the list in the sidebar to a new bot, its chat, and the coordinator’s settings.',
+    subtitle:
+      'From the project’s menu to a new bot, its face in the sidebar, its chat, and the coordinator’s settings.',
     width: 3072,
   });
   area.groups.push({
@@ -156,7 +161,7 @@ export function addBots(area: CaptureArea) {
         caption: '**New bot.** It asks for a name and instructions, and only you can see it.',
         setup: async ({ page, vars }) => {
           await page.getByTestId('project-home-' + vars.atlas).hover();
-          await page.getByTestId('project-bots-' + vars.atlas).click();
+          await page.getByTestId('project-more-' + vars.atlas).click();
           await page.getByTestId('project-new-bot-' + vars.atlas).click();
           await page.getByTestId('bot-name').fill('Librarian');
           await page.getByTestId('bot-instructions').fill('Answer from the docs, and link the page.');
@@ -165,11 +170,12 @@ export function addBots(area: CaptureArea) {
         wait: 800,
       },
       {
-        id: 'list',
-        caption: '**A project’s bots.** The list opens beside its name.',
-        setup: async ({ page }) => {
+        id: 'faces',
+        caption: '**A project’s bots.** Their faces stand in one row under its name.',
+        setup: async ({ page, vars }) => {
           await page.getByTestId('bot-create').click();
-          await page.getByTestId('project-bots').getByText('Librarian').waitFor();
+          await unfoldProject(page, vars.atlas!);
+          await botFace(page, 'Librarian').waitFor();
           await parkPointer(page);
         },
         wait: 800,
@@ -178,7 +184,7 @@ export function addBots(area: CaptureArea) {
         id: 'conversation',
         caption: '**A bot’s chat.** One per person, and private.',
         setup: async ({ page }) => {
-          await page.getByTestId('project-bots').getByText('Librarian').click();
+          await botFace(page, 'Librarian').click();
           await page.getByRole('region', { name: 'Chat with Librarian' }).waitFor();
           await parkPointer(page);
         },

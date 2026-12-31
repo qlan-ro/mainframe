@@ -11,7 +11,15 @@ export interface ForkLine {
   /** Its parent is a fork too, and that one has more after it. */
   outer: boolean;
 }
-export type Line = { group: ProjectGroup; key: string; row?: ChatRow; fork?: ForkLine; blank?: boolean };
+export interface Line {
+  group: ProjectGroup;
+  key: string;
+  row?: ChatRow;
+  fork?: ForkLine;
+  /** The faces of the project's bots. */
+  bots?: boolean;
+  blank?: boolean;
+}
 export interface Section {
   id: string;
   lines: Line[];
@@ -20,6 +28,8 @@ export interface Section {
 
 function projectSection(group: ProjectGroup): Section {
   const lines = group.rows.map((row, i): Line => ({ group, key: row.key, row, fork: forkLine(group.rows, i) }));
+  // A line of its own, so it scrolls away under the project's name.
+  if (group.bots.length) lines.unshift({ group, key: 'bots:' + group.id, bots: true });
   return { id: group.id, lines, project: group };
 }
 

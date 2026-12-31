@@ -1,13 +1,16 @@
 /** The project's own page, its settings and new sessions, wherever the project is. */
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
+import type { WorkerBot } from '../sessions/runtime/worker-sessions';
+import { showAwaySession } from '../sessions/new-thread/away-session';
 import { startOnArrival } from '../sessions/new-thread/arriving-draft';
 import { endOpening, takeTurn } from '../sessions/navigation-turn';
 import { isHere, type ProjectPlace, type SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import { useSwitchToWorker } from '../daemon/use-switch-to-worker';
 import { useOpenBot, useOpenProjectPage } from './bot-directory';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
-import { openOnWorker } from './placement/open-placed';
+import { openOnWorker, type Destination } from './placement/open-placed';
+import { WorkerOffline } from './placement/worker-client';
 import { useProjectSettings } from './project-settings-store';
 import { ASSISTANT, coordinatorSlot, preferredWorker, usePlacement, type Origin } from './placement/placement-store';
 
@@ -31,23 +34,43 @@ function homeOf(project: SidebarProject | undefined): Origin | undefined {
   return placement.pins[coordinatorSlot(place)] ?? project.places?.find(({ workerId }) => workerId === chosen) ?? place;
 }
 
-export function useOpenProjectHome() {
-  const openHere = useOpenBot();
+/** Opens a bot's chat on another worker. One that is known there gets the page of an offline worker's session. */
+function useOpenThere() {
   const switchToWorker = useSwitchToWorker();
-  return async (project?: SidebarProject) => {
-    const home = homeOf(project);
-    if (!home) return openHere(project?.id ?? NO_PROJECT);
+  return async (to: Destination, chatId?: string | null) => {
     const isCurrent = takeTurn();
     try {
-      await openOnWorker({ workerId: home.workerId, projectId: home.projectId }, switchToWorker, isCurrent);
+      await openOnWorker(to, switchToWorker, isCurrent);
     } catch (error) {
       if (!isCurrent()) return;
       endOpening();
+      if (chatId && error instanceof WorkerOffline)
+        return showAwaySession({ workerId: to.workerId, projectId: to.projectId, chatId });
       mfToast.error('Couldn’t open the chat', {
         description: error instanceof Error ? error.message : undefined,
       });
     }
   };
+}
+
+export function useOpenProjectHome() {
+  const openHere = useOpenBot();
+  const openThere = useOpenThere();
+  return async (project?: SidebarProject) => {
+    const home = homeOf(project);
+    if (!home) return openHere(project?.id ?? NO_PROJECT);
+    await openThere({ workerId: home.workerId, projectId: home.projectId });
+  };
+}
+
+/** A bot's own chat, started when it has none, on the worker that has the bot. */
+export function useOpenBotThere() {
+  const openHere = useOpenBot();
+  const openThere = useOpenThere();
+  return (workerId: string, { id, projectId, chatId }: WorkerBot) =>
+    workerId === getActiveDaemon().id
+      ? openHere(projectId, { id })
+      : openThere({ workerId, projectId, botId: id }, chatId);
 }
 
 /** Where the person has to switch to for the settings of a project the active worker doesn't have. */

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { isOpenHandoff } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { HandoffProposal } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { useWorkerSessions, type WorkerEntry } from '../../sessions/runtime/worker-sessions';
+import { botOfChat, useWorkerSessions, type WorkerEntry } from '../../sessions/runtime/worker-sessions';
 import { homeKey, type HomeRef } from '../placement/consult-links';
 import { workerApi } from '../placement/worker-client';
 import { putHandoffs, useAllHandoffs } from './pending-handoffs';
@@ -30,7 +30,7 @@ const read = new Map<string, string>();
 function homesOn([workerId, { online, items, bots, projects }]: [string, WorkerEntry]): Home[] {
   if (!online) return [];
   return items.flatMap(({ id, custom }) => {
-    const bot = bots[id];
+    const bot = botOfChat({ bots }, id);
     if (!bot?.coordinator) return [];
     const running = custom.isRunning === true || custom.displayStatus === 'working';
     return [

@@ -64,7 +64,7 @@ interface Props {
 }
 
 /** From under the project's mark, along its sessions. A pin stands in it. */
-function ProjectLine({ pinned }: { pinned: boolean }) {
+export function ProjectLine({ pinned = false }: { pinned?: boolean }) {
   const line = 'absolute left-4.25 w-px bg-sidebar-foreground/16';
   if (!pinned) return <span aria-hidden className={cn(line, 'inset-y-0')} />;
   return (

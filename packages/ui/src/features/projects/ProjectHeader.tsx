@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { ProjectMenu } from './ProjectMenu';
 import { RoleLabel } from './RoleLabel';
-import { Ellipsis, Bot, ChevronDown, ChevronRight, Cloud, CloudOff, Inbox, Pin, Plus } from 'lucide-react';
+import { Ellipsis, ChevronDown, ChevronRight, Cloud, CloudOff, Inbox, Pin, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
@@ -16,12 +16,13 @@ import { ProjectAvatar } from '../sessions/ProjectAvatar';
 import { projectColor } from '../sessions/sidebar/project-color';
 import { isHere, type SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import type { ChatRow, ProjectGroup, ProjectSummary } from './project-tree';
+import type { SidebarBot } from './sidebar-bots';
 
 export interface ProjectHeaderActions {
   openHome: (group: ProjectGroup) => void;
-  showBots: (id: string, anchor: HTMLButtonElement) => void;
   startSession: (group: ProjectGroup) => void;
-  openChat: (row: ChatRow) => void;
+  openChat: (row: ChatRow | SidebarBot) => void;
+  newBot: (projectId: string) => void;
   remove: (project: SidebarProject, row?: HTMLElement) => void;
 }
 
@@ -137,7 +138,7 @@ function HomeButton({ group, name, reserved, openHome }: HomeProps) {
       {!reserved && (
         <span
           aria-hidden
-          className="-ml-2 w-18 shrink-99 group-hover/head:hidden group-has-focus-visible/head:hidden"
+          className="-ml-2 w-12 shrink-99 group-hover/head:hidden group-has-focus-visible/head:hidden"
         />
       )}
     </button>
@@ -167,9 +168,9 @@ function openMenu(e: React.MouseEvent<HTMLButtonElement>) {
   e.currentTarget.closest('[data-project-trigger]')?.dispatchEvent(new MouseEvent('contextmenu', at));
 }
 
-type ToolsProps = Pick<Props, 'group' | 'showBots' | 'startSession'> & { name: string; reserved: boolean };
+type ToolsProps = Pick<Props, 'group' | 'startSession'> & { name: string; reserved: boolean };
 
-function Tools({ group, name, reserved, showBots, startSession }: ToolsProps) {
+function Tools({ group, name, reserved, startSession }: ToolsProps) {
   return (
     <div
       className={cn(
@@ -178,15 +179,6 @@ function Tools({ group, name, reserved, showBots, startSession }: ToolsProps) {
         ON_HOVER,
       )}
     >
-      {group.project && isHere(group.project) && (
-        <Tool
-          label={`${name} bots`}
-          testId={`project-bots-${group.id}`}
-          onClick={(e) => showBots(group.id, e.currentTarget)}
-        >
-          <Bot />
-        </Tool>
-      )}
       {!isOffline(group) && (
         <Tool
           label={group.project ? `New session in ${name}` : 'New session without a project'}
@@ -214,13 +206,13 @@ function Tools({ group, name, reserved, showBots, startSession }: ToolsProps) {
 export const PARKED =
   'relative data-parked:before:pointer-events-none data-parked:before:absolute data-parked:before:inset-0 data-parked:before:bg-sidebar-foreground/4';
 
-export function ProjectHeader({ group, foldable, openHome, showBots, startSession, openChat, remove }: Props) {
+export function ProjectHeader({ group, foldable, openHome, startSession, openChat, newBot, remove }: Props) {
   const name = group.project?.name ?? 'No project';
   const folds = foldable && !group.empty;
   const reserved = folds && group.folded;
   return (
-    <ProjectMenu group={group} remove={remove}>
-      <div className={cn(!group.rows.length && 'pb-3.5')}>
+    <ProjectMenu group={group} newBot={newBot} remove={remove}>
+      <div className={cn(!group.rows.length && !group.bots.length && 'pb-3.5')}>
         <SidebarGroupLabel data-project-head="" className={cn('group/head h-7.5 rounded-none bg-sidebar px-2', PARKED)}>
           <div
             className={cn(
@@ -232,7 +224,7 @@ export function ProjectHeader({ group, foldable, openHome, showBots, startSessio
             {folds && <Fold group={group} name={name} />}
             <div className="-mr-1.25 ml-auto flex shrink-0 items-center">
               {/* A folded project shows its arrow at rest, so the tools' room is kept: a long name can't push it away. */}
-              <Tools {...{ group, name, reserved, showBots, startSession }} />
+              <Tools {...{ group, name, reserved, startSession }} />
               <Summary group={group} name={name} openChat={openChat} />
             </div>
           </div>

@@ -5,7 +5,7 @@ import { GuestHeader } from '../../chat/thread/GuestHeader';
 import { GuestNotice, type Notice } from '../../chat/thread/GuestNotice';
 import { useWorkerLabel } from '../../projects/placement/use-worker-label';
 import type { SessionRef } from '../navigation-turn';
-import { useWorkerSessions, workingOn, type WorkerEntry } from '../runtime/worker-sessions';
+import { botOfChat, useWorkerSessions, workingOn, type WorkerEntry } from '../runtime/worker-sessions';
 import { agents, silentSince } from '../../daemon/offline-text';
 import { useOpenWorkerSession } from '../sidebar/use-open-worker-session';
 
@@ -42,7 +42,7 @@ export function AwaySession({ away }: { away: SessionRef }) {
   );
   const worker = useWorkerLabel(workerId);
   const online = useHasInternet();
-  const bot = entry?.bots[chatId];
+  const bot = botOfChat(entry, chatId);
   const title = bot?.name ?? entry?.items.find(({ id }) => id === chatId)?.title;
   return (
     <div className="flex flex-col">

@@ -23,7 +23,7 @@ afterEach(() => {
 it('names a bot with the project it has on that worker, and any other session by its title', () => {
   useDirectory.setState({ entries: new Map([['p', { loading: false, data: { bots: [coordinator] } as never }]]) });
   useProjectsStore.setState({ projects: [project('p', 'Northwind')] });
-  const studio = { items: [], projects: [project('p', 'Garden')], bots: { lead: coordinator }, online: true };
+  const studio = { items: [], projects: [project('p', 'Garden')], bots: { b: coordinator }, online: true };
   useWorkerSessions.setState({ workers: { studio } as never });
   const { current: nameOf } = renderHook(useSessionName).result;
   expect(nameOf(lead)).toBe('Northwind / Coordinator');

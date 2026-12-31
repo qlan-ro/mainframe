@@ -1,50 +1,19 @@
 /** The sidebar's fixed rows: Home, Tasks and New session, above the projects. */
-import type { ComponentProps, ReactNode } from 'react';
 import { useIndexHintsStore } from '../shortcuts/index-hints';
 import { useTasksModal } from '../tasks/use-tasks-modal';
 import { DraftSessionRow } from './DraftSessionRow';
+import { NavRow } from './NavRow';
 import type { DraftRowState } from './sidebar/use-draft-row';
-import { CircleAlert, House, Plus, ListChecks, SquarePen, type LucideIcon } from 'lucide-react';
-import { FadeLabel } from '@/components/ui/fade-label';
+import { CircleAlert, House, Plus, ListChecks, SquarePen } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
-import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { SidebarMenu, SidebarMenuAction } from '@/components/ui/sidebar';
 import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { RoleLabel } from '../projects/RoleLabel';
 import { useHome } from '../projects/use-home';
 import { takeTurn } from './navigation-turn';
 import { useStartNewSession } from './new-thread/use-start-new-session';
 import { useWaitingCount } from './sidebar/use-waiting-count';
-
-interface NavRowProps extends ComponentProps<typeof SidebarMenuButton> {
-  icon: LucideIcon;
-  label: string;
-  /** Whose page it opens. */
-  who?: string;
-  trailing?: ReactNode;
-  action?: ReactNode;
-}
-
-function NavRow({ icon: Icon, label, who, trailing, action, ...props }: NavRowProps) {
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        size="sm"
-        className="gap-2.25 pr-2 pl-2.25 text-body group-hover/menu-item:bg-sidebar-accent data-active:bg-chrome-selected data-active:font-normal data-active:hover:bg-chrome-selected"
-        {...props}
-      >
-        <Icon className="text-ink-secondary" />
-        <span className="flex min-w-0 flex-1 items-baseline">
-          <FadeLabel>{label}</FadeLabel>
-          {who && <RoleLabel>{who}</RoleLabel>}
-        </span>
-        {trailing}
-      </SidebarMenuButton>
-      {action}
-    </SidebarMenuItem>
-  );
-}
 
 function HomeRow() {
   const chord = useKeybindingsStore(() => chordHint('app.home'));

@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { chatThread, composer } from '../helpers/tauri/page-objects.js';
 import { openProjectPage } from '../helpers/tauri/pages.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import {
   createTauriProject,
   cleanupTauriProject,
@@ -26,14 +27,8 @@ test.describe('§bots', () => {
     await closeTauriApp(app);
   });
 
-  const listed = (page: Page, name: string) =>
-    page.locator(`[data-testid^="project-bot-${project.projectId}-"]`).filter({ hasText: name });
-
-  async function openBotList(page: Page): Promise<void> {
-    await page.getByTestId(`project-home-${project.projectId}`).hover();
-    await page.getByTestId(`project-bots-${project.projectId}`).click();
-    await expect(page.getByTestId('project-bots')).toBeVisible();
-  }
+  const faces = (page: Page) => page.getByRole('group', { name: /^Bots of / });
+  const face = (page: Page, name: string) => faces(page).getByRole('button', { name });
 
   async function openCoordinatorSettings(page: Page): Promise<void> {
     await openProjectPage(page, project.projectId);
@@ -48,10 +43,11 @@ test.describe('§bots', () => {
     await expect(page.getByTestId('coordinator-settings')).toBeInViewport();
   }
 
-  test('a new bot needs a name, and then joins the project’s list', async () => {
+  test('a new bot needs a name, and then stands under the project’s name', async () => {
     const { page } = app;
-    await openBotList(page);
-    await expect(page.getByRole('list', { name: 'Your bots' })).toHaveCount(0);
+    await expect(faces(page)).toHaveCount(0);
+    await page.getByTestId(`project-home-${project.projectId}`).hover();
+    await page.getByTestId(`project-more-${project.projectId}`).click();
     await page.getByTestId(`project-new-bot-${project.projectId}`).click();
     const create = page.getByTestId('bot-create');
     await expect(create).toBeDisabled();
@@ -60,12 +56,14 @@ test.describe('§bots', () => {
     await page.getByTestId('bot-instructions').fill('Answer briefly.');
     await page.getByTestId('bot-create').click();
     await expect(page.getByTestId('bot-name')).toHaveCount(0);
-    await expect(listed(page, 'Librarian')).toBeVisible();
+    // An idle bot shows only while its project is unfolded.
+    await unfoldProject(page, project.projectId);
+    await expect(face(page, 'Librarian')).toBeVisible();
   });
 
-  test('an idle bot keeps its row only while its conversation is open', async () => {
+  test('a bot’s face opens its conversation, which has no row of its own', async () => {
     const { page } = app;
-    await listed(page, 'Librarian').click();
+    await face(page, 'Librarian').click();
     await expect(page.getByRole('region', { name: 'Chat with Librarian' })).toBeVisible();
     await expect(page.getByTestId('chat-header-bot')).toContainText('Librarian');
     // A bot's chat stays where the bot is.
@@ -74,8 +72,7 @@ test.describe('§bots', () => {
     await composer(page).submit('What is 2 + 2? Reply with just the number.');
     await waitForIdle(page);
     await expect(chatThread(page).assistantMessages().locator('.aui-md')).toHaveText('4');
-    await expect(page.getByTestId('sessions-row')).toContainText('Librarian');
-    await openProjectPage(page, project.projectId);
+    await expect(face(page, 'Librarian')).toHaveAttribute('aria-current', 'true');
     await expect(page.getByTestId('sessions-row')).toHaveCount(0);
   });
 

@@ -42,6 +42,7 @@ function show(projects: Project[]) {
         <SidebarProvider>
           <SessionsSection
             projects={projects}
+            bots={new Map()}
             groups={[]}
             tags={{ names: [], synthetic: [], registry: {} as TagRegistry }}
           />

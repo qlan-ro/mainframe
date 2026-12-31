@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(async (..._args: unknown[]) => {}),
   stop: vi.fn(async (..._args: unknown[]) => {}),
 }));
+// jsdom has no canvas for the console a crash opens.
+vi.mock('@/features/terminal/TerminalInstance', () => ({ TerminalInstance: () => null }));
 vi.mock('@/features/chat/runtime/use-active-thread-id', () => ({ useActiveThreadId: () => mocks.place.chatId }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj', ...mocks.place }),

@@ -2,6 +2,7 @@
 /** The sidebar projects every session again whenever an entry or its filter changes identity. */
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { useConsultChats, useWithoutConsults } from '../../../projects/consults/consult-chats';
 import type { SessionItem } from '../../view-model/chat-to-thread-custom';
@@ -11,7 +12,7 @@ const item = (id: string, title = id) => ({ id, title, custom: { projectId: 'p' 
 const list = (...items: SessionItem[]): WorkerList => ({
   items,
   projects: [{ id: 'p', name: 'P' } as Project],
-  bots: { b: { name: 'Bot', coordinator: false, face: 'pip' } },
+  bots: { b: { id: 'b', name: 'Bot', coordinator: false, face: 'pip', chatId: null, projectId: 'p' } },
 });
 const entry = (id: string) => useWorkerSessions.getState().workers[id];
 
@@ -85,4 +86,18 @@ it('filters again only when a worker whose session asked changes', () => {
   expect(result.current).toBe(first);
   act(() => recordWorker('asker', list()));
   expect(result.current([item('answer')])).toHaveLength(1);
+});
+
+it.each([
+  ['its project', false, 'p'],
+  ['no project, not the hidden one its chat is in', true, NO_PROJECT],
+])('puts a bot from a list an older app saved in %s', async (_place, noProject, projectId) => {
+  const talk = item('b');
+  talk.custom.noProject = noProject;
+  const older = { ...list(talk), bots: { b: { name: 'Finch', coordinator: false, face: 'pip' } } };
+  localStorage.setItem('mf:worker-sessions', JSON.stringify({ version: 1, workers: { w: older } }));
+  vi.resetModules();
+  const restarted = await import('../worker-sessions');
+  const { w } = restarted.useWorkerSessions.getState().workers;
+  expect(restarted.botOfChat(w, 'b')).toMatchObject({ name: 'Finch', projectId });
 });

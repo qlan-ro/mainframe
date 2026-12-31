@@ -15,13 +15,20 @@ import { useWorkerSessions } from '../../sessions/runtime/worker-sessions';
 import { resetBotDirectories } from '../bot-directory';
 import { SessionRows } from '../page/SessionRows';
 import { readPlacement, usePlacement } from '../placement/placement-store';
+import { useOpenSettingsHere } from '../open-settings-here';
 import { useProjectSettings } from '../project-settings-store';
 
 const { local } = workers;
 const HOME = '/api/chats/own-home';
 
-function PageRows() {
-  return <SessionRows sessions={threadItemsToSessionItems(useThreadItems())} />;
+function Page() {
+  const open = useOpenSettingsHere();
+  return (
+    <>
+      <button onClick={() => void open('p-local', 'bots')}>Bot settings</button>
+      <SessionRows sessions={threadItemsToSessionItems(useThreadItems())} />
+    </>
+  );
 }
 
 beforeEach(async () => {
@@ -41,7 +48,7 @@ beforeEach(async () => {
     chat('own-home', 'Lead', 'p-local', 60),
   ];
   local.bots = [{ id: 'lead', name: 'Lead', coordinator: true, chatId: 'own-home' }] as ProjectBot[];
-  show(<PageRows />);
+  show(<Page />);
   await waitFor(() => expect(onScreen()).toBe('local/own'));
 });
 afterEach(() => {
@@ -56,14 +63,12 @@ const settings = () => useProjectSettings.getState().projectId;
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
 
 const FROM = {
-  'the bots menu': ['project-bots-p-local', 'project-bots-settings-p-local'],
-  'the project menu': ['project-more-p-local', 'project-settings-p-local'],
-} as const;
-async function askForSettings(from: keyof typeof FROM) {
-  const [menu, item] = FROM[from];
-  fireEvent.click(await screen.findByTestId(menu));
-  fireEvent.click(await screen.findByTestId(item));
-}
+  'a link to its bots': async () => fireEvent.click(screen.getByRole('button', { name: 'Bot settings' })),
+  'the project menu': async () => {
+    fireEvent.click(await screen.findByTestId('project-more-p-local'));
+    fireEvent.click(await screen.findByTestId('project-settings-p-local'));
+  },
+};
 
 const PICKS = {
   'its row in the sidebar': () => fireEvent.click(screen.getAllByText('Other work')[0]!),
@@ -71,13 +76,13 @@ const PICKS = {
 };
 
 it.each([
-  ['the bots menu', 'its row in the sidebar'],
+  ['a link to its bots', 'its row in the sidebar'],
   ['the project menu', 'its row in the sidebar'],
-  ['the bots menu', 'its row on the project page'],
+  ['a link to its bots', 'its row on the project page'],
 ] as const)('stays on the session picked while the settings from %s were on their way, by %s', async (from, pick) => {
   const said = vi.spyOn(mfToast, 'error');
   const release = local.hold(HOME);
-  await askForSettings(from);
+  await FROM[from]();
   await settle();
   PICKS[pick]();
   await waitFor(() => expect(onScreen()).toBe('local/other'));
@@ -92,7 +97,7 @@ it.each(Object.keys(FROM) as (keyof typeof FROM)[])(
   'opens the settings from %s only once the page they cover is on screen',
   async (from) => {
     const release = local.hold(HOME);
-    await askForSettings(from);
+    await FROM[from]();
     await settle();
     expect(onScreen()).toBe('local/own');
     expect(settings()).toBeUndefined();
@@ -109,7 +114,7 @@ it('opens no settings and says so when the page they cover can’t be shown', as
   local.chats = [...chats, chat('gone', 'Lead', 'p-local', 1)];
   local.bots = [{ ...local.bots[0]!, chatId: 'gone' }];
   const release = local.hold('/api/chats/gone');
-  await askForSettings('the bots menu');
+  await FROM['a link to its bots']();
   await settle();
   local.chats = chats;
   release();

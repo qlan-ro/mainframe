@@ -5,7 +5,7 @@ import { mfToast } from '@/lib/toast';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { settingsPlace, useOpenProjectSettings } from './open-elsewhere';
 import { workerLabel } from './placement/worker-client';
-import { EyeOff, FolderOpen, Settings, Trash2, Pin } from 'lucide-react';
+import { EyeOff, FolderOpen, Plus, Settings, Trash2, Pin } from 'lucide-react';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { isHere, type SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import type { ProjectGroup } from './project-tree';
@@ -42,9 +42,10 @@ function SettingsItem({ project, id }: { project: SidebarProject; id: string }) 
 
 export function ProjectMenu({
   group,
+  newBot,
   remove,
   children,
-}: Pick<ProjectHeaderActions, 'remove'> & { group: ProjectGroup; children: ReactNode }) {
+}: Pick<ProjectHeaderActions, 'newBot' | 'remove'> & { group: ProjectGroup; children: ReactNode }) {
   const { project } = group;
   const row = useRef<HTMLDivElement>(null);
   const local = getActiveDaemon().kind === 'local';
@@ -61,6 +62,12 @@ export function ProjectMenu({
       <ContextMenuContent className="w-56" data-testid={`project-menu-${group.id}`}>
         {project && (
           <>
+            {isHere(project) && (
+              <ContextMenuItem data-testid={`project-new-bot-${group.id}`} onSelect={() => newBot(group.id)}>
+                <Plus />
+                New bot…
+              </ContextMenuItem>
+            )}
             <SettingsItem project={project} id={group.id} />
             {local && isHere(project) && (
               <ContextMenuItem

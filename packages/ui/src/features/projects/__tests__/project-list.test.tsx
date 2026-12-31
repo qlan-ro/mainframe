@@ -20,7 +20,7 @@ import { list, row } from '../../sessions/__tests__/session-rows-fixture';
 import type { SessionCustom } from '../../sessions/view-model/chat-to-thread-custom';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { type LinkedTreeRow } from '../project-tree';
-import { listed, measureRows, sendFirst, show, showBots } from './project-list-harness';
+import { listed, measureRows, newBot, sendFirst, show } from './project-list-harness';
 
 const prefs = useSidebarPrefs.getState;
 const WEB: Partial<SessionCustom> = { projectId: 'web' };
@@ -87,7 +87,6 @@ it('goes Home from "No project" without folding or unfolding it', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'No project. Open Home' }));
   expect(openHome).toHaveBeenCalledExactlyOnceWith(NO_PROJECT);
   expect(prefs().folded).toEqual({ [NO_PROJECT]: true });
-  expect(screen.queryByTestId(`project-bots-${NO_PROJECT}`)).toBeNull();
   expect(screen.getAllByTestId('role-label')).toHaveLength(2);
 });
 
@@ -108,19 +107,19 @@ it('keeps drafts out of the list and a project folded after its first message, w
 it('shows only the name of a project without sessions, until its first one', async () => {
   const { update } = await show({ chats: { alpha: WEB } });
   expect(screen.queryByTestId('project-fold-api')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Api bots' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Api\b/ })).toBeInTheDocument();
   await update({ chats: { alpha: WEB, beta: API } });
   expect(screen.getByRole('button', { name: 'Expand Api' })).toBeInTheDocument();
 });
 
-it('offers bots, a new session and pinning on a folded project as on an open one', async () => {
+it('offers a new session, a new bot and pinning on a folded project as on an open one', async () => {
   useSidebarPrefs.setState({ folded: { api: false } });
   await show({ chats: { alpha: API } });
   for (const id of ['web', 'api'])
-    for (const tool of ['bots', 'session', 'more'])
-      expect(screen.getByTestId(`project-${tool}-${id}`)).toBeInTheDocument();
-  fireEvent.click(screen.getByTestId('project-bots-web'));
-  expect(showBots).toHaveBeenCalledExactlyOnceWith('web', screen.getByTestId('project-bots-web'));
+    for (const tool of ['session', 'more']) expect(screen.getByTestId(`project-${tool}-${id}`)).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('project-more-web'));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'New bot…' }));
+  expect(newBot).toHaveBeenCalledExactlyOnceWith('web');
 
   fireEvent.click(screen.getByTestId('project-more-api'));
   fireEvent.click(await screen.findByTestId('project-pin-api'));

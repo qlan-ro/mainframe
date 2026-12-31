@@ -15,7 +15,6 @@ import {
   setDefaultWorker,
   usePlacement,
 } from '../placement-store';
-import { readProjectless, useProjectless } from '../projectless-bots';
 import { WorkerUnavailable, workerApi } from '../worker-client';
 
 vi.mock('@/lib/host', () => ({
@@ -203,9 +202,7 @@ it('keeps the newest answer about a bot elsewhere, and writes nothing when a wor
 });
 
 it('opens a bot without a project on another worker without a project link', async () => {
-  await readProjectless('studio');
   const finch = { workerId: 'studio', projectId: 'mainframe-no-project', botId: 'other-finch', name: 'Finch' };
-  expect(useProjectless.getState().studio).toEqual([finch]);
   const opened = openRemoteBot(finch, { workerId: 'local', projectId: 'second' }, home().switchToWorker);
   await expect(opened).resolves.toMatchObject({ projectId: 'mainframe-no-project', chatId: 'c-finch' });
 });

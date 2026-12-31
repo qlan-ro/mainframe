@@ -4,6 +4,7 @@ import type { DaemonTarget, HandoffProposal } from '@qlan-ro/mainframe-types';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { daemonTarget, useRemoteDaemons } from '@/features/daemon/use-daemon-registry';
 import { confirmWorkerBinding, forgetWorkerBinding } from '@/features/sessions/run-on/worker-bindings';
+import { followWorker, resetWorkerRetries } from '@/features/sessions/runtime/worker-feed';
 import { useWorkerSessions } from '@/features/sessions/runtime/worker-sessions';
 import { writeGlobalMemory } from '../../../my-work/my-work-storage';
 import { useDirectory } from '../../bot-listings';
@@ -11,7 +12,6 @@ import { memoryKey } from '../../PrivateMemory';
 import { getTurnContext } from '../../turn-context';
 import { HandoffProposals } from '../../consults/HandoffProposals';
 import { useConsultLinks } from '../consult-links';
-import { readProjectless, useProjectless } from '../projectless-bots';
 import { addRemoteBot, originKey, readPlacement, usePlacement } from '../placement-store';
 import { approveRemoteHandoff, declineRemoteHandoff, isRemoteProposal, type RemoteProposal } from '../remote-handoff';
 
@@ -80,6 +80,7 @@ function onMac(path: string, body: Record<string, string & boolean>): Response {
 
 function onStudio(path: string, body: Record<string, string>): Response {
   if (path === '/api/projects') return reply([{ id: 'sp', name: 'Storefront', available: true }]);
+  if (path === '/api/chats') return reply([]);
   if (path === '/api/projects/sp/bots') return reply({ bots: studio.bots });
   if (path === '/api/projects/mainframe-no-project/bots') return reply({ bots: studio.projectless });
   if (path.endsWith('/coordinator/conversation')) return reply({ id: studio.home });
@@ -95,6 +96,7 @@ function onStudio(path: string, body: Record<string, string>): Response {
 }
 
 beforeEach(async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   localStorage.clear();
   useConsultLinks.setState({ byHome: {} });
   useWorkerSessions.setState({ workers: {} });
@@ -107,6 +109,7 @@ beforeEach(async () => {
     dropAnswer: false,
     asked: [],
   });
+  resetWorkerRetries();
   setActiveDaemon(MAC);
   confirmWorkerBinding(BINDING, 'sp');
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -119,7 +122,11 @@ beforeEach(async () => {
   renderHook(() => useRemoteDaemons());
   await waitFor(async () => expect(await daemonTarget('studio')).toBeDefined());
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.runOnlyPendingTimers();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const row = (): RemoteProposal => {
   if (!isRemoteProposal(mac.row)) throw new Error('Not a remote proposal');
@@ -242,27 +249,35 @@ it('tells a coordinator whom it can propose elsewhere while another paired worke
   usePlacement.setState(readPlacement(), true);
   addRemoteBot(HOME, finch);
   addRemoteBot(HOME, { workerId: 'unpaired', projectId: 'x', botId: 'gone', name: 'Gone' });
-  useProjectless.setState({}, true);
   studio.projectless = [{ id: 'lint', name: 'Linter', coordinator: false, shared: false }];
-  await Promise.all(['studio', 'laptop'].map(readProjectless));
+  const stops = ['laptop', 'studio'].map(followWorker);
+  await waitFor(() => expect(useWorkerSessions.getState().workers.studio?.online).toBe(true));
+  stops.forEach((stop) => stop());
   expect(await coordinatorTurn()).toEqual({ remoteSpecialists: onStudioNow });
   expect(await coordinatorTurn('another-chat')).toBeUndefined();
   setActiveDaemon({ ...MAC, id: 'workspace:w1', kind: 'remote', label: 'Team server', token: 't' });
   expect(await coordinatorTurn()).toBeUndefined();
 });
 
-it('still names the bots of a worker that is offline after a restart', async () => {
+it('still has the names and faces of the bots of a worker that is offline after a restart', async () => {
   usePlacement.setState(readPlacement(), true);
   addRemoteBot(HOME, finch);
-  studio.projectless = [{ id: 'lint', name: 'Linter', coordinator: false, shared: false }];
-  await readProjectless('studio');
+  studio.projectless = [{ id: 'lint', name: 'Linter', coordinator: false, shared: false, face: 'nova' }];
+  const stop = followWorker('studio');
+  await waitFor(() => expect(useWorkerSessions.getState().workers.studio?.online).toBe(true));
+  stop();
+  await vi.runOnlyPendingTimersAsync();
   studio.online = false;
   vi.resetModules();
-  const [restarted, daemons] = await Promise.all([
+  const [restarted, daemons, sessions, feed] = await Promise.all([
     import('../mac-bots'),
     import('@/features/daemon/use-daemon-registry'),
+    import('@/features/sessions/runtime/worker-sessions'),
+    import('@/features/sessions/runtime/worker-feed'),
   ]);
   await daemons.reloadRemoteDaemons();
-  await (await import('../projectless-bots')).readProjectless('studio');
-  expect(restarted.knownRemoteBots(HOME)).toEqual([finch, linter]);
+  const stopAgain = feed.followWorker('studio');
+  await waitFor(() => expect(sessions.useWorkerSessions.getState().workers.studio?.unasked).toBe(false));
+  stopAgain();
+  expect(restarted.knownRemoteBots(HOME)).toEqual([finch, { ...linter, face: 'nova' }]);
 });

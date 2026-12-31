@@ -1,13 +1,13 @@
 /**
  * What the shared bots' workers last listed, by local project, for the places that show it
- * beside the project's chats: the bots list, Home and the column's own row.
+ * beside the project's chats: the faces, Home and the column's own row.
  */
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import { openDirectConversation, openSharedSession } from './api';
 import type { BotListIssue, BotSessionEntry } from './use-bot-sessions';
 
-interface Listed {
+export interface Listed {
   readonly issues: readonly BotListIssue[];
   /** The person's own conversations. */
   readonly own: readonly BotSessionEntry[];
@@ -19,15 +19,12 @@ export interface WaitingBotChat {
   entry: BotSessionEntry;
 }
 
-const useListed = create<Record<string, Listed>>(() => ({}));
+export const useListed = create<Record<string, Listed>>(() => ({}));
 
 export function usePublishListed(localId: string, listed: Listed): void {
   useEffect(() => useListed.setState({ [localId]: listed }), [localId, listed]);
   useEffect(() => () => useListed.setState({ [localId]: { issues: [], own: [] } }), [localId]);
 }
-
-export const useBotIssue = (localId: string, botId: string) =>
-  useListed((s) => s[localId]?.issues.find((issue) => issue.bot.id === botId)?.status);
 
 const isAsking = (entry: BotSessionEntry) => entry.waiting === true && !entry.offline;
 
@@ -40,9 +37,6 @@ export function useWaitingBotChats(): WaitingBotChat[] {
     [listed],
   );
 }
-
-export const useBotWaits = (localId: string, botId: string) =>
-  useListed((s) => s[localId]?.own.some((entry) => entry.bot.id === botId && isAsking(entry)) ?? false);
 
 /** The person's own conversation with a bot, once the bot's worker listed it. */
 export const useDirectChatId = (localId?: string, botId?: string) =>

@@ -148,7 +148,7 @@ it.each([
   ['the personal assistant', 'no-project', 'Personal assistant', 'Personal assistant'],
 ])('names %s with its project, if it has one', (_, projectId, name, title) => {
   const projects = [{ id: 'p', name: 'Northwind' } as Project];
-  const bots = { lead: { name, coordinator: name !== 'Finch' } as never };
+  const bots = { bot: { id: 'bot', name, coordinator: name !== 'Finch', chatId: 'lead', projectId } };
   const items = [ended('lead', { projectId, title: name, outcome: 'Now 286 kB' })];
   recordWorker('local', { items, projects, bots });
   vi.advanceTimersByTime(SHARED_MS);

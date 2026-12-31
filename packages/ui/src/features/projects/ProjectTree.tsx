@@ -21,10 +21,12 @@ import { useProjectRemoval } from '../sessions/use-remove-project';
 import { isHere, type SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import { takeTurn } from '../sessions/navigation-turn';
 import { useOpenProjectHome, useStartElsewhere } from './open-elsewhere';
-import { ChatTreeRow } from './ChatTreeRow';
+import { BotFaces } from './BotFaces';
+import { ChatTreeRow, ProjectLine } from './ChatTreeRow';
 import { PARKED, ProjectHeader } from './ProjectHeader';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { isPinned, type ChatRow, type ProjectGroup } from './project-tree';
+import type { SidebarBot } from './sidebar-bots';
 import { useKeptFocus } from './use-kept-focus';
 import { useParkedHeads } from './use-parked-heads';
 import { useProjectTree } from './use-project-tree';
@@ -36,7 +38,9 @@ interface Props {
   /** A session filter is on: every match shows, whatever is folded. */
   filtered: boolean;
   colorOf: (name: string) => TagColor;
-  showBots: (projectId: string, anchor: HTMLButtonElement) => void;
+  /** The faces, by project. */
+  bots: ReadonlyMap<string, readonly SidebarBot[]>;
+  newBot: (projectId: string) => void;
 }
 
 function ParkedHead({ style, children }: TopItemListProps) {
@@ -47,7 +51,7 @@ function Head({ style, ...props }: ComponentPropsWithoutRef<'div'>) {
 }
 const COMPONENTS = { TopItemList: ParkedHead, Group: Head };
 
-function useTreeActions(showBots: Props['showBots']) {
+function useTreeActions(newBot: Props['newBot']) {
   const { threads } = useAui();
   const openHome = useOpenProjectHome();
   const startElsewhere = useStartElsewhere();
@@ -55,8 +59,8 @@ function useTreeActions(showBots: Props['showBots']) {
   const openDraft = useOpenNewThreadDraft();
   const remove = useProjectRemoval();
   const openChat = useCallback(
-    (row: ChatRow) => {
-      if (row.kind === 'linked') return row.open();
+    (row: ChatRow | SidebarBot) => {
+      if (row.kind !== 'session') return row.open();
       takeTurn();
       threads.switchToThread(row.item.id);
     },
@@ -65,7 +69,7 @@ function useTreeActions(showBots: Props['showBots']) {
   return {
     openChat,
     remove,
-    showBots,
+    newBot,
     openHome: ({ project }: ProjectGroup) => void openHome(project),
     startSession({ id, project }: ProjectGroup) {
       if (project && !isHere(project)) return void startElsewhere(project);
@@ -76,10 +80,10 @@ function useTreeActions(showBots: Props['showBots']) {
   };
 }
 
-export function ProjectTree({ projects, groups, filtered, colorOf, showBots }: Props) {
+export function ProjectTree({ projects, groups, filtered, colorOf, bots, newBot }: Props) {
   const parent = useScrollRegion();
-  const { tree, hidden, placeOf } = useProjectTree(projects, groups, filtered);
-  const actions = useTreeActions(showBots);
+  const { tree, hidden, placeOf } = useProjectTree(projects, groups, filtered, bots);
+  const actions = useTreeActions(newBot);
   const mode = useSessionFilters((s) => s.groupBy);
   const today = useToday();
   const sections = useMemo(() => sessionSections(tree, mode, today, placeOf), [tree, mode, today, placeOf]);
@@ -146,6 +150,15 @@ function TreeLine({ line, end, mark, colorOf }: Pick<Props, 'colorOf'> & { line:
   if (line.blank) return <div className="h-7" />;
   const { row, group, fork } = line;
   const project = group.project;
+  if (line.bots)
+    return (
+      <div className={cn('px-2', end && 'pb-3.5')}>
+        <div className="relative pr-1 pb-0.5 pl-8">
+          {!group.folded && <ProjectLine />}
+          <BotFaces bots={group.bots} label={`Bots of ${project?.name}`} />
+        </div>
+      </div>
+    );
   if (!row) return null;
   return (
     <div className={cn('px-2', end && 'pb-3.5')}>

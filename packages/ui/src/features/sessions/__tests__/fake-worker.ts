@@ -1,3 +1,4 @@
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 import type { Chat, DaemonEvent, IdleArchiveRequest, Project, ProjectBot } from '@qlan-ro/mainframe-types';
 
@@ -14,7 +15,9 @@ export class FakeWorker {
   old = false;
   projects: Project[] = [];
   chats: Chat[] = [];
+  /** In every project, unless `botsIn` lists the ones of that project. */
   bots: ProjectBot[] = [];
+  botsIn: Record<string, ProjectBot[]> = {};
   general = GENERAL_DEFAULTS;
   /** Every change asked of it, as `METHOD path body`. */
   changes: string[] = [];
@@ -48,9 +51,9 @@ export class FakeWorker {
     if (path === '/api/projects/continuation-worker-id') return { id: this.baseUrl };
     if (path === '/api/projects') return this.projects;
     if (path === '/api/chats') return this.chats.filter((c) => !(c.temporary && c.parentChatId)).map(this.shown);
-    if (/\/bots$/.test(path)) return { bots: this.bots, instructions: '' };
-    const talkingTo = /\/bots\/([^/]+)\/conversation$/.exec(path)?.[1];
-    if (talkingTo) return this.chats.find((c) => c.id === this.bots.find((b) => b.id === talkingTo)?.chatId);
+    const [, place, talkingTo] = /^\/api\/projects\/([^/]+)\/bots(?:\/([^/]+)\/conversation)?$/.exec(path) ?? [];
+    if (place && talkingTo) return this.talk(place, talkingTo);
+    if (place) return { bots: this.botsIn[place] ?? this.bots, instructions: '' };
     if (path === '/api/tags') return [];
     if (path === '/api/settings/general') return this.general;
     const [, id, action] = /^\/api\/chats\/([^/]+)(?:\/([\w-]+))?$/.exec(path) ?? [];
@@ -64,6 +67,18 @@ export class FakeWorker {
     }
     if (action === 'tags') return ['release'];
     return method === 'GET' && action ? undefined : chat && this.shown(chat);
+  }
+  /** The bot's one chat, started when it has none. */
+  private talk(place: string, id: string): Chat | undefined {
+    const bot = (this.botsIn[place] ?? this.bots).find((b) => b.id === id);
+    // An archived chat is over, and its bot starts another.
+    if (bot && !this.chats.some((c) => c.id === bot.chatId && c.status !== 'archived')) {
+      bot.chatId = `talk-${id}`;
+      const at = new Date().toISOString();
+      const chat = { id: bot.chatId, title: bot.name, projectId: place, noProject: place === NO_PROJECT };
+      this.chats = [...this.chats, { ...chat, status: 'active', createdAt: at, updatedAt: at } as Chat];
+    }
+    return this.chats.find((c) => c.id === bot?.chatId);
   }
   private shown = (chat: Chat): Chat => {
     const side = this.chats.find((c) => c.id === chat.sideChatId);

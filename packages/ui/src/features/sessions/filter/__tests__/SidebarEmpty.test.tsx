@@ -5,6 +5,7 @@ import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useSessionFilters } from '@/store/session-filters';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { LinkedTreeRow } from '../../../projects/project-tree';
+import type { SidebarBot } from '../../../projects/sidebar-bots';
 import { storeDeletes, type PendingDelete } from '../../../undo-delete/pending';
 import { useLinkedChats } from '../../sidebar/linked-chats';
 import { SessionsSection } from '../../SessionsSection';
@@ -13,13 +14,14 @@ import type { TagRegistry } from '../../tags/use-tag-registry';
 
 vi.mock('../../../projects/bot-directory', () => ({ useOpenBot: () => vi.fn(), useDirectoryEntries: () => new Map() }));
 const projects = ['web', 'ledger'].map((id) => ({ id, name: id }) as Project);
-function show(ids: string[]) {
+function show(ids: string[], bots = new Map<string, SidebarBot[]>()) {
   useProjectsStore.setState({ listed: true, loading: false, projects });
   const items = ids.map((projectId) => rowItem('alpha', { projectId, displayStatus: 'working' }));
   render(
     <SessionRowProviders>
       <SessionsSection
         projects={projects}
+        bots={bots}
         groups={[{ label: '', items, depths: {} }]}
         tags={{ registry: {} as TagRegistry, names: [], synthetic: [] }}
       />
@@ -41,6 +43,17 @@ it('reveals only the project with a match and keeps the filter', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Show ledger' }));
   expect(screen.getByTestId('sidebar-projects-tally')).toHaveTextContent('1 of 2');
   expect(screen.getByRole('button', { name: 'Clear filters: Running' })).toBeVisible();
+});
+
+it('counts a bot that matches in a hidden project', async () => {
+  useSidebarPrefs.setState({ hiddenProjects: ['ledger'] });
+  useSessionFilters.getState().toggleStatus('running');
+  const session = { workerId: 'local', item: rowItem('talk', { projectId: 'ledger' }) };
+  const finch = { kind: 'bot', key: 'finch', title: 'Finch', face: 'pip', state: 'running', session } as SidebarBot;
+  show([], new Map([['ledger', [finch]]]));
+  expect(await screen.findByText('1 match, in a hidden project.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Show ledger' }));
+  expect(screen.queryByTestId('sidebar-sessions-empty')).toBeNull();
 });
 
 it('names both filters and clears them from the heading', async () => {

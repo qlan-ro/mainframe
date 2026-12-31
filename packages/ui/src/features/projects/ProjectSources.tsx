@@ -12,13 +12,10 @@ function Source({ id, now }: { id: string; now: boolean }) {
   return <SharedChatSource localId={id} />;
 }
 
-/** The projects with a bot chat when this worker was last seen, or undefined when that doesn't place every bot. */
+/** The projects with a bot chat when this worker was last seen, or undefined when that isn't known. */
 function projectsWithBotChats(): ReadonlySet<string> | undefined {
   const last = useWorkerSessions.getState().workers[getActiveDaemon().id];
-  if (!last) return;
-  const projectOf = new Map(last.items.map(({ id, custom }) => [id, custom.projectId]));
-  const ids = Object.keys(last.bots).map((chatId) => projectOf.get(chatId));
-  return ids.includes(undefined) ? undefined : new Set(ids as string[]);
+  return last && new Set(Object.values(last.bots).flatMap(({ chatId, projectId }) => (chatId ? projectId : [])));
 }
 
 /** A bot's chat reads as an ordinary session until its project's bots are in, so only the others wait. */

@@ -27,7 +27,8 @@ interface Scene {
 const projects = ['web', 'api'].map((id) => ({ id, name: id === 'web' ? 'Web' : 'Api', path: `/${id}` }) as Project);
 const NOW = Date.now();
 const NONE: LinkedTreeRow[] = [];
-export const showBots = vi.fn();
+export const newBot = vi.fn();
+const NO_BOTS = new Map();
 
 /** Sends the first message of the thread on screen, which makes it a session. */
 export const sendFirst = () => client.threads!.item('main').initialize();
@@ -78,7 +79,8 @@ const scene = ({ chats, linked = NONE, offline = false, filtered = false, measur
             groups={arrangeSessions(itemsOf(chats), 'recent', NOW, projects)}
             filtered={filtered}
             colorOf={() => 'blue'}
-            showBots={showBots}
+            bots={NO_BOTS}
+            newBot={newBot}
           />
         </SidebarScrollRegion>
       </SessionRowProviders>

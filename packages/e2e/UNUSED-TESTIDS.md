@@ -1,7 +1,7 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e references
-(612). Unused: 1785._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (2398) minus e2e references
+(612). Unused: 1786._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -544,14 +544,12 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e ref
 - `artifact-versions`
 - `artifact-view-${…}`
 
-## project (81)
+## project (78)
 
 - `project-activity-${…}`
 - `project-avatar`
 - `project-bots-add`
 - `project-bots-empty`
-- `project-bots-home-${…}`
-- `project-bots-settings-${…}`
 - `project-clone`
 - `project-clone-change`
 - `project-clone-folder`
@@ -593,7 +591,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e ref
 - `project-note-edit-`
 - `project-note-lost`
 - `project-pin-${…}`
-- `project-remote-bot-${…}`
 - `project-reveal-${…}`
 - `project-rule-`
 - `project-session-`
@@ -791,8 +788,9 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e ref
 - `tasks-sidebar-row-project-${…}`
 - `tasks-sidebar-start-${…}`
 
-## bot (64)
+## bot (66)
 
+- `bot-faces-more`
 - `bot-answer`
 - `bot-audience`
 - `bot-audience-open-workers`
@@ -808,6 +806,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e ref
 - `bot-exchange-${…}`
 - `bot-mention-note`
 - `bot-menu-${…}`
+- `bot-menu-archive`
 - `bot-menu-find`
 - `bot-menu-memory`
 - `bot-menu-model`
@@ -858,7 +857,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e ref
 - `bot-working`
 - `bot-workspace`
 
-## shared (61)
+## shared (59)
 
 - `shared-bot-ask`
 - `shared-bot-audience`
@@ -880,7 +879,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e ref
 - `shared-bot-loading`
 - `shared-bot-lost`
 - `shared-bot-offline`
-- `shared-bot-open-${…}`
 - `shared-bot-purpose`
 - `shared-bot-readonly`
 - `shared-bot-remove`
@@ -896,7 +894,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e ref
 - `shared-bot-view`
 - `shared-bot-voice`
 - `shared-bot-waiting`
-- `shared-bot-waits-${…}`
 - `shared-bots-loading-retry`
 - `shared-bots-retry`
 - `shared-bots-waiting`
@@ -1641,11 +1638,12 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e ref
 - `html-retry`
 - `html-save`
 
-## sidebar (8)
+## sidebar (9)
 
 - `sidebar-account-initial`
 - `sidebar-empty-action`
 - `sidebar-filter-clear`
+- `sidebar-new-bot`
 - `sidebar-offline`
 - `sidebar-quick-task`
 - `sidebar-retry`
@@ -1908,11 +1906,9 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e ref
 - `trusted-devices-loading-retry`
 - `trusted-devices-retry`
 
-## bots (3)
+## bots (1)
 
 - `bots-back`
-- `bots-loading-retry-${…}`
-- `bots-retry-${…}`
 
 ## content (3)
 

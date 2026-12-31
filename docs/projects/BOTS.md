@@ -56,9 +56,9 @@ The face stays until its person picks another in the bot's settings. It also sta
 
 A shared bot has no stored face, because Cloud holds its definition. Each app works one out from the bot's ID, so it is the same on every device, and its settings offer no picker.
 
-The face travels with the bot's name, so consults and proposals carry it too. Where an app doesn't know it yet, as with a bot on a worker it hasn't reached, its place stays empty.
+The face travels with the bot's name, so consults and proposals carry it too. Where an app doesn't know it yet, as with a bot on a worker it hasn't reached, its place stays empty. The desktop sidebar, where a face stands alone, works one out from the bot’s ID instead.
 
-The face stands beside the bot's name, so screen readers get only the name.
+The face stands beside the bot's name, so screen readers get only the name. In the desktop sidebar the face stands alone. There it is a button named after the bot and what goes on in its chat, such as “Finch, unread”.
 
 ## Replacing the coordinator of a shared project
 
@@ -88,7 +88,7 @@ A shared bot's agent stays inside its own conversation. Of the `mainframe` MCP t
 
 ## Bots without a project
 
-A bot belongs to one project or to none. One without a project exists once on its worker: one bot, one direct chat and one memory, whichever screen opens it. Any of the person's chats on that worker can ask it, in a project or outside one, and a coordinator can propose it. A project lists it as a guest only where a bot is asked. The project's settings, sidebar group and overview leave it out. Projects lists it under **No project**, and Settings opens from its own menu.
+A bot belongs to one project or to none. One without a project exists once on its worker: one bot, one direct chat and one memory, whichever screen opens it. Any of the person's chats on that worker can ask it, in a project or outside one, and a coordinator can propose it. A project lists it as a guest only where a bot is asked. The project's settings, sidebar group and overview leave it out. On the desktop its face stands above the projects, in one row with those of the person's other workers. On the phone it stays under **No project**. Settings opens from the menu in its chat.
 
 It always works in its own private folder, also when a project's chat asks. It never runs in the folder or worktree of the chat that asked. All its chats share that one folder, so a file it saves while answering one project can show up in its answer to another. The question brings that chat's context as text and attachments:
 
