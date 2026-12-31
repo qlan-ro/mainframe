@@ -51,7 +51,10 @@ const isList = (v: unknown): v is WorkerList =>
 
 /** An older app kept only the bots with a chat, by that chat. */
 function savedBots({ bots, items }: WorkerList): WorkerBots {
-  const projectOf = (chatId: string) => items.find(({ id }) => id === chatId)?.custom.projectId ?? '';
+  const projectOf = (chatId: string) => {
+    const custom = items.find(({ id }) => id === chatId)?.custom;
+    return custom?.noProject ? NO_PROJECT : (custom?.projectId ?? '');
+  };
   return Object.fromEntries(
     Object.entries<Partial<WorkerBot>>(bots).map(([id, bot]) => [
       id,
@@ -171,9 +174,8 @@ export const byId = (bots: readonly WorkerBot[]): WorkerBots => Object.fromEntri
 export function recordBot(workerId: string, projectId: string, bot: ProjectBot): void {
   put(workerId, (entry) => {
     if (!entry) return entry;
-    const { [bot.id]: _before, ...others } = entry.bots;
-    const bots = bot.removedAt ? others : { ...entry.bots, ...byId(botsIn(projectId, { bots: [bot] })) };
-    return { ...entry, bots };
+    const others = Object.values(entry.bots).filter(({ id }) => id !== bot.id);
+    return { ...entry, bots: byId([...others, ...botsIn(projectId, { bots: [bot] })]) };
   });
 }
 

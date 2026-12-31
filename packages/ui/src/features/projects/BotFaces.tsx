@@ -102,14 +102,21 @@ function FaceButton({ bot }: { bot: SidebarBot }) {
 
 function More({ bots }: { bots: readonly SidebarBot[] }) {
   const urgent = mostUrgent(bots);
-  const says = { 'needs-you': ', one needs you', unread: ', one unread' };
+  const open = bots.find((bot) => bot.selected);
+  const says = [
+    `${bots.length} more ${bots.length === 1 ? 'bot' : 'bots'}`,
+    open && `${botLabel(open)} is open`,
+    urgent && { 'needs-you': 'one needs you', unread: 'one unread' }[urgent],
+  ];
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           className={cn(PLACE, 'relative text-meta font-normal text-ink-secondary tabular-nums')}
-          aria-label={`${bots.length} more ${bots.length === 1 ? 'bot' : 'bots'}${urgent ? says[urgent] : ''}`}
+          aria-label={says.filter(Boolean).join(', ')}
+          aria-current={open && true}
+          data-active={open && true}
           data-testid="bot-faces-more"
         >
           +{bots.length}

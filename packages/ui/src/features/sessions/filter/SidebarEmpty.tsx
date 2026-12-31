@@ -62,7 +62,7 @@ export function SidebarEmpty({
 }) {
   const filters = useAppliedFilters();
   const reveal = useSidebarPrefs((s) => s.setProjectsHidden);
-  const matches = hidden.reduce((sum, g) => sum + g.rows.length, 0);
+  const matches = hidden.reduce((sum, g) => sum + g.rows.length + g.bots.length, 0);
   const one = hidden.length === 1 ? hidden[0] : undefined;
   const allHidden = projectCount > 0 && hidden.length === projectCount;
   if (!filtered && !projectCount && !hidden.length) return null;

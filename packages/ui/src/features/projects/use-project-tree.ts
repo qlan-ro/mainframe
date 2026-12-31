@@ -129,6 +129,7 @@ export function useProjectTree(
       // Only a project's name has room for faces under it.
       faces: filters.groupBy !== 'project' ? undefined : filtered ? matchingFaces(faces, filters) : faces,
       linked: filtered ? matchingWorkers(linked, filters) : linked,
+      filtered,
       prefs: {
         folded: filtered || filters.groupBy !== 'project' ? allOpen(projects) : folded,
         pinnedProjects,

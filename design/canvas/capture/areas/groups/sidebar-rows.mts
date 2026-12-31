@@ -65,7 +65,7 @@ export const rows: CaptureGroup = {
     },
     {
       id: 'header-hover',
-      caption: '**Hovered.** The fold arrow, Bots, New session and the ⋯ menu appear.',
+      caption: '**Hovered.** The fold arrow, New session and the ⋯ menu appear.',
       crop: headerCrop,
       setup: async ({ page }) => page.locator('[data-project-head]').first().hover(),
     },

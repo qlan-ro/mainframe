@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Brain, ChevronDown, ChevronRight, Cpu, Search, Settings, Shield } from 'lucide-react';
+import { ArchiveIcon, Brain, ChevronDown, ChevronRight, Cpu, Search, Settings, Shield } from 'lucide-react';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { BotFace } from '@/components/ui/bot-face';
@@ -22,6 +22,9 @@ import type { ModelMenuProps } from '@/features/chat/composer/config-toolbar/mod
 import { permissionDisplay, permissionStatus } from '@/features/chat/composer/config-toolbar/PermissionSelect';
 import { useConfigMenu } from '@/features/chat/composer/config-toolbar/use-config-menu';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
+import { findSession, useSessionItems } from '@/features/chat/orchestration/use-session-items';
+import { useArchiveSession } from '@/features/sessions/sidebar/use-archive-session';
+import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { useNotesOwner } from '../../cloud/account';
 import { MemoryDialog } from '../../my-work/MemoryDialog';
 import { KeptForm } from '../../shared/KeptForm';
@@ -64,6 +67,24 @@ function ConfigItems({
       <DropdownMenuSeparator />
     </>
   );
+}
+
+function ArchiveItem({ item }: { item: SessionItem }) {
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem data-testid="bot-menu-archive" onSelect={useArchiveSession(item)}>
+        <ArchiveIcon />
+        Archive
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+/** The bot starts a fresh chat once this one is archived. A coordinator's is the page itself. */
+function ArchiveChat({ chatId }: { chatId: string }) {
+  const item = findSession(useSessionItems(), chatId);
+  return item?.status === 'regular' ? <ArchiveItem item={item} /> : null;
 }
 
 /** A bot's name in the header, and behind it what belongs to its chat. */
@@ -119,6 +140,7 @@ export function BotMenu({ bot, projectId }: { bot: ProjectBot; projectId?: strin
             <Search />
             Find in chat
           </DropdownMenuItem>
+          {!bot.coordinator && bot.chatId && <ArchiveChat chatId={bot.chatId} />}
         </DropdownMenuContent>
       </DropdownMenu>
       <PickerPopover

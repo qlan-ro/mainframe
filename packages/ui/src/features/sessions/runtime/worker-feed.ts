@@ -22,6 +22,7 @@ import {
   patchWorkerItem,
   recordWorker,
   useWorkerSessions,
+  type WorkerBot,
   type WorkerBots,
 } from './worker-sessions';
 
@@ -31,6 +32,8 @@ const WITH_EVENTS_MS = 60_000;
 const WITHOUT_EVENTS_MS = 30_000;
 const RETRY_MS = 5000;
 const RETRY_MAX_MS = 60_000;
+/** How many projects' bots are read at once. */
+const AT_ONCE = 6;
 
 /** Outlives a remount: moving between workers must not restart the wait of one that is offline. */
 const retries = new Map<string, { count: number; at: number }>();
@@ -98,8 +101,7 @@ class WorkerFeed {
     const asked = performance.now();
     const [chats, projects] = await Promise.all([api.sessions.list(RECENT, kept), api.projects()]);
     if (this.stopped) return;
-    const { known } = this;
-    const bots = await this.readBots(api, projects, !known || chats.some((chat) => !known.has(chat.id)));
+    const bots = await this.readBots(api, projects);
     if (this.stopped) return;
     this.known = new Set(chats.map((chat) => chat.id));
     const items = listed(chats);
@@ -114,18 +116,24 @@ class WorkerFeed {
     });
   }
 
-  /** A list that isn't read, or can't be, stays as it was. A bot without a project is often made without a chat. */
-  private async readBots(api: WorkerApi, projects: readonly Project[], all: boolean): Promise<WorkerBots> {
-    const before = Object.values(useWorkerSessions.getState().workers[this.workerId]?.bots ?? {});
-    const lists = [...projects.map(({ id }) => id), NO_PROJECT].map((id) => {
-      const kept = before.filter((bot) => bot.projectId === id);
-      if (!all && id !== NO_PROJECT) return kept;
-      return api.directory(id).then(
+  /** No event says that a bot changed. A list that can't be read stays as it was. */
+  private async readBots(api: WorkerApi, projects: readonly Project[]): Promise<WorkerBots> {
+    const stored = () => useWorkerSessions.getState().workers[this.workerId]?.bots;
+    const before = stored();
+    const read = (id: string) =>
+      api.directory(id).then(
         (directory) => botsIn(id, directory),
-        () => kept,
+        () => Object.values(before ?? {}).filter((bot) => bot.projectId === id),
       );
-    });
-    return byId((await Promise.all(lists)).flat());
+    const ids = [...projects.map(({ id }) => id), NO_PROJECT];
+    const bots: WorkerBot[] = [];
+    for (let start = 0; start < ids.length && !this.stopped; start += AT_ONCE)
+      bots.push(...(await Promise.all(ids.slice(start, start + AT_ONCE).map(read))).flat());
+    const now = stored();
+    if (!now || now === before) return byId(bots);
+    // A bot was changed here meanwhile, which these lists may not know yet.
+    this.stale = true;
+    return now;
   }
 
   private lose(): void {

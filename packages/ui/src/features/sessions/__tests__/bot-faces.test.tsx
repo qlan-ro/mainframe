@@ -4,14 +4,18 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { faceFromId } from '@qlan-ro/mainframe-client-core/projects/bot-faces';
+import { useAuiState } from '@assistant-ui/react';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { resetHostForTesting } from '@/lib/host';
+import { mfToast } from '@/lib/toast';
 import { useSessionFilters } from '@/store/session-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
+import { useDirectBot } from '../../projects/bot-directory';
 import { useDirectory } from '../../projects/bot-listings';
+import { BotMenu } from '../../projects/page/BotMenu';
 import { endTurn } from '../navigation-turn';
 import { resetWorkerRetries } from '../runtime/worker-feed';
-import { useWorkerSessions } from '../runtime/worker-sessions';
+import { recordBot, useWorkerSessions } from '../runtime/worker-sessions';
 import { chat, installWorkers, project, show, workers } from './workers-fixture';
 
 const { local, studio, den } = workers;
@@ -33,6 +37,7 @@ beforeEach(async () => {
   resetWorkerRetries();
   useDirectory.setState({ entries: new Map() });
   useSessionFilters.setState({ groupBy: 'project' });
+  useSessionFilters.getState().clearSessionFilters();
   useWorkerSessions.setState({ workers: {} });
   useSidebarPrefs.setState({ folded: { web: false }, pinnedProjects: [], hiddenProjects: [], activityInFolded: true });
   layout.width = 290;
@@ -61,15 +66,41 @@ const names = (row: HTMLElement) =>
     .map((face) => face.getAttribute('aria-label'));
 const talks = () => local.changes.filter((change) => change.includes('/conversation'));
 const onScreen = () => screen.getByTestId('on-screen').textContent;
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+/** The same project on Studio, with these bots. */
+function onStudio(...bots: ProjectBot[]) {
+  studio.projects = [project('web-studio', 'Web')];
+  studio.botsIn = { 'web-studio': bots, [NO_PROJECT]: [] };
+}
 
 it('shows each bot once, without its coordinator and without a row for its chat', async () => {
   local.botsIn = { web: [lead, bot('Finch', 'f'), bot('Iris', 'i')], [NO_PROJECT]: [bot('Wren', 'w'), bot('Robin')] };
   local.chats.push(chat('f', 'Finch', 'web', 5, waiting), chat('i', 'Iris', 'web', 6, working));
   local.chats.push(chat('w', 'Wren', 'scratch', 1, { ...unread, noProject: true }));
+  local.chats.push(chat('loose', 'A question', 'scratch', 2, { noProject: true }));
   show();
   await waitFor(() => expect(names(inWeb())).toEqual(['Finch, needs you', 'Iris, working']));
   await waitFor(() => expect(names(loose())).toEqual(['Wren, unread', 'Robin', 'New bot']));
-  expect(screen.getAllByTestId('sessions-row').map((row) => row.dataset.chatId)).toEqual(['own']);
+  expect(screen.getAllByTestId('sessions-row').map((row) => row.dataset.chatId)).toEqual(['own', 'loose']);
+  expect(screen.getAllByRole('group', { name: /^Bots / })).toEqual([loose(), inWeb()]);
+});
+
+it('gives a bot without a project a row only while a filter asks for it', async () => {
+  local.botsIn = { web: [lead], [NO_PROJECT]: [bot('Wren', 'w'), bot('Robin', 'r')] };
+  studio.botsIn = { [NO_PROJECT]: [bot('Finch', 's')] };
+  local.chats.push(chat('w', 'Wren', 'scratch', 1, { ...waiting, noProject: true }));
+  local.chats.push(chat('r', 'Robin', 'scratch', 1, { ...unread, noProject: true }));
+  studio.chats = [chat('s', 'Finch', 'scratch', 2, { ...waiting, noProject: true })];
+  show();
+  await waitFor(() => expect(names(loose())).toHaveLength(4));
+  const rows = () => screen.queryAllByTestId(/^(sessions-row|worker-session-studio-s)$/).map((row) => row.textContent);
+  expect(rows()).toEqual([expect.stringContaining('Own work')]);
+  act(() => useSessionFilters.getState().toggleStatus('needs-you'));
+  await waitFor(() => expect(rows()).toEqual([expect.stringContaining('Wren'), expect.stringContaining('Finch')]));
+  expect(screen.getByTestId(`project-home-${NO_PROJECT}`)).toBeVisible();
+  act(() => useSessionFilters.getState().clearSessionFilters());
+  await waitFor(() => expect(rows()).toEqual([expect.stringContaining('Own work')]));
   expect(screen.queryByTestId(`project-home-${NO_PROJECT}`)).toBeNull();
 });
 
@@ -109,6 +140,9 @@ it.each([
   await waitFor(() => expect(listed()).toEqual([...ids.slice(shown, 5), 'b6, unread', 'b7, needs you']));
   fireEvent.click(screen.getByRole('menuitem', { name: 'b7, needs you' }));
   await waitFor(() => expect(onScreen()).toBe('local/c-b7'));
+  await waitFor(() =>
+    expect(within(inWeb()).getByRole('button', { current: true })).toHaveTextContent(`+${7 - shown}`),
+  );
 });
 
 it('says only that something is unread while no hidden bot needs the person', async () => {
@@ -174,4 +208,71 @@ it.each([
   await press();
   expect(await screen.findByRole('dialog', { name: 'New bot' })).toBeVisible();
   expect(screen.getByRole('radio', { name: place })).toBeChecked();
+});
+
+it('follows a bot that another device renamed, made or removed on a worker that isn’t active', async () => {
+  onStudio(bot('Finch'), bot('Iris'));
+  show();
+  await waitFor(() => expect(names(inWeb())).toEqual(['Finch', 'Iris']));
+  onStudio({ ...bot('Finch'), name: 'Robin' }, bot('Wren'));
+  await pass(61_000);
+  expect(names(inWeb())).toEqual(['Robin', 'Wren']);
+});
+
+it('keeps a bot renamed here while its worker’s older list was still on its way', async () => {
+  onStudio(bot('Finch'));
+  show();
+  await waitFor(() => expect(names(inWeb())).toEqual(['Finch']));
+  studio.chats = [chat('new', 'Read later', 'web-studio', 1)];
+  const answer = studio.hold('/api/projects/web-studio/bots');
+  await pass(61_000);
+  const renamed = { ...bot('Finch'), name: 'Robin' };
+  act(() => recordBot('studio', 'web-studio', renamed));
+  answer();
+  await screen.findByText('Read later');
+  expect(names(inWeb())).toEqual(['Robin']);
+  // What the worker has now is read again soon, not at the next slow refresh.
+  onStudio(renamed, bot('Wren'));
+  await pass(3000);
+  expect(names(inWeb())).toEqual(['Robin', 'Wren']);
+});
+
+function OpenBotMenu() {
+  const bot = useDirectBot(useAuiState((s) => s.threadListItem?.remoteId));
+  return bot ? <BotMenu bot={bot} projectId="web" /> : null;
+}
+
+it('archives a bot’s chat from its header, with Undo, and starts a fresh one from its face', async () => {
+  const said = vi.spyOn(mfToast, 'info');
+  local.botsIn = { web: [lead, bot('Finch', 'f')], [NO_PROJECT]: [] };
+  local.chats.push(chat('f', 'Finch', 'web', 5));
+  show(<OpenBotMenu />);
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const openChat = async () => fireEvent.click(await screen.findByRole('button', { name: 'Finch', current: false }));
+  const archive = async () => {
+    await user.click(await screen.findByTestId('chat-header-bot'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    await waitFor(() => expect(onScreen()).not.toBe('local/f'));
+  };
+  await openChat();
+  await waitFor(() => expect(onScreen()).toBe('local/f'));
+  await archive();
+  act(() => (said.mock.lastCall![1]!.action as { onClick: () => void }).onClick());
+  await waitFor(() => expect(onScreen()).toBe('local/f'));
+  await archive();
+  await pass(6100);
+  expect(local.changes.filter((change) => change.includes('archive'))).toEqual([
+    expect.stringContaining('POST /api/chats/f/archive-idle'),
+  ]);
+  await openChat();
+  await waitFor(() => expect(onScreen()).toBe('local/talk-Finch'));
+});
+
+it('offers no Archive for a coordinator', async () => {
+  local.botsIn = { web: [lead], [NO_PROJECT]: [] };
+  show(<OpenBotMenu />);
+  fireEvent.click(await screen.findByTestId('project-home-web'));
+  fireEvent.keyDown(await screen.findByTestId('chat-header-bot'), { key: 'Enter' });
+  expect(await screen.findByRole('menuitem', { name: 'Find in chat' })).toBeVisible();
+  expect(screen.queryByRole('menuitem', { name: 'Archive' })).toBeNull();
 });

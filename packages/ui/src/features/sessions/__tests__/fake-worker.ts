@@ -71,7 +71,8 @@ export class FakeWorker {
   /** The bot's one chat, started when it has none. */
   private talk(place: string, id: string): Chat | undefined {
     const bot = (this.botsIn[place] ?? this.bots).find((b) => b.id === id);
-    if (bot && !bot.chatId) {
+    // An archived chat is over, and its bot starts another.
+    if (bot && !this.chats.some((c) => c.id === bot.chatId && c.status !== 'archived')) {
       bot.chatId = `talk-${id}`;
       const at = new Date().toISOString();
       const chat = { id: bot.chatId, title: bot.name, projectId: place, noProject: place === NO_PROJECT };

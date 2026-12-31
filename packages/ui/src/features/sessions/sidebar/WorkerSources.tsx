@@ -18,7 +18,7 @@ import { useOpenWorkerSession } from './use-open-worker-session';
 
 type Open = (session: SessionRef) => void;
 
-/** A bot has no row of its own (D68), except while it is doing something. One without a project never has. */
+/** A bot has no row of its own (D68), except while it is doing something. Home never has. */
 function toRow(
   workerId: string,
   entry: WorkerEntry,
@@ -29,7 +29,7 @@ function toRow(
   const bot = botOfChat(entry, item.id);
   const status = sessionStatus(item.custom);
   const state = status === 'idle' && unread.has(item.id) ? 'unread' : status;
-  if (bot && (item.custom.noProject || state === 'idle' || !entry.online)) return [];
+  if (bot && ((item.custom.noProject && bot.coordinator) || state === 'idle' || !entry.online)) return [];
   return [
     {
       kind: 'linked',

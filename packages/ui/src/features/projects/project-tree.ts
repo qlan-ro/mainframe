@@ -55,7 +55,7 @@ export interface ProjectGroup {
   /** Its own page is open. */
   open: boolean;
   summary?: ProjectSummary;
-  /** Its own bots, as far as they show. */
+  /** Its own bots, as far as they show. No project has none: theirs stand above the projects. */
   bots: readonly SidebarBot[];
   rows: ChatRow[];
   empty: boolean;
@@ -78,6 +78,8 @@ export interface TreeInput {
   /** Chats from anywhere but the active worker, by project. */
   linked: ReadonlyMap<string, readonly LinkedTreeRow[]>;
   prefs: TreePrefs;
+  /** Only matches are listed, so a bot without a project has its row under No project too. */
+  filtered?: boolean;
   isFailed?: (item: SessionItem, worker?: string) => boolean;
   isUnread: (item: SessionItem) => boolean;
   isOffline: (item: SessionItem) => boolean;
@@ -178,7 +180,7 @@ function collect(input: TreeInput): Map<string, Members> {
       const bot = direct.get(chatIdOf(item));
       const loose = item.custom.noProject || !known.has(item.custom.projectId);
       // Home and the bots without a project stand above the projects.
-      if (bot && loose) continue;
+      if (bot && loose && (bot.coordinator || !input.filtered)) continue;
       const id = loose ? NO_PROJECT : item.custom.projectId;
       const row: SessionTreeRow = {
         kind: 'session',
@@ -213,10 +215,11 @@ function buildGroup(
       ? input.isFailed?.(row.item)
       : row.session && input.isFailed?.(row.session.item, row.session.workerId));
   const sessions = nest(members?.sessions ?? []);
-  const faces = input.faces?.get(id) ?? [];
-  const linked = (input.linked.get(id) ?? []).filter((row) => !input.faces || !row.face);
-  const bots = (input.faces ? [] : (members?.bots ?? [])).filter(
-    (row) => isActive(row, active) || failed(row) || (prefs.activityInFolded && row.state !== 'idle'),
+  const faces = project ? (input.faces?.get(id) ?? []) : [];
+  const hasFaces = project ? !!input.faces : !input.filtered;
+  const linked = (input.linked.get(id) ?? []).filter((row) => !hasFaces || !row.face);
+  const bots = (hasFaces ? [] : (members?.bots ?? [])).filter(
+    (row) => input.filtered || isActive(row, active) || failed(row) || (prefs.activityInFolded && row.state !== 'idle'),
   );
   const pinned = sessions.reduce((end, row, i) => (isPinned(row) || (row.depth > 0 && end === i) ? i + 1 : end), 0);
   const own = [...sessions.slice(0, pinned), ...bots, ...sessions.slice(pinned)];
@@ -266,9 +269,7 @@ export function projectTree(input: TreeInput): ProjectGroup[] {
   const order = [...pinned, ...[...byId.keys(), NO_PROJECT].filter((id) => !pinned.includes(id))];
   const hidden = new Set(prefs.hiddenProjects);
   return order
-    .filter(
-      (id) =>
-        !hidden.has(id) && (id !== NO_PROJECT || members.get(id)?.sessions.length || input.linked.get(id)?.length),
-    )
-    .map((id) => buildGroup(input, id, byId.get(id), members.get(id)));
+    .filter((id) => !hidden.has(id))
+    .map((id) => buildGroup(input, id, byId.get(id), members.get(id)))
+    .filter((group) => group.project || !group.empty);
 }
