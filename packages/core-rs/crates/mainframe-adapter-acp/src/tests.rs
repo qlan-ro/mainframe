@@ -285,3 +285,6 @@ mod unattended_tests;
 
 #[path = "stop_tests.rs"]
 mod stop_tests;
+
+#[path = "instructions_tests.rs"]
+mod instructions_tests;

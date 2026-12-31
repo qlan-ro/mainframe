@@ -1,6 +1,6 @@
 //! Drives a real `CodexSession` against a fake `codex app-server` and asserts
-//! on the `turn/start` `additionalContext` the orchestration prompt rides in
-//! on, present only when the spawn carries `orchestration_mcp`.
+//! on the `turn/start` `additionalContext`: how to link files in every chat, the
+//! orchestration prompt only when the spawn carries `orchestration_mcp`.
 #![cfg(unix)]
 #![allow(
     clippy::unwrap_used,
@@ -17,9 +17,9 @@ use mainframe_adapter_api::AdapterSession;
 use mainframe_adapter_codex::CodexSession;
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_runtime::ResolvedPath;
-use mainframe_types::adapter::{SessionOptions, SessionSpawnOptions};
+use mainframe_types::adapter::{FILE_LINKS_PROMPT, SessionOptions, SessionSpawnOptions};
 use mainframe_types::orchestration::{OrchestrationMcpLaunch, SecretToken};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 /// `__CAPTURE__` is substituted with the case's own capture-file path via
@@ -111,17 +111,24 @@ fn launch() -> OrchestrationMcpLaunch {
 }
 
 #[tokio::test]
-async fn omits_additional_context_without_an_orchestration_launch() {
+async fn says_only_how_to_link_files_without_an_orchestration_launch() {
     let dir = tempfile::tempdir().unwrap();
     let params = send_and_capture(&dir, None).await;
-    assert!(params.get("additionalContext").is_none());
+    let files = json!({ "kind": "application", "value": FILE_LINKS_PROMPT });
+    assert_eq!(
+        params["additionalContext"],
+        json!({ "mainframe_files": files })
+    );
+    assert_eq!(params["input"][0]["text"], "hello");
 }
 
 #[tokio::test]
 async fn carries_the_orchestration_prompt_in_additional_context_when_launched() {
     let dir = tempfile::tempdir().unwrap();
     let params = send_and_capture(&dir, Some(launch())).await;
-    let entry = &params["additionalContext"]["mainframe_orchestration"];
+    let context = &params["additionalContext"];
+    assert_eq!(context["mainframe_files"]["value"], FILE_LINKS_PROMPT);
+    let entry = &context["mainframe_orchestration"];
     assert_eq!(entry["kind"], "application");
     assert_eq!(entry["value"], "How to delegate.");
 }

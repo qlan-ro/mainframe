@@ -71,11 +71,17 @@ it.each<[string, () => void, Record<string, unknown>, typeof inSideChat?]>([
   ],
   [
     'a live chat without a project, never the daemon’s scratch one',
+    () => openChat({ ...LIVE, projectId: 'mainframe-no-project', noProject: true, branchName: undefined }),
+    { ...NOTHING, noProject: true, adapterId: 'claude', chatId: 'chat-9' },
+  ],
+  [
+    'a live chat without a project that the list does not have yet',
     () => {
-      openChat({ ...LIVE, projectId: 'mainframe-no-project', branchName: undefined });
+      openChat();
+      fake.items = [fake.active];
       fake.extras = { state: { chatConfig: { noProject: true } } };
     },
-    { ...NOTHING, noProject: true, adapterId: 'claude', chatId: 'chat-9' },
+    { ...NOTHING, noProject: true, chatId: 'chat-9' },
   ],
   ['a draft', () => openDraft({ projectId: 'proj-b', adapterId: 'codex' }), { ...BETA, draftFolder: '/repos/beta' }],
   [

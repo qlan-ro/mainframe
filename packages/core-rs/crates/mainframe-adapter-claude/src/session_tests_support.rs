@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_types::adapter::FILE_LINKS_PROMPT;
 use tokio::sync::mpsc;
 
 pub(super) fn spawn_env(proxy: Option<&CliProxyEnv>) -> HashMap<String, Option<String>> {

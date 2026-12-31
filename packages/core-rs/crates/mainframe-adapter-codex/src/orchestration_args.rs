@@ -6,6 +6,7 @@
 //! the three keys, whether streamable HTTP needs a feature
 //! flag on the pinned version, and the elicitation request shape.
 
+use mainframe_types::adapter::FILE_LINKS_PROMPT;
 use mainframe_types::orchestration::{
     MCP_CLIENT_TIMEOUT_MS, MCP_SERVER_NAME, MCP_TOKEN_ENV, OrchestrationMcpLaunch,
 };
@@ -51,8 +52,9 @@ pub(crate) fn toml_string(value: &str) -> String {
     Value::String(value.to_string()).to_string()
 }
 
-/// The `turn/start.additionalContext` entry that carries the orchestration
-/// "when to delegate" guidance in `additionalContext`. When the model
+/// The `turn/start.additionalContext` entries: how to link files and, with the
+/// tools, the orchestration "when to delegate" guidance. Each is an entry of its
+/// own because Codex cuts a value over 4,000 bytes. When the model
 /// catalog ships its own text for a collaboration mode, Codex drops the
 /// client's `developer_instructions`, so a
 /// client-supplied value there is not reliably seen by the model.
@@ -65,13 +67,13 @@ pub(crate) fn toml_string(value: &str) -> String {
 /// `"untrusted"`) marks this as Mainframe's own trusted guidance rather than
 /// agent- or user-supplied content, matching how Codex's own built-in mode
 /// text is scoped.
-pub(crate) fn additional_context(system_prompt: &str) -> Value {
-    json!({
-        "mainframe_orchestration": {
-            "kind": "application",
-            "value": system_prompt,
-        }
-    })
+pub(crate) fn additional_context(orchestration: Option<&str>) -> Value {
+    let entry = |value: &str| json!({ "kind": "application", "value": value });
+    let mut entries = json!({ "mainframe_files": entry(FILE_LINKS_PROMPT) });
+    if let Some(prompt) = orchestration {
+        entries["mainframe_orchestration"] = entry(prompt);
+    }
+    entries
 }
 
 /// The answer to an `mcpServer/elicitation/request` that raises no gate.
