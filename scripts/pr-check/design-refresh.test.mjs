@@ -35,16 +35,11 @@ function setup(t, outcome = {}) {
       writeFileSync(join(folder, 'revision.txt'), `${outcome.revision ?? head}\n`);
     },
   };
+  const refreshing = (cut) =>
+    designRefresh({ repo: repository(cwd), hub, say() {}, stillStale: () => [], pause: 1, expired: () => cut });
   const call = async ({ cut = false } = {}) => {
     if (!cut) for (const run of github.runs) Object.assign(run, end);
-    const refresh = designRefresh({
-      repo: repository(cwd),
-      hub,
-      say() {},
-      stillStale: () => [],
-      pause: 1,
-      expired: () => cut,
-    });
+    const refresh = refreshing(cut);
     const run = await refresh.start();
     if (!cut)
       Object.assign(
@@ -53,7 +48,14 @@ function setup(t, outcome = {}) {
       );
     return refresh.finish(run);
   };
-  return { git, head, github, call, onRemote: () => git('ls-remote', 'origin', REF) };
+  return {
+    git,
+    head,
+    github,
+    call,
+    abandon: () => refreshing().abandon(),
+    onRemote: () => git('ls-remote', 'origin', REF),
+  };
 }
 
 test('a call that was cut is continued by the next one, which commits the boards', async (t) => {
@@ -64,6 +66,13 @@ test('a call that was cut is continued by the next one, which commits the boards
   assert.equal(github.dispatched, 1);
   assert.equal(git('show', `HEAD:${BOARD}`), 'new');
   assert.equal(git('diff', '--name-only', head, 'HEAD'), BOARD);
+  assert.equal(onRemote(), '');
+});
+
+test('a capture given up on leaves no branch behind', async (t) => {
+  const { call, abandon, onRemote } = setup(t);
+  await call({ cut: true });
+  await abandon();
   assert.equal(onRemote(), '');
 });
 

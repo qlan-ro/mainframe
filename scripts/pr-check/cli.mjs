@@ -85,7 +85,7 @@ async function runStages(pr, stages, row) {
       }
       capture = stale.length > 0;
     }
-    if (row.failed()) return;
+    if (row.failed()) return void (index > 1 && capture && (await refresh().abandon()));
     if (index === 1 && capture) capture = await refresh().start();
   }
   await finishDesign(pr, capture, { state, refresh, row });

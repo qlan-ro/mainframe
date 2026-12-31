@@ -112,7 +112,10 @@ export function designRefresh({ repo, hub, say, stillStale, pause = 15_000, expi
     }
   }
 
-  return { start, finish };
+  /** A failure elsewhere means another commit, and this capture is of the old one. */
+  const abandon = () => hub.cancel(ref).then(drop);
+
+  return { start, finish, abandon };
 }
 
 export const RESUME = 'GitHub is still capturing. Run the same command again to continue.';
