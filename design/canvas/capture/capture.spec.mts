@@ -7,6 +7,7 @@ import { closeTauriApp, launchTauriApp } from '../../../packages/e2e/fixtures/ap
 import { isolated, WORK_DIR } from './isolation.mts';
 import { CAPTURE_TIME, installCaptureMac, installCaptureRandom } from './determinism.mts';
 import { captureAliases, PATH_ALIASES, withCaptureSeed } from './seed.mts';
+import { settled } from './settled.mts';
 import { serialise } from './serialise.mts';
 import type { CaptureArea, CaptureContext, CaptureGroup, CaptureState, Crop } from './types.mts';
 
@@ -57,10 +58,12 @@ async function captureFrame(
 
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: state.theme ?? 'light' });
   await page.waitForTimeout(state.wait ?? 400);
+  await settled(page);
   // Beside the boards' input, what the app itself drew: compare with a shot.cjs render of the board.
   await page.screenshot({ path: path.join(WORK_DIR, `${board}.${state.id}.png`) });
   const crop = await cropOf(page, state, viewport);
   const { html, runtimeCss } = await page.evaluate(serialise, {
+    scope: `${board}-${state.id}`,
     aliases: [...PATH_ALIASES, ...captureAliases()],
     links: state.links,
   });
