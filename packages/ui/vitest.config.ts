@@ -10,6 +10,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(import.meta.dirname, './src'),
+      // The source, not the build, so `vitest --changed` finds the tests a changed type affects.
+      '@qlan-ro/mainframe-types': resolve(import.meta.dirname, '../types/src/index.ts'),
     },
   },
   test: {

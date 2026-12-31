@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: 24
 
-      - run: node --test .github/scripts/*.test.mjs
+      - run: node --run test:workflows
 
       - name: Select areas
         id: select

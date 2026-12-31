@@ -12,19 +12,177 @@ on:
         default: origin/main
         required: true
         type: string
+  # Keeps a built daemon on main, which every branch may restore.
+  push:
+    branches: [main]
+    paths: ['packages/core-rs/**']
 
 permissions:
   contents: read
 
+env:
+  TZ: UTC
+
 jobs:
-  compare:
-    if: vars.DESIGN_DRIFT_ENABLED == '1'
+  daemon:
+    if: vars.DESIGN_DRIFT_ENABLED == '1' && (github.event_name == 'push' || inputs.refresh)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        id: daemon
+        with:
+          path: packages/core-rs/target/debug/mainframe-daemon
+          key: capture-daemon-${{ runner.os }}-${{ hashFiles('packages/core-rs/**', '!packages/core-rs/target/**') }}
+      - name: Read pinned Rust toolchain
+        id: rust-toolchain
+        run: sed -n 's/^channel = "\(.*\)"/channel=\1/p' packages/core-rs/rust-toolchain.toml >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        if: steps.daemon.outputs.cache-hit != 'true'
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
+      - name: System dependencies
+        if: steps.daemon.outputs.cache-hit != 'true'
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      # The dependencies that acp.yml compiled on main, for the same debug build.
+      - uses: Swatinem/rust-cache@v2
+        if: steps.daemon.outputs.cache-hit != 'true'
+        with:
+          workspaces: packages/core-rs
+          shared-key: acp-conformance-acp-conformance
+          save-if: false
+      - name: Build the daemon
+        if: steps.daemon.outputs.cache-hit != 'true'
+        working-directory: packages/core-rs
+        run: cargo build --locked -p mainframe-daemon
+      # Tar keeps the file executable across artifact uploads.
+      - if: github.event_name != 'push'
+        run: tar -cf "$RUNNER_TEMP/daemon.tar" packages/core-rs/target/debug/mainframe-daemon
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'push'
+        with:
+          name: capture-daemon
+          path: ${{ runner.temp }}/daemon.tar
+          retention-days: 1
+
+  bundle:
+    if: vars.DESIGN_DRIFT_ENABLED == '1' && inputs.refresh
     runs-on: ubuntu-latest
     env:
-      TZ: UTC
-      CARGO_BUILD_JOBS: '4'
-      CARGO_INCREMENTAL: '0'
+      # The daemon job builds it; this job needs only the UI.
+      MF_E2E_RUST_DAEMON_PATH: elsewhere
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: bash design/canvas/capture/run.sh build
+      - run: tar -cf "$RUNNER_TEMP/bundle.tar" packages/ui/dist packages/types/dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: capture-bundle
+          path: ${{ runner.temp }}/bundle.tar
+          retention-days: 1
+
+  capture:
+    name: 'capture (${{ matrix.areas }})'
+    needs: [daemon, bundle]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # Each captures for three to four minutes. `refresh` fails when an area is in none of them.
+      matrix:
+        areas:
+          - workspace
+          - composer
+          - settings projects
+          - shell transcript
+          - sidebar automations
+          - session-panel foundations tasks
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: capture-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/app
+      - run: for part in daemon bundle; do tar -xf "$RUNNER_TEMP/app/$part.tar"; done
+      - name: Install capture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-3 faketime
+          pnpm --filter @qlan-ro/mainframe-e2e exec playwright install --with-deps chromium
+      - name: Capture
+        env:
+          AREAS: ${{ matrix.areas }}
+        run: |
+          mkdir "$RUNNER_TEMP/stage"
+          read -ra areas <<< "$AREAS"
+          bash design/canvas/capture/run.sh collect "$RUNNER_TEMP/stage" "${areas[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stage-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/stage
+          retention-days: 1
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: capture-failure-${{ strategy.job-index }}
+          path: design/canvas/capture/.work/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+
+  refresh:
+    needs: capture
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm --filter mainframe install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: capture-bundle
+          path: ${{ runner.temp }}/app
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: stage-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/stage
+      - name: Write the desktop boards of this revision
+        run: |
+          tar -xf "$RUNNER_TEMP/app/bundle.tar"
+          bash design/canvas/capture/run.sh assemble "$RUNNER_TEMP/stage"
+          git add -N design/canvas/project design/canvas/desktop-capture.json
+          git diff --binary HEAD -- design/canvas/project design/canvas/desktop-capture.json > "$RUNNER_TEMP/desktop.patch"
+          git rev-parse HEAD > "$RUNNER_TEMP/revision.txt"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-refresh
+          path: |
+            ${{ runner.temp }}/desktop.patch
+            ${{ runner.temp }}/revision.txt
+
+  compare:
+    if: vars.DESIGN_DRIFT_ENABLED == '1' && github.event_name == 'workflow_dispatch' && !inputs.refresh
+    runs-on: ubuntu-latest
+    env:
       BASE: ${{ inputs.base }}
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,35 +198,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Select areas
-        if: ${{ !inputs.refresh }}
         id: areas
         shell: bash
         run: |
           areas=$(node design/tools/drift.mjs --areas "$BASE" | paste -sd ' ' -)
           echo "list=$areas" >> "$GITHUB_OUTPUT"
       - name: Install capture dependencies
-        if: inputs.refresh || steps.areas.outputs.list != ''
+        if: steps.areas.outputs.list != ''
         run: |
           sudo apt-get update
-          sudo apt-get install -y libdbus-1-dev pkg-config imagemagick
+          sudo apt-get install -y libdbus-1-dev pkg-config imagemagick faketime
           pnpm --filter @qlan-ro/mainframe-e2e exec playwright install --with-deps chromium
-      - name: Refresh desktop boards on this revision
-        if: inputs.refresh
-        run: |
-          bash design/canvas/capture/run.sh all
-          git add -N design/canvas/project design/canvas/desktop-capture.json
-          git diff --binary HEAD -- design/canvas/project design/canvas/desktop-capture.json > "$RUNNER_TEMP/desktop.patch"
-          git rev-parse HEAD > "$RUNNER_TEMP/revision.txt"
-      - uses: actions/upload-artifact@v7
-        if: inputs.refresh
-        with:
-          name: desktop-refresh
-          path: |
-            ${{ runner.temp }}/desktop.patch
-            ${{ runner.temp }}/revision.txt
       - run: echo "CAPTURE_OUTPUT=$RUNNER_TEMP/design-capture" >> "$GITHUB_ENV"
       - name: Capture changed areas
-        if: ${{ !inputs.refresh }}
         env:
           AREAS: ${{ steps.areas.outputs.list }}
         run: |
@@ -83,7 +225,6 @@ jobs:
           echo "DESIGN_DRIFT_BASELINE_PNGS=$RUNNER_TEMP/design-baseline" >> "$GITHUB_ENV"
           node design/tools/render-drift-pngs.mjs design/canvas/project "$CAPTURE_OUTPUT" "$RUNNER_TEMP/design-baseline"
       - name: Compare with committed boards
-        if: ${{ !inputs.refresh }}
         shell: bash
         run: node design/tools/drift.mjs "$CAPTURE_OUTPUT" --base "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7

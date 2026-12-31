@@ -19,13 +19,19 @@
     "format:check": "prettier --check .",
     "lint": "pnpm -r run lint",
     "test": "pnpm -r --workspace-concurrency=1 --filter=!@qlan-ro/mainframe-e2e run test",
+    "test:workflows": "node --test .github/scripts/*.test.mjs scripts/pr-check/*.test.mjs",
+    "test:design": "node --test design/tools/check.test.mjs design/tools/instances.test.mjs",
     "test:e2e": "E2E_MODE=mock pnpm --filter @qlan-ro/mainframe-e2e test",
     "test:e2e:real": "pnpm test:e2e && pnpm --filter @qlan-ro/mainframe-e2e test:real",
     "clean": "pnpm -r run clean",
     "changeset": "changeset",
     "version-packages": "changeset version",
     "release": "changeset publish",
-    "prepare": "husky"
+    "prepare": "husky",
+    "pr:check": "node scripts/pr-check/cli.mjs",
+    "heavy": "node scripts/pr-check/heavy.mjs",
+    "design:refresh": "node scripts/pr-check/design-refresh.mjs",
+    "ci:first-attempt": "node scripts/pr-check/first-attempt.mjs"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^2.0.1",

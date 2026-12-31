@@ -1,7 +1,7 @@
 import { hideRightColumn } from '../../../../../packages/e2e/helpers/tauri/page-objects.js';
 import { parkPointer } from '../../seed.mts';
 import type { CaptureGroup } from '../../types.mts';
-import { around, stubActivity, before, seed, turn } from './composer-fixtures.mts';
+import { around, stubActivity, before, seed, turn, unfoldAgents } from './composer-fixtures.mts';
 
 export const activity: CaptureGroup[] = [
   // ── The activity strip ───────────────────────────────────────────────────
@@ -56,6 +56,7 @@ export const activity: CaptureGroup[] = [
         setup: async ({ page }) => {
           await page.getByText('1 more waiting').waitFor();
           await page.getByTestId('composer-activity-summary').waitFor();
+          await unfoldAgents(page);
           await parkPointer(page);
         },
         wait: 600,

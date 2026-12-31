@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { WORK_DIR } from '../../isolation.mts';
 import { escape, openSession, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
+import { settled } from '../../settled.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 
 type Page = CaptureContext['page'];
@@ -25,7 +26,11 @@ async function seed({ page }: CaptureContext) {
 }
 const states = [
   shot('row-hover', 'Current branch', (p) => p.getByTestId('composer-branch').hover()),
-  shot('popover', 'Branches', popover),
+  shot('popover', 'Branches', async (p) => {
+    await popover(p);
+    await settled(p);
+    await p.getByTestId('git-branch-search').focus();
+  }),
   shot('search', 'Find a branch', (p) => p.getByTestId('git-branch-search').fill('fix')),
   shot('sections', 'All local branches', async (p) => {
     await p.getByTestId('git-branch-search').fill('');

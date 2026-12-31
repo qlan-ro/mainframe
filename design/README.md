@@ -25,22 +25,30 @@ Use the current visual rules in DESIGN.md and the relevant brief for interaction
 
 Define a desktop component once in `packages/ui`. Every product board uses the running component, either in the app or in a [component example](canvas/capture/components/). Recipes choose content, props, states and crops. A design change belongs in the shared component. Independent versions belong on Proposals.
 
-The canvas reads exported HTML. Rebuild it with `bash design/canvas/capture/run.sh all` after changing desktop UI source. This refreshes every desktop board, including other areas that embed the component. Editing an exported instance directly does not update the component.
+The canvas reads exported HTML. After a change to desktop UI source, `pnpm pr:check` captures it again on GitHub and commits the result. `pnpm design:refresh` does only that. This refreshes every desktop board, including other areas that embed the component. Editing an exported instance directly does not update the component.
 
 ## A PR that changes UI
 
-1. Identify affected boards before editing. For product boards, arrange [authorised capture](../docs/guides/agent-rules.md#end-to-end-tests-run-on-github) on the PR branch. The [capture tool](canvas/capture/README.md) runs its own isolated mock instance. Use the [generator](#regenerating-the-other-boards) for Foundations tokens.
-2. Add missing states to the recipes and rebuild all desktop boards after implementation. If local capture is unavailable, use the [refresh workflow](#checking-board-drift) on the same branch before merge. Never patch product board markup or change the spec to pass coverage.
+1. Identify affected boards before editing. Product boards come from the [capture tool](canvas/capture/README.md), which runs its own isolated mock instance. Use the [generator](#regenerating-the-other-boards) for Foundations tokens.
+2. Add missing states to the recipes and commit them. `pnpm pr:check` then [refreshes the desktop boards](#refreshing-the-desktop-boards). Look at the changed boards before you push. Never patch product board markup or change the spec to pass coverage.
 3. Update the brief only when the area's behaviour or purpose changes. Replace implemented proposals with the corresponding product captures. Keep unfinished proposals on Proposals.
 4. Name changed boards in the PR. Check the [rendered evidence](../docs/guides/agent-rules.md#evidence) separately. Check the changed component both alone and in the surrounding screen. CI cannot tell when a new state needs an example.
 
-After `pnpm install`, run the same check as CI with `node design/tools/check.mjs --base origin/main`.
+`pnpm pr:check` includes this check. To run it alone after `pnpm install`, use `node design/tools/check.mjs --base origin/main`.
 
 - **Canvas:** every board in `canvas.json` has a file, nothing is orphaned, `order` lists every board once, every board sits on its area's page, and every named brief exists. No board, brief (`packages/ui/.impeccable`), spec or prototype, nor `DESIGN.md` or this file, holds a local path (a home or temp directory, encoded ones too; `canvas/lib/local-paths.json` lists the shapes): this repository is public, so write `~/projects/…`. Private project names cannot be checked for; leave them out.
 - **Freshness.** A full capture writes `canvas/desktop-capture.json`. It records the tracked desktop sources and assets, shared client and type sources, type fixtures, UI build configuration, capture recipes, Tauri test helpers, all mock recordings and generator inputs. A package version bump alone leaves its hash unchanged. The lockfile check follows direct and transitive dependencies of UI, client-core, types and the capture harness. A change confined to mobile dependencies needs no desktop refresh. Each board has its own output hash, so an input change alone leaves unchanged board HTML intact. Stage new source files before capture. Changing a brief, copying HTML between boards or refreshing only one area leaves the check red. The map is editorial. The token board follows the front matter in DESIGN.md. Three phone references are frozen until they have native capture recipes. The check does not cover phone parity, the Rust mock daemon or other inputs outside this list.
 - **Coverage:** every area whose UI code changed (configured visual extensions and `visualDependencies`, subject to `ignore`, including moves and deletions) also adds or edits one of its own boards or its brief. A proposal board or a deleted board does not count.
 
 A PR with no visible change (a refactor, a performance fix) carries the `design: none` label, which skips only area coverage. The freshness check still runs, including for nonvisual edits to fingerprinted files.
+
+## Refreshing the desktop boards
+
+`pnpm design:refresh` captures the boards of the committed branch on GitHub and commits them to it. It pushes the commit to a temporary `design-refresh/<branch>`, runs `design-drift.yml` there, checks that the result belongs to this commit, applies it, runs the design check and deletes the temporary branch, also after a failure. If it stops before GitHub is done, run it again and it continues the same capture.
+
+The workflow builds the UI and the daemon once and captures the areas in parallel. A daemon already built for the same Rust source is reused. Boards read the same from run to run: the daemon starts at a fixed time shortly before the page's fixed clock, ids that change per run are dropped or numbered per state, and a state is read once the window has stopped changing. Each board keeps only the CSS its markup can use, so a new class in one feature leaves the other boards as they were. A changed board therefore shows a real change. A new area needs a place in the workflow's `areas` list, or the refresh fails.
+
+The workflow requires the repository Actions variable `DESIGN_DRIFT_ENABLED` set to `1`.
 
 ## Publishing
 
@@ -71,14 +79,4 @@ node design/tools/drift.mjs "$CAPTURE_OUTPUT" --base origin/main
 
 With `--base`, a change to desktop UI inputs or a configured visual dependency selects every capture area. Omit it when the directory contains captures for every area. The report lists changed boards and the names of their available capture images. It lists excluded boards, boards outside the selected areas, and missing fresh boards and empty committed or fresh captures under **Not checked**. Missing boards or empty captures for boards in scope also fail the check. The report reads native phone references from `tools/reference-boards.json` and skips the map and token boards listed in `tools/drift-unchecked.json`. Keep new product states in capture recipes.
 
-To regenerate the exports without running the harness locally, choose **Actions → Design drift → Run workflow**, select the PR branch and check **refresh**. With the GitHub CLI, push your changes first and run the following command on the branch.
-
-```bash
-gh workflow run design-drift.yml --ref "$(git branch --show-current)" -f refresh=true
-```
-
-A full capture builds the app once, then visits every area. The mock daemon can change timestamps and quota readings between runs, so check the diff for incidental changes too.
-
-Download the `desktop-refresh` artifact. Confirm that `revision.txt` matches your branch head, inspect `desktop.patch` and apply it with `git apply --check desktop.patch && git apply desktop.patch` from the repository root. Review the boards and commit the patch on the PR branch. The workflow never pushes changes.
-
-The GitHub workflow is manual and optional. It requires the repository Actions variable `DESIGN_DRIFT_ENABLED` set to `1`. To compare two renders, leave **refresh** unchecked and select a comparison ref. The workflow uploads the captured boards and both sets of rendered PNGs as the `design-capture` artifact.
+The comparison is manual and optional. Choose **Actions → Design drift → Run workflow**, leave **refresh** unchecked and select a comparison ref. The workflow uploads the captured boards and both sets of rendered PNGs as the `design-capture` artifact.

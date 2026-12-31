@@ -12,7 +12,7 @@ import { waitConnected } from '../../../packages/e2e/helpers/tauri/wait.js';
 import { workspace } from '../../../packages/e2e/helpers/tauri/page-objects.js';
 import { createTauriChat } from '../../../packages/e2e/helpers/tauri/setup.js';
 import { WORK_DIR } from './isolation.mts';
-import type { Page } from '../../../packages/e2e/node_modules/@playwright/test/index.mjs';
+import type { Locator, Page } from '../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 
 const scope = new AsyncLocalStorage<{ dataDir: string; aliases: Map<string, string> }>();
 
@@ -152,10 +152,22 @@ export async function fail(page: Page, url: string | RegExp, error: string, meth
   );
 }
 
+/** For a time that depends on how fast the capture was. */
+export async function setText(shown: Locator, text: string): Promise<void> {
+  await shown.evaluate((el, fixed) => void (el.textContent = fixed), text);
+}
+
 /** Parks the pointer where it hovers nothing, so no hover leaks into the next state. */
 export async function parkPointer(page: Page): Promise<void> {
   await page.mouse.move(1, 1);
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    document.documentElement.toggleAttribute('data-capture-parked', true);
+    for (const used of ['pointerdown', 'keydown', 'input']) {
+      const leave = () => document.documentElement.removeAttribute('data-capture-parked');
+      window.addEventListener(used, leave, { capture: true, once: true });
+    }
+  });
 }
 
 /** Opens a session from the sidebar. */
