@@ -40,3 +40,15 @@ test('a later head of the same PR does not count as its first', () => {
   assert.deepEqual(all, { finished: 7, passed: 3 });
   assert.deepEqual(firstHeads, { finished: 2, passed: 1 });
 });
+
+test('a cancelled run counts as failed once one of its checks had failed', () => {
+  const cancelled = (...names) =>
+    recorded
+      .filter(({ sha }) => sha === 'head-green')
+      .map((run) => ({ ...run, first: 'cancelled', failures: names.map((name) => ({ name, step: 'Test' })) }));
+  assert.deepEqual(countFirstAttempts(cancelled('Changed areas', 'Required checks'), prs).all, {
+    finished: 1,
+    passed: 0,
+  });
+  assert.deepEqual(countFirstAttempts(cancelled('Required checks'), prs).all, { finished: 0, passed: 0 });
+});

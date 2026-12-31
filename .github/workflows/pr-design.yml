@@ -31,7 +31,7 @@ jobs:
       - run: pnpm --filter mainframe install --frozen-lockfile --ignore-scripts
 
       - name: Checker tests
-        run: node --test design/tools/check.test.mjs design/tools/instances.test.mjs
+        run: node --run test:design
 
       # Canvas consistency always; area coverage unless the PR is labelled `design: none`.
       - name: Design check

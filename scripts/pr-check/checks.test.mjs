@@ -1,36 +1,17 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { closestTests, cratesToTest } from './affected.mjs';
-import { plan } from './checks.mjs';
+import { selectAreas } from '../../.github/scripts/ci-areas.mjs';
+import { cratesToTest, selectTests } from './affected.mjs';
+import { ON_GITHUB, STAGES, plan } from './checks.mjs';
 import { failedTests } from './failures.mjs';
+import { repository } from './repo.mjs';
+import { testRepo } from './test-repo.mjs';
 
-const ALWAYS = ['changeset', 'lockfile', 'prettier', 'workflow-tests', 'design-tests', 'eslint'];
-const MOBILE = [
-  'mobile-contract',
-  'build-types',
-  'ui-types',
-  'client-core-types',
-  'mobile-types',
-  'types-tests',
-  'client-core-tests',
-  'mobile-tests',
-];
-const DAEMON = [
-  'cargo-fmt',
-  'cargo-gate',
-  'changelog-watch',
-  'changelog-surface',
-  'acp-schema',
-  'cargo-clippy',
-  'cargo-tests',
-];
+const ALWAYS = ['changeset', 'lockfile', 'prettier', 'workflow-tests', 'design-tests', 'design', 'eslint'];
 const plans = {
-  'docs/guide.md': [],
   '.github/workflows/pr.yml': [],
-  'packages/mobile/App.tsx': MOBILE,
-  'packages/ui/src/App.tsx': [...MOBILE.slice(0, -1), 'ui-tests', 'e2e-tools'],
-  'packages/core-rs/crates/mainframe-db/src/lib.rs': DAEMON,
   'packages/app-tauri/src-tauri/src/main.rs': ['shell-check', 'build-types', 'ui-tests'],
 };
 for (const [path, expected] of Object.entries(plans)) {
@@ -40,24 +21,58 @@ for (const [path, expected] of Object.entries(plans)) {
   });
 }
 
+test('every area of the PR workflow is checked here or named as left to GitHub', () => {
+  const checked = STAGES.flatMap(({ checks }) => checks.flatMap(({ areas }) => areas ?? []));
+  const known = [...checked, ...Object.keys(ON_GITHUB)];
+  const areas = selectAreas(['.github/workflows/pr.yml']);
+  assert.ok(areas.length);
+  assert.deepEqual(
+    areas.filter((area) => !known.includes(area)),
+    [],
+  );
+});
+
 test('names what only GitHub runs', () => {
   assert.deepEqual(plan(['docs/guide.md']).onGitHub, []);
   assert.match(plan(['packages/core-rs/Cargo.toml']).onGitHub.join(), /complete daemon suite/);
+  assert.match(plan(['packages/types/src/a.ts']).onGitHub.join(), /types and client-core suites/);
   assert.match(plan(['.github/workflows/pr.yml']).onGitHub.join(), /changed workflows/);
 });
 
-test('keeps the affected tests closest to the change', () => {
-  const tests = [
-    'packages/ui/src/a/x.test.ts',
-    'packages/ui/src/b/y.test.ts',
-    'packages/ui/src/__tests__/token-audit.test.ts',
-  ];
-  assert.deepEqual(closestTests(tests, ['packages/ui/src/b/y.ts'], 3), tests);
-  assert.deepEqual(closestTests(tests, ['packages/ui/src/b/y.ts'], 2), [tests[2], tests[1]]);
-  assert.deepEqual(closestTests(tests, ['pnpm-lock.yaml'], 2), [tests[2]]);
+test('the suites that use the shared types run on their source, where Vitest sees a change', () => {
+  for (const name of ['client-core', 'ui', 'mobile']) {
+    const config = readFileSync(new URL(`../../packages/${name}/vitest.config.ts`, import.meta.url), 'utf8');
+    assert.match(config, /'@qlan-ro\/mainframe-types': .*types\/src\/index\.ts'/, name);
+  }
 });
 
-test('tests a changed crate and its few direct users, but not the crates that use everything', () => {
+test('runs the closest affected tests, those of a changed type and every test that reads files', (t) => {
+  const { cwd, commit } = testRepo(t);
+  const read = "import { readFileSync } from 'node:fs';";
+  commit({
+    'packages/types/src/label.ts': 'export const label = 1;\n',
+    'packages/ui/src/a/a.test.ts': '',
+    'packages/ui/src/b/Divider.tsx': "import { label } from 'types';",
+    'packages/ui/src/b/__tests__/Divider.test.tsx': '',
+    'packages/ui/src/__tests__/production-sources.ts': read,
+    'packages/ui/src/__tests__/token-audit.test.ts': "import { SOURCES } from './production-sources';",
+    'packages/ui/src/c/fixture.test.ts': read,
+  });
+  const [a, divider] = ['packages/ui/src/a/a.test.ts', 'packages/ui/src/b/__tests__/Divider.test.tsx'];
+  const readers = ['packages/ui/src/__tests__/token-audit.test.ts', 'packages/ui/src/c/fixture.test.ts'];
+  const select = (path, limit) =>
+    selectTests(repository(cwd), {
+      dir: 'packages/ui',
+      affected: [a, divider],
+      changed: [{ status: 'M', path }],
+      limit,
+    });
+  assert.deepEqual(select('packages/types/src/label.ts', 2), { run: [a, divider, ...readers], left: 0 });
+  assert.deepEqual(select('packages/types/src/label.ts', 1), { run: [divider, ...readers], left: 1 });
+  assert.deepEqual(select('packages/ui/src/a/a.ts', 1), { run: [a, ...readers], left: 1 });
+});
+
+test('tests a changed crate and its few direct users, and names every other crate it reaches', () => {
   const crate = (name, ...dependencies) => ({ name, dir: `packages/core-rs/crates/${name}`, dependencies });
   const crates = [
     crate('types'),
@@ -67,10 +82,11 @@ test('tests a changed crate and its few direct users, but not the crates that us
     crate('mainframe-server', 'db', 'chat'),
   ];
   const changed = (name) => cratesToTest(crates, [`packages/core-rs/crates/${name}/src/lib.rs`]);
-  assert.deepEqual(changed('db'), ['chat', 'db']);
-  assert.deepEqual(changed('types'), ['types']);
-  assert.deepEqual(changed('mainframe-server'), ['mainframe-server']);
-  assert.deepEqual(cratesToTest(crates, ['packages/core-rs/Cargo.lock']), []);
+  const users = ['a', 'b', 'c', 'chat', 'd', 'db', 'e', 'mainframe-server'];
+  assert.deepEqual(changed('db'), { run: ['chat', 'db'], left: ['mainframe-server'] });
+  assert.deepEqual(changed('types'), { run: ['types'], left: users });
+  assert.deepEqual(changed('mainframe-server'), { run: ['mainframe-server'], left: [] });
+  assert.deepEqual(cratesToTest(crates, ['packages/core-rs/Cargo.lock']), { run: [], left: [...users, 'types'] });
 });
 
 const outputs = {

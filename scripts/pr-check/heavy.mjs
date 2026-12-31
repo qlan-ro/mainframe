@@ -2,16 +2,7 @@
 // `pnpm heavy <command>`: one heavy job at a time on this machine, across worktrees, at low priority.
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import {
-  closeSync,
-  mkdtempSync,
-  openSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  truncateSync,
-  writeFileSync,
-} from 'node:fs';
+import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,8 +15,6 @@ const BUSY = 75;
 const LIMITS = {
   CARGO_BUILD_JOBS: '4',
   CARGO_INCREMENTAL: '0',
-  CARGO_PROFILE_DEV_DEBUG: '0',
-  CARGO_PROFILE_TEST_DEBUG: '0',
   RUST_TEST_THREADS: '4',
   VITEST_MAX_WORKERS: '3',
 };
@@ -62,14 +51,14 @@ export async function takeLock(tool, { cwd, seconds = WAIT_SECONDS } = {}) {
   const branch = spawnSync('git', ['branch', '--show-current'], { cwd, encoding: 'utf8' }).stdout?.trim();
   const since = new Date().toTimeString().slice(0, 5);
   writeFileSync(LOCK, JSON.stringify({ branch: branch || 'no branch', tool, since }));
-  const release = () => {
-    truncateSync(LOCK);
-    closeSync(fd);
-  };
-  return { fd, waited: Date.now() - asked, release };
+  // The file keeps the name, since a process left behind still holds the lock.
+  return { fd, waited: Date.now() - asked, release: () => closeSync(fd) };
 }
 
-/** Runs `command` at low priority under a lock from `takeLock`, which it also holds, and returns its exit status. */
+/**
+ * Runs `command` at low priority under a lock from `takeLock`, which it also holds, and returns its exit status.
+ * A signal ends the command first and then this process, whatever it had left to do.
+ */
 export async function run(command, lock, { env = {}, stdio = ['inherit', 'inherit', 'inherit'], cwd } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), 'mainframe-heavy-'));
   const child = spawn(SLOW[0], [...SLOW.slice(1), ...command], {
@@ -77,7 +66,8 @@ export async function run(command, lock, { env = {}, stdio = ['inherit', 'inheri
     env: { ...LIMITS, MAINFRAME_DATA_DIR: dataDir, ...process.env, MAINFRAME_HEAVY: '1', ...env },
     stdio: lock.fd === undefined ? stdio : [...stdio, lock.fd],
   });
-  const forward = (signal) => child.kill(signal);
+  let stopped;
+  const forward = (signal) => child.kill((stopped = signal));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, forward);
   try {
     const [code] = await once(child, 'close');
@@ -85,6 +75,7 @@ export async function run(command, lock, { env = {}, stdio = ['inherit', 'inheri
   } finally {
     for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, forward);
     rmSync(dataDir, { recursive: true, force: true });
+    if (stopped) process.kill(process.pid, stopped);
   }
 }
 

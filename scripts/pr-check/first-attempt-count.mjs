@@ -6,6 +6,9 @@ export const REQUIRED = ['pr.yml', 'pr-design.yml'];
 const FINISHED = ['success', 'failure', 'timed_out', 'startup_failure', 'action_required'];
 /** They only repeat what other jobs report. */
 const SUMMARIES = /^(Required checks|e2e-mock \/ e2e-mock)$/;
+/** A replaced run says nothing, unless a check had failed by then. */
+const hasFinished = ({ first, failures = [] }) =>
+  FINISHED.includes(first) || (first === 'cancelled' && failures.some(({ name }) => !SUMMARIES.test(name)));
 const isBot = (run) => /\[bot\]$/.test(run.actor) || /^(dependabot|changeset-release|release)\//.test(run.branch);
 
 const DESIGN_REASONS = [
@@ -26,7 +29,7 @@ function firstRuns(runs) {
   const first = REQUIRED.map(
     (workflow) =>
       runs
-        .filter((run) => run.workflow === workflow && FINISHED.includes(run.first))
+        .filter((run) => run.workflow === workflow && hasFinished(run))
         .sort((a, b) => a.created.localeCompare(b.created))[0],
   );
   return first.every(Boolean) ? first : undefined;

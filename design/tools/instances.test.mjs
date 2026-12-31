@@ -49,17 +49,29 @@ function example(t) {
 test('a shared change needs a fresh instance on every product page', (t) => {
   const { root, put, build, source } = example(t);
   const old = build('Workspace-Run', 'Workspace');
-  assert.deepEqual(checkInstances(root), []);
+  assert.deepEqual(checkInstances(root), { stale: [], problems: [] });
   writeFileSync(join(source, 'Sidebar.tsx'), 'changed');
   const current = build('Shell-Window', 'Updated');
-  assert.match(checkInstances(root).join(' '), /inputs changed/);
+  assert.match(checkInstances(root).stale.join(' '), /inputs changed/);
   assert.throws(() => saveReceipt(root, [current, old]), /changed during capture/);
   saveReceipt(root, [current]);
-  assert.match(checkInstances(root).join(' '), /Workspace-Run/);
+  assert.match(checkInstances(root).stale.join(' '), /Workspace-Run/);
   saveReceipt(root, [current, build('Workspace-Run', 'Workspace')]);
-  assert.deepEqual(checkInstances(root), []);
+  assert.deepEqual(checkInstances(root), { stale: [], problems: [] });
   put('Proposal-Footer', 'A different experiment');
-  assert.deepEqual(checkInstances(root), []);
+  assert.deepEqual(checkInstances(root), { stale: [], problems: [] });
+});
+
+test('a missing board is stale when a capture draws it, and a problem when it is a frozen reference', (t) => {
+  const { root, project } = example(t);
+  const canvas = JSON.parse(readFileSync(join(project, 'canvas.json'), 'utf8'));
+  delete canvas.boards['Workspace-Run.dc.html'];
+  writeFileSync(join(project, 'canvas.json'), JSON.stringify(canvas));
+  writeFileSync(join(root, 'design/tools/reference-boards.json'), JSON.stringify({ 'Phone-Chat': 'hash' }));
+  assert.deepEqual(checkInstances(root), {
+    stale: ['Workspace-Run has no board on the canvas.'],
+    problems: ['Phone-Chat has no board on the canvas.'],
+  });
 });
 
 test('pasting or editing a product instance fails even when its source is current', (t) => {
@@ -67,10 +79,10 @@ test('pasting or editing a product instance fails even when its source is curren
   const saved = readFileSync(join(project, 'Shell-Window.dc.html'), 'utf8');
   for (const text of [saved, saved.replace('Example', 'Other'), '<p>New fork</p>']) {
     put('Workspace-Run', text);
-    assert.match(checkInstances(root).join(' '), /Workspace-Run/);
+    assert.match(checkInstances(root).stale.join(' '), /Workspace-Run/);
   }
   put('Shell-Window', saved.replace('Example', 'Other'));
-  assert.match(checkInstances(root).join(' '), /Shell-Window/);
+  assert.match(checkInstances(root).stale.join(' '), /Shell-Window/);
 });
 
 test('a flow uses its captured controls to navigate between states and accepts a new view', () => {

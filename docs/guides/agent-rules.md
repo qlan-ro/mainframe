@@ -16,7 +16,7 @@ The developer's installed Mainframe (`/Applications/Mainframe.app` on macOS, dae
 
 Run `pnpm pr:check` on the committed branch before you open or update a PR, and again after every fix, until it says "Ready to push".
 
-- It runs what GitHub would run for the changed areas, limited to affected tests, and lists what only GitHub runs. For a stacked PR, name the base: `pnpm pr:check --base origin/<branch>`. The [development reference](development.md#checking-a-pr) describes the checks.
+- It runs what GitHub would run for the changed areas, limited to affected tests, and lists what it left to GitHub. Do not commit or edit while it runs: it accepts only the commit it started on. For a stacked PR, name the base: `pnpm pr:check --base origin/<branch>`. The [development reference](development.md#checking-a-pr) describes the checks.
 - Give it the longest timeout your tool has. If it is cut off or stops with exit status 75, run it again. It remembers what passed and continues the capture.
 - Never open or update a PR with a known failure. A test that passes on a second try is reported as flaky and is still a failure.
 - If `main` fails the same way, fix that first in its own PR or report it to the coordinator. Do not push past it.
@@ -57,7 +57,7 @@ Other agents build on the same machine, and each worktree's `packages/core-rs/ta
 - Run every Cargo, Vitest, `tsc`, ESLint and build command as `pnpm heavy <command>`, for example `pnpm heavy pnpm --filter @qlan-ro/mainframe-ui exec vitest run <file>`. One heavy job runs at a time across all worktrees, at low priority. It says which branch it waits for. After nine minutes it stops with exit code 75, and you run it again. Do not use it for a server or a watcher, which would hold the lock.
 - Build only what the task needs. A UI-only change builds no Rust.
 - Never set `CARGO_TARGET_DIR`. See [Rust build constraints](rust-builds.md).
-- `pnpm heavy` caps Cargo at four jobs, tests at three or four workers, and builds without incremental files or debug information. It also gives the command an empty `MAINFRAME_DATA_DIR`. Values you set yourself win.
+- `pnpm heavy` caps Cargo at four jobs, tests at three or four workers, and builds without incremental files. It also gives the command an empty `MAINFRAME_DATA_DIR`. Values you set yourself win.
 - If you need a daemon and your change has no Rust, run an existing daemon binary as a separate process on its own port and data directory. Do not build one.
 - Check free space (`df -h`) before a Rust build. If it is short, stop and report.
 - Work in the one worktree you were given. Make no extra worktrees or copies.

@@ -41,14 +41,15 @@ async function logOf(job) {
     .catch(() => '');
 }
 
-/** Adds the outcome of attempt 1 and, when it failed, its failed jobs. */
+/** Adds the outcome of attempt 1 and, when it did not pass, its failed jobs. */
 async function firstAttempt(run) {
-  if (run.attempt === 1 && !FAILED.includes(run.last)) return { ...run, first: run.last };
   const first =
     run.attempt === 1 ? run.last : (await lines(`actions/runs/${run.id}/attempts/1`, '{conclusion}'))[0].conclusion;
-  if (!FAILED.includes(first)) return { ...run, first };
+  if (![...FAILED, 'cancelled'].includes(first)) return { ...run, first };
+  // Whoever cancels a run cancels its jobs. In a failed run a cancelled job ran out of time.
+  const broken = first === 'cancelled' ? FAILED : [...FAILED, 'cancelled'];
   const later = run.attempt > 1 ? await jobsOf(run, run.attempt) : [];
-  const failed = (await jobsOf(run, 1)).filter(({ conclusion }) => [...FAILED, 'cancelled'].includes(conclusion));
+  const failed = (await jobsOf(run, 1)).filter(({ conclusion }) => broken.includes(conclusion));
   const failures = await Promise.all(
     failed.map(async (job) => ({
       name: job.name,

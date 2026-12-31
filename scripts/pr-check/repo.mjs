@@ -10,10 +10,10 @@ export const REFRESHED = ['design/canvas/project', 'design/canvas/desktop-captur
 
 export const isRefreshed = (path) => REFRESHED.some((entry) => path === entry || path.startsWith(`${entry}/`));
 
-const workflowAreas = selectAreas(['.github/workflows/pr.yml']).length;
+export const isCiFile = (path) => path.startsWith('.github/');
 
 /** Editing a workflow selects every area on GitHub. That says nothing about the code, so it runs nothing here. */
-export const codeAreas = (paths) => selectAreas(paths.filter((path) => selectAreas([path]).length < workflowAreas));
+export const codeAreas = (paths) => selectAreas(paths.filter((path) => !isCiFile(path)));
 
 export function repository(cwd) {
   const git = (...args) =>
@@ -29,6 +29,25 @@ export function repository(cwd) {
       .filter(Boolean);
   return {
     git,
+    /** Throws unless `commit` is checked out and nothing else is on disk. */
+    requireExactly(commit) {
+      const head = git('rev-parse', 'HEAD');
+      if (head !== commit)
+        throw new Error(
+          `HEAD moved from ${commit.slice(0, 9)} to ${head.slice(0, 9)} meanwhile. Run the command again.`,
+        );
+      const dirty = git('status', '--porcelain', '--untracked-files=normal');
+      if (dirty) throw new Error(`Commit or remove these first; only the commit is checked:\n${dirty}`);
+    },
+    /** The tracked files under `path` that hold one of the words. */
+    grep(words, path) {
+      try {
+        return list('grep', '-lzwE', words, '--', path);
+      } catch (error) {
+        if (error.status === 1) return [];
+        throw error;
+      }
+    },
     treeOf: (commit) => git('rev-parse', '--verify', '--quiet', `${commit}^{tree}`),
     mergeBase: (base, commit) => git('merge-base', base, commit),
     commonDir: () => git('rev-parse', '--path-format=absolute', '--git-common-dir'),

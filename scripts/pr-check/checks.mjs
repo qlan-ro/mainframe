@@ -1,10 +1,10 @@
 // What GitHub runs per area, as far as it makes sense on a shared machine. The areas come from ci-areas.mjs.
 import { execFileSync } from 'node:child_process';
 import { globSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 
-import { closestTests, cratesToTest } from './affected.mjs';
-import { codeAreas } from './repo.mjs';
+import { cratesToTest, selectTests } from './affected.mjs';
+import { codeAreas, isCiFile } from './repo.mjs';
 
 const RUST = 'packages/core-rs';
 const JS = ['static', 'ui', 'mobile', 'e2e'];
@@ -13,35 +13,28 @@ const kept = ({ changed }, pattern) =>
   changed.filter(({ status, path }) => status !== 'D' && pattern.test(path)).map(({ path }) => path);
 const onFiles = (command, files) => files.length > 0 && [...command, ...files];
 
-/** The package's tests that import something the PR changed. */
-const vitest =
-  (name) =>
-  ({ root, base, changed, notes }) => {
-    const dir = `packages/${name}`;
-    const args = ['exec', 'vitest', 'list', '--filesOnly', '--changed', base];
-    const tests = execFileSync('pnpm', args, {
-      cwd: join(root, dir),
-      encoding: 'utf8',
-      maxBuffer: 1 << 26,
-      stdio: 'pipe',
-    })
-      .split('\n')
-      .map((line) => line.replace(/^\[\w+\] /, ''))
-      .filter((line) => /\.test\.tsx?$/.test(line))
-      .map((file) => join(dir, relative(dir, file.startsWith('/') ? relative(root, file) : join(dir, file))));
-    const run = closestTests(
-      [...new Set(tests)],
-      changed.map(({ path }) => path),
-    );
-    if (run.length < tests.length)
-      notes.push(`${name}: ${tests.length} test files are affected; the ${run.length} closest run here`);
-    return onFiles(
-      pnpm(name, 'exec', 'vitest', 'run', '--maxWorkers=3'),
-      run.map((file) => relative(dir, file)),
-    );
-  };
+/** The package's tests that a change can break. */
+const vitest = (name) => (pr, note) => {
+  const dir = `packages/${name}`;
+  const affected = execFileSync('pnpm', ['exec', 'vitest', 'list', '--filesOnly', '--changed', pr.base], {
+    cwd: join(pr.root, dir),
+    encoding: 'utf8',
+    maxBuffer: 1 << 26,
+    stdio: 'pipe',
+  })
+    .split('\n')
+    .map((line) => line.replace(/^\[\w+\] /, ''))
+    .filter((line) => /\.test\.tsx?$/.test(line))
+    .map((file) => relative(pr.root, resolve(pr.root, dir, file)));
+  const { run, left } = selectTests(pr.repo, { dir, affected: [...new Set(affected)], changed: pr.changed });
+  if (left) note(`${name}: ${left} more test files are affected`);
+  return onFiles(
+    pnpm(name, 'exec', 'vitest', 'run', '--maxWorkers=3'),
+    run.map((file) => relative(dir, file)),
+  );
+};
 
-function cargoTests({ root, changed }) {
+function cargoTests({ root, changed }, note) {
   const args = ['metadata', '--no-deps', '--format-version', '1'];
   const { packages } = JSON.parse(
     execFileSync('cargo', args, { cwd: join(root, RUST), encoding: 'utf8', maxBuffer: 1 << 26 }),
@@ -51,21 +44,37 @@ function cargoTests({ root, changed }) {
     dir: relative(root, join(manifest_path, '..')),
     dependencies: dependencies.map((dependency) => dependency.name),
   }));
-  const selected = cratesToTest(
-    crates,
-    changed.map(({ path }) => path),
-  );
+  const paths = changed.map(({ path }) => path).filter((path) => codeAreas([path]).includes('daemon'));
+  const { run, left } = cratesToTest(crates, paths);
+  if (left.length) note(`Rust: ${left.length} more crates are affected: ${left.join(', ')}`);
   return onFiles(
     ['cargo', 'test', '--locked', '--no-fail-fast', '--lib', '--bins', '--tests'],
-    selected.map((name) => `--package=${name}`),
+    run.map((name) => `--package=${name}`),
   );
 }
 
-const nodeTests = (...patterns) => ['node', '--test', ...patterns];
+const design = (...options) => ({
+  id: 'design',
+  areas: null,
+  fresh: true,
+  run: ({ base, noVisibleChange }) => [
+    'env',
+    `DESIGN_CHECK_SKIP=${Number(noVisibleChange)}`,
+    'node',
+    'design/tools/check.mjs',
+    '--base',
+    base,
+    ...options,
+  ],
+});
+
+/** Runs once more when a capture brought new boards. */
+export const AFTER_CAPTURE = { name: 'New boards', checks: [design()] };
 
 /**
  * `areas` null means every PR. `run` is a command, or a function that returns one, or false when nothing is affected.
- * `always` is never remembered: it builds what the other JavaScript checks of this worktree read.
+ * It tells its second argument what it leaves to GitHub. A `fresh` check is never remembered. Neither is one that
+ * `builds` what the other JavaScript checks of this worktree read.
  */
 export const STAGES = [
   {
@@ -88,7 +97,11 @@ export const STAGES = [
       {
         id: 'changelog-watch',
         areas: ['changelog'],
-        run: ({ root }) => nodeTests(...globSync('.agents/skills/changelog-watch/scripts/*.test.mjs', { cwd: root })),
+        run: ({ root }) => [
+          'node',
+          '--test',
+          ...globSync('.agents/skills/changelog-watch/scripts/*.test.mjs', { cwd: root }),
+        ],
       },
       {
         id: 'changelog-surface',
@@ -101,23 +114,16 @@ export const STAGES = [
         cwd: 'tools/acp-conformance',
         run: ['node', 'bin/acp-conformance.mjs', 'verify'],
       },
-      {
-        id: 'workflow-tests',
-        areas: null,
-        run: nodeTests('.github/scripts/*.test.mjs', 'scripts/pr-check/*.test.mjs'),
-      },
-      {
-        id: 'design-tests',
-        areas: null,
-        run: nodeTests('design/tools/check.test.mjs', 'design/tools/instances.test.mjs'),
-      },
+      { id: 'workflow-tests', areas: null, run: ['node', '--run', 'test:workflows'] },
+      { id: 'design-tests', areas: null, run: ['node', '--run', 'test:design'] },
+      design('--before-capture'),
     ],
   },
   {
     name: 'Types and lint',
     heavy: true,
     checks: [
-      { id: 'build-types', areas: JS, always: true, run: ['pnpm', 'build:types'] },
+      { id: 'build-types', areas: JS, builds: true, run: ['pnpm', 'build:types'] },
       { id: 'ui-types', areas: ['static'], run: pnpm('ui', 'typecheck') },
       { id: 'client-core-types', areas: ['static'], run: pnpm('client-core', 'typecheck') },
       { id: 'mobile-types', areas: ['static'], run: pnpm('mobile', 'typecheck') },
@@ -164,15 +170,18 @@ export const STAGES = [
   },
 ];
 
-const ON_GITHUB = {
-  ui: 'the complete UI suite and the phone transcript in Chromium',
-  mobile: 'the complete mobile suite',
-  previews: 'the preview network tests in Chromium and WebKit',
-  daemon: 'the complete daemon suite, on Linux',
-  shell: 'the Tauri shell on Linux',
-  'computer-helper': 'the Computer Use helper on macOS',
-  'acp-conformance': 'ACP conformance against the mock daemon',
-  'acp-harness': 'the ACP harness self-tests',
+const PHONE = 'the phone transcript in Chromium';
+export const ON_GITHUB = {
+  static: ['the complete types and client-core suites', 'ESLint on unchanged files'],
+  ui: ['the complete UI suite', PHONE],
+  mobile: ['the complete mobile suite'],
+  e2e: [PHONE],
+  previews: ['the preview network tests in Chromium and WebKit'],
+  daemon: ['the complete daemon suite, on Linux'],
+  shell: ['the Tauri shell on Linux'],
+  'computer-helper': ['the Computer Use helper on macOS'],
+  'acp-conformance': ['ACP conformance against the mock daemon'],
+  'acp-harness': ['the ACP harness self-tests'],
 };
 
 /** The checks of each stage that concern the PR, and what only GitHub runs. */
@@ -182,6 +191,6 @@ export function plan(paths) {
     ...stage,
     checks: stage.checks.filter((check) => !check.areas || check.areas.some((area) => areas.includes(area))),
   }));
-  const workflows = paths.some((path) => path.startsWith('.github/workflows/')) ? ['the changed workflows'] : [];
-  return { stages, onGitHub: [...areas.flatMap((area) => ON_GITHUB[area] ?? []), ...workflows] };
+  const workflows = paths.some(isCiFile) ? ['the changed workflows'] : [];
+  return { stages, onGitHub: [...new Set([...areas.flatMap((area) => ON_GITHUB[area] ?? []), ...workflows])] };
 }

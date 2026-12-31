@@ -16,7 +16,7 @@ export function passes(repo) {
     }
   };
   return {
-    has: (key) => read().some((entry) => entry.key === key),
+    get: (key) => read().find((entry) => entry.key === key),
     find: (match) => read().filter(match),
     add(entry) {
       const entries = [...read().filter(({ key }) => key !== entry.key), entry].slice(-KEPT);

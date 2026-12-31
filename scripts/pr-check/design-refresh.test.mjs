@@ -13,7 +13,7 @@ const REF = 'refs/heads/design-refresh/topic';
 /** A branch with a stale board, and a GitHub whose capture ends the way `outcome` says. */
 function setup(t, outcome = {}) {
   const { cwd, git, write, commit } = testRepo(t);
-  commit({ [BOARD]: 'old\n', 'packages/ui/src/App.tsx': 'one\n' });
+  commit({ [BOARD]: 'old\n', 'design/canvas/desktop-capture.json': '{}\n', 'packages/ui/src/App.tsx': 'one\n' });
   git('switch', '-qc', 'topic');
   const head = commit({ 'packages/ui/src/App.tsx': 'two\n' });
   write(outcome.file ?? BOARD, 'new\n');
@@ -31,48 +31,31 @@ function setup(t, outcome = {}) {
     failedJobs: async () => 'capture (shell)',
     cancel: async () => {},
     async download(id, folder) {
+      outcome.meanwhile?.({ git, write, commit });
       writeFileSync(join(folder, 'desktop.patch'), patch);
       writeFileSync(join(folder, 'revision.txt'), `${outcome.revision ?? head}\n`);
     },
   };
-  const refreshing = (cut) =>
-    designRefresh({ repo: repository(cwd), hub, say() {}, stillStale: () => [], pause: 1, expired: () => cut });
   const call = async ({ cut = false } = {}) => {
-    if (!cut) for (const run of github.runs) Object.assign(run, end);
-    const refresh = refreshing(cut);
+    const complete = () => github.runs.forEach((run) => cut || Object.assign(run, end));
+    const repo = repository(cwd);
+    const refresh = designRefresh({ repo, hub, say() {}, stillStale: () => [], pause: 1, expired: () => cut });
+    complete();
     const run = await refresh.start();
-    if (!cut)
-      Object.assign(
-        github.runs.find(({ id }) => id === run.id),
-        end,
-      );
+    complete();
     return refresh.finish(run);
   };
-  return {
-    git,
-    head,
-    github,
-    call,
-    abandon: () => refreshing().abandon(),
-    onRemote: () => git('ls-remote', 'origin', REF),
-  };
+  return { git, head, github, call, onRemote: () => git('ls-remote', 'origin', REF) };
 }
 
 test('a call that was cut is continued by the next one, which commits the boards', async (t) => {
   const { git, head, github, call, onRemote } = setup(t);
-  assert.equal(await call({ cut: true }), false);
+  assert.equal(await call({ cut: true }), undefined);
   assert.match(onRemote(), new RegExp(head));
-  assert.equal(await call(), true);
+  assert.equal(await call(), git('rev-parse', 'HEAD'));
   assert.equal(github.dispatched, 1);
   assert.equal(git('show', `HEAD:${BOARD}`), 'new');
   assert.equal(git('diff', '--name-only', head, 'HEAD'), BOARD);
-  assert.equal(onRemote(), '');
-});
-
-test('a capture given up on leaves no branch behind', async (t) => {
-  const { call, abandon, onRemote } = setup(t);
-  await call({ cut: true });
-  await abandon();
   assert.equal(onRemote(), '');
 });
 
@@ -97,3 +80,30 @@ for (const [name, outcome, message] of [
     assert.equal(onRemote(), '');
   });
 }
+
+for (const [name, meanwhile, message] of [
+  [
+    'staged',
+    ({ git, write }) => (write('mine.ts', 'mine'), git('add', 'mine.ts')),
+    /only the commit is checked:\nA {2}mine\.ts/,
+  ],
+  ['committed', ({ commit }) => commit({ 'mine.ts': 'mine' }), /HEAD moved from/],
+]) {
+  test(`leaves alone what was ${name} during the capture`, async (t) => {
+    const { git, call } = setup(t, { meanwhile });
+    await assert.rejects(call(), message);
+    assert.equal(git('show', `HEAD:${BOARD}`), 'old');
+    assert.equal(git('log', '-1', '--format=%s'), 'change');
+  });
+}
+
+test("leaves another run's branch on GitHub", async (t) => {
+  let other;
+  const takeOver = ({ git }) => {
+    other = git('commit-tree', 'HEAD^{tree}', '-m', 'other');
+    git('push', '-qf', 'origin', `${other}:${REF}`);
+  };
+  const { call, onRemote } = setup(t, { meanwhile: takeOver });
+  await call();
+  assert.match(onRemote(), new RegExp(`^${other}`));
+});

@@ -48,11 +48,12 @@ For live branch testing, use the project's [test environment script](../../.agen
 
 `pnpm pr:check` compares the committed branch with where it left its base, `origin/main` unless `--base` or an open PR says otherwise. The areas come from `.github/scripts/ci-areas.mjs`, which GitHub uses too. `scripts/pr-check/checks.mjs` lists what runs per area.
 
-1. The quick checks run first: changeset, lockfile, Prettier, daemon format and gate, workflow and design tests, and the design check.
-2. Typechecks, ESLint on changed files and Clippy follow. After them a needed board capture starts on GitHub.
-3. Affected tests run last. For TypeScript these are the tests that import a changed file, at most 120 files per package and the closest ones when there are more. For Rust these are the changed crates and their direct users. The server and daemon crates run only when they change themselves, and a crate with more than five direct users runs alone.
+1. The quick checks run first: changeset, lockfile, Prettier, daemon format and gate, workflow and design tests, and the design check. Stale desktop boards do not fail it.
+2. Typechecks, ESLint on changed files and Clippy follow.
+3. Affected tests come next. For TypeScript these are the tests that import a changed file, at most the 120 closest per package, and every test of the package that reads files from disk. For Rust these are the changed crates and their direct users. The server and daemon crates run only when they change themselves, and a crate with more than five direct users runs alone. The end of the output names the affected crates and counts the affected test files that did not run.
+4. When all of that passed and desktop boards are stale, GitHub captures them. The check commits them and runs the design check again.
 
-A stage reports all its failures, and the next one starts only when it passed. The second and third stage each wait once for their turn on the machine and then hold it. Run other heavy commands with `pnpm heavy <command>`, which waits for the same turn. Passes are kept in `pr-check.json` in the shared Git directory. A check runs again when a file of its areas changes, so rewording a commit or refreshing boards costs nothing. Logs are in `pr-check/` in the worktree's Git directory.
+A stage reports all its failures, and the next one starts only when it passed. The second and third stage each wait once for their turn on the machine and then hold it. Passes are kept in `pr-check.json` in the shared Git directory. A check runs again when a file of its areas changes, so rewording a commit or refreshing boards costs nothing. Logs are in `pr-check/` in the worktree's Git directory.
 
 Pass `--no-visible-change` for a UI change nobody can see. An open PR's `design: none` label does the same. The PR needs the label either way, because GitHub reads only that.
 
@@ -79,7 +80,7 @@ Use stable event messages and put changing values in structured fields.
 
 ## PRs and package boundaries
 
-Every PR needs an appropriate changeset. Create or update one with `pnpm changeset`; use `pnpm changeset --empty` for changes without a changelog entry. Reuse an existing suitable changeset rather than adding one per commit. Keep hooks and CI checks enabled. Run `pnpm pr:check` before each push of a PR.
+Every PR needs an appropriate changeset. Create or update one with `pnpm changeset`; use `pnpm changeset --empty` for changes without a changelog entry. Reuse an existing suitable changeset rather than adding one per commit. Keep hooks and CI checks enabled.
 
 `packages/mobile` is an Expo app in the pnpm workspace. Run `pnpm build:types`, then `pnpm --filter @qlan-ro/mainframe-mobile typecheck` and `pnpm --filter @qlan-ro/mainframe-mobile test`. See the [mobile README](../../packages/mobile/README.md) for native builds and snapshot provenance.
 

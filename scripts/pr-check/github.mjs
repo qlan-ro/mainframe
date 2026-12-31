@@ -11,7 +11,7 @@ export const ghIn =
     return stdout;
   };
 
-/** GitHub as `design-refresh.mjs` needs it. */
+/** GitHub as `check-pr.mjs` and `design-refresh.mjs` need it. */
 export function github(cwd) {
   const gh = ghIn(cwd);
   const json = async (...args) => JSON.parse(await gh(...args));
@@ -20,6 +20,16 @@ export function github(cwd) {
   const list = async (...args) =>
     (await json('run', 'list', '--workflow', WORKFLOW, '--limit', '20', '--json', FIELDS, ...args)).map(asRun);
   return {
+    /** The open PR of the current branch, or undefined. */
+    async openPr() {
+      try {
+        const pr = await json('pr', 'view', '--json', 'baseRefName,labels,state');
+        return pr.state === 'OPEN' ? pr : undefined;
+      } catch (error) {
+        if (/no pull requests found/.test(error.stderr)) return undefined;
+        throw new Error(`GitHub did not say whether the branch has a PR: ${error.stderr?.trim() || error.message}`);
+      }
+    },
     runs: (ref, commit) => list('--branch', ref, '--commit', commit),
     run: async (id) => asRun(await json('run', 'view', String(id), '--json', FIELDS)),
     dispatch: (ref) => gh('workflow', 'run', WORKFLOW, '--ref', ref, '-f', 'refresh=true'),
@@ -40,14 +50,4 @@ export function github(cwd) {
         .map(({ name }) => name)
         .join(', '),
   };
-}
-
-/** The open PR of the current branch, or undefined. */
-export async function openPr(cwd) {
-  try {
-    const pr = JSON.parse(await ghIn(cwd)('pr', 'view', '--json', 'baseRefName,labels,state'));
-    return pr.state === 'OPEN' ? pr : undefined;
-  } catch {
-    return undefined;
-  }
 }

@@ -85,7 +85,7 @@ Run typecheck after any series of code changes, and prefer a single test file ov
 - Conventional commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
 - One logical change per commit; PR descriptions explain *why*, not just *what*
 - Run `pnpm changeset` before committing and pick the affected packages and bump type. For changes that don't need a changelog entry (CI, docs typos), run `pnpm changeset --empty`. `pnpm pr:check` and CI reject PRs without one.
-- Run `pnpm pr:check` before you push. It runs the checks your change affects, and the pre-push hook refuses a commit without a pass.
+- Run `pnpm pr:check` until it says Ready to push, or the pre-push hook refuses the commit. A fork cannot capture stale desktop boards, so when only that step fails, push with `git push --no-verify` and ask for a capture in the PR.
 
 ## Environment Variables
 

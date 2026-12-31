@@ -47,17 +47,18 @@ async function runCheck(check, pr, { logs, lock }) {
     const free = (bavail * bsize) / 1e9;
     if (free < FREE_GB) return { result: 'failed', detail: `Only ${free.toFixed(0)} GB free; Rust needs ${FREE_GB}.` };
   }
-  const command = typeof check.run === 'function' ? await check.run(pr) : check.run;
-  if (!command) return { result: 'nothing affected' };
+  const left = [];
+  const command = typeof check.run === 'function' ? check.run(pr, (line) => left.push(line)) : check.run;
+  if (!command) return { result: 'nothing affected', left };
   const log = join(logs, `${check.id}.log`);
   const options = { lock, cwd: join(pr.root, check.cwd ?? '.'), env: check.env };
   const { ok, output } = await logged(command, log, options);
-  if (ok) return { result: 'passed' };
+  if (ok) return { result: 'passed', left };
   const failures = failedTests(output);
   const unsteady = await flaky(command, failures, (again) => logged(again, `${log}.again`, options));
   const names = failures.map((name) => `  ${name}${unsteady.includes(name) ? ' (flaky: passed on a second try)' : ''}`);
   const tail = output.trimEnd().split('\n').slice(-LOG_TAIL).join('\n');
-  return { result: 'failed', detail: [names.length ? names.join('\n') : tail, `Log: ${log}`].join('\n') };
+  return { result: 'failed', left, detail: [names.length ? names.join('\n') : tail, `Log: ${log}`].join('\n') };
 }
 
 /** Runs every check of a stage, so one run shows all its failures. Returns a row per check. */
@@ -70,7 +71,8 @@ export async function runStage(stage, pr, { known, logs, ...rest }) {
   const rows = lock?.waited >= 1000 ? [{ id: 'waiting', result: '', seconds: Math.round(lock.waited / 1000) }] : [];
   try {
     for (const check of stage.checks) {
-      if (known(check)) rows.push({ id: check.id, result: 'passed before', seconds: 0 });
+      const before = known(check);
+      if (before) rows.push({ id: check.id, result: 'passed before', seconds: 0, left: before.left });
       else rows.push(await timed(check, pr, { ...rest, logs, lock }));
     }
     return rows;
@@ -83,8 +85,11 @@ async function timed(check, pr, { store, keyOf, say, logs, lock }) {
   if (lock && secondsLeft() === 0) throw new StillWaiting();
   say(`${check.id} …`);
   const started = Date.now();
-  const { result, detail } = await runCheck(check, pr, { logs, lock });
+  const { result, detail, left } = await runCheck(check, pr, { logs, lock });
   if (result === 'failed') say(`${check.id} failed\n${detail}`);
-  else if (!check.always) store.add({ key: keyOf(check), id: check.id });
-  return { id: check.id, result, seconds: Math.round((Date.now() - started) / 1000) };
+  else {
+    pr.repo.requireExactly(pr.head);
+    if (!check.fresh && !check.builds) store.add({ key: keyOf(check), id: check.id, left });
+  }
+  return { id: check.id, result, left, seconds: Math.round((Date.now() - started) / 1000) };
 }
