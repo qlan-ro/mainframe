@@ -27,9 +27,9 @@ pub(super) fn definition() -> ToolDef {
         title: "Publish an HTML preview",
         description: "Draw a self-contained HTML document inside this chat, for example a chart, \
             a diagram or a UI mock-up. Some clients list only its title and size, so your reply \
-            must still answer without it. Inline all scripts, styles, \
-            images (as data: URLs), and fonts. Remote resources are blocked. \
-            Up to 256 KiB per document.",
+            must still answer without it. Give the page a background and support light and dark \
+            with `prefers-color-scheme`. Inline all scripts, styles, images (as data: URLs), and \
+            fonts. Remote resources are blocked. Up to 256 KiB per document.",
         input_schema: object_schema(
             json!({
                 "html": {
