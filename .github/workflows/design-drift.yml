@@ -98,11 +98,11 @@ jobs:
       matrix:
         areas:
           - workspace
-          - composer tasks
+          - composer
           - settings projects
           - shell transcript
           - sidebar automations
-          - session-panel foundations
+          - session-panel foundations tasks
     steps:
       - uses: actions/checkout@v7
         with:

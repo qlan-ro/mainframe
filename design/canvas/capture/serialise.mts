@@ -161,8 +161,12 @@ export async function serialise(input: {
   const codeLine = document.querySelector('.cm-line');
   const lineHeight = codeLine ? parseFloat(getComputedStyle(codeLine).lineHeight) : 1;
   for (const el of clone.querySelectorAll<HTMLElement>('*')) {
-    // Only the open and close animations read it, and a frame has none.
-    el.style?.removeProperty('--radix-collapsible-measured-height');
+    // Only the open and close animations read these, and a frame has none.
+    if (el.style?.getPropertyValue('--radix-collapsible-measured-width')) {
+      for (const name of ['--radix-collapsible-measured-height', 'transition-duration', 'animation-name']) {
+        el.style.removeProperty(name);
+      }
+    }
     // CodeMirror measures its lines in fractions that differ from run to run.
     if (el.closest('.cm-editor') && el.getAttribute('style')) {
       if (el.matches('.cm-gutters')) el.style.minHeight = '';

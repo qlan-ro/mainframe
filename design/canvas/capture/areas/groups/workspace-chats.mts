@@ -212,7 +212,7 @@ export const groups: CaptureArea['groups'] = [
         setup: async ({ page }) => {
           await page.locator('[data-testid^="workspace-chat-stop-"]').click();
           const status = page.locator('[data-testid^="workspace-chat-status-"][data-status="stopped"]');
-          await status.waitFor({ timeout: 15_000 });
+          await status.filter({ hasText: /\d+s$/ }).waitFor({ timeout: 15_000 });
           // How long it ran depends on how fast the capture was.
           drawAs(await status.innerText(), 'stopped · 0.5s');
           await parkPointer(page);
