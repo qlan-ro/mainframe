@@ -1,145 +1,37 @@
 /** A message from Home that mentions a project's coordinator: it arrives in that coordinator's own chat. */
-import { Harness } from '../../chat/composer/__tests__/composer-field-harness';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
-import type { AssistantRuntime } from '@assistant-ui/react';
+// First, so the modules below load with the mocks it sets.
 import {
-  PROMPT_REFUSED,
-  type BotDirectory,
-  type MainframeCapabilities,
-  type QueuedMessageRef,
-} from '@qlan-ro/mainframe-types';
+  CHAT,
+  coordinator,
+  fake,
+  line,
+  mention,
+  openHome,
+  rig,
+  runtime,
+  send,
+  sent,
+  start,
+  write,
+} from './coordinator-mentions-harness';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { PROMPT_REFUSED, type MainframeCapabilities, type QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
-import {
-  fieldText,
-  findField,
-  pressKey,
-  setFieldMode,
-  typeInto,
-} from '../../chat/composer/__tests__/composer-field-driver';
+import { fieldText, pressKey, typeInto } from '../../chat/composer/__tests__/composer-field-driver';
 import { useDraftContent } from '../../chat/composer/draft-content/draft-content-store';
-import { makeController, makeChat, type ControllerRig } from '../../chat/controller/__tests__/acp-test-kit';
+import { makeChat } from '../../chat/controller/__tests__/acp-test-kit';
 import { keyedMessageId } from '../../chat/controller/keyed-message-id';
-import { BotExchangeSlots } from '../../chat/messages/BotExchanges';
-import { resetOutbox } from '../../chat/outbox/__tests__/outbox-kit';
 import { recordsOf } from '../../chat/outbox/outbox';
+import { ownerProject } from '../../cloud-team/__tests__/fixtures';
 import { useExchangeAnchors } from '../../projects/consults/exchange-anchors';
-import { useDirectory } from '../../projects/bot-listings';
 import { usePlacement } from '../../projects/placement/placement-store';
-import { chatControllerRegistry } from '../../sessions/runtime/chat-controller-registry';
-import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
+import { takeTurn } from '../../sessions/navigation-turn';
 import { getChat } from '@/lib/api/chats';
+import { mfToast } from '@/lib/toast';
 import { useAdaptersStore } from '@/store/adapters';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useUnreadStore } from '@/store/unread-store';
-import { CoordinatorMentions } from '../coordinators/CoordinatorMentions';
-
-/** The coordinator's conversation. The composer harness also offers it as a session. */
-const CHAT = 'chat-9';
-const fake = vi.hoisted(() => ({
-  open: vi.fn(),
-  opened: vi.fn(),
-  upload: vi.fn(),
-  bound: vi.fn(),
-  access: vi.fn(),
-  threads: [] as { remoteId: string; custom: { unreadAt?: string } }[],
-}));
-vi.mock('@/lib/api/project-bots', () => ({ projectBots: { open: fake.open } }));
-vi.mock('@/lib/api/attachments', () => ({ uploadAttachments: fake.upload }));
-vi.mock('@/lib/api/chats', () => ({
-  getChat: vi.fn(),
-  getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
-  resumeChat: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock('@/lib/session-nav', () => ({ openSessionById: fake.opened, openSessionOn: vi.fn() }));
-vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
-vi.mock('../../cloud/workspace', async (original) => ({
-  ...(await original<typeof import('../../cloud/workspace')>()),
-  hasLocalBinding: fake.bound,
-  projectAccess: fake.access,
-}));
-vi.mock('../../chat/view-model/message-data', async (original) => ({
-  ...(await original<typeof import('../../chat/view-model/message-data')>()),
-  useThreadMessages: () => [],
-}));
-vi.mock('../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => fake.threads }));
-const projects = [
-  { id: 'n', name: 'northwind' },
-  { id: 'l', name: 'larder-web' },
-];
-vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects }) }));
-
-const coordinator = (id: string, chatId: string | null) => ({ id, name: 'Coordinator', coordinator: true, chatId });
-const listing = (bot: object) => ({ loading: false, data: { bots: [bot] } as unknown as BotDirectory });
-
-let rig: ControllerRig;
-let runtime: AssistantRuntime;
-
-function start(options?: Parameters<typeof makeController>[1]) {
-  rig = makeController(CHAT, options);
-  vi.spyOn(chatControllerRegistry, 'getOrCreate').mockReturnValue(rig.ctrl);
-}
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  // jsdom has no picture previews.
-  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:logo');
-  setFieldMode('textarea');
-  localStorage.clear();
-  resetOutbox();
-  fake.threads = [];
-  fake.open.mockResolvedValue({ id: CHAT });
-  fake.upload.mockResolvedValue(['att-1']);
-  vi.mocked(getChat).mockResolvedValue(makeChat({ id: CHAT }));
-  useDraftContent.setState({ byThread: {} });
-  useExchangeAnchors.setState({ bySession: {} });
-  useUnreadStore.setState({ unread: new Set() });
-  usePlacement.setState({ pins: {}, opened: {} });
-  useDirectory.setState({
-    entries: new Map([
-      ['n', listing(coordinator('n-lead', CHAT))],
-      ['l', listing(coordinator('l-lead', null))],
-    ]),
-  });
-  start();
-});
-
-async function openHome() {
-  render(
-    <DaemonPortProvider port={31415}>
-      <CoordinatorMentions conversation="home">
-        <BotExchangeSlots>{null}</BotExchangeSlots>
-        <Harness onRuntime={(value) => (runtime = value)} />
-      </CoordinatorMentions>
-    </DaemonPortProvider>,
-  );
-  const field = await findField();
-  act(() => field.focus());
-  return field;
-}
-
-async function mention(field: HTMLElement, query = '@north') {
-  typeInto(field, query);
-  await screen.findByTestId('composer-bot-item-n');
-  pressKey(field, 'Enter');
-  await waitFor(() => expect(screen.queryByTestId('composer-bot-item-n')).toBeNull());
-}
-
-async function write(text = 'Is this the right logo?') {
-  const field = await openHome();
-  act(() => useDraftContent.getState().add('thread-1', [{ kind: 'quote', quote: 'Use the new logo', note: '' }]));
-  const picture = new File(['pixels'], 'logo.png', { type: 'image/png' });
-  await act(async () => runtime.thread.composer.addAttachment(picture));
-  await mention(field);
-  typeInto(field, text);
-  return field;
-}
-const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-const sent = async (times = 1) => {
-  await waitFor(() => expect(rig.acpClient.promptCalls).toHaveLength(times));
-  return rig.acpClient.promptCalls[times - 1]!;
-};
-const line = () => screen.findByTestId(`home-sent-${CHAT}`);
 
 it('lists each coordinator once, as its project and its name, and finds it by either', async () => {
   const field = await openHome();
@@ -169,13 +61,16 @@ it('puts the message with its picture and quote in the coordinator’s own chat 
   await waitFor(() => expect(fieldText(field)).toBe(''));
   expect(runtime.thread.composer.getState().attachments).toEqual([]);
   expect(await line()).toHaveTextContent('Sent to northwind / Coordinator');
+  expect(screen.getByRole('status')).toHaveTextContent(/^Sent to northwind \/ Coordinator$/);
   expect(fake.opened).not.toHaveBeenCalled();
 
   cleanup();
   await useExchangeAnchors.persist.rehydrate();
   await openHome();
+  await line();
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
   fireEvent.click(await line());
-  expect(fake.opened).toHaveBeenCalledExactlyOnceWith(CHAT);
+  expect(fake.opened).toHaveBeenCalledExactlyOnceWith(CHAT, expect.any(Function));
 });
 
 const REFUSED = { code: PROMPT_REFUSED, data: { '_mainframe.dev': { reason: 'Claude is no longer signed in.' } } };
@@ -204,16 +99,17 @@ it.each([
 
 const STEERS = { id: 'claude', capabilities: { steer: true } };
 it.each([
-  ['waits behind', 'queue', undefined],
-  ['steers', 'steer', 'steer'],
+  ['waits behind', 'queue', 'running', undefined],
+  ['steers', 'steer', 'running', 'steer'],
+  ['waits for an answer before', 'steer', 'requires_action', undefined],
 ] as const)(
   '%s the running turn of a busy coordinator, as Enter does there',
-  async (_, enterWhileRunning, delivery) => {
+  async (_, enterWhileRunning, state, delivery) => {
     start({ capabilities: { queuedPrompts: true } as MainframeCapabilities });
     useAdaptersStore.setState({ byId: { claude: STEERS as never } });
     useUiPrefs.setState({ enterWhileRunning });
     await rig.ctrl.load();
-    act(() => rig.acpClient.emitUpdate(CHAT, { sessionUpdate: 'state_update', state: 'running' } as never));
+    act(() => rig.acpClient.emitUpdate(CHAT, { sessionUpdate: 'state_update', state } as never));
     expect(rig.ctrl.getState().runState.type).toBe('running');
     const field = await write();
     send();
@@ -286,4 +182,48 @@ it('sends nothing while the project’s folder is gone, and the same message onc
   vi.mocked(getChat).mockResolvedValue(makeChat({ id: CHAT }));
   send();
   expect((await sent()).text).toContain('Is this the right logo?');
+});
+
+it('writes to the coordinator that replaced the one Home knew', async () => {
+  fake.list.mockResolvedValue({ bots: [coordinator('n-new', null)] });
+  await write();
+  send();
+  (await sent()).insert('m1');
+  expect(await line()).toBeVisible();
+  expect(fake.open).toHaveBeenCalledExactlyOnceWith(31415, 'n', 'n-new', expect.anything());
+});
+
+it('takes a shared project’s instructions and knowledge along, and sends nothing without them', async () => {
+  const rules = { instructions: 'Use titles', revision: 1, entries: [{ text: 'Blue' }] };
+  const transport = vi.fn().mockResolvedValue({ status: 200, body: { data: rules } });
+  transport.mockRejectedValueOnce(new Error('offline'));
+  const account = { transport, signal: new AbortController().signal };
+  fake.bound.mockReturnValue(true);
+  fake.access.mockReturnValue({ account, project: ownerProject });
+  const field = await write();
+  const before = fieldText(field);
+  send();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the project instructions');
+  expect(rig.acpClient.promptCalls).toEqual([]);
+  expect(fieldText(field)).toBe(before);
+  send();
+  const prompt = await sent();
+  expect(prompt.extra?._meta).toMatchObject({
+    '_mainframe.dev': { turnContext: { projectInstructions: 'Use titles', projectKnowledge: ['Blue'] } },
+  });
+  await act(async () => prompt.insert('m1'));
+});
+
+it.each([
+  ['says so when the chat no longer opens', () => {}, 1],
+  ['says nothing when the person picked something else meanwhile', () => void takeTurn(), 0],
+])('%s', async (_, meanwhile, times) => {
+  await write();
+  send();
+  (await sent()).insert('m1');
+  fake.opened.mockImplementationOnce(async () => (meanwhile(), false));
+  fireEvent.click(await line());
+  await act(async () => {});
+  expect(mfToast.error).toHaveBeenCalledTimes(times);
+  if (times) expect(mfToast.error).toHaveBeenCalledWith('Couldn’t open the chat');
 });

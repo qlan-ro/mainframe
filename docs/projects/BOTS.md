@@ -71,7 +71,7 @@ GET /api/my-work returns the private assistant directory on a personal worker. P
 
 Home's @ list names each project's coordinator once, by project and name, such as `larder-web Coordinator`. Send puts the message in that coordinator's own conversation as if it were typed there, and creates the conversation if the project has none. Attachments, quotes, notes, tasks and references go along. The mention and the rest of Home's conversation don't. In a shared project the turn carries the team instructions and knowledge like any other turn there. A busy coordinator gets the message after its turn, or during it when the person's Enter setting is to steer.
 
-Home shows one line where the message was sent, "Sent to larder-web / Coordinator", which opens that conversation and gets an unread dot when the answer is there. The answer isn't copied into Home. The device keeps the line, so it survives a restart. If the message can't be sent, for example because the coordinator works on another worker, Home says why and the draft stays.
+Home shows one line where the message was sent, "Sent to larder-web / Coordinator", which opens that conversation and gets an unread dot when the answer is there. The answer isn't copied into Home. The device keeps the line, so it survives a restart. If the message can't be sent, for example because the coordinator works on another worker, Home says why and the draft stays. If the person has left Home by then, a toast says why.
 
 ## Asking a specialist
 

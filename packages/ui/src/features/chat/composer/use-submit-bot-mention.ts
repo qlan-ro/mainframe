@@ -15,6 +15,7 @@ import { watchBox } from '@/features/sessions/new-thread/draft-place';
 import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { readDraft } from '../runtime/take-drafts';
 import { bringAside } from '../outbox/aside';
+import { clearOpen } from '../outbox/open-composers';
 import { composerOnly, isEmptyDraft } from '../runtime/draft-stash';
 import type { UploadAttachmentItem } from '@/lib/api/attachments';
 import { isAttachmentUnready, toCompleteAttachment, toUploadItems } from './attachment-adapter';
@@ -70,7 +71,11 @@ function hasExtraContent(threadId: string) {
   return !isEmptyDraft({ ...draft, rest: draft.rest && { ...draft.rest, file: undefined } });
 }
 
-const itemsAt = (threadId: string) => JSON.stringify(itemsOf(readDraft(threadId, []).rest));
+/** What the thread's own message box holds, also while another one is on screen. */
+function boxNow(threadId: string) {
+  const { text, attachments, rest } = readDraft(threadId);
+  return JSON.stringify([text, recallBot(threadId, text), attachments.length, itemsOf(rest)]);
+}
 
 function hasReferences(draft: BotMentionDraft) {
   return (
@@ -78,7 +83,7 @@ function hasReferences(draft: BotMentionDraft) {
   );
 }
 
-function failureMessage(error: unknown) {
+export function failureMessage(error: unknown) {
   if (error instanceof ConsultRefused || error instanceof NotSentError) return error.message;
   return error instanceof ApiRequestError && [400, 404, 409, 413].includes(error.status)
     ? error.message
@@ -192,7 +197,7 @@ function useAskBot(bridge: LexicalComposerBridge | null, reject: Reject, clear: 
     const { bot, sharedSend, choice, chosen, question } = target;
 
     const here = watchBox(threadId);
-    const items = itemsAt(threadId);
+    const sent = boxNow(threadId);
     clear();
     const consult = async () => {
       if (sharedSend) await sharedSend(bot.id, draft.question);
@@ -200,13 +205,11 @@ function useAskBot(bridge: LexicalComposerBridge | null, reject: Reject, clear: 
       if (!here()) return;
       emitUserSent([threadId]);
       if (chosen) useFileReferences.getState().clear(threadId, chosen);
-      const now = composerNow(composer);
-      const sentAll = now.attachments.length === state.attachments.length && itemsAt(threadId) === items;
-      if (bridge?.getBotDraft() === draft && now.text === state.text && sentAll) {
-        forgetBot(threadId);
-        emptyComposer(threadId, composer, { chosen }, chatControllerRegistry.get(threadId)?.getDaemonId());
-        bringAside(chatControllerRegistry.get(threadId)?.getDaemonId() ?? threadId);
-      }
+      if (boxNow(threadId) !== sent) return;
+      const chat = chatControllerRegistry.get(threadId)?.getDaemonId() ?? threadId;
+      forgetBot(threadId);
+      emptyComposer(threadId, { reset: () => clearOpen(threadId) }, { chosen }, chat);
+      bringAside(chat);
     };
     run(
       mentions,

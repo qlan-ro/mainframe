@@ -161,7 +161,8 @@ export function useCoordinatorConversation() {
   return async (id: string): Promise<string | undefined> => {
     const version = generation;
     const isHere = () => version === generation;
-    const bot = (await directory(port, id)).bots.find((b) => b.coordinator);
+    // Another device can have replaced it since the list was read.
+    const bot = (await directory(port, id, true)).bots.find((b) => b.coordinator);
     if (!bot || !isHere()) return;
     const workerId = getActiveDaemon().id;
     const home = await coordinatorHome({ workerId, projectId: id }, bot.chatId);

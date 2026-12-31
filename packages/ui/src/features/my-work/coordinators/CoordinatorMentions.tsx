@@ -8,7 +8,7 @@ import { useDirectoryEntries } from '../../projects/bot-directory';
 import { inOrder, useExchangeAnchors, type SentTo } from '../../projects/consults/exchange-anchors';
 import { homeKey } from '../../projects/placement/consult-links';
 import { useProjects } from '../../sessions/use-projects';
-import { SentLine } from './SentLine';
+import { SentLine, SentNotice } from './SentLine';
 import { useSendToCoordinator } from './use-send-to-coordinator';
 
 function useCoordinators() {
@@ -37,7 +37,7 @@ function useSentLines(conversation: string) {
       messageId,
       node: <SentLine to={to} latest={last.get(to.chatId) === id} />,
     }));
-    return { exchanges };
+    return { exchanges, last: rows[rows.length - 1] };
   }, [anchors]);
 }
 
@@ -59,6 +59,7 @@ export function CoordinatorMentions({ conversation, children }: { conversation: 
     const found = coordinators.find(({ project }) => project.id === projectId);
     return found ? placedName(found.bot.name, found.project.name) : 'the coordinator';
   });
+  const sent = useSentLines(conversation);
   return (
     <BotMentionProvider
       bots={bots}
@@ -68,7 +69,8 @@ export function CoordinatorMentions({ conversation, children }: { conversation: 
       textOptional
       sending="Sending your message…"
     >
-      <BotExchangesProvider value={useSentLines(conversation)}>{children}</BotExchangesProvider>
+      <SentNotice last={sent.last} />
+      <BotExchangesProvider value={sent}>{children}</BotExchangesProvider>
     </BotMentionProvider>
   );
 }
