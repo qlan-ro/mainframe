@@ -2,13 +2,15 @@
 
 use super::*;
 
-/// The assistant listed first at `base`, in a running turn: its credential.
-async fn assistant_at(bots: &Bots, list: &str, base: &str) -> String {
+/// The assistant listed first at `base`, in a running turn: its chat and credential.
+async fn assistant_at(bots: &Bots, list: &str, base: &str) -> (String, String) {
     let listed = bots.client.data(&format!("GET {list}"), "").await;
     let id = listed["bots"][0]["id"].as_str().unwrap();
     let route = format!("POST {base}/{id}/conversation");
     let chat = bots.client.data(&route, json!({})).await;
-    working_token(bots, chat["id"].as_str().unwrap()).await
+    let chat = chat["id"].as_str().unwrap().to_owned();
+    let token = working_token(bots, &chat).await;
+    (chat, token)
 }
 
 #[tokio::test]
@@ -39,7 +41,7 @@ async fn only_an_assistant_gets_the_tools_and_a_coordinator_only_its_project() {
     refused(&refusal, "only in its own project");
 
     let base = format!("/api/projects/{}/bots", elsewhere.id);
-    let stranger = assistant_at(&desk.bots, &base, &base).await;
+    let (_, stranger) = assistant_at(&desk.bots, &base, &base).await;
     let list = desk.tool(&stranger, "automation_list", json!({})).await;
     assert_eq!(list["structuredContent"]["automations"], json!([]));
     let delete = json!({ "action": "delete", "automationId": id });
@@ -51,7 +53,7 @@ async fn only_an_assistant_gets_the_tools_and_a_coordinator_only_its_project() {
 async fn the_personal_assistant_works_in_every_project_but_names_it() {
     let desk = Desk::start("schedule-personal").await;
     let id = desk.created().await;
-    let token = assistant_at(&desk.bots, "/api/my-work", "/api/my-work").await;
+    let (chat, token) = assistant_at(&desk.bots, "/api/my-work", "/api/my-work").await;
     let list = desk.tool(&token, "automation_list", json!({})).await;
     let listed = &list["structuredContent"]["automations"][0];
     assert_eq!(listed["automationId"], json!(id), "{list}");
@@ -60,10 +62,22 @@ async fn the_personal_assistant_works_in_every_project_but_names_it() {
         .tool(&token, "automation_propose", monday_check())
         .await;
     refused(&unnamed, "projectId");
+    let elsewhere = create_project(&desk.bots.client.ctx, "schedule-removed")
+        .await
+        .id;
     let mut named = monday_check();
-    named["projectId"] = json!(desk.bots.project);
+    named["projectId"] = json!(elsewhere);
     let named = desk.tool(&token, "automation_propose", named).await;
-    assert_eq!(named["structuredContent"]["status"], "pending", "{named}");
+    let named = &named["structuredContent"];
+    assert_eq!(named["status"], "pending", "{named}");
+
+    let remove = format!("DELETE /api/projects/{elsewhere}");
+    assert_eq!(desk.bots.client.send(&remove, "").await.0, StatusCode::OK);
+    let proposal = named["proposalId"].as_str().unwrap();
+    let (status, body) = desk.decide_in(&chat, proposal, "accept").await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "This project was removed.");
+    assert_eq!(desk.names().await.len(), 1);
 }
 
 #[tokio::test]

@@ -42,11 +42,16 @@ impl OrchestrationService {
 
 fn task_of(report: &AutomationReport) -> DelegatedTask {
     let at = now();
-    // The clients read the name from this sentence (`task-results` in client-core).
+    // The clients read the name from this line and hide it (`transcript/markers/agent-message.ts` in client-core).
     let opening = format!(
-        "Your automation \"{}\" {}. Tell the user what matters in it.",
+        "Your automation \"{}\" {}",
         report.name,
-        if report.failed { "failed" } else { "ran" }
+        if report.failed {
+            "failed. Tell the user what went wrong."
+        } else {
+            "ran. Always tell the user the result. Its name stands above your reply, so don't say \
+             that it ran. If nothing is new, say only that, in one short sentence."
+        }
     );
     let text = cap_chars(&report.text, SUMMARY_CAP);
     DelegatedTask {

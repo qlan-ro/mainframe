@@ -1,4 +1,5 @@
 use super::*;
+use crate::wiring::automation_reports;
 
 /// How long shutdown waits for history caches still stale from a recent turn.
 /// The desktop shell allows the daemon 10 s to stop; the flush and the agents' stop
@@ -36,7 +37,7 @@ impl Daemon {
         );
         self.spawn_recent_tail_prewarm();
         self.ctx.chat.orchestration.reconcile_boot().await;
-        crate::wiring::automation_reports::spawn(&self.ctx);
+        automation_reports::spawn(&self.ctx, automation_reports::RETRY);
         spawn_worktree_backfill(self.ctx.core.db.clone());
         crate::routes::session_moves::watch_kept(&self.ctx);
         self.start_catalog_refresh();

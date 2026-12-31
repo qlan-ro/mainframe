@@ -1,6 +1,7 @@
 //! An assistant's automations over `/mcp` and REST: it proposes, the person decides once on the
 //! card, and each run's result comes back to the assistant's chat.
 
+use std::pin::pin;
 use std::time::Duration;
 
 use mainframe_automations::credentials::FileCredentialStore;
@@ -96,8 +97,11 @@ impl Desk {
     }
 
     async fn decide(&self, id: &str, decision: &str) -> (StatusCode, Value) {
-        let home = &self.home;
-        let route = format!("POST /api/chats/{home}/automation-proposals/{id}/{decision}");
+        self.decide_in(&self.home, id, decision).await
+    }
+
+    async fn decide_in(&self, chat: &str, id: &str, decision: &str) -> (StatusCode, Value) {
+        let route = format!("POST /api/chats/{chat}/automation-proposals/{id}/{decision}");
         self.bots.client.send(&route, "").await
     }
 
@@ -144,7 +148,7 @@ async fn a_schedule_exists_only_after_one_confirmation() {
     assert!(desk.names().await.is_empty());
     assert!(desk.bots.waits(&desk.home).await);
     let cards = desk.cards().await;
-    let card = &cards["proposals"][0];
+    let card = &cards[0];
     assert_eq!(
         (&card["id"], &card["status"], &card["changed"]),
         (&json!(id), &json!("pending"), &json!(false))
@@ -180,15 +184,21 @@ async fn an_assistant_changes_turns_off_and_deletes_on_confirmation() {
     let desk = Desk::start("schedule-edit").await;
     let id = desk.created().await;
     let at_eight = json!({ "type": "weekdays", "at": "08:00" });
-    let change = json!({ "action": "change", "automationId": id, "schedule": at_eight });
+    let change = json!({
+        "action": "change", "automationId": id, "schedule": at_eight,
+        "prompt": "List the open issues.",
+    });
     let change = desk.proposes(change).await;
-    let triggers = async || {
-        let automation = desk.engine.get(&id).await.unwrap().unwrap();
-        json!(automation.definition.triggers)
+    let listed = async || {
+        let list = desk.tool(&desk.token, "automation_list", json!({})).await;
+        let listed = &list["structuredContent"]["automations"][0];
+        json!([listed["triggers"][0]["schedule"], listed["prompt"]])
     };
-    assert_eq!(triggers().await[0]["schedule"]["type"], "weekly");
+    let question = "List the open pull requests that wait for a review.";
+    let weekly = json!({ "type": "weekly", "days": [1], "at": "09:00" });
+    assert_eq!(listed().await, json!([weekly, question]));
     desk.decide(&change, "accept").await;
-    assert_eq!(triggers().await[0]["schedule"], at_eight);
+    assert_eq!(listed().await, json!([at_eight, "List the open issues."]));
 
     let off = json!({ "action": "turn_off", "automationId": id });
     let off = desk.proposes(off).await;
@@ -201,7 +211,7 @@ async fn an_assistant_changes_turns_off_and_deletes_on_confirmation() {
     assert_eq!(desk.decide(&gone, "accept").await.0, StatusCode::OK);
     assert!(desk.names().await.is_empty());
     let cards = desk.cards().await;
-    let shown = cards["proposals"].as_array().unwrap().iter();
+    let shown = cards.as_array().unwrap().iter();
     let shown: Vec<_> = shown.map(|card| card["status"].clone()).collect();
     assert_eq!(shown, ["accepted", "accepted", "accepted", "accepted"]);
 }
@@ -224,11 +234,25 @@ async fn an_automation_that_changed_since_is_left_alone() {
     };
     eventually(changed).await;
 
-    assert_eq!(desk.cards().await["proposals"][1]["changed"], true);
+    assert_eq!(desk.cards().await[1]["changed"], true);
     let (status, body) = desk.decide(&delete, "accept").await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(desk.names().await.len(), 1);
     assert_eq!(desk.decide(&delete, "decline").await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_newer_proposal_waits_for_a_decision_that_is_being_carried_out() {
+    let desk = Desk::start("schedule-race").await;
+    let first = desk.proposes(monday_check()).await;
+    let deciding = crate::orchestration_deps::DECIDING.lock().await;
+    let mut newer = pin!(desk.proposes(monday_check()));
+    let early = tokio::time::timeout(Duration::from_millis(300), &mut newer).await;
+    assert!(early.is_err(), "it replaced the one being decided");
+    assert_eq!(desk.cards().await[0]["status"], "pending");
+    drop(deciding);
+    newer.await;
+    assert_eq!(desk.decide(&first, "accept").await.0, StatusCode::CONFLICT);
 }
 
 #[tokio::test]

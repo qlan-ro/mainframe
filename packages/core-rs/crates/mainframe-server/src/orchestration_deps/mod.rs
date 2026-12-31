@@ -58,6 +58,7 @@ mod interrupt_tests;
 #[path = "../orchestration_claude_child_tests.rs"]
 mod claude_child_tests;
 
+pub(crate) use automations::DECIDING;
 pub use automations::EngineAutomations;
 pub use chat_port::DaemonOrchestrationPort;
 pub use credential_use::DaemonCredentialUse;

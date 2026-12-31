@@ -2,17 +2,20 @@
 //! was told of, so a missed event or a restart loses none.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use mainframe_automations::{AutomationsEngine, FinishedRun};
-use mainframe_db::{DbError, assistant_automations as store};
+use mainframe_db::assistant_automations as store;
 use mainframe_orchestration::AutomationReport;
-use mainframe_types::automation::AutomationQuietRun;
 use mainframe_types::events::DaemonEvent;
-use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::broadcast::{Receiver, error::RecvError};
 
 use crate::ctx::AppCtx;
 
-pub(crate) fn spawn(ctx: &Arc<AppCtx>) {
+/// How long a pass that failed waits before the next one.
+pub(crate) const RETRY: Duration = Duration::from_secs(10);
+
+pub(crate) fn spawn(ctx: &Arc<AppCtx>, retry: Duration) {
     let Some(engine) = ctx.services.automations.clone() else {
         return;
     };
@@ -21,35 +24,50 @@ pub(crate) fn spawn(ctx: &Arc<AppCtx>) {
     tokio::spawn(async move {
         loop {
             let Some(ctx) = ctx.upgrade() else { return };
-            report_finished(&ctx, &engine).await;
+            let all_told = report_finished(&ctx, &engine).await;
             drop(ctx);
-            loop {
-                match events.recv().await {
-                    Ok(DaemonEvent::AutomationCompleted { .. }) | Err(RecvError::Lagged(_)) => {
-                        break;
-                    }
-                    Ok(_) => {}
-                    Err(RecvError::Closed) => return,
-                }
+            let next = run_ended(&mut events);
+            let open = if all_told {
+                next.await
+            } else {
+                tokio::time::timeout(retry, next).await.unwrap_or(true)
+            };
+            if !open {
+                return;
             }
         }
     });
 }
 
-pub(crate) async fn report_finished(ctx: &AppCtx, engine: &AutomationsEngine) {
+/// Waits until a run may have ended; false once no more events come.
+async fn run_ended(events: &mut Receiver<DaemonEvent>) -> bool {
+    loop {
+        match events.recv().await {
+            Ok(DaemonEvent::AutomationCompleted { .. }) | Err(RecvError::Lagged(_)) => return true,
+            Ok(_) => {}
+            Err(RecvError::Closed) => return false,
+        }
+    }
+}
+
+/// Whether every finished run is told now.
+pub(crate) async fn report_finished(ctx: &AppCtx, engine: &AutomationsEngine) -> bool {
     let runs = match engine.unreported_runs().await {
         Ok(runs) => runs,
         Err(error) => {
             tracing::warn!(%error, "failed to read which runs to report");
-            return;
+            return false;
         }
     };
+    let mut all_told = true;
     for run in runs {
         let run_id = run.run_id.clone();
         if let Err(error) = report(ctx, run).await {
             tracing::warn!(run_id, error, "failed to report a run to its assistant");
+            all_told = false;
         }
     }
+    all_told
 }
 
 /// The report goes out before it is recorded here: one that repeats after a crash changes nothing.
@@ -58,33 +76,18 @@ async fn report(ctx: &AppCtx, run: FinishedRun) -> Result<(), String> {
     let id = run.automation_id.clone();
     let chat = db.call(move |db| store::report_chat(db.connection(), &id));
     let chat = chat.await.map_err(|error| error.to_string())?;
-    let quiet = run.nothing_new && !run.failed;
-    if let Some(chat_id) = chat.clone().filter(|_| !quiet) {
+    if let Some(chat_id) = chat.clone() {
         let report = AutomationReport {
             run_id: run.run_id.clone(),
             chat_id,
-            name: run.automation_name.clone(),
+            name: run.automation_name,
             failed: run.failed,
             text: run.text,
         };
         let told = ctx.chat.orchestration.report_automation(report).await;
         told.map_err(|error| error.message)?;
     }
-    let (row, target) = (
-        AutomationQuietRun {
-            run_id: run.run_id,
-            automation_id: run.automation_id,
-            name: run.automation_name,
-            at: run.finished_at,
-        },
-        chat.clone(),
-    );
-    let recorded = db.call(move |db| -> Result<(), DbError> {
-        store::record_report(db.connection(), &row, target.as_deref(), quiet)
-    });
-    recorded.await.map_err(|error| error.to_string())?;
-    if let Some(chat) = chat.filter(|_| quiet) {
-        ctx.chat.chat_manager.emit_chat_updated(&chat);
-    }
-    Ok(())
+    let recorded =
+        db.call(move |db| store::record_report(db.connection(), &run.run_id, chat.as_deref()));
+    recorded.await.map_err(|error| error.to_string())
 }

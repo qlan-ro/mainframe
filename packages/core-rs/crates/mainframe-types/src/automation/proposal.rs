@@ -81,22 +81,9 @@ pub struct AutomationProposal {
     /// The whole automation a create or change would save, as `POST /api/automations` takes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<Value>,
-    /// What a change starts from, in the same shape.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub before: Option<Value>,
     pub status: AutomationProposalStatus,
     pub created_at: String,
     /// The automation's `updatedAt` this proposal was made against.
     #[serde(skip)]
     pub base: Option<i64>,
-}
-
-/// A run of an assistant's automation that found nothing new.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AutomationQuietRun {
-    pub run_id: String,
-    pub automation_id: String,
-    pub name: String,
-    pub at: i64,
 }

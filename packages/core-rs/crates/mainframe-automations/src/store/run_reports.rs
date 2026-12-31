@@ -1,35 +1,50 @@
 //! The runs that concern an assistant: what it was told before, and what it is still owed.
 
-use mainframe_db::sql_types::query_all;
-use rusqlite::params;
+use mainframe_db::sql_types::{query_all, query_opt};
 
 use super::RunRecord;
 use super::run_store::RunStore;
 use crate::error::StoreError;
 
 impl RunStore {
-    /// The runs before `run_id` of an automation that reports to an assistant, newest first.
-    pub(crate) async fn earlier_reporting_runs(
+    /// The run, if its automation reports to an assistant.
+    pub(crate) async fn reporting_run(
         &self,
         run_id: &str,
-        limit: u32,
-    ) -> Result<Option<Vec<RunRecord>>, StoreError> {
+    ) -> Result<Option<RunRecord>, StoreError> {
         let run_id = run_id.to_string();
         self.db
             .call(move |conn| {
-                let sql = "SELECT EXISTS(SELECT 1 FROM automations a JOIN automation_runs r
-                     ON r.automation_id = a.id WHERE r.id = ?1 AND a.reports_to IS NOT NULL)";
-                if !conn.query_row(sql, [&run_id], |row| row.get::<_, bool>(0))? {
-                    return Ok(None);
-                }
-                query_all(
+                query_opt(
                     conn,
-                    "SELECT * FROM automation_runs WHERE id <> ?1 AND status = 'succeeded'
-                     AND automation_id = (SELECT automation_id FROM automation_runs WHERE id = ?1)
-                     ORDER BY finished_at DESC, rowid DESC LIMIT ?2",
-                    params![run_id, limit],
+                    "SELECT r.* FROM automation_runs r JOIN automations a ON a.id = r.automation_id
+                     WHERE r.id = ?1 AND a.reports_to IS NOT NULL",
+                    [&run_id],
                 )
-                .map(Some)
+            })
+            .await
+    }
+
+    /// The newest run before `run_id` whose answer to the same question was told in a chat.
+    pub(crate) async fn last_told_run(
+        &self,
+        run_id: &str,
+    ) -> Result<Option<RunRecord>, StoreError> {
+        let run_id = run_id.to_string();
+        self.db
+            .call(move |conn| {
+                query_opt(
+                    conn,
+                    "SELECT r.* FROM automation_runs this
+                     JOIN automation_runs r ON r.automation_id = this.automation_id
+                     JOIN automation_reports p ON p.run_id = r.id
+                     WHERE this.id = ?1 AND r.status = 'succeeded'
+                     AND p.chat_id IS NOT NULL
+                     AND json_extract(r.checkpoint, '$.definition.steps[0].prompt')
+                       = json_extract(this.checkpoint, '$.definition.steps[0].prompt')
+                     ORDER BY r.finished_at DESC, r.rowid DESC LIMIT 1",
+                    [&run_id],
+                )
             })
             .await
     }

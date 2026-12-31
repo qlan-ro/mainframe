@@ -1,21 +1,15 @@
-//! What the agent of an assistant's automation hears about its answer: who reads it, what the last
-//! one with news said, and how to say that nothing is new. The last costs no turn in the
-//! assistant's chat.
+//! What the agent of an assistant's automation hears about its answer: who reads it, and what its
+//! last one said.
+
+use chrono::{DateTime, Local};
+use mainframe_types::chat_text::truncate_with_ellipsis;
 
 use crate::domain::{AutomationDefinition, Step};
 use crate::error::StoreError;
 use crate::service::news::last_answer;
 use crate::store::RunStore;
-use mainframe_types::chat_text::truncate_with_ellipsis;
 
 const PREVIOUS_MAX_CHARS: usize = 4_000;
-/// How far back a last answer with news is looked for.
-const LOOK_BACK: u32 = 60;
-
-pub(crate) fn is_nothing_new(answer: &str) -> bool {
-    let bare = answer.trim_matches(|c: char| !c.is_alphanumeric());
-    bare.eq_ignore_ascii_case("nothing new")
-}
 
 /// Only for an automation that is one question: the answers of several steps go to the steps after them.
 fn is_one_question(definition: &AutomationDefinition) -> bool {
@@ -26,29 +20,29 @@ fn is_one_question(definition: &AutomationDefinition) -> bool {
 }
 
 pub(super) async fn report_note(store: &RunStore, run_id: &str) -> Result<String, StoreError> {
-    let Some(earlier) = store.earlier_reporting_runs(run_id, LOOK_BACK).await? else {
-        return Ok(String::new());
-    };
-    let run = store.get_run(run_id).await?;
+    let run = store.reporting_run(run_id).await?;
     if !run.is_some_and(|run| is_one_question(&run.checkpoint.definition)) {
         return Ok(String::new());
     }
-    let previous = earlier
-        .iter()
-        .filter_map(last_answer)
-        .find(|answer| !answer.trim().is_empty() && !is_nothing_new(answer));
-    let intro = "\n\nThis runs by itself. Your final answer goes to the user's assistant, who tells \
-                 the user.";
-    Ok(match previous {
-        Some(answer) => format!(
-            "{intro} Your last answer with news was:\n<last_answer>\n{}\n</last_answer>\nIf \
-             nothing has changed since then, answer with exactly: Nothing new.",
+    let mut note = String::from(
+        "\n\nThis runs by itself. Your final answer goes to the user's assistant, who tells the user.",
+    );
+    let told = store.last_told_run(run_id).await?;
+    if let Some((run, answer)) = told.as_ref().and_then(|run| Some((run, last_answer(run)?))) {
+        let at =
+            DateTime::from_timestamp_millis(run.finished_at.unwrap_or(run.started_at)).map(|at| {
+                at.with_timezone(&Local)
+                    .format(", from %A, %B %-d, %Y at %H:%M,")
+            });
+        note.push_str(&format!(
+            " Your last answer{} was:\n<last_answer>\n{}\n</last_answer>\nIt is \
+             only there to compare with. If this task looks for something new or changed, say what is \
+             new since then, or answer with one sentence that nothing is and leave the rest out. A \
+             reminder, or anything else that is wanted each time, you do as if for the first time, \
+             without a word about the last one.",
+            at.map(|at| at.to_string()).unwrap_or_default(),
             truncate_with_ellipsis(answer, PREVIOUS_MAX_CHARS)
-        ),
-        None => format!("{intro} If there is nothing to tell, answer with exactly: Nothing new."),
-    })
+        ));
+    }
+    Ok(note)
 }
-
-#[cfg(test)]
-#[path = "report_note_tests.rs"]
-mod tests;

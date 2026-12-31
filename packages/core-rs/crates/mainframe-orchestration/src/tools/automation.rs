@@ -16,7 +16,8 @@ use crate::ports::{AssistantAutomations, AutomationRequest, ChatView};
 use crate::service::OrchestrationService;
 
 const MAX_NAME_CHARS: usize = 80;
-const MAX_PROMPT_CHARS: usize = 20_000;
+/// The card shows all of it.
+const MAX_PROMPT_CHARS: usize = 4_000;
 
 pub(super) fn list_definition() -> ToolDef {
     ToolDef {
@@ -35,13 +36,14 @@ pub(super) fn propose_definition() -> ToolDef {
         title: "Propose an automation",
         description: "Propose creating an automation that asks an agent one question on a \
             schedule, or changing, turning on, turning off or deleting an existing one. Nothing \
-            happens yet: the user sees a card in this conversation and confirms or declines it. \
-            The call returns at once, so say in a sentence what the card does and end your turn. \
-            Don't repeat its details. Each result comes back to this conversation. A new \
-            proposal for the same automation, or for a new one with the same name, replaces the \
-            one still waiting. Get automation ids from automation_list. create needs name, \
-            prompt and schedule, and projectId from a personal assistant. change needs \
-            automationId and only what changes.",
+            happens yet: the user sees a card under your reply and confirms or declines it. They \
+            can't edit it there: they tell you what to change, and you propose it again. The call \
+            returns at once, so point to the card in one short sentence and end your turn. The \
+            card shows the question, the schedule and the rest: don't repeat them. Each result \
+            comes back to this conversation. A new proposal for the same automation, or for a new \
+            one with the same name, replaces the one still waiting. Get automation ids from \
+            automation_list. create needs name, prompt and schedule, and projectId from a \
+            personal assistant. change needs automationId and only what changes.",
         input_schema: object_schema(
             json!({
                 "action": { "enum": ["create", "change", "turn_on", "turn_off", "delete"] },

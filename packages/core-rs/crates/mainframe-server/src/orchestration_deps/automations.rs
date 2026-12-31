@@ -24,6 +24,9 @@ use shape::{changed, input_of, new_automation, view};
 /// As for handoffs: enough for one request, and no pile of cards.
 const MAX_WAITING: i64 = 4;
 
+/// Recording a proposal withdraws the one before it, so it takes turns with the person's decisions.
+pub(crate) static DECIDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 pub struct EngineAutomations {
     engine: Arc<AutomationsEngine>,
     chats: Arc<ChatManager>,
@@ -103,7 +106,6 @@ impl EngineAutomations {
             automation_id: nanoid::nanoid!(),
             name: input.name.clone(),
             input: Some(serde_json::to_value(&input).map_err(internal)?),
-            before: None,
             base: None,
         })
     }
@@ -126,7 +128,6 @@ impl EngineAutomations {
             automation_id: id,
             name: automation.name.clone(),
             input: None,
-            before: None,
             base: Some(automation.updated_at),
         };
         if request.action == Action::Change {
@@ -138,7 +139,6 @@ impl EngineAutomations {
                 .check(&input, Some(&before.definition))
                 .map_err(engine_error)?;
             proposal.input = Some(serde_json::to_value(&input).map_err(internal)?);
-            proposal.before = Some(serde_json::to_value(&before).map_err(internal)?);
         } else if already {
             return Err(refuse("It is like this already."));
         }
@@ -162,6 +162,7 @@ impl AssistantAutomations for EngineAutomations {
         request: AutomationRequest,
     ) -> BoxFuture<'_, Result<ProposedAutomation, PortError>> {
         Box::pin(async move {
+            let deciding = DECIDING.lock().await;
             let proposal = match request.action {
                 Action::Create => self.create(&request).await?,
                 _ => self.edit(&request).await?,
@@ -178,6 +179,7 @@ impl AssistantAutomations for EngineAutomations {
             let recorded = recorded.await.map_err(internal)?.ok_or_else(|| {
                 refuse("Four proposals already wait for the user. Wait for a decision first.")
             })?;
+            drop(deciding);
             let body = title(recorded.action, &recorded.name);
             self.chats.announce_decision(
                 &request.chat_id,

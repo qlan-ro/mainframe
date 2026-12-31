@@ -205,8 +205,6 @@ pub struct AutomationRecord {
     pub missed: Option<MissedRun>,
     /// Up to when the person has seen what it did.
     pub news_seen_at: i64,
-    /// The assistant that gets the results, by its `project_bots` id.
-    pub reports_to: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

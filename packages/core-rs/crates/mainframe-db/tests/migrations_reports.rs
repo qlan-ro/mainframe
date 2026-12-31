@@ -68,22 +68,19 @@ fn assistants_get_the_new_text_only_where_nobody_edited_the_old_one() {
     assert_eq!(text("specialist"), OLD_COORDINATOR);
 }
 
+const COORDINATOR_114: &str = "You are this project's coordinator. Answer short questions, and plan and track the work yourself. Don't do longer work here. Anything that takes more than a few minutes becomes a separate session: start it with chat_launch and a full brief, tell the user which session does the work, and end your turn. When its result arrives, check it and report it. Suggest a specialist when a question needs one.";
+const PERSONAL_114: &str = "You are the user's personal assistant. Answer short questions, and help them plan and track their day. Don't do longer work here. Anything that takes more than a few minutes becomes a separate session: start it in the right project with chat_launch and a full brief, tell the user which session does the work, and end your turn. When its result arrives, check it and report it. Ask which project only when that is unclear, and share only what the work needs.";
+
 #[test]
 fn assistants_from_before_automations_learn_to_offer_them() {
     let db = Connection::open_in_memory().unwrap();
     run_migrations(&db, 115).unwrap();
     seed_project(&db);
-    let before = |text: &str| text[..text.rfind("\n\nWhen the user wants").unwrap()].to_owned();
-    let old = before(COORDINATOR_INSTRUCTIONS);
-    let edited = format!("{old} Be brief.");
+    let edited = format!("{COORDINATOR_114} Be brief.");
     for (id, project, text) in [
-        ("default", "p1", &old),
+        ("default", "p1", COORDINATOR_114),
         ("edited", "p1", &edited),
-        (
-            "personal",
-            "mainframe-no-project",
-            &before(PERSONAL_ASSISTANT_INSTRUCTIONS),
-        ),
+        ("personal", "mainframe-no-project", PERSONAL_114),
     ] {
         db.execute(
             "INSERT INTO project_bots (id, project_id, name, coordinator, instructions, removed_at, created_at)

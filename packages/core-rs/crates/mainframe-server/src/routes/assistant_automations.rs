@@ -14,16 +14,14 @@ use mainframe_types::automation::{
     AutomationProposal, AutomationProposalAction as Action, AutomationProposalStatus as Status,
 };
 use serde::Serialize;
-use serde_json::json;
 
 use super::automations::{delete_with_chats, engine, engine_error, unavailable};
 use crate::ctx::AppCtx;
+use crate::orchestration_deps::DECIDING;
 use crate::respond::{ApiError, ok};
 
+const REMOVED: &str = "This project was removed.";
 const CHANGED: &str = "This automation has changed since. Ask for it again.";
-
-/// One decision at a time, so two windows can't both carry a proposal out.
-static DECIDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// The proposal with what its card shows of the automation now.
 #[derive(Serialize)]
@@ -78,11 +76,11 @@ async fn list(State(ctx): State<Arc<AppCtx>>, Path(chat): Path<String>) -> Respo
     let Some(engine) = engine(&ctx) else {
         return unavailable();
     };
-    let found = ctx.core.db.call(move |db| {
-        let conn = db.connection();
-        Ok((store::list(conn, &chat)?, store::quiet_runs(conn, &chat)?))
-    });
-    let (proposals, quiet) = match found.await {
+    let found = ctx
+        .core
+        .db
+        .call(move |db| store::list(db.connection(), &chat));
+    let proposals = match found.await {
         Ok(found) => found,
         Err(error) => return refused(error),
     };
@@ -93,7 +91,7 @@ async fn list(State(ctx): State<Arc<AppCtx>>, Path(chat): Path<String>) -> Respo
             Err(response) => return response,
         }
     }
-    ok(json!({ "proposals": shown, "quietRuns": quiet }))
+    ok(shown)
 }
 
 async fn find(ctx: &AppCtx, chat: &str, id: &str) -> Result<AutomationProposal, Response> {
@@ -128,9 +126,12 @@ async fn settle(
         .core
         .db
         .call(move |db| store::decide(db.connection(), &key, &proposal, status));
-    decided.await.map_err(refused)?;
-    ctx.chat.chat_manager.emit_chat_updated(&chat);
+    let decided = decided.await.map_err(refused)?;
     let proposal = find(ctx, &chat, &id).await?;
+    if !decided {
+        return Err(settled(proposal.status));
+    }
+    ctx.chat.chat_manager.emit_chat_updated(&chat);
     Ok(ok(show(ctx, engine, proposal).await?))
 }
 
@@ -156,7 +157,13 @@ async fn carry_out(
             let assistant = assistant.await.map_err(refused)?;
             let assistant = assistant
                 .ok_or_else(|| conflict("This assistant was replaced. Ask the new one."))?;
-            engine.create_for(id, &assistant, input()?).await
+            let input = input()?;
+            let project = input.project_id.clone().unwrap_or_default();
+            let project = ctx.core.db.call(move |db| db.projects.get(&project)).await;
+            if project.map_err(refused)?.is_none() {
+                return Err(conflict(REMOVED));
+            }
+            engine.create_for(id, &assistant, input).await
         }
         Action::Change => engine.update(id, input()?).await.map(drop),
         Action::TurnOn => engine.set_enabled(id, true).await.map(drop),
@@ -186,7 +193,8 @@ async fn decline(ctx: &AppCtx, chat: String, id: String) -> Result<Response, Res
     let _guard = DECIDING.lock().await;
     let proposal = find(ctx, &chat, &id).await?;
     match proposal.status {
-        Status::Pending | Status::Declined => settle(ctx, engine, chat, id, Status::Declined).await,
+        Status::Pending => settle(ctx, engine, chat, id, Status::Declined).await,
+        Status::Declined => Ok(ok(show(ctx, engine, proposal).await?)),
         status => Err(settled(status)),
     }
 }

@@ -3,7 +3,6 @@
 //! already-validated definition it is handed.
 
 use mainframe_db::sql_types::{FromRow, SqlBool, query_all, query_opt};
-use nanoid::nanoid;
 use rusqlite::{Connection, Row, params};
 
 use crate::domain::{AutomationCreateInput, AutomationScope};
@@ -22,14 +21,15 @@ impl AutomationStore {
         Self { db }
     }
 
-    pub async fn create(
+    #[cfg(test)]
+    pub(crate) async fn create(
         &self,
         input: AutomationCreateInput,
     ) -> Result<AutomationRecord, StoreError> {
-        self.insert(nanoid!(), None, input).await
+        self.insert(nanoid::nanoid!(), None, input).await
     }
 
-    /// `reports_to` is the assistant that gets the results. An `id` that exists already is kept as it is.
+    /// `reports_to` is the assistant that gets the results, by its `project_bots` id. An `id` that exists already is kept as it is.
     pub(crate) async fn insert(
         &self,
         id: String,
@@ -243,7 +243,6 @@ impl FromRow for AutomationRecord {
             updated_at: row.get("updated_at")?,
             missed: missed_run(row, &id)?,
             news_seen_at: row.get("news_seen_at")?,
-            reports_to: row.get("reports_to")?,
             id,
         })
     }
