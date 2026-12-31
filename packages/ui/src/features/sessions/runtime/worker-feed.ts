@@ -3,7 +3,7 @@
  * Its event stream says when something changed; a slow refresh catches what the
  * stream missed. A worker that doesn't answer is asked less and less often.
  */
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { isSideChat, sessionListNeedsReload } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import { openWorkerEvents, type WorkerEvents } from '@/lib/daemon/worker-events';
@@ -37,7 +37,7 @@ export const resetWorkerRetries = () => retries.clear();
 /** Project bots by their chat. A worker too old to have bots has none. */
 async function botsOf(api: WorkerApi, projectIds: string[]): Promise<Record<string, WorkerBot>> {
   const lists = await Promise.all(
-    [...projectIds, MY_WORK].map((id) =>
+    [...projectIds, NO_PROJECT].map((id) =>
       api.directory(id).then(
         ({ bots }) => bots,
         () => [],

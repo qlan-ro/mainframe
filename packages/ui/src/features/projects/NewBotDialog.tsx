@@ -16,12 +16,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { CloudAway } from '../cloud/CloudAway';
 import { useUnsavedForm } from '../shared/use-unsaved-form';
 import { BotAudience } from './BotAudience';
+import { BotScope } from './BotScope';
 import { BotSetup } from './BotSetup';
 import { useOpenSettingsHere } from './open-settings-here';
+import { choiceLabel } from './placement/WorkerSelect';
 import { useNewBot, type NewBot } from './use-new-bot';
 
 function Fields({ bot, openWorkers }: { bot: NewBot; openWorkers: () => void }) {
-  const { text, audience, everyone, busy } = bot;
+  const { text, audience, everyone, runsOn, scope, busy } = bot;
   return (
     <>
       <Label className="grid gap-2">
@@ -50,6 +52,7 @@ function Fields({ bot, openWorkers }: { bot: NewBot; openWorkers: () => void }) 
         />
       </Label>
       {audience && <BotAudience {...audience} openWorkers={openWorkers} disabled={busy} />}
+      {scope && <BotScope {...scope} disabled={busy} worker={choiceLabel(runsOn.choices, runsOn.worker)} />}
       <BotSetup bot={bot} />
     </>
   );

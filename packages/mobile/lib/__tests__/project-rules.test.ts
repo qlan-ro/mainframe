@@ -2,8 +2,9 @@ import { NotSentError, turnContextBytes } from '@qlan-ro/mainframe-client-core';
 import { TURN_CONTEXT_MAX_BYTES } from '@qlan-ro/mainframe-types';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const worker = vi.hoisted(() => ({ link: null as string | null | 'offline' }));
+const worker = vi.hoisted(() => ({ link: null as string | null | 'offline', asker: vi.fn() }));
 vi.mock('../worker-projects', () => ({
+  readChatOn: worker.asker,
   cloudProjectOf: async () => {
     if (worker.link === 'offline') throw new Error('offline');
     return worker.link;
@@ -75,6 +76,15 @@ it.each([{ temporary: true }, { noProject: true }, { automationRunId: 'run' }])(
     expect(cloud.projects).not.toHaveBeenCalled();
   },
 );
+
+it('follows the shared project of the session that asked a bot without a project', async () => {
+  worker.asker.mockResolvedValue({ projectId: 'local', noProject: false });
+  const answer = { ...chat, projectId: 'mainframe-no-project', noProject: true, askedByChatId: 'asker' };
+  expect(await turnContext(server, answer)).toEqual({ projectInstructions: 'Use titles', projectKnowledge: ['Blue'] });
+  expect(worker.asker).toHaveBeenCalledWith(server, 'asker');
+  worker.asker.mockRejectedValue(new Error('offline'));
+  await expect(turnContext(server, answer)).rejects.toThrow(NotSentError);
+});
 
 it.each<[string, () => void, string]>([
   [

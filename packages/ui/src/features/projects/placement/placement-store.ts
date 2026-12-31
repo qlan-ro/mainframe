@@ -20,7 +20,6 @@ export interface RemoteBot {
   workerId: string;
   projectId: string;
   botId: string;
-  personal?: boolean;
   name: string;
 }
 
@@ -58,6 +57,9 @@ function entries<T>(v: unknown, keep: (item: unknown) => item is T): Record<stri
   return Object.fromEntries(Object.entries(v).filter((e): e is [string, T] => keep(e[1])));
 }
 
+/** An older app saved the copy it made of a bot for all projects like this. The bot has no project now. */
+const isCopy = (bot: RemoteBot & { personal?: boolean }) => bot.personal === true;
+
 const botList = (v: unknown): v is RemoteBot[] => Array.isArray(v) && v.every(isRemoteBot);
 
 export function readPlacement(): Placement {
@@ -68,13 +70,14 @@ export function readPlacement(): Placement {
     raw = {};
   }
   const v = isRecord(raw) ? raw : {};
+  const remoteBots = Object.entries(entries(v.remoteBots, botList));
   return {
     defaultWorker: isText(v.defaultWorker) ? v.defaultWorker : undefined,
     assistantWorker: isText(v.assistantWorker) ? v.assistantWorker : undefined,
     coordinators: entries(v.coordinators, isText),
     pins: entries(v.pins, isPlaced),
     opened: entries(v.opened, isPlaced),
-    remoteBots: entries(v.remoteBots, botList),
+    remoteBots: Object.fromEntries(remoteBots.map(([origin, bots]) => [origin, bots.filter((bot) => !isCopy(bot))])),
   };
 }
 

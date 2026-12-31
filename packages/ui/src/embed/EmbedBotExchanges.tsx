@@ -21,7 +21,8 @@ export function EmbedBotExchanges({ controller, children }: { controller: Contro
   const { chatId } = controller.getState();
   const projectId = useChatExtrasSelector((extras) => {
     const chat = extras?.state.chatConfig;
-    return chat && !chat.noProject && !chat.temporary ? chat.projectId : '';
+    if (!chat || chat.temporary) return '';
+    return chat.projectId;
   });
   const home = { workerId: getActiveDaemon().id, projectId, chatId };
   // The page outlives a chat, and bots may have changed on another device since it last read them.

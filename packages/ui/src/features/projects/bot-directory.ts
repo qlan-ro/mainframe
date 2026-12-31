@@ -1,9 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useDirectory, directBot, type Listing } from './bot-listings';
 import type { BotDirectory, NewProjectBot, ProjectBot, ProjectInstructions } from '@qlan-ro/mainframe-types';
 import { projectBots } from '@/lib/api/project-bots';
 import { openSessionById } from '@/lib/session-nav';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { useAdapters } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
 import { useProjectsStore } from '@/store/projects';
@@ -68,6 +70,12 @@ export function useBotDirectory(id?: string) {
   return { ...entry, reload };
 }
 
+/** The active worker's bots without a project. A project worker has none. */
+export function useProjectlessBots(): ProjectBot[] {
+  const { data } = useBotDirectory(isWorkspace(getActiveDaemon().id) ? undefined : NO_PROJECT);
+  return useMemo(() => data?.bots.filter((bot) => !bot.coordinator) ?? [], [data]);
+}
+
 export function useDirectBot(chatId?: string | null) {
   return useDirectory((s) => directBot(s.entries, chatId));
 }
@@ -92,19 +100,14 @@ export async function addSpecialist(port: number, id: string, input: NewProjectB
   if (version !== generation) return;
   const data = useDirectory.getState().entries.get(id)?.data;
   if (data) commitDirectory(id, { ...data, bots: [...data.bots.filter((b) => b.id !== result.id), result] });
-  void refreshBots(port, id, result.personal);
+  void refreshBots(port, id);
   return result;
 }
 
-/** Reads the project's bots again after a change, and every open project's after a change to a personal bot. */
-export function refreshBots(port: number, id: string, personal?: boolean) {
-  const projects = personal ? [...new Set([id, ...useDirectory.getState().entries.keys()])] : [id];
-  return Promise.all(
-    projects.map((project) => {
-      pending.delete(project);
-      return directory(port, project, true).catch(() => undefined);
-    }),
-  );
+/** Reads the project's bots again after a change. */
+export function refreshBots(port: number, id: string) {
+  pending.delete(id);
+  return directory(port, id, true).catch(() => undefined);
 }
 
 /** The bot's conversation on this worker, started when it has none. Undefined once `isCurrent` is false. */

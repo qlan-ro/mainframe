@@ -56,9 +56,10 @@ it('opens Runs on when the default worker is offline, and stays open for the per
   confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p', workerId: 'studio' }, 'sp');
   useWorkerSessions.setState({ workers: { studio: { items: [], projects: [], online: false } } } as never);
   openForm();
-  expect(
-    await screen.findByRole('button', { name: 'Claude Code · Studio (offline) · This project · No skills' }),
-  ).toHaveAttribute('aria-expanded', 'false');
+  expect(await screen.findByRole('button', { name: 'Claude Code · Studio (offline) · No skills' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   await userEvent.type(screen.getByTestId('bot-name'), 'Finch');
   expect(runsOn()).toBeNull();
   await userEvent.click(screen.getByTestId('bot-create'));
@@ -76,5 +77,5 @@ it('stays one line while providers load, and folds again once a missing one turn
   expect(runsOn()).toBeVisible();
   act(() => seedAdapters([provider('codex', 'Codex', true)]));
   expect(runsOn()).toBeNull();
-  expect(screen.getByTestId('bot-setup')).toHaveTextContent('Codex · This Mac · This project · No skills');
+  expect(screen.getByTestId('bot-setup')).toHaveTextContent('Codex · This Mac · No skills');
 });

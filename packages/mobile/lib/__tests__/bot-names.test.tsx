@@ -38,6 +38,16 @@ it('tells the coordinators of two projects apart, and leaves other sessions thei
   expect(getProjectBots).toHaveBeenCalledTimes(2);
 });
 
+it('gives a bot without a project its name, which stands without one', async () => {
+  vi.mocked(getProjectBots).mockResolvedValue({
+    bots: [{ id: 'finch', name: 'Finch', coordinator: false, chatId: 'direct' }],
+  } as never);
+  useChatsStore.setState({ chats: [chat('direct', 'mainframe-no-project', 'Old title')] });
+  const { result } = show();
+  await waitFor(() => expect(result.current).toEqual(['Finch']));
+  expect(getProjectBots).toHaveBeenCalledExactlyOnceWith('mainframe-no-project');
+});
+
 it('asks a project again only when one of its chats is new', async () => {
   const { result } = show();
   await waitFor(() => expect(result.current[1]).toBe('Garden / Coordinator'));

@@ -202,6 +202,8 @@ On desktop a chat with a bot shows questions and answers only (`messages/bot/`).
 - A session the bot starts is a card with its name and state. Files, artifacts, saved drafts, errors and a stopped turn stay in sight.
 - A permission, question or plan is a card at the end of the chat, shown whole. An answered permission leaves one line until the window closes. While the card is out of view, the jump button says “Waiting for you” and leads to it. Its Allow answers stay locked until the chat has shown the end of everything they allow.
 - Find and Activity jumps change the chat to its steps when what they look for only shows there.
+- What the person asks a bot stands in the asking session, under the message it was sent after, also in a session without a project. In Home, a message to a coordinator leaves one line in that place instead.
+- The chat a bot answers in names the session that asked and leads back to it, whichever project that session is in.
 
 The phone keeps the full transcript until its own version is built. In a session that asks a bot, show who answered, with a link to the request. Offer Fork on a coordinator reply. Ask for the session name first and keep a link on the original reply. Mark captured artifacts as private drafts and open them on their own worker.
 

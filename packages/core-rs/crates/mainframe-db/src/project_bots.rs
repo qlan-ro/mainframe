@@ -3,16 +3,15 @@
 
 use std::rc::Rc;
 
-use mainframe_types::project_bots::{
-    BotDelegation, BotDirectory, NewProjectBot, ProjectBot, TurnInstructions,
-};
+use mainframe_types::chat::NO_PROJECT_ID;
+use mainframe_types::project_bots::{BotDelegation, BotDirectory, NewProjectBot, ProjectBot};
 use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{DbError, SettingsRepository};
 
 const SELECT: &str = "SELECT id, name, coordinator, instructions, skills, delegation, adapter_id, \
-     model, chat_id, personal_id, memory, removed_at FROM project_bots";
+     model, chat_id, project_id, memory, removed_at FROM project_bots";
 /// A chat a bot can keep using: stored, not deleted and not archived.
 pub(crate) const LIVE_CHAT: &str = "EXISTS (SELECT 1 FROM chats c WHERE c.id = ?1 AND c.deleted_at IS NULL AND c.status <> 'archived')";
 
@@ -28,7 +27,7 @@ pub enum InstructionsSave {
 
 /// The result of creating a bot whose name may already be in use.
 pub enum BotCreate {
-    Created(ProjectBot),
+    Created(Box<ProjectBot>),
     NameTaken(NameHolder),
 }
 
@@ -37,8 +36,8 @@ pub enum BotCreate {
 pub enum NameHolder {
     /// A bot of the named project.
     Project(String),
-    /// One of the owner's personal specialists.
-    Personal,
+    /// One of the owner's bots without a project.
+    NoProject,
     /// Every project's coordinator.
     Coordinator,
 }
@@ -57,7 +56,7 @@ fn row_to_bot(row: &Row<'_>) -> rusqlite::Result<ProjectBot> {
         model: row.get(7)?,
         chat_id: row.get(8)?,
         shared: false,
-        personal: row.get::<_, Option<String>>(9)?.is_some(),
+        project_id: row.get(9)?,
         memory: row.get(10)?,
         removed_at: row.get(11)?,
     })
@@ -81,9 +80,6 @@ impl ProjectBotsRepository {
     /// nothing else is created.
     pub fn directory(&self, project_id: &str) -> Result<BotDirectory, DbError> {
         self.ensure_coordinator(project_id)?;
-        if project_id != mainframe_types::chat::NO_PROJECT_ID {
-            self.list_personal(project_id)?;
-        }
         let (revision, project_instructions, my_instructions) = self.settings(project_id)?;
         let mut stmt = self.db.prepare(&format!(
             "{SELECT} WHERE project_id = ? ORDER BY coordinator DESC, created_at, rowid"
@@ -116,22 +112,16 @@ impl ProjectBotsRepository {
         Ok(row.unwrap_or_default())
     }
 
-    /// A specialist of this project, or with `personal` one listed in every
-    /// regular project; its row here is returned.
+    /// A specialist of this project, or one without a project under `NO_PROJECT_ID`.
     pub fn create(&self, project_id: &str, bot: &NewProjectBot) -> Result<BotCreate, DbError> {
         let tx = self.db.unchecked_transaction()?;
-        if let Some(holder) = self.name_holder(&bot.name, bot.personal, None)? {
+        if let Some(holder) = self.name_holder(&bot.name, project_id, None)? {
             return Ok(BotCreate::NameTaken(holder));
         }
-        let personal = if bot.personal {
-            Some(self.define_personal(bot)?)
-        } else {
-            None
-        };
         let id = nanoid::nanoid!();
         self.db.execute(
             "INSERT INTO project_bots (id, project_id, name, instructions, skills, delegation, \
-             adapter_id, model, personal_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             adapter_id, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 id,
                 project_id,
@@ -141,13 +131,12 @@ impl ProjectBotsRepository {
                 bot.delegation.as_str(),
                 bot.adapter_id,
                 bot.model,
-                personal,
                 now_iso8601()
             ],
         )?;
         tx.commit()?;
         self.get(project_id, &id)?
-            .map(BotCreate::Created)
+            .map(|bot| BotCreate::Created(Box::new(bot)))
             .ok_or_else(|| DbError::NotFound { entity: "Bot", id })
     }
 
@@ -160,6 +149,24 @@ impl ProjectBotsRepository {
                 row_to_bot,
             )
             .optional()?)
+    }
+
+    /// The specialists a chat of `project_id` can ask: the project's, then the ones without a project.
+    pub fn askable_bots(&self, project_id: &str) -> Result<Vec<ProjectBot>, DbError> {
+        let mut stmt = self.db.prepare(&format!(
+            "{SELECT} WHERE project_id IN (?1, ?2) AND coordinator = 0 AND removed_at IS NULL \
+             ORDER BY project_id <> ?1, created_at, rowid"
+        ))?;
+        let rows = stmt.query_map([project_id, NO_PROJECT_ID], row_to_bot)?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The bot a chat of `project_id` asks: one of the project's, or one without a project.
+    pub fn askable(&self, project_id: &str, bot_id: &str) -> Result<Option<ProjectBot>, DbError> {
+        match self.get(project_id, bot_id)? {
+            Some(bot) => Ok(Some(bot)),
+            None => self.get(NO_PROJECT_ID, bot_id),
+        }
     }
 
     /// Saves both fields when `revision` is the stored one, and bumps it.
@@ -230,51 +237,6 @@ impl ProjectBotsRepository {
             entity: "Bot",
             id: bot_id.to_owned(),
         })
-    }
-
-    /// What a turn of `chat_id` is told, when it is a bot's direct
-    /// conversation, one of its consults, or a chat an older version started
-    /// for a handoff from Home.
-    pub fn turn_instructions(&self, chat_id: &str) -> Result<Option<TurnInstructions>, DbError> {
-        let turn = self
-            .db
-            .query_row(
-                "SELECT b.name, b.instructions, COALESCE(b.coordinator AND b.chat_id = ?1, 0), \
-                 COALESCE(s.project_instructions, ''), COALESCE(s.my_instructions, ''), \
-                 COALESCE(b.chat_id = ?1, 0), b.skills, b.memory, p.cloud_project_id IS NOT NULL \
-                 FROM project_bots b LEFT JOIN project_bot_settings s ON s.project_id = b.project_id \
-                 LEFT JOIN projects p ON p.id = b.project_id \
-                 WHERE b.chat_id = ?1 OR b.id = (SELECT bot_id FROM project_bot_consults \
-                 WHERE chat_id = ?1) OR b.id = (SELECT x.id FROM assistant_handoffs h \
-                 JOIN project_bots x ON x.project_id = h.project_id AND x.coordinator = 1 \
-                 AND x.removed_at IS NULL WHERE h.chat_id = ?1) LIMIT 1",
-                [chat_id],
-                |row| {
-                    let personal: bool = row.get(2)?;
-                    let direct: bool = row.get(5)?;
-                    let skills: String = row.get(6)?;
-                    Ok(TurnInstructions {
-                        bot_name: row.get(0)?,
-                        bot: row.get(1)?,
-                        project: row.get(3)?,
-                        personal: personal.then(|| row.get(4)).transpose()?,
-                        consult: !direct,
-                        knowledge: Vec::new(),
-                        shared: false,
-                        skills: serde_json::from_str(&skills).unwrap_or_default(),
-                        memory: row.get(7)?,
-                        linked: row.get(8)?,
-                    })
-                },
-            )
-            .optional()?;
-        let Some(mut turn) = turn else {
-            return Ok(None);
-        };
-        if turn.personal.is_some() {
-            turn.bot = self.with_remote_specialists(chat_id, turn.bot)?;
-        }
-        Ok(Some(turn))
     }
 }
 

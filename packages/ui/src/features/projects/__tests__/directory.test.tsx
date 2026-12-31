@@ -20,11 +20,11 @@ function delayDirectory() {
 }
 const coordinator: ProjectBot = {
   id: 'coordinator',
+  projectId: 'p',
   chatId: null,
   name: 'Coordinator',
   coordinator: true,
   shared: false,
-  personal: false,
   instructions: '',
   adapterId: null,
   model: null,

@@ -3,11 +3,12 @@
  * Only the question and the project's rules travel; the consult runs there or not at all.
  */
 import { workerInSentence } from '@/lib/daemon/local-target';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ConsultDraft, HomeConsult } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
 import { questionContext } from '../turn-context';
-import { boundProject } from './choose-project';
+import { isLinked } from './choose-project';
 import {
   addConsultLink,
   homeKey,
@@ -52,11 +53,9 @@ async function refusing<T>(request: () => Promise<T>): Promise<T> {
 
 async function remoteHomeFor(api: WorkerApi, home: HomeRef, bot: RemoteBot): Promise<string> {
   const origin = { workerId: home.workerId, projectId: home.projectId };
-  const projects = await api.projects();
-  if (
-    boundProject(bot.workerId, origin) !== bot.projectId ||
-    !projects.some((p) => p.id === bot.projectId && p.available !== false)
-  )
+  const isThere = async () =>
+    bot.projectId === NO_PROJECT || (await api.projects()).some((p) => p.id === bot.projectId && p.available !== false);
+  if (!isLinked(bot, origin) || !(await isThere()))
     throw new ConsultRefused(
       `${bot.name}’s project on ${workerInSentence(api.label)} isn’t linked to this one. Nothing was sent.`,
     );

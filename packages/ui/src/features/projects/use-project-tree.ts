@@ -14,7 +14,8 @@ import type { SessionGroupResult } from '../sessions/view-model/group-sessions';
 import { isSessionUnread } from '../sessions/view-model/session-unread';
 import { useDirectoryEntries } from './bot-directory';
 import { placeIn, placeNew, useSessionPlaces, type Placed } from '@/store/session-places';
-import { isActive, NO_PROJECT, projectTree, type LinkedTreeRow, type PlaceOf, type ProjectGroup } from './project-tree';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { isActive, projectTree, type LinkedTreeRow, type PlaceOf, type ProjectGroup } from './project-tree';
 
 import { matchingWorkers } from '../sessions/filter/sidebar-filters';
 import { useAppliedFilters } from '../sessions/filter/use-applied-filters';

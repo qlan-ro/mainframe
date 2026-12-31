@@ -1,13 +1,13 @@
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import type { Worker } from '../hooks/useWorkers';
 import type { SharedProject } from './shared-bots/directory';
 import type { Conversation, WorkerListing } from './worker-projects';
 
 /** What a conversation is called away from its project's own list. */
-export const placedTitle = ({ kind, title }: Conversation, project: string) =>
-  kind === 'coordinator' || kind === 'bot' ? placedName(title, project) : title;
+export const placedTitle = ({ kind, title, projectId }: Conversation, project: string) =>
+  kind === 'session' || projectId === NO_PROJECT ? title : placedName(title, project);
 
 export type ProjectRow = { worker: Worker; conversation: Conversation };
 export type ProjectGroup = {
@@ -56,7 +56,7 @@ function byKindThenRecency(a: ProjectRow, b: ProjectRow) {
   return KINDS.indexOf(left.kind) - KINDS.indexOf(right.kind);
 }
 
-/** One list by project across workers: the assistant, then what was used last, then sessions in no project. */
+/** One list by project across workers: the assistant and bots without a project, then what was used last, then sessions in no project. */
 export function projectGroups(workers: Worker[], shared: SharedProject[] = []): ProjectGroup[] {
   const keyOf = groupKeys(workers);
   const groups = new Map<string, ProjectGroup>();
@@ -98,9 +98,9 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
     const conversations = Object.values(bots).flat();
     const listed = new Set(conversations.map(({ chatId }) => chatId));
     for (const conversation of [...conversations, ...sessions.filter(({ chatId }) => !listed.has(chatId))]) {
-      const assistant = conversation.projectId === MY_WORK && conversation.kind !== 'session';
+      const personal = conversation.projectId === NO_PROJECT && conversation.kind !== 'session';
       const target =
-        own.get(conversation.projectId) ?? (assistant ? group(PERSONAL, 'Personal') : group(OTHER, 'Other sessions'));
+        own.get(conversation.projectId) ?? (personal ? group(PERSONAL, 'Personal') : group(OTHER, 'Other sessions'));
       target.rows.push({ worker, conversation });
     }
   }
@@ -116,7 +116,7 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
   return ordered;
 }
 
-/** The assistant, then pinned projects in the order of their pins, then the rest, with the hidden ones apart. */
+/** What is personal, then pinned projects in the order of their pins, then the rest, with the hidden ones apart. */
 export function placedGroups(groups: ProjectGroup[]) {
   const rank = ({ key, pinnedAt }: ProjectGroup) => (key === PERSONAL ? 0 : pinnedAt ? 1 : 2);
   const listed = groups.filter(({ hidden }) => !hidden);

@@ -6,7 +6,7 @@ import { activeSessionCustom } from '../../sessions/view-model/chat-to-thread-cu
 import { useThreadItems } from '../../sessions/runtime/use-thread-items';
 import type { Audience } from '../../shared-bots/audience';
 import { useSharedBots } from '../../shared-bots/bots';
-import { useRemoteBots } from '../placement/mac-bots';
+import { useProjectBotsElsewhere } from '../placement/mac-bots';
 import { choiceLabel, useWorkerChoices } from '../placement/WorkerSelect';
 import {
   coordinatorSlot,
@@ -65,7 +65,7 @@ export function useBotRows(projectId: string, directory: BotDirectory, audience?
   const adapters = useAdapters();
   const threads = useThreadItems();
   const shared = useSharedBots(projectId);
-  const remote = useRemoteBots(origin);
+  const remote = useProjectBotsElsewhere(origin);
   const { reads, reload } = useWorkerReads(remote);
   const pinned = usePlacement((p) => !!p.pins[coordinatorSlot(origin)]);
   const runsOn = usePlacement((p) => coordinatorWorker(p, origin));

@@ -1,8 +1,13 @@
 import { useMemo, type ReactNode } from 'react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { coordinatorRole, placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
-import { BotMentionProvider, type BotMention } from '@/features/chat/composer/bot-mentions';
-import { BotExchangesProvider } from '@/features/chat/messages/BotExchanges';
+import {
+  BotMentionProvider,
+  ConsultRefused,
+  useBotMentions,
+  type BotMention,
+} from '@/features/chat/composer/bot-mentions';
+import { BotExchangesProvider, useBotExchanges } from '@/features/chat/messages/BotExchanges';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDirectoryEntries } from '../../projects/bot-directory';
 import { inOrder, useExchangeAnchors, type SentTo } from '../../projects/consults/exchange-anchors';
@@ -26,7 +31,7 @@ function useCoordinators() {
 
 /** Where each message to a coordinator was sent from, as lines in Home's transcript. */
 function useSentLines(conversation: string) {
-  const key = homeKey({ workerId: getActiveDaemon().id, projectId: MY_WORK, chatId: conversation });
+  const key = homeKey({ workerId: getActiveDaemon().id, projectId: NO_PROJECT, chatId: conversation });
   const anchors = useExchangeAnchors((s) => s.bySession[key]);
   return useMemo(() => {
     const sent = Object.entries(anchors ?? {}).flatMap(([id, { to }]) => (to ? [{ id, to }] : []));
@@ -41,10 +46,15 @@ function useSentLines(conversation: string) {
   }, [anchors]);
 }
 
-/** In Home: a message that mentions a project's coordinator goes to that coordinator's own conversation. */
+/** In Home: a message that mentions a project's coordinator goes to that coordinator's own conversation. A bot without a
+ *  project answers here, as it does in any session. */
 export function CoordinatorMentions({ conversation, children }: { conversation: string; children: ReactNode }) {
   const coordinators = useCoordinators();
-  const bots = useMemo<BotMention[]>(
+  const asking = useBotMentions();
+  const answers = useBotExchanges();
+  const sent = useSentLines(conversation);
+  const shown = useMemo(() => ({ ...answers, exchanges: [...answers.exchanges, ...sent.exchanges] }), [answers, sent]);
+  const leads = useMemo<BotMention[]>(
     () =>
       coordinators.map(({ project, bot }) => ({
         id: project.id,
@@ -55,22 +65,29 @@ export function CoordinatorMentions({ conversation, children }: { conversation: 
       })),
     [coordinators],
   );
-  const sending = useSendToCoordinator(conversation, (projectId) => {
+  const isLead = (id: string) => leads.some((lead) => lead.id === id);
+  const toLead = useSendToCoordinator(conversation, (projectId) => {
     const found = coordinators.find(({ project }) => project.id === projectId);
     return found ? placedName(found.bot.name, found.project.name) : 'the coordinator';
   });
-  const sent = useSentLines(conversation);
   return (
     <BotMentionProvider
-      bots={bots}
-      scope={{ workerId: getActiveDaemon().id, projectId: MY_WORK }}
-      {...sending}
+      {...asking}
+      bots={[...(asking?.bots ?? []), ...leads]}
+      scope={{ workerId: getActiveDaemon().id, projectId: NO_PROJECT }}
+      {...toLead}
+      note={(bot) => !isLead(bot.id) && asking?.note?.(bot)}
+      onConsult={async (id, question, ...rest) => {
+        if (isLead(id)) return toLead.onConsult(id, question, ...rest);
+        if (!question.trim()) throw new ConsultRefused('Add a question for the bot.');
+        await asking?.onConsult(id, question, ...rest);
+      }}
       takesContent
       textOptional
-      sending="Sending your message…"
+      sending={asking?.sending ?? 'Sending your message…'}
     >
       <SentNotice last={sent.last} />
-      <BotExchangesProvider value={sent}>{children}</BotExchangesProvider>
+      <BotExchangesProvider value={shown}>{children}</BotExchangesProvider>
     </BotMentionProvider>
   );
 }

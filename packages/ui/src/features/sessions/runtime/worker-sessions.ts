@@ -6,7 +6,7 @@
  */
 import { create } from 'zustand';
 import type { Project, ProjectBot } from '@qlan-ro/mainframe-types';
-import { NO_PROJECT } from '../../projects/no-project';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { SessionRef } from '../navigation-turn';
 import { checkInternet } from '@/lib/internet';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';

@@ -2,7 +2,8 @@ import { expect, it, vi } from 'vitest';
 import type { Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custom';
 import { arrangeSessions } from '../../sessions/view-model/group-sessions';
-import { NO_PROJECT, projectTree, type LinkedTreeRow, type TreeInput } from '../project-tree';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { projectTree, type LinkedTreeRow, type TreeInput } from '../project-tree';
 
 const NOW = Date.parse('2026-12-22T12:00:00Z');
 const waiting = { displayStatus: 'waiting', hasPending: true };

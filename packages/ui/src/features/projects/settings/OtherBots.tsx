@@ -14,7 +14,7 @@ const aboutText = (row: BotRow) => row.about || (row.state === 'loading' ? row.b
 
 /** Who can use the bot and where it runs. */
 export function BotPlace({ row }: { row: BotRow }) {
-  const audience = row.shared ? row.audience : row.everywhere ? 'In all projects' : undefined;
+  const audience = row.shared ? row.audience : undefined;
   const worker = row.worker === 'This Mac' && !row.shared ? undefined : row.worker;
   if (!audience && !worker && !STATE[row.state]) return null;
   const place = !audience && worker && worker !== 'This Mac' ? 'On ' + worker : worker;

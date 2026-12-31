@@ -103,26 +103,6 @@ async fn a_removed_bots_chats_stay_readable_and_take_no_more_messages() {
 }
 
 #[tokio::test]
-async fn removing_a_personal_specialist_takes_it_out_of_every_project() {
-    let bots = Bots::start("bot-remove-personal").await;
-    let other = create_project(&bots.client.ctx, "bot-remove-personal-other").await;
-    let body =
-        json!({ "name": "Finch", "instructions": "", "adapterId": "claude", "personal": true });
-    let create = format!("POST {}", bots.base);
-    let finch = bots.client.data(&create, &body).await;
-    let list = |id: &str| format!("GET /api/projects/{id}/bots");
-    bots.client.data(&list(&other.id), "").await;
-    let route = format!("DELETE {}/{}", bots.base, finch["id"].as_str().unwrap());
-    bots.client.data(&route, "").await;
-    let later = create_project(&bots.client.ctx, "bot-remove-personal-later").await;
-    for project in [&bots.project, &other.id, &later.id] {
-        let listed = bots.client.data(&list(project), "").await;
-        assert_eq!(listed["bots"].as_array().unwrap().len(), 1, "{listed}");
-    }
-    bots.client.data(&create, &body).await;
-}
-
-#[tokio::test]
 async fn a_coordinator_is_replaced_and_never_removed() {
     let bots = Bots::start("bot-remove-coordinator").await;
     let coordinator = bots.coordinator().await;

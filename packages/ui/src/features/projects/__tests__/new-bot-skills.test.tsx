@@ -50,13 +50,13 @@ it('picks real provider skills, marks one the provider dropped, and retries with
   expect(skills).not.toHaveBeenCalled();
   await user.type(screen.getByTestId('bot-name'), 'Finch');
   await user.type(screen.getByTestId('bot-instructions'), 'Review designs.');
-  await user.click(screen.getByRole('button', { name: 'Claude Code · This Mac · This project · No skills' }));
+  await user.click(screen.getByRole('button', { name: 'Claude Code · This Mac · No skills' }));
   for (const name of ['design-review', 'a11y-check']) {
     await user.click(screen.getByTestId('bot-skills-add'));
     await user.click(await screen.findByTestId(`bot-skills-option-${name}`));
   }
   expect(skills).toHaveBeenCalledWith(41000, 'p', 'claude');
-  await user.click(screen.getByRole('button', { name: 'Claude Code · This Mac · This project · 2 skills' }));
+  await user.click(screen.getByRole('button', { name: 'Claude Code · This Mac · 2 skills' }));
   expect(screen.queryByTestId('bot-skills')).toBeNull();
 
   await user.click(screen.getByTestId('bot-create'));

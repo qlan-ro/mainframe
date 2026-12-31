@@ -11,14 +11,17 @@ import { memoryKey } from '../../PrivateMemory';
 import { getTurnContext } from '../../turn-context';
 import { HandoffProposals } from '../../consults/HandoffProposals';
 import { useConsultLinks } from '../consult-links';
-import { linkedPersonalBots } from '../personal-bots';
-import { addRemoteBot, originKey, usePlacement } from '../placement-store';
+import { readProjectless, useProjectless } from '../projectless-bots';
+import { addRemoteBot, originKey, readPlacement, usePlacement } from '../placement-store';
 import { approveRemoteHandoff, declineRemoteHandoff, isRemoteProposal, type RemoteProposal } from '../remote-handoff';
 
 vi.mock('@/lib/host', () => ({
   getHost: () => ({
     daemons: {
-      list: async () => [{ id: 'studio', kind: 'remote', label: 'Studio', host: 'studio.example' }],
+      list: async () => [
+        { id: 'studio', kind: 'remote', label: 'Studio', host: 'studio.example' },
+        { id: 'laptop', kind: 'remote', label: 'Laptop', host: 'laptop.example' },
+      ],
       getToken: async () => 'studio-token',
     },
   }),
@@ -47,6 +50,7 @@ const studio = {
     { id: 'coordinator', name: 'Coordinator', coordinator: true, shared: false },
     { id: 'finch', name: 'Finch', coordinator: false, shared: false },
   ],
+  projectless: [] as object[],
   runs: new Map<string, { homeChatId: string }>(),
   dropAnswer: false,
   asked: [] as Record<string, unknown>[],
@@ -77,6 +81,7 @@ function onMac(path: string, body: Record<string, string & boolean>): Response {
 function onStudio(path: string, body: Record<string, string>): Response {
   if (path === '/api/projects') return reply([{ id: 'sp', name: 'Storefront', available: true }]);
   if (path === '/api/projects/sp/bots') return reply({ bots: studio.bots });
+  if (path === '/api/projects/mainframe-no-project/bots') return reply({ bots: studio.projectless });
   if (path.endsWith('/coordinator/conversation')) return reply({ id: studio.home });
   if (path.endsWith('/consults'))
     return reply([...studio.runs.keys()].map((requestId) => ({ botId: 'finch', requestId, chatId: 'run-1' })));
@@ -94,14 +99,21 @@ beforeEach(async () => {
   useConsultLinks.setState({ byHome: {} });
   useWorkerSessions.setState({ workers: {} });
   Object.assign(mac, { row: proposal(), calls: [], dropReport: false });
-  Object.assign(studio, { online: true, home: 'home-there', runs: new Map(), dropAnswer: false, asked: [] });
+  Object.assign(studio, {
+    online: true,
+    home: 'home-there',
+    projectless: [],
+    runs: new Map(),
+    dropAnswer: false,
+    asked: [],
+  });
   setActiveDaemon(MAC);
   confirmWorkerBinding(BINDING, 'sp');
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    const { origin, pathname } = new URL(url);
+    const { origin, hostname, pathname } = new URL(url);
     const body = init.body ? JSON.parse(init.body as string) : {};
     if (origin === 'http://mac') return onMac(pathname, body);
-    if (!studio.online) throw new TypeError('Failed to fetch');
+    if (hostname === 'laptop.example' || !studio.online) throw new TypeError('Failed to fetch');
     return onStudio(pathname, body);
   });
   renderHook(() => useRemoteDaemons());
@@ -213,26 +225,44 @@ it('declines an approved question only when its worker never got it', async () =
   expect(await declineRemoteHandoff(HOME, row())).toMatchObject({ status: 'declined', chatId: null });
 });
 
-it('tells a coordinator whom it can propose elsewhere, once each linked worker answered', async () => {
+/** What the turn of the project's coordinator on This Mac says about bots elsewhere. */
+function coordinatorTurn(chatId = 'home-here') {
   const bots = [{ id: 'coordinator', name: 'Coordinator', coordinator: true, chatId: 'home-here' }];
   useDirectory.setState({ entries: new Map([['p', { data: { bots } as never, loading: false }]]) });
-  addRemoteBot(HOME, { workerId: 'studio', projectId: 'sp', botId: 'finch', name: 'Finch' });
-  addRemoteBot(HOME, { workerId: 'unpaired', projectId: 'x', botId: 'gone', name: 'Gone' });
-  const context = (id: string) => getTurnContext(id, { id, projectId: 'p', noProject: false, temporary: false });
-  expect(await context('home-here')).toBeUndefined();
+  return getTurnContext(chatId, { id: chatId, projectId: 'p', noProject: false, temporary: false });
+}
+const finch = { workerId: 'studio', projectId: 'sp', botId: 'finch', name: 'Finch' };
+const linter = { workerId: 'studio', projectId: 'mainframe-no-project', botId: 'lint', name: 'Linter' };
+const onStudioNow = [finch, linter].map((bot) => ({ ...bot, workerName: 'Studio' }));
 
-  const lint = { id: 'lint', name: 'Linter', coordinator: false, shared: false, personal: true };
-  studio.bots.push(lint);
-  await linkedPersonalBots(HOME, 'studio');
-  studio.bots.pop();
-  const there = { workerId: 'studio', workerName: 'Studio', projectId: 'sp' };
-  expect(await context('home-here')).toEqual({
-    remoteSpecialists: [
-      { ...there, botId: 'finch', name: 'Finch' },
-      { ...there, botId: 'lint', name: 'Linter' },
-    ],
-  });
-  expect(await context('another-chat')).toBeUndefined();
+it('tells a coordinator whom it can propose elsewhere while another paired worker is unreachable', async () => {
+  // What an older app saved of a bot for all projects, whose copy in the project is gone since.
+  const copy = { ...finch, botId: 'lint-copy', name: 'Linter', personal: true };
+  localStorage.setItem('mf:bot-placement', JSON.stringify({ remoteBots: { [originKey(HOME)]: [copy] } }));
+  usePlacement.setState(readPlacement(), true);
+  addRemoteBot(HOME, finch);
+  addRemoteBot(HOME, { workerId: 'unpaired', projectId: 'x', botId: 'gone', name: 'Gone' });
+  useProjectless.setState({}, true);
+  studio.projectless = [{ id: 'lint', name: 'Linter', coordinator: false, shared: false }];
+  await Promise.all(['studio', 'laptop'].map(readProjectless));
+  expect(await coordinatorTurn()).toEqual({ remoteSpecialists: onStudioNow });
+  expect(await coordinatorTurn('another-chat')).toBeUndefined();
   setActiveDaemon({ ...MAC, id: 'workspace:w1', kind: 'remote', label: 'Team server', token: 't' });
-  expect(await context('home-here')).toBeUndefined();
+  expect(await coordinatorTurn()).toBeUndefined();
+});
+
+it('still names the bots of a worker that is offline after a restart', async () => {
+  usePlacement.setState(readPlacement(), true);
+  addRemoteBot(HOME, finch);
+  studio.projectless = [{ id: 'lint', name: 'Linter', coordinator: false, shared: false }];
+  await readProjectless('studio');
+  studio.online = false;
+  vi.resetModules();
+  const [restarted, daemons] = await Promise.all([
+    import('../mac-bots'),
+    import('@/features/daemon/use-daemon-registry'),
+  ]);
+  await daemons.reloadRemoteDaemons();
+  await (await import('../projectless-bots')).readProjectless('studio');
+  expect(restarted.knownRemoteBots(HOME)).toEqual([finch, linter]);
 });

@@ -14,7 +14,7 @@ const START = [
   '/api/bots',
   '/api/tags',
   '/api/computer',
-  '/api/my-work',
+  '/api/projects/mainframe-no-project/bots',
 ];
 const SWITCH = (c) => [
   `/api/chats/${c}`,

@@ -1,6 +1,6 @@
 //! `HandoffProposals` over the project bot store: only a project's current
-//! Home proposes, only to a private specialist here or on another of the
-//! person's workers, only while the project's delegation asks first, and only
+//! Home proposes, only to a private specialist of the project or without one,
+//! here or on another of the person's workers, only while the project's delegation asks first, and only
 //! a record is made. The member decides in Home.
 
 use std::sync::Arc;
@@ -65,7 +65,6 @@ fn pick(
     name: &str,
     worker: Option<&str>,
 ) -> Result<Target, String> {
-    let here: Vec<ProjectBot> = here.into_iter().filter(|b| !b.coordinator).collect();
     let is = |id: &str, own: &str| id == name || own.eq_ignore_ascii_case(name);
     if worker.is_none()
         && let Some(bot) = here.iter().find(|b| is(&b.id, &b.name))
@@ -120,7 +119,7 @@ fn record(bots: &ProjectBotsRepository, request: &HandoffRequest) -> Result<Outc
         ));
     };
     let target = match pick(
-        bots.directory(&project)?.bots,
+        bots.askable_bots(&project)?,
         bots.remote_specialists(home)?,
         &request.specialist,
         request.worker.as_deref(),

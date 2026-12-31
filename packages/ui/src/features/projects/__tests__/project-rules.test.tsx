@@ -1,6 +1,6 @@
 /** What a bot's turn reads of a shared project, on each kind of worker, and what a question to a bot takes along. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // First, so the modules below load with the mocks it sets.
 import { app, bot, directory, fake } from './home-harness';
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
@@ -70,6 +70,41 @@ it('follows the shared project a server’s copy was chosen for, and says when i
   expect(await getTurnContext('a', copy)).toEqual({ ...shared, globalMemory: 'Metric' });
   transport.mockRejectedValue(new Error('offline'));
   await expect(getTurnContext('a', copy)).rejects.toThrow('Couldn’t load the project instructions');
+});
+
+describe('a message in the answer of a bot without a project', () => {
+  const loose = { projectId: 'mainframe-no-project', noProject: true };
+  const answer = { ...chat, ...loose, askedByChatId: 'asker' };
+  const asker = (reply: () => Response) => vi.stubGlobal('fetch', async () => reply());
+  const found = (session: object) => () => Response.json({ success: true, data: { id: 'asker', ...session } });
+  beforeEach(() => {
+    share('local');
+    start(MAC);
+    localStorage.setItem('mf:local-knowledge:' + JSON.stringify([jamesMember.id, 'local', 'p']), '["Mine"]');
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('follows the shared project of the session that asked, with this person’s notes', async () => {
+    asker(found({ projectId: 'p', noProject: false }));
+    expect(await getTurnContext('a', answer)).toEqual({
+      ...shared,
+      projectKnowledge: ['Blue', 'Mine'],
+      globalMemory: 'Metric',
+    });
+  });
+
+  it.each([
+    ['has no project either', found(loose)],
+    ['is deleted', () => Response.json({ success: false, error: 'Chat not found' }, { status: 404 })],
+  ])('follows no project when that session %s', async (_, reply) => {
+    asker(reply);
+    expect(await getTurnContext('a', answer)).toEqual({ globalMemory: 'Metric' });
+  });
+
+  it('is held back when that session can’t be read', async () => {
+    asker(() => Response.json({ success: false, error: 'Busy' }, { status: 500 }));
+    await expect(getTurnContext('a', answer)).rejects.toThrow('Couldn’t read the session that asked');
+  });
 });
 
 it('takes a project’s rules and notes along with a question, and never a memory', async () => {

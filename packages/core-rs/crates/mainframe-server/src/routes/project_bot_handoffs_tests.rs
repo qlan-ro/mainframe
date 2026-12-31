@@ -22,7 +22,7 @@ impl Bots {
 
     /// `bot`'s conversation in a running turn, and its credential. Made in
     /// the store, so no in-memory chat masks the running state.
-    async fn working(&self, bot: &str) -> (String, String) {
+    pub(super) async fn working(&self, bot: &str) -> (String, String) {
         let (bot, project) = (bot.to_owned(), self.project.clone());
         let chat = self.client.ctx.core.db.call(move |db| {
             let chat = db.chats.create(&NewChat {
@@ -56,13 +56,13 @@ impl Bots {
         response.json::<Value>().await.unwrap()["result"].take()
     }
 
-    async fn propose(&self, token: &str, specialist: &str, question: &str) -> Value {
+    pub(super) async fn propose(&self, token: &str, specialist: &str, question: &str) -> Value {
         let args = json!({ "specialist": specialist, "question": question });
         let params = json!({ "name": "handoff_propose", "arguments": args });
         self.mcp(token, "tools/call", params).await
     }
 
-    async fn decide(&self, home: &str, id: &str, decision: &str) -> (StatusCode, Value) {
+    pub(super) async fn decide(&self, home: &str, id: &str, decision: &str) -> (StatusCode, Value) {
         let route = format!("POST {}/handoffs/{id}/{decision}", self.base);
         self.client
             .send(&route, json!({ "homeChatId": home }))
@@ -80,7 +80,7 @@ impl Bots {
         approved.await.unwrap();
     }
 
-    async fn handoffs(&self, home: &str) -> Value {
+    pub(super) async fn handoffs(&self, home: &str) -> Value {
         let route = format!("GET {}/handoffs?homeChatId={home}", self.base);
         self.client.data(&route, "").await
     }

@@ -4,6 +4,7 @@
  */
 import { Harness } from '../../chat/composer/__tests__/composer-field-harness';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeEach, expect, vi } from 'vitest';
 import type { AssistantRuntime } from '@assistant-ui/react';
 import type { BotDirectory } from '@qlan-ro/mainframe-types';
@@ -101,13 +102,15 @@ beforeEach(() => {
   start();
 });
 
-export async function openHome() {
+export async function openHome(around: (home: ReactNode) => ReactNode = (home) => home) {
   render(
     <DaemonPortProvider port={31415}>
-      <CoordinatorMentions conversation="home">
-        <BotExchangeSlots>{null}</BotExchangeSlots>
-        <Harness onRuntime={(value) => (runtime = value)} />
-      </CoordinatorMentions>
+      {around(
+        <CoordinatorMentions conversation="home">
+          <BotExchangeSlots>{null}</BotExchangeSlots>
+          <Harness onRuntime={(value) => (runtime = value)} />
+        </CoordinatorMentions>,
+      )}
     </DaemonPortProvider>,
   );
   const field = await findField();

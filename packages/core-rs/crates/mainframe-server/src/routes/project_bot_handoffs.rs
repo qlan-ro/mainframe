@@ -17,7 +17,7 @@ use serde::Deserialize;
 mod remote;
 
 use super::{
-    ConsultBody, Home, check_message_id, check_project, require_bot, start_consult, wrong_home,
+    ConsultBody, Home, check_message_id, check_project, require_askable, start_consult, wrong_home,
 };
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
@@ -62,7 +62,7 @@ async fn list(
     let rows = ctx
         .core
         .db
-        .call(move |db| db.project_bots.handoffs(&project, &home.home_chat_id))
+        .call(move |db| db.project_bots.handoffs(&home.home_chat_id))
         .await?;
     Ok(ok(rows))
 }
@@ -75,10 +75,10 @@ async fn proposal(
     home: &str,
 ) -> Result<HandoffProposal, ApiError> {
     require_home(ctx, project, home).await?;
-    let (project, id) = (project.to_owned(), id.to_owned());
+    let id = id.to_owned();
     ctx.core
         .db
-        .call(move |db| db.project_bots.handoff(&project, &id))
+        .call(move |db| db.project_bots.handoff(&id))
         .await?
         .filter(|p| p.home_chat_id == home)
         .ok_or_else(|| ApiError::NotFound("Handoff not found".into()))
@@ -164,7 +164,7 @@ async fn approve(
         return Ok(ok(found));
     }
     if found.elsewhere.is_none() {
-        require_bot(&ctx, &project, &found.bot_id).await?;
+        require_askable(&ctx, &project, &found.bot_id).await?;
     }
     refuse_manual(&ctx, &project, &found).await?;
     if found.elsewhere.is_some() {

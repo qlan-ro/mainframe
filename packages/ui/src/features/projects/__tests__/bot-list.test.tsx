@@ -19,13 +19,18 @@ afterEach(() => {
   useProjectsStore.setState({ projects: [] });
 });
 
-it('sets shared bots apart and says what they are for on focus', async () => {
-  list.mockResolvedValue({
-    bots: [
+it('sets bots without a project and shared bots apart and says what they are for on focus', async () => {
+  const lists: Record<string, object[]> = {
+    p: [
       { id: 'home', name: 'Coordinator', coordinator: true },
-      { id: 'notes', name: 'Release notes', personal: true },
+      { id: 'notes', name: 'Release notes' },
     ],
-  });
+    'mainframe-no-project': [
+      { id: 'assistant', name: 'Personal assistant', coordinator: true },
+      { id: 'finch', name: 'Finch' },
+    ],
+  };
+  list.mockImplementation(async (_port, id: string) => ({ bots: lists[id] }));
   useProjectsStore.setState({ projects: [{ id: 'p', name: 'atlas-web' }] as never });
   render(
     <DaemonPortProvider port={42231}>
@@ -36,9 +41,9 @@ it('sets shared bots apart and says what they are for on focus', async () => {
       </TooltipProvider>
     </DaemonPortProvider>,
   );
-  expect(await screen.findByTestId('project-bot-p-notes')).toHaveTextContent('Release notesIn all projects');
+  await screen.findByTestId('project-bot-mainframe-no-project-finch');
   expect(screen.getByTestId('project-bots')).toHaveTextContent(
-    /^Your bots.*Coordinator.*Release notes.*Shared bots.*Support triage.*New bot….*Bot settings$/,
+    /^Your bots.*Coordinator.*Release notes.*No project.*Finch.*Shared bots.*Support triage.*New bot….*Bot settings$/,
   );
 
   fireEvent.focus(screen.getByTestId('shared-bot-open-triage'));
