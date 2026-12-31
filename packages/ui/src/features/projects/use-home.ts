@@ -50,6 +50,6 @@ export function useHome() {
   const openFromSharedWorker = useOpenFromSharedWorker();
   return {
     open: () => (shared ? openFromSharedWorker() : openHere()),
-    selected: !elsewhere && !!active && !!data?.bots.some((bot) => bot.chatId === active),
+    selected: !elsewhere && !!active && !!data?.bots.some((bot) => bot.coordinator && bot.chatId === active),
   };
 }

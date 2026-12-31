@@ -35,7 +35,6 @@ it('creates a bot without a project when asked to, and adds it to no project', a
   );
   await screen.findByText('No bots');
   fireEvent.change(screen.getByTestId('bot-name'), { target: { value: 'Finch' } });
-  fireEvent.click(screen.getByTestId('bot-setup'));
   expect(screen.getByRole('radio', { name: 'This project' })).toBeChecked();
   fireEvent.click(screen.getByRole('radio', { name: 'No project' }));
   fireEvent.click(screen.getByTestId('bot-create'));

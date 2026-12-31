@@ -74,7 +74,7 @@ It always works in its own private folder, also when a project's chat asks. It n
 - the project's instructions and knowledge
 - the project's name and the folder the asking chat works in
 
-The bot can open files there by their full path, and asks before it changes one. The answer appears in the chat that asked. A question still goes out when the asking chat's folder is gone.
+The bot can open files there by their full path. It asks before it changes one, and Claude also asks before it reads outside the bot's folder. The answer appears in the chat that asked. A question still goes out when the asking chat's folder is gone.
 
 The routes are the ones above, with `mainframe-no-project` as the project. `homeChatId` in a consult can be a chat of any project, and the request then goes to that project's path. On a project worker these routes return 404, because other people use that worker.
 

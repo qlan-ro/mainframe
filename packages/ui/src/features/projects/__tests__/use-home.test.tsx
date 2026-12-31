@@ -74,14 +74,16 @@ it('opens the personal assistant, and the same one again', async () => {
 });
 
 it.each([
-  ['chat-other', false],
+  ['chat-finch', false],
   ['chat-assistant', true],
 ])('with %s open, is selected: %s', async (open, selected) => {
-  projectBots.list.mockResolvedValue(directory('chat-assistant'));
+  const finch = { ...coordinator, id: 'finch', name: 'Finch', coordinator: false, chatId: 'chat-finch' };
+  projectBots.list.mockResolvedValue({ bots: [...directory('chat-assistant').bots, finch] });
   aui.remoteId = open;
   const { result } = renderHook(useHome);
   await waitFor(() => expect(projectBots.list).toHaveBeenCalledWith(31415, MY_WORK));
-  await waitFor(() => expect(result.current.selected).toBe(selected));
+  await act(async () => {});
+  expect(result.current.selected).toBe(selected);
 });
 
 it('goes to the person’s own worker from a shared one, asking the shared one for nothing', async () => {
