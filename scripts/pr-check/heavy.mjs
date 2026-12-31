@@ -69,6 +69,11 @@ export async function run(command, lock, { env = {}, stdio = ['inherit', 'inheri
     env: { ...LIMITS, MAINFRAME_DATA_DIR: dataDir, ...process.env, MAINFRAME_HEAVY: '1', ...env },
     stdio: lock.fd === undefined ? stdio : [...stdio, lock.fd],
   });
+  // A tool that kills this whole process group can't reach the job. This one sees its input close, and ends it.
+  const guard = spawn('sh', ['-c', 'read _; kill -KILL "-$1"', 'sh', String(child.pid)], {
+    detached: true,
+    stdio: ['pipe', 'ignore', 'ignore'],
+  });
   const end = (signal) => {
     try {
       process.kill(-child.pid, signal);
@@ -85,6 +90,9 @@ export async function run(command, lock, { env = {}, stdio = ['inherit', 'inheri
     const [code] = await once(child, 'close');
     return late ? TOO_LONG : (code ?? 1);
   } finally {
+    guard.kill('SIGKILL');
+    // A process that was starting while the signal went out has missed it.
+    if (stopped || late) end('SIGKILL');
     clearTimeout(timer);
     for (const signal of SIGNALS) process.off(signal, forward);
     rmSync(dataDir, { recursive: true, force: true });

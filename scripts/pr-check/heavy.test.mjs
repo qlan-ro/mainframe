@@ -15,12 +15,15 @@ function locked(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const env = { ...process.env, MAINFRAME_HEAVY_LOCK: join(dir, 'lock') };
   delete env.MAINFRAME_HEAVY;
-  const heavy = (...command) => {
-    const child = spawn(process.execPath, [script, ...command], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const start = (detached, command) => {
+    const child = spawn(process.execPath, [script, ...command], { env, detached, stdio: ['ignore', 'pipe', 'pipe'] });
     const output = { text: '' };
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => (output.text += chunk));
     return { child, output, closed: once(child, 'close') };
   };
+  const heavy = (...command) => start(false, command);
+  /** In a process group of its own, as an agent's shell runs it. */
+  heavy.apart = (...command) => start(true, command);
   return { dir, env, heavy };
 }
 
@@ -53,10 +56,22 @@ test('a process left behind keeps the lock under the name of its job', async (t)
 
 test('stopping a job ends what it started and frees the lock', async (t) => {
   const { heavy } = locked(t);
-  const first = heavy('sh', '-c', 'echo started; sleep 60; true');
-  await once(first.child.stdout, 'data');
+  const first = heavy('sh', '-c', "sh -c 'echo $$; exec sleep 60'; true");
+  const [pid] = await once(first.child.stdout, 'data');
   first.child.kill('SIGTERM');
   await first.closed;
+  assert.equal(await gone(Number(pid)), true);
+  const second = heavy('echo', 'free');
+  await second.closed;
+  assert.equal(second.output.text, 'free\n');
+});
+
+test('a tool that kills the whole command leaves no job behind', async (t) => {
+  const { heavy } = locked(t);
+  const first = heavy.apart('sh', '-c', "sh -c 'echo $$; exec sleep 60'; true");
+  const [pid] = await once(first.child.stdout, 'data');
+  process.kill(-first.child.pid, 'SIGKILL');
+  assert.equal(await gone(Number(pid)), true);
   const second = heavy('echo', 'free');
   await second.closed;
   assert.equal(second.output.text, 'free\n');
