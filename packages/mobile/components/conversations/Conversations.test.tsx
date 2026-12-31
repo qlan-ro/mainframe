@@ -15,7 +15,7 @@ it('lists every worker without switching and opens only the selected one', async
   await screen.findByText('Garden north');
   fireEvent.click(await screen.findByText('Garden south'));
   view.rerender(<ProjectScreen />);
-  const row = await screen.findByRole('button', { name: /Garden south, Atlas/ });
+  const row = await screen.findByRole('button', { name: /Garden south, Coordinator/ });
   expect(screen.queryByText('No thread')).toBeNull();
   expect(useServersStore.getState().activeId).toBe('north');
   fireEvent.click(row);
@@ -24,7 +24,7 @@ it('lists every worker without switching and opens only the selected one', async
   expect(screen.queryByText('Transcript home')).toBeNull();
   await waitFor(() => expect(useServersStore.getState().activeId).toBe('south'));
   await status('south', 'connected');
-  expect(await screen.findByRole('heading', { name: 'Garden south / Atlas' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Garden south / Coordinator' })).toBeVisible();
   expect(screen.getByText('Transcript home')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Session menu' }));
   expect(screen.getByText('Find in chat')).toBeVisible();
@@ -64,7 +64,7 @@ it('refuses to open a replacement thread when the directory changes', async () =
   const view = render(<ProjectsScreen />);
   fireEvent.click(await screen.findByText('Garden north'));
   view.rerender(<ProjectScreen />);
-  const row = await screen.findByRole('button', { name: /Garden north, Atlas/ });
+  const row = await screen.findByRole('button', { name: /Garden north, Coordinator/ });
   world.home = 'replacement';
   fireEvent.click(row);
   view.rerender(<ConversationScreen />);
@@ -152,7 +152,7 @@ it.each([
     expectResult: async () => {
       await waitFor(() => expect(useServersStore.getState().activeId).toBe('south'));
       await status('south', 'connected');
-      expect(await screen.findByRole('heading', { name: 'Garden south / Atlas' })).toBeVisible();
+      expect(await screen.findByRole('heading', { name: 'Garden south / Coordinator' })).toBeVisible();
       expect(screen.getByText('Transcript home')).toBeVisible();
     },
   },
@@ -170,7 +170,7 @@ it.each([
   const view = render(<ProjectsScreen />);
   fireEvent.click(await screen.findByText('Garden south'));
   view.rerender(<ProjectScreen />);
-  const row = await screen.findByRole('button', { name: /Garden south, Atlas/ });
+  const row = await screen.findByRole('button', { name: /Garden south, Coordinator/ });
   world.offline = 'south';
   fireEvent.click(row);
   view.rerender(<ConversationScreen />);

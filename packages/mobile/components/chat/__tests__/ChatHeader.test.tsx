@@ -71,11 +71,11 @@ it.each([
 });
 
 it('names the coordinator a task belongs to with its project', () => {
-  const lead = { id: 'lead', title: 'Atlas', projectId: 'p1' } as Chat;
+  const lead = { id: 'lead', title: 'Coordinator', projectId: 'p1' } as Chat;
   const task = { ...chat, parentChatId: 'lead', delegation: { taskId: 't1' } } as unknown as Chat;
   useChatsStore.setState({ chats: [lead, task] });
   useProjectsStore.setState({ projects: [{ id: 'p1', name: 'Northwind' } as Project] });
-  useBots.setState({ bots: new Map([['lead', { name: 'Atlas', coordinator: true }]]) });
+  useBots.setState({ bots: new Map([['lead', { name: 'Coordinator', coordinator: true }]]) });
   render(<ChatHeader chat={task} isWorking={false} openedTask />);
-  expect(screen.getByTestId('chat-header-parent')).toHaveTextContent('in Northwind / Atlas');
+  expect(screen.getByTestId('chat-header-parent')).toHaveTextContent('in Northwind / Coordinator');
 });

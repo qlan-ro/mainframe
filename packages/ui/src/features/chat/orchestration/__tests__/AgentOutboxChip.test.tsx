@@ -55,10 +55,12 @@ it.each([
 
 it('names a coordinator that wrote with its project', () => {
   useProjectsStore.setState({ projects: [{ id: 'p', name: 'Northwind' } as Project] });
-  const bots = [{ id: 'b', name: 'Atlas', coordinator: true, chatId: 'boss' }];
+  const bots = [{ id: 'b', name: 'Coordinator', coordinator: true, chatId: 'boss' }];
   useDirectory.setState({ entries: new Map([['p', { loading: false, data: { bots } as never }]]) });
-  show([MESSAGE], [entry('boss', {}, 'Atlas')]);
-  expect(screen.getByTestId('chat-composer-agent-outbox-chip')).toHaveTextContent('from "Northwind / Atlas" after');
+  show([MESSAGE], [entry('boss', {}, 'Coordinator')]);
+  expect(screen.getByTestId('chat-composer-agent-outbox-chip')).toHaveTextContent(
+    'from "Northwind / Coordinator" after',
+  );
   useDirectory.setState({ entries: new Map() });
 });
 

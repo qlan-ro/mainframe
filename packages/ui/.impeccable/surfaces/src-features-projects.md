@@ -19,9 +19,9 @@ related_targets:
 
 Home and every project's page are built alike: the Overview on the left and the chat with its coordinator on the right, with a divider to share the width. Text that wasn't sent is still there after a visit elsewhere. Where both don't fit, only the chat shows. The Overview's button at the left of its header slides it over the chat, and Escape, a press outside or sending a message sends it away.
 
-Every bot's header starts with where it belongs and its name, such as “Northwind / Atlas”, or “Home / Personal assistant” on Home. The first part switches the conversation. The coordinator's name opens a menu with its model, permissions, memory and Find in chat. Another bot's name opens the same menu, with Settings in place of memory. The workspace opens to the right of the page.
+Every bot's header starts with where it belongs and its name, such as “Northwind / Coordinator”, or “Home / Personal assistant” on Home. The first part switches the conversation. The coordinator's name opens a menu with its model, permissions, memory and Find in chat. Another bot's name opens the same menu, with Settings in place of memory. The workspace opens to the right of the page.
 
-Two projects can each have an Atlas. Outside a list that stands under the project's name, a bot is always written with its project, on the desktop and on the phone.
+Most projects have a bot called Coordinator. Outside a list that stands under the project's name, a bot is always written with its project, on the desktop and on the phone.
 
 ## Home
 

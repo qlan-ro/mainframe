@@ -189,7 +189,10 @@ async fn a_bot_asks_for_itself_and_its_grant_reaches_no_other_chat() {
     world.delegate(direct.clone(), world.chat.clone()).await;
 
     assert!(agent.sends(&direct, "GET").await);
-    assert!(!agent.sends(&world.atlas.1, "GET").await, "the coordinator");
+    assert!(
+        !agent.sends(&world.coordinator.1, "GET").await,
+        "the coordinator"
+    );
     assert!(!agent.sends(&world.chat, "GET").await, "a delegated child");
     agent.asks(&world.chat, "GET").await;
     assert!(agent.approve().await.delegated);

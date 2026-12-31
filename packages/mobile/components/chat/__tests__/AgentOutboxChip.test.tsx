@@ -37,10 +37,10 @@ it('shows the held message, then drops the chip when the daemon delivers it and 
 it('names a bot that wrote with its project', () => {
   const chats = useChatsStore.getState().chats.map((chat) => ({ ...chat, projectId: 'p' }));
   useChatsStore.setState({ chats });
-  useBots.setState({ bots: new Map([['task', { name: 'Atlas', coordinator: true }]]) });
+  useBots.setState({ bots: new Map([['task', { name: 'Coordinator', coordinator: true }]]) });
   useProjectsStore.setState({ projects: [{ id: 'p', name: 'Northwind' } as Project] });
   render(<AgentOutboxChip chatId="parent" />);
-  expect(screen.getByText('1 message from "Northwind / Atlas" after this turn')).toBeTruthy();
+  expect(screen.getByText('1 message from "Northwind / Coordinator" after this turn')).toBeTruthy();
   useBots.setState({ bots: new Map() });
 });
 

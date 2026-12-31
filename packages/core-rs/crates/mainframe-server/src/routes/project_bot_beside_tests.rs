@@ -124,12 +124,13 @@ async fn what_a_bot_asks_waits_in_the_session_that_asked_it() {
     let (_, asked) = bots
         .consult(&finch, &bots.home().await, "r2", "And now?")
         .await;
-    let of_atlas = asked["data"]["chatId"].as_str().unwrap();
+    let of_coordinator = asked["data"]["chatId"].as_str().unwrap();
     let db = &ctx.core.db;
-    let push = crate::orchestration_deps::push::delegated_permission_push(db, of_atlas, "asks");
+    let push =
+        crate::orchestration_deps::push::delegated_permission_push(db, of_coordinator, "asks");
     assert_eq!(
         push.await.unwrap().body,
-        r#""Finch consult" (asked in "mf-route-project-bots-ask-back / Atlas") asks"#
+        r#""Finch consult" (asked in "mf-route-project-bots-ask-back / Coordinator") asks"#
     );
 
     let answer = serde_json::from_value(json!({

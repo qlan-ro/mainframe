@@ -11,8 +11,8 @@ impl Server {
         let (project, chat) = (self.project.clone(), self.chat.clone());
         let bound = self.ctx.core.db.call(move |db| {
             let bots = &db.project_bots;
-            let atlas = bots.directory(&project)?.bots.remove(0);
-            bots.bind_conversation(&atlas.id, &chat)
+            let coordinator = bots.directory(&project)?.bots.remove(0);
+            bots.bind_conversation(&coordinator.id, &chat)
         });
         bound.await.unwrap()
     }

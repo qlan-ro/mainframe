@@ -115,7 +115,7 @@ impl ProjectBotsRepository {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// The bot whose own conversation `chat_id` is, with its project: `northwind / Atlas`.
+    /// The bot whose own conversation `chat_id` is, with its project: `northwind / Coordinator`.
     /// Home is no project, so its assistant has only its own name.
     pub fn placed_name(&self, chat_id: &str) -> Result<Option<String>, DbError> {
         let name = self.connection().query_row(

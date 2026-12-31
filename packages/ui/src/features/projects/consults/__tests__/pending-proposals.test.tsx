@@ -20,7 +20,7 @@ const worker = (custom: object = {}, over: object = {}) => ({
     { id: chat, title: 'Plan', custom: { projectId: 'p', updatedAt: 1, ...custom } },
     { id: `${chat}-bot`, title: 'Copy', custom: { projectId: 'p', updatedAt: 1 } },
   ],
-  bots: { [chat]: { name: 'Atlas', coordinator: true }, [`${chat}-bot`]: { name: 'Finch', coordinator: false } },
+  bots: { [chat]: { name: 'Coordinator', coordinator: true }, [`${chat}-bot`]: { name: 'Finch', coordinator: false } },
   projects: [{ id: 'p', name: 'Garden' }],
   online: true,
   ...over,
@@ -37,7 +37,13 @@ it('lists what coordinators proposed on every worker that answers, until it is d
   const { result } = renderHook(() => usePendingProposals());
   await waitFor(() => expect(result.current).toHaveLength(1));
   const home = { workerId: 'studio', projectId: 'p', chatId: chat };
-  expect(result.current[0]).toMatchObject({ home, coordinator: 'Atlas', project: 'Garden', elsewhere: true, row });
+  expect(result.current[0]).toMatchObject({
+    home,
+    coordinator: 'Coordinator',
+    project: 'Garden',
+    elsewhere: true,
+    row,
+  });
   expect(fake.handoffs.mock.calls).toEqual([['studio', 'p', chat]]);
   act(() => putDecision(home, { ...row, status: 'declined' } as never));
   expect(result.current).toEqual([]);

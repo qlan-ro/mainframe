@@ -143,7 +143,7 @@ it.each([
 });
 
 it.each([
-  ['a coordinator', 'p', 'Atlas', 'Northwind / Atlas'],
+  ['a coordinator', 'p', 'Coordinator', 'Northwind / Coordinator'],
   ['a specialist', 'p', 'Finch', 'Northwind / Finch'],
   ['the personal assistant', 'no-project', 'Personal assistant', 'Personal assistant'],
 ])('names %s with its project, if it has one', (_, projectId, name, title) => {

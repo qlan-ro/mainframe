@@ -165,7 +165,7 @@ export const MV_PROJECT_GROUPS: ProjectGroup[] = [
     usedAt: 0,
     hasOlder: false,
     rows: [
-      { worker: studio, conversation: galleryBot('coordinator', 'Atlas') },
+      { worker: studio, conversation: galleryBot('coordinator', 'Coordinator') },
       { worker: laptop, conversation: galleryBot('bot', 'Iris') },
       { worker: studio, conversation: gallerySession('Review the release notes', 1, 'needs-you') },
       { worker: studio, conversation: gallerySession('Fix flaky retry test in daemon client', 4, 'running') },

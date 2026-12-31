@@ -97,10 +97,10 @@ it('opens the session picker immediately during startup without asking twice at 
 
 it('writes a coordinator with its project, as the phone does', async () => {
   useProjectsStore.setState({ projects: [{ id: 'proj-1', name: 'northwind' } as Project] });
-  const bots = [{ id: 'b', name: 'Atlas', coordinator: true, chatId: 'c1' }];
+  const bots = [{ id: 'b', name: 'Coordinator', coordinator: true, chatId: 'c1' }];
   useDirectory.setState({ entries: new Map([['proj-1', { loading: false, data: { bots } as never }]]) });
   resolveTranscripts.mockResolvedValue([resolved('c1')]);
   const { result } = renderSource();
-  await waitFor(() => expect(result.current.items[0]?.label).toBe('northwind Atlas'));
+  await waitFor(() => expect(result.current.items[0]?.label).toBe('northwind Coordinator'));
   useDirectory.setState({ entries: new Map() });
 });

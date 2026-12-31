@@ -64,7 +64,7 @@ beforeEach(() => {
   vi.spyOn(daemonWs, 'connected', 'get').mockImplementation(() => socket.up);
   resetBotDirectories();
   const bots = [
-    { id: 'atlas', name: 'Atlas', chatId: 'home', coordinator: true },
+    { id: 'coordinator', name: 'Coordinator', chatId: 'home', coordinator: true },
     { id: 'finch', name: 'Finch', chatId: null, coordinator: false },
   ];
   api.list.mockResolvedValue({ bots } as unknown as BotDirectory);
@@ -93,11 +93,11 @@ function show(chatId: string, chat: object = {}) {
 it('answers the coordinator’s proposal and shows what the bot said after the last message', async () => {
   api.decideHandoff.mockResolvedValue({ ...proposal, status: 'approved', chatId: 'c1', messageId: 'a1' });
   show('home');
-  expect(await screen.findByText('Atlas proposes asking Finch')).toBeVisible();
+  expect(await screen.findByText('Coordinator proposes asking Finch')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Approve once' }));
   expect(await screen.findByText('Answer in c1')).toBeVisible();
   expect(api.decideHandoff).toHaveBeenCalledWith(31415, 'p', 'h1', 'approve', { homeChatId: 'home', messageId: 'a1' });
-  expect(screen.queryByText('Atlas proposes asking Finch')).toBeNull();
+  expect(screen.queryByText('Coordinator proposes asking Finch')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open Finch’s session' }));
   expect(open).toHaveBeenCalledWith('c1', 'consult');
 });
@@ -140,7 +140,7 @@ it.each([
 
 it('replaces a proposal another device approved with the bot’s answer', async () => {
   show('home');
-  expect(await screen.findByText('Atlas proposes asking Finch')).toBeVisible();
+  expect(await screen.findByText('Coordinator proposes asking Finch')).toBeVisible();
   api.handoffs.mockResolvedValue([{ ...proposal, status: 'approved', chatId: 'c1' }]);
   api.consults.mockResolvedValue([{ botId: 'finch', name: 'Finch', chatId: 'c1', question: 'Which date?' }]);
   act(() => {
@@ -148,7 +148,7 @@ it('replaces a proposal another device approved with the bot’s answer', async 
     updated({ id: 'home' });
   });
   expect(await screen.findByText('Answer in c1')).toBeVisible();
-  await waitFor(() => expect(screen.queryByText('Atlas proposes asking Finch')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Coordinator proposes asking Finch')).toBeNull());
 });
 
 it('asks nothing in a session without a project', () => {

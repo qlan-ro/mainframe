@@ -79,17 +79,17 @@ async fn one_save_reaches_the_bots_next_turn_and_a_stale_one_changes_nothing() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_bots_memory_never_reaches_another_bots_turn() {
     let bots = Bots::start("bot-memory").await;
-    let (finch, atlas) = (bots.finch().await, bots.coordinator().await);
+    let (finch, coordinator) = (bots.finch().await, bots.coordinator().await);
     let body = json!({ "name": "Wren", "instructions": "Write copy.", "adapterId": "claude" });
     let wren = bots.client.data(&format!("POST {}", bots.base), body).await;
     let wren = wren["id"].as_str().unwrap().to_owned();
-    let home = bots.open(&atlas).await;
-    let coordinator = bots.directory().await["bots"][0]["instructions"].clone();
-    let coordinator = coordinator.as_str().unwrap();
+    let home = bots.open(&coordinator).await;
+    let given = bots.directory().await["bots"][0]["instructions"].clone();
+    let given = given.as_str().unwrap();
     for (bot, name, instructions, memory) in [
         (&finch, "Finch", "Review designs.", "Finch-secret"),
         (&wren, "Wren", "Write copy.", "Wren-secret"),
-        (&atlas, "Atlas", coordinator, "Atlas-secret"),
+        (&coordinator, "Coordinator", given, "Coordinator-secret"),
     ] {
         let [read, next] = ["", memory].map(|memory| named(name, edit(instructions, &[], memory)));
         let (status, error) = bots.save(bot, read, next).await;
@@ -103,10 +103,10 @@ async fn a_bots_memory_never_reaches_another_bots_turn() {
     for (sent, own) in [
         (direct, "Wren"),
         (consult[0].clone(), "Finch"),
-        (bots.say(&home, "Plan").await, "Atlas"),
+        (bots.say(&home, "Plan").await, "Coordinator"),
         (bots.say(&ordinary, "Build").await, "none"),
     ] {
-        for bot in ["Finch", "Wren", "Atlas"] {
+        for bot in ["Finch", "Wren", "Coordinator"] {
             let carried = sent.contains(&format!("{bot}-secret"));
             assert_eq!(carried, bot == own, "{bot} in {own}: {sent}");
         }
@@ -116,12 +116,12 @@ async fn a_bots_memory_never_reaches_another_bots_turn() {
 #[tokio::test]
 async fn the_coordinator_takes_its_instructions_from_the_project_and_its_name_from_a_replacement() {
     let bots = Bots::start("bot-edit-coordinator").await;
-    let atlas = bots.coordinator().await;
+    let coordinator = bots.coordinator().await;
     let read = bots.directory().await["bots"][0]["instructions"].clone();
-    let read = named("Atlas", edit(read.as_str().unwrap(), &[], ""));
+    let read = named("Coordinator", edit(read.as_str().unwrap(), &[], ""));
     for (next, message) in [
         (
-            named("Atlas", edit("Do as I say.", &[], "")),
+            named("Coordinator", edit("Do as I say.", &[], "")),
             "The coordinator follows the project instructions. Edit those instead.",
         ),
         (
@@ -129,7 +129,7 @@ async fn the_coordinator_takes_its_instructions_from_the_project_and_its_name_fr
             "Replace the coordinator to give it another name.",
         ),
     ] {
-        let (status, error) = bots.save(&atlas, read.clone(), next).await;
+        let (status, error) = bots.save(&coordinator, read.clone(), next).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(error["error"], message);
     }

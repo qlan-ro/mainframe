@@ -24,11 +24,11 @@ vi.mock('../composer/useConfigSetters', () => ({ useConfigSetters: () => ({}) })
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 vi.mock('../ImageLightbox', () => ({ ImageLightbox: () => null }));
 
-const chat = { id: 'c1', projectId: 'p1', adapterId: 'claude', status: 'active', title: 'Atlas' } as Chat;
+const chat = { id: 'c1', projectId: 'p1', adapterId: 'claude', status: 'active', title: 'Coordinator' } as Chat;
 
 function BotChat({ readOnly = false }) {
   return (
-    <ChatBot.Provider value="Atlas">
+    <ChatBot.Provider value="Coordinator">
       <ChatHeader chat={chat} isWorking={false} readOnly={readOnly} onSearch={() => undefined} />
       {!readOnly && <Composer shared chatId="c1" draftKey="w:c1" onSend={() => undefined} />}
     </ChatBot.Provider>
@@ -47,15 +47,17 @@ it.each<[string, ReturnType<typeof BotChat>]>([
   useProjectsStore.setState({ projects: [{ id: 'p1', name: 'Northwind' } as Project] });
   render(chat);
   const project = from === 'Sessions' ? 'Northwind' : 'Garden';
-  expect(screen.getByRole('button', { name: `${project} / Atlas, menu` })).toHaveTextContent(`${project}/Atlas`);
+  expect(screen.getByRole('button', { name: `${project} / Coordinator, menu` })).toHaveTextContent(
+    `${project}/Coordinator`,
+  );
   useProjectsStore.setState({ projects: [] });
 });
 
 it('keeps a bot’s model and permissions behind its name, and out of its message box', () => {
   render(<BotChat />);
-  expect(screen.getByPlaceholderText('Message Atlas')).toBeVisible();
+  expect(screen.getByPlaceholderText('Message Coordinator')).toBeVisible();
   expect(screen.queryByTestId('composer-chip-model')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Atlas, menu' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Coordinator, menu' }));
   expect(screen.getByTestId('menu-row-Find in chat')).toBeVisible();
   fireEvent.click(screen.getByTestId('menu-row-Permissions'));
   expect(screen.getByText('Permission mode')).toBeVisible();
@@ -63,7 +65,7 @@ it('keeps a bot’s model and permissions behind its name, and out of its messag
 
 it('offers no settings in a bot’s chat that takes no message', () => {
   render(<BotChat readOnly />);
-  fireEvent.click(screen.getByRole('button', { name: 'Atlas, menu' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Coordinator, menu' }));
   expect(screen.getByTestId('menu-row-Find in chat')).toBeVisible();
   expect(screen.queryByTestId(/^menu-row-(Model|Permissions)/)).toBeNull();
 });

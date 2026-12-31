@@ -203,7 +203,7 @@ fn a_v51_database_upgrades_with_its_data_and_matches_a_fresh_one() {
         .iter()
         .map(|b| (b.name.as_str(), b.coordinator))
         .collect();
-    assert_eq!(names, vec![("Atlas", true)]);
+    assert_eq!(names, vec![("Coordinator", true)]);
 }
 
 #[test]

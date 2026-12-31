@@ -188,7 +188,7 @@ it('stays closed while the name is being edited, and leaves Tab to the input', a
 
 it('names the coordinator that started a session with its project', async () => {
   useProjectsStore.setState({ projects: [{ id: 'proj-a', name: 'Northwind' } as Project] });
-  const bots = [{ id: 'b', name: 'Atlas', coordinator: true, chatId: 'alpha' }];
+  const bots = [{ id: 'b', name: 'Coordinator', coordinator: true, chatId: 'alpha' }];
   useDirectory.setState({ entries: new Map([['proj-a', { loading: false, data: { bots } as never }]]) });
   const started = rowItem('beta', { createdByChatId: 'alpha' });
   const items = [parent, started];
@@ -203,6 +203,8 @@ it('names the coordinator that started a session with its project', async () => 
   render(<Sidebar />, { wrapper: SessionRowProviders });
   await screen.findByText('beta');
   await userEvent.tab();
-  expect(await screen.findByTestId('sessions-meta-card-started-by')).toHaveTextContent('Started byNorthwind / Atlas');
+  expect(await screen.findByTestId('sessions-meta-card-started-by')).toHaveTextContent(
+    'Started byNorthwind / Coordinator',
+  );
   useDirectory.setState({ entries: new Map() });
 });

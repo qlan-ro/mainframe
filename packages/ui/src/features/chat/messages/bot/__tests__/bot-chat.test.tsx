@@ -19,7 +19,7 @@ let roots = 0;
 function show(messages: ThreadMessage[], isRunning = false) {
   render(
     <TooltipProvider>
-      <BotLookProvider chatId="c" name="Atlas">
+      <BotLookProvider chatId="c" name="Coordinator">
         <StepsBar />
         <TurnFixture rootId={`bot-${++roots}`} messages={messages} isRunning={isRunning} scroll={plainList()} />
       </BotLookProvider>
@@ -85,7 +85,7 @@ it('says on the phone how a started session stands, after the turn that started 
   render(
     <DelegatedGateSessions.Provider value={{ chatId: 'c', items: [child as never] }}>
       <TooltipProvider>
-        <BotLookProvider chatId="c" name="Atlas">
+        <BotLookProvider chatId="c" name="Coordinator">
           <TurnFixture
             rootId="bot-phone"
             messages={[asked, assistant([launch, text('Started.')], 'a', { stamps: ended })]}
@@ -127,7 +127,7 @@ it('keeps a finished answer in sight when a notification wakes the bot, and name
   });
   const view = (messages: ThreadMessage[]) => (
     <TooltipProvider>
-      <BotLookProvider chatId="c" name="Atlas">
+      <BotLookProvider chatId="c" name="Coordinator">
         <TurnFixture rootId={rootId} messages={messages} isRunning extras={extras} scroll={plainList()} />
       </BotLookProvider>
     </TooltipProvider>
@@ -187,7 +187,7 @@ it('says that a request waits while its card is out of view, and goes to it', as
   );
   const onPin = vi.fn();
   render(
-    <BotLookProvider chatId="c" name="Atlas">
+    <BotLookProvider chatId="c" name="Coordinator">
       <div data-mf-chat-thread>
         <GateSlot inChat>
           <button>Allow once</button>

@@ -90,6 +90,7 @@ const FoundRow = memo(function FoundRow({
   const t = usePalette();
   const state = session.archived ? undefined : rowState(session, t);
   const number = query.replace(/^#/, '');
+  const place = session.project ?? 'No project';
   return (
     <Pressable
       testID={`session-found-${session.id}`}
@@ -108,9 +109,9 @@ const FoundRow = memo(function FoundRow({
               {state.word}
             </Text>
           ) : null}
-          {state ? ' · ' : ''}
-          <Marked text={session.project ?? 'No project'} query={query} />
-          {session.where ? ' · ' : ''}
+          {state && place ? ' · ' : ''}
+          <Marked text={place} query={query} />
+          {session.where && (state || place) ? ' · ' : ''}
           {session.where ? <Marked text={session.where} query={number} /> : null}
         </FadingName>
       </View>

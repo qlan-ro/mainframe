@@ -56,7 +56,7 @@ async fn claude_has_these_tools_at_once_and_looks_for_the_others() {
     }
 }
 
-/// Many projects have an Atlas, and the panel is read outside the app.
+/// Many projects have a Coordinator, and the panel is read outside the app.
 #[tokio::test]
 async fn the_panel_names_a_bots_chat_with_its_project() {
     let c = Computer::start().await;

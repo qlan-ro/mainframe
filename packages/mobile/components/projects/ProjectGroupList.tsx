@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
 import { Pressable } from 'react-native';
+import { coordinatorRole } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import { formatRelativeTime } from '@qlan-ro/mainframe-client-core/sessions/view-model/relative-time';
 import { stateWord } from '../../lib/session-list';
 import { openScreen } from '../../lib/open-screen';
@@ -30,7 +31,7 @@ function detailOf({ worker, conversation }: ProjectRow, now: number) {
   const working = worker.state === 'connected' && conversation.status === 'running' && 'Working';
   if (conversation.kind !== 'session') {
     const idle = worker.state === 'connected' && conversation.status === 'idle' && 'Idle';
-    const role = conversation.kind === 'coordinator' && 'Coordinator';
+    const role = conversation.kind === 'coordinator' && coordinatorRole(conversation.title);
     return [role, working || idle, conversation.shared && 'Shared'].filter(Boolean).join(' · ');
   }
   return working || (warningOf({ worker, conversation }) ? '' : formatRelativeTime(conversation.updatedAt, now));
@@ -45,8 +46,8 @@ interface ConversationRowProps {
 }
 
 function rowDetail(row: ProjectRow, { group, summary, level }: Omit<ConversationRowProps, 'row'>, now: number) {
-  const { kind } = row.conversation;
-  if (summary) return kind === 'coordinator' ? 'Coordinator' : kind === 'bot' ? 'Bot' : group.name;
+  const { kind, title } = row.conversation;
+  if (summary) return kind === 'coordinator' ? coordinatorRole(title) : kind === 'bot' ? 'Bot' : group.name;
   const detail = detailOf(row, now);
   return level === 'project' && detail === 'Idle' ? '' : detail;
 }

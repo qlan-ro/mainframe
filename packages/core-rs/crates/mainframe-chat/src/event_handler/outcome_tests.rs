@@ -81,8 +81,8 @@ async fn an_unseen_end_is_told_in_one_sentence() {
     }
 }
 
-/// The chat's own database, where it is the conversation of northwind's Atlas.
-fn as_atlas() -> mainframe_db::actor::SqliteActor<mainframe_db::DatabaseManager> {
+/// The chat's own database, where it is the conversation of northwind's coordinator.
+fn as_coordinator() -> mainframe_db::actor::SqliteActor<mainframe_db::DatabaseManager> {
     let open = || {
         let db = mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:"))?;
         db.connection().execute_batch(
@@ -91,7 +91,7 @@ fn as_atlas() -> mainframe_db::actor::SqliteActor<mainframe_db::DatabaseManager>
              INSERT INTO chats (id, project_id, adapter_id, status, created_at, updated_at)
              VALUES ('c1', 'p1', 'claude', 'active', '', '');
              INSERT INTO project_bots (id, project_id, name, coordinator, chat_id, created_at)
-             VALUES ('b1', 'p1', 'Atlas', 1, 'c1', '')",
+             VALUES ('b1', 'p1', 'Coordinator', 1, 'c1', '')",
         )?;
         Ok(db)
     };
@@ -107,7 +107,7 @@ async fn check(case: Case) {
     *h.deps.adapters.short.answer.lock_recover() = case.written.map(str::to_owned);
     if case.bot {
         *h.deps.store.bot.lock_recover() = Some(Ok(TurnInstructions::default()));
-        assert!(h.deps.store.idle_db.set(as_atlas()).is_ok());
+        assert!(h.deps.store.idle_db.set(as_coordinator()).is_ok());
     }
     if case.off {
         use mainframe_types::settings_kv::SettingsKv as _;
@@ -155,7 +155,7 @@ async fn check(case: Case) {
         .map(|p| (p.title, p.body))
         .collect();
     let called = if case.bot {
-        "northwind / Atlas"
+        "northwind / Coordinator"
     } else {
         "Trim the bundle"
     };

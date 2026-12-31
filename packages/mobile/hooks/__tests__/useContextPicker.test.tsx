@@ -177,13 +177,15 @@ describe('chat mentions', () => {
   });
 
   it('names a bot with its project, finds it by either and mentions it by both', async () => {
-    useBots.setState({ bots: new Map([['a', { name: 'Atlas', coordinator: true }]]) });
+    useBots.setState({ bots: new Map([['a', { name: 'Coordinator', coordinator: true }]]) });
     useProjectsStore.setState({ projects: [{ id: 'p1', name: 'Northwind' } as Project] });
     vi.mocked(resolveSessionTranscripts).mockResolvedValue([{ chatId: 'a', state: 'resolved', path: '/t/a.jsonl' }]);
     const { result } = setup('ask @north');
-    await waitFor(() => expect(result.current.items).toMatchObject([{ type: 'chat', title: 'Northwind / Atlas' }]));
+    await waitFor(() =>
+      expect(result.current.items).toMatchObject([{ type: 'chat', title: 'Northwind / Coordinator' }]),
+    );
     const draft = result.current.selectItem(result.current.items[0]!);
-    expect(result.current.expandSessionReferences(draft.trim())).toContain('ask @session[Northwind Atlas]');
+    expect(result.current.expandSessionReferences(draft.trim())).toContain('ask @session[Northwind Coordinator]');
     useBots.setState({ bots: new Map() });
     useProjectsStore.setState({ projects: [] });
   });

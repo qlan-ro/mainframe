@@ -11,13 +11,13 @@ import { useProjectsStore } from '../../store/projects';
 import { useServersStore } from '../../store/servers';
 import { RETRY_MS, useBots, useChatName, useLoadBots } from '../bot-names';
 
-const chat = (id: string, projectId: string, title = 'Atlas') => ({ id, projectId, title }) as Chat;
+const chat = (id: string, projectId: string, title = 'Coordinator') => ({ id, projectId, title }) as Chat;
 const NAMES: Record<string, string> = { p: 'Northwind', q: 'Garden' };
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getProjectBots).mockImplementation(
-    async (id) => ({ bots: [{ id, name: 'Atlas', coordinator: true, chatId: `lead-${id}` }] }) as never,
+    async (id) => ({ bots: [{ id, name: 'Coordinator', coordinator: true, chatId: `lead-${id}` }] }) as never,
   );
   useBots.setState({ bots: new Map() });
   useProjectsStore.setState({ projects: Object.entries(NAMES).map(([id, name]) => ({ id, name }) as Project) });
@@ -34,13 +34,13 @@ const show = () =>
 
 it('tells the coordinators of two projects apart, and leaves other sessions their titles', async () => {
   const { result } = show();
-  await waitFor(() => expect(result.current).toEqual(['Northwind / Atlas', 'Garden / Atlas', 'Plan']));
+  await waitFor(() => expect(result.current).toEqual(['Northwind / Coordinator', 'Garden / Coordinator', 'Plan']));
   expect(getProjectBots).toHaveBeenCalledTimes(2);
 });
 
 it('asks a project again only when one of its chats is new', async () => {
   const { result } = show();
-  await waitFor(() => expect(result.current[1]).toBe('Garden / Atlas'));
+  await waitFor(() => expect(result.current[1]).toBe('Garden / Coordinator'));
   const { chats } = useChatsStore.getState();
   act(() => useChatsStore.setState({ chats: chats.map((c) => ({ ...c, displayStatus: 'working' as const })) }));
   expect(getProjectBots).toHaveBeenCalledTimes(2);
@@ -51,18 +51,18 @@ it('asks a project again only when one of its chats is new', async () => {
 
 it('keeps the titles when the worker doesn’t answer, and drops the names of the last worker', async () => {
   const { result } = show();
-  await waitFor(() => expect(result.current[0]).toBe('Northwind / Atlas'));
+  await waitFor(() => expect(result.current[0]).toBe('Northwind / Coordinator'));
   vi.mocked(getProjectBots).mockRejectedValue(new Error('Not found'));
   await act(async () => useServersStore.setState({ activeId: 'v', status: { v: 'connected' } } as never));
   await waitFor(() => expect(getProjectBots).toHaveBeenCalledTimes(4));
-  expect(result.current).toEqual(['Atlas', 'Atlas', 'Plan']);
+  expect(result.current).toEqual(['Coordinator', 'Coordinator', 'Plan']);
 });
 
 it('keeps the names while the same worker is away', async () => {
   const { result } = show();
-  await waitFor(() => expect(result.current[1]).toBe('Garden / Atlas'));
+  await waitFor(() => expect(result.current[1]).toBe('Garden / Coordinator'));
   await act(async () => useServersStore.setState({ status: { w: 'disconnected' } } as never));
-  expect(result.current).toEqual(['Northwind / Atlas', 'Garden / Atlas', 'Plan']);
+  expect(result.current).toEqual(['Northwind / Coordinator', 'Garden / Coordinator', 'Plan']);
 });
 
 it.each([
@@ -79,7 +79,7 @@ it.each([
     expect(getProjectBots).toHaveBeenCalledTimes(2);
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(getProjectBots).toHaveBeenCalledTimes(reads);
-    expect(result.current[0]).toBe(reads === 4 ? 'Northwind / Atlas' : 'Atlas');
+    expect(result.current[0]).toBe(reads === 4 ? 'Northwind / Coordinator' : 'Coordinator');
   } finally {
     vi.useRealTimers();
   }

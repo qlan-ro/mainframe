@@ -13,7 +13,7 @@ import { formatRelativeTime } from '@qlan-ro/mainframe-client-core/sessions/view
 import { sessionStatus } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-status';
 import { listedThreadItemsToSessionItems } from '@qlan-ro/mainframe-client-core/sessions/view-model/task-chats';
 import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
-import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
+import { coordinatorRole, placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import type { Bots } from './bot-names';
 import type { SessionRowVM } from '../components/SessionRow';
 import { isNew } from '../store/read-marks';
@@ -98,7 +98,8 @@ export function sessionRow(
   return {
     id,
     title: bot ? placedName(bot.name, underProject ? undefined : place) : (title ?? 'Untitled session'),
-    project: bot && place ? (bot.coordinator ? 'Coordinator' : 'Bot') : custom.noProject ? 'No project' : project,
+    project:
+      bot && place ? (bot.coordinator ? coordinatorRole(bot.name) : 'Bot') : custom.noProject ? 'No project' : project,
     pinned: custom.pinned,
     failed: status === 'idle' && (limit ? !limit.byItself : 'unseenFailure' in custom && custom.unseenFailure === true),
     failureReason: custom.failureReason,

@@ -37,13 +37,14 @@ it('joins one project across workers: coordinator, bots, then sessions by recenc
   await screen.findByRole('button', { name: /Plan from north/ });
   await screen.findByRole('button', { name: /Plan from south/ });
   expect(rowsIn('project-group-name:garden').map((label) => label?.split(',')[1]?.trim())).toEqual([
-    'Atlas',
-    'Atlas',
+    'Coordinator',
+    'Coordinator',
     'Iris',
     'Iris',
     'Plan from south',
     'Plan from north',
   ]);
+  expect(rowsIn('project-group-name:garden')[0]).toBe('Garden, Coordinator, north, Idle');
 
   fireEvent.click(screen.getByRole('button', { name: /Plan from south/ }));
   view.rerender(<ConversationScreen />);
@@ -122,19 +123,20 @@ it('says which bot waits: a request in its chat, or a proposal its coordinator m
   const view = render(<ProjectsScreen />);
   expect(await screen.findByRole('button', { name: 'Garden north / Iris, Bot' })).toBeVisible();
   expect(screen.getByTestId('group-header')).toBeVisible();
-  expect(screen.queryByRole('button', { name: /Atlas/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Coordinator/ })).toBeNull();
   view.unmount();
   world.homeWaits = true;
   render(<ProjectsScreen />);
-  expect(await screen.findByRole('button', { name: 'Garden north / Atlas, Coordinator' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Garden north / Coordinator' })).toBeVisible();
 });
 
 it('still says that a coordinator waits when its chat is too old for the session list', async () => {
   world.offline = 'south';
   world.home = 'unlisted';
+  world.coordinator = 'Nova';
   world.proposals = [{ id: 'h1', status: 'pending', chatId: null }];
   render(<ProjectsScreen />);
-  expect(await screen.findByRole('button', { name: 'Garden north / Atlas, Coordinator' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Garden north / Nova, Coordinator' })).toBeVisible();
 });
 
 it('lists a session that waits before newer ones', async () => {

@@ -64,7 +64,7 @@ pub(crate) struct World {
     pub(crate) app: Signer,
     pub(crate) project: String,
     /// The coordinator and its conversation.
-    pub(crate) atlas: (String, String),
+    pub(crate) coordinator: (String, String),
     /// A specialist and its conversation.
     pub(crate) finch: (String, String),
     /// An ordinary chat of the project.
@@ -90,7 +90,7 @@ impl World {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("mainframe.db");
         let db = Db::spawn(move || DatabaseManager::open(&path)).unwrap();
-        let (project, atlas, finch, chat) = db.call(|db| Ok(seed(db))).await.unwrap();
+        let (project, coordinator, finch, chat) = db.call(|db| Ok(seed(db))).await.unwrap();
         let keychain = FakeKeychain::default();
         keychain.set_state(state);
         Self {
@@ -99,7 +99,7 @@ impl World {
             db,
             app: Signer::new([7; 32]),
             project,
-            atlas,
+            coordinator,
             finch,
             chat,
             dir,
@@ -191,16 +191,18 @@ fn seed(db: &DatabaseManager) -> Seeded {
     let BotCreate::Created(finch) = db.project_bots.create(&project, &bot).unwrap() else {
         panic!("Finch's name is free")
     };
-    let atlas = db.project_bots.directory(&project).unwrap().bots[0]
+    let coordinator = db.project_bots.directory(&project).unwrap().bots[0]
         .id
         .clone();
     let (home, direct) = (chat(), chat());
-    db.project_bots.bind_conversation(&atlas, &home).unwrap();
+    db.project_bots
+        .bind_conversation(&coordinator, &home)
+        .unwrap();
     db.project_bots
         .bind_conversation(&finch.id, &direct)
         .unwrap();
     let plain = chat();
-    (project, (atlas, home), (finch.id, direct), plain)
+    (project, (coordinator, home), (finch.id, direct), plain)
 }
 
 pub(crate) fn create(name: &str, purpose: CredentialPurpose) -> Change {

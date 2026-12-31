@@ -56,7 +56,7 @@ export function ListRow({
           {worker}
         </Text>
       )}
-      {(status || running) && (
+      {(status || waiting || running) && (
         <View className="flex-row items-center gap-1.5" style={{ maxWidth: '48%' }}>
           {waiting && <View className="size-2 rounded-full bg-mv-amber" />}
           {running && <Spin size={13} />}

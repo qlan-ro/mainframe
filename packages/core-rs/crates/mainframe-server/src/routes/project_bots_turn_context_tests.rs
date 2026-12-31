@@ -42,11 +42,11 @@ async fn private_context_reaches_one_provider_turn_and_nothing_else() {
     let route = format!("PUT {}/instructions", bots.base);
     let body = json!({ "revision": 0, "projectInstructions": "Use British English.", "myInstructions": "Be brief." });
     bots.client.data(&route, &body).await;
-    let atlas = bots.directory().await["bots"][0]["id"]
+    let coordinator = bots.directory().await["bots"][0]["id"]
         .as_str()
         .unwrap()
         .to_owned();
-    let home = bots.open(&atlas).await;
+    let home = bots.open(&coordinator).await;
     let manager = &bots.client.ctx.chat.chat_manager;
 
     let turn = submission("Plan the week", Some(context()));
