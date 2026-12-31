@@ -3,6 +3,7 @@ import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { adapterCanSteer } from '@qlan-ro/mainframe-client-core/controller/can-steer';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import type { UploadAttachmentItem } from '@/lib/api/attachments';
+import { getChat } from '@/lib/api/chats';
 import { useAdaptersStore } from '@/store/adapters';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { toAttachment } from '../composer/attachment-adapter';
@@ -60,8 +61,11 @@ export async function sendFromElsewhere(chatId: string, port: number, message: M
   const release = controller.holdActive();
   try {
     await controller.load();
+    // Nobody has this chat open, so what it last knew of its folder can be old.
+    const { directoryMissing } = await getChat(port, chatId);
+    if (directoryMissing) throw new NotSentError('The project’s folder is missing, so nothing was sent.');
+    if (controller.getState().chatConfig?.directoryMissing) await controller.refresh();
     const { chatConfig, runState } = controller.getState();
-    if (chatConfig?.directoryMissing) throw new NotSentError('The project’s folder is missing, so nothing was sent.');
     const canSteer = adapterCanSteer(Object.values(useAdaptersStore.getState().byId), chatConfig?.adapterId);
     const steers = runState.type === 'running' && canSteer && useUiPrefs.getState().enterWhileRunning === 'steer';
     const keyed = withSendKey(steers ? withSteer(undefined) : undefined, key);

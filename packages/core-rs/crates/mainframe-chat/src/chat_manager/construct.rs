@@ -65,9 +65,7 @@ impl ChatManager {
 
         let offloader: Arc<dyn crate::idle_scanner::IdleOffloader> =
             Arc::new(crate::idle_offload::ChatOffload::new(
-                shared.active_chats.clone(),
-                shared.permissions.clone(),
-                shared.queued_refs.clone(),
+                shared.clone(),
                 collab.lifecycle.clone(),
                 teardown.clone(),
             ));
@@ -240,9 +238,7 @@ impl ChatManager {
     pub async fn scan_idle_sessions(&self) {
         let offloader: Arc<dyn crate::idle_scanner::IdleOffloader> =
             Arc::new(crate::idle_offload::ChatOffload::new(
-                self.shared.active_chats.clone(),
-                self.shared.permissions.clone(),
-                self.shared.queued_refs.clone(),
+                self.shared.clone(),
                 self.lifecycle.clone(),
                 self.teardown.clone(),
             ));
