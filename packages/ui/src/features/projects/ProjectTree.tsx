@@ -22,7 +22,7 @@ import { isHere, type SidebarProject } from '../sessions/sidebar/sidebar-project
 import { takeTurn } from '../sessions/navigation-turn';
 import { useOpenProjectHome, useStartElsewhere } from './open-elsewhere';
 import { BotFaces } from './BotFaces';
-import { ChatTreeRow } from './ChatTreeRow';
+import { ChatTreeRow, ProjectLine } from './ChatTreeRow';
 import { PARKED, ProjectHeader } from './ProjectHeader';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { isPinned, type ChatRow, type ProjectGroup } from './project-tree';
@@ -152,8 +152,11 @@ function TreeLine({ line, end, mark, colorOf }: Pick<Props, 'colorOf'> & { line:
   const project = group.project;
   if (line.bots)
     return (
-      <div className={end ? 'pb-3.5' : 'pb-0.5'}>
-        <BotFaces bots={group.bots} label={`Bots of ${project?.name}`} />
+      <div className={cn('px-2', end && 'pb-3.5')}>
+        <div className="relative pr-1 pb-0.5 pl-8">
+          {!group.folded && <ProjectLine />}
+          <BotFaces bots={group.bots} label={`Bots of ${project?.name}`} />
+        </div>
       </div>
     );
   if (!row) return null;

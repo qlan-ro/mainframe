@@ -16,7 +16,6 @@ import { useActiveWorkerId } from '../projects/placement/worker-client';
 import { NoProjectBots } from '../projects/NoProjectBots';
 import { ProjectSources } from '../projects/ProjectSources';
 import { useSidebarBots } from '../projects/use-sidebar-bots';
-import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useUnreadStore } from '@/store/unread-store';
 import { stateOf } from '../projects/project-tree';
 import { matching, statusCounts } from './filter/sidebar-filters';
@@ -125,7 +124,7 @@ export function SessionSidebar() {
       <SidebarHeader className="gap-0 pt-0 pb-0">
         <SidebarNav draft={draft} projectName={sortedProjects.find((p) => p.id === draft.model?.projectId)?.name} />
       </SidebarHeader>
-      <NoProjectBots bots={bots.get(NO_PROJECT) ?? []} />
+      <NoProjectBots bots={bots} />
       <SessionLineageProvider value={lineage}>
         <SessionsSection
           projects={sortedProjects}

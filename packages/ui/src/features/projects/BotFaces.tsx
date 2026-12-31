@@ -157,14 +157,12 @@ export function BotFaces({ bots, label, children }: Props) {
   const room = places === undefined ? bots.length : places - (children ? 1 : 0);
   const shown = bots.length > room ? bots.slice(0, Math.max(0, room - 1)) : bots;
   return (
-    <div className="pr-3 pl-3.5">
-      <div ref={setRow} role="group" aria-label={label} className="flex items-center gap-1">
-        {shown.map((bot) => (
-          <FaceButton key={bot.key} bot={bot} />
-        ))}
-        {shown.length < bots.length && <More bots={bots.slice(shown.length)} />}
-        {children}
-      </div>
+    <div ref={setRow} role="group" aria-label={label} className="flex items-center gap-1">
+      {shown.map((bot) => (
+        <FaceButton key={bot.key} bot={bot} />
+      ))}
+      {shown.length < bots.length && <More bots={bots.slice(shown.length)} />}
+      {children}
     </div>
   );
 }

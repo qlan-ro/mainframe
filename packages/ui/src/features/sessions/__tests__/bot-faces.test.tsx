@@ -186,7 +186,21 @@ it('has the faces there before a worker answers, as they were last time', async 
 });
 
 it.each([
-  ['above the projects', () => fireEvent.click(screen.getByTestId('sidebar-new-bot')), 'No project'],
+  { has: 'no bot', web: [lead], says: 'Create your first bot' },
+  { has: 'only a project’s bot', web: [lead, bot('Finch')], says: 'New bot' },
+])('says what the + does while there is $has', async ({ web, says }) => {
+  local.botsIn = { web, [NO_PROJECT]: [] };
+  const release = local.hold('/api/projects/web/bots');
+  show();
+  await screen.findByTestId('project-home-web');
+  expect(screen.queryByTestId('sidebar-new-bot')).toBeNull();
+  release();
+  expect(await screen.findByRole('button', { name: says })).toBe(screen.getByTestId('sidebar-new-bot'));
+  expect(screen.queryByRole('group', { name: 'Bots without a project' })).toBeNull();
+});
+
+it.each([
+  ['above the projects', async () => fireEvent.click(await screen.findByTestId('sidebar-new-bot')), 'No project'],
   [
     'in a project’s menu',
     async () => {
