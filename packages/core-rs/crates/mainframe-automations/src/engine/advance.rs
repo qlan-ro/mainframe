@@ -11,17 +11,12 @@ use crate::ports::{AutomationEvent, Clock, EventSink, to_run_summary};
 use crate::store::{RunRecord, RunStore, RunTriggerContext, StepStatus, TerminalStatus};
 use crate::tokens::build_name_index;
 
+use super::cancel::AgentWaitRegistry;
 use super::run_locks::{RunLocks, cancel_requested};
 use super::walk::{WalkCtx, walk_steps};
 use super::{BoxFuture, RunAdvancer, RunFinalizedHook, VerbPorts, WalkResult};
 
 const RESTART_MID_ACTION_ERROR: &str = "engine restarted mid-action; effect unknown";
-
-/// Narrow view of the agent-wait registry — cancel only needs to purge
-/// a run's registrations so a chat that finishes later cannot resurrect it.
-pub trait AgentWaitRegistry: Send + Sync {
-    fn clear_for_run(&self, run_id: &str);
-}
 
 /// Restart-mid-action policy hook: true only for run_action steps safe to
 /// blindly re-invoke after an unknown-effect restart.
@@ -75,37 +70,6 @@ impl Interpreter {
         let _guard = lock.lock().await;
         let _advancing = self.locks.start_advancing(run_id).await;
         self.advance_inner(run_id).await
-    }
-
-    /// Cancellation is authoritative: abort the in-flight walk, then
-    /// finalize `cancelled` + cancel pending interactions in ONE store
-    /// transaction (`RunStore::finalize`), then purge agent-wait
-    /// registrations so a chat that finishes later finds nothing to wake.
-    /// A run that is already terminal is a silent no-op.
-    pub async fn cancel_run(&self, run_id: &str) -> Result<(), StoreError> {
-        self.locks.request_cancel(run_id);
-        match self
-            .deps
-            .store
-            .finalize(run_id, TerminalStatus::Cancelled, None)
-            .await
-        {
-            Ok((record, _cancelled_interactions)) => {
-                if let Some(waits) = &self.deps.agent_waits {
-                    waits.clear_for_run(run_id);
-                }
-                self.emit(&record);
-                Ok(())
-            }
-            Err(StoreError::TerminalRun { .. }) => Ok(()),
-            Err(err) => Err(err),
-        }
-    }
-
-    pub(crate) async fn cancel_and_drain(&self, run_id: &str) -> Result<(), StoreError> {
-        self.cancel_run(run_id).await?;
-        let _idle = self.locks.lease(run_id).lock_owned().await;
-        Ok(())
     }
 
     async fn advance_inner(&self, run_id: &str) -> Result<(), StoreError> {
@@ -247,8 +211,8 @@ impl Interpreter {
         error: Option<String>,
     ) -> Result<(), StoreError> {
         match self.deps.store.finalize(run_id, status, error).await {
-            Ok((record, _)) => {
-                self.emit(&record);
+            Ok((record, closed_forms)) => {
+                self.emit_finalized(&record, closed_forms);
                 if let Some(hook) = &self.deps.on_finalized {
                     hook.on_finalized(&record).await;
                 }
@@ -275,6 +239,16 @@ impl Interpreter {
         });
     }
 
+    pub(super) fn emit_finalized(&self, run: &RunRecord, closed_forms: Vec<String>) {
+        self.emit(run);
+        for interaction_id in closed_forms {
+            self.deps.events.emit(AutomationEvent::InteractionResolved {
+                interaction_id,
+                run_id: run.id.clone(),
+            });
+        }
+    }
+
     async fn emit_by_id(&self, run_id: &str) -> Result<(), StoreError> {
         if let Some(run) = self.deps.store.get_run(run_id).await? {
             self.emit(&run);
@@ -284,10 +258,6 @@ impl Interpreter {
 }
 
 impl RunAdvancer for Interpreter {
-    fn advance_run<'a>(&'a self, run_id: &'a str) -> BoxFuture<'a, Result<(), StoreError>> {
-        Box::pin(self.advance(run_id))
-    }
-
     fn settle_out_of_band<'a>(
         &'a self,
         run_id: &'a str,

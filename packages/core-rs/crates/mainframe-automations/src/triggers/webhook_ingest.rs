@@ -188,11 +188,10 @@ impl WebhookProcessor {
         delivery: &str,
     ) -> WebhookDecision {
         let context = RunTriggerContext {
-            late: None,
             kind: RunTriggerKind::Webhook,
             trigger_id: Some(trigger_id.to_string()),
-            scheduled_for: None,
             payload: Some(payload),
+            ..RunTriggerContext::manual()
         };
         match self
             .interpreter

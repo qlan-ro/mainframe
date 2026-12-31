@@ -247,7 +247,9 @@ describe('TaskEditModal — labels', () => {
     const onClose = vi.fn();
     renderModal({ todo: { ...TODO, labels: ['ui'] }, allLabels: ['Backend', 'ui'], onClose });
     await userEvent.type(field(), 'backend, api');
-    await userEvent.click(screen.getByTestId('tasks-edit-save'));
+    // By keyboard: Radix closes the list later after a scripted click than after a real one.
+    act(() => screen.getByTestId('tasks-edit-save').focus());
+    await userEvent.keyboard('{Enter}');
     expect(screen.getByRole('alert')).toHaveTextContent('or clear the text.');
     expect(field()).toHaveFocus();
     expect(rows()).toContain("Create 'Backend', 'api'");

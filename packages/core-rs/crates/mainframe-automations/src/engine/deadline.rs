@@ -42,7 +42,10 @@ impl Interpreter {
             .into_iter()
             .filter(|run| run.checkpoint.wake_at.is_some_and(|wake_at| wake_at <= now));
         for run in due {
-            self.resolve_due_step(&run, now).await?;
+            // One run that cannot be written must not hold up the others.
+            if let Err(err) = self.resolve_due_step(&run, now).await {
+                tracing::error!(run_id = run.id, error = %err, "resolving a due step failed");
+            }
         }
         Ok(())
     }

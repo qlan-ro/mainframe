@@ -22,7 +22,7 @@ Steps come from seven verbs, plus five block types for structure:
 |---|---|
 | `if` | Structured `⟨token⟩ · comparator · value` conditions, `then`/`otherwise` branches. |
 | `repeat` | Iterate a list-typed token; steps inside see `⟨current⟩`. `concurrency` (`2`–`32`) runs that many iterations at once instead of one at a time; absent or `1` is sequential. |
-| `loop` | Repeat `while`/`until` a condition, re-tested each pass. Requires `maxIterations` (≤ 500); exhausting it **fails** the block. |
+| `loop` | Repeat `while`/`until` a condition, tested before the first pass and after every pass. A `while` condition about a step in the loop's own body counts as true before the first pass. Requires `maxIterations` (≤ 500); a loop that still wants another pass after the last one **fails**. |
 | `retry` | Re-run the body from the top on failure, up to `maxAttempts`. Every attempt re-runs side effects — there is no idempotence guard. |
 | `parallel` | Run 2–32 authored branches (each its own step list) at once, wait-for-all. A failed branch does not stop its siblings; the reported error is the lowest-indexed branch's. `break` cannot cross into or out of a branch. |
 
@@ -40,6 +40,13 @@ Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
 `item` is the inner item and `current` / `outer_item` the outer one, with one
 more `outer_` for each further level. In text, `$item` is the outermost item and
 `$item_2` the next one in.
+
+A step inside a block sees what earlier steps of the same pass produced, however
+deeply the block is nested. Nothing a `repeat`, `loop`, `retry` or `parallel`
+body produces is visible after the block. A `loop`'s conditions are read after
+each pass, so they can also use what the steps directly in its body produce. `<`
+and `>` compare two numbers, or else two dates. A date without a time zone is
+read in the daemon's local zone.
 
 An event trigger's `result` depends on the event: how a finished chat ended
 (`completed`, `error` or `interrupted`, not the agent's reply), what a finished
@@ -71,6 +78,8 @@ tests of each side run.
 
 - `<dataDir>/mainframe.db` holds automations, runs, interactions and webhook state.
   Deleting an automation cancels its runs and removes their chats and delegates.
+  The delete waits up to 30 seconds for chats that are still starting. If one
+  takes longer, the delete fails with every run cancelled and can be tried again.
   Provider transcripts, files and worktrees stay on disk.
 - Action credentials and webhook signing secrets (reserved label
   `webhook:<hookId>`) live in the OS keychain. On a machine with no usable
@@ -111,6 +120,10 @@ tests of each side run.
   between are not made up.
 - "A chat session finishes" ignores the chats of `ask_agent` steps and the tasks
   an agent delegates, so an automation cannot start itself through them.
+- "An automation finishes" and "an automation fails" can chain. An automation
+  runs at most once per chain, so two automations that trigger each other each
+  run once and stop. One event starts an automation once, even if several of its
+  triggers match.
 
 ## REST API
 
@@ -131,7 +144,7 @@ All responses use the WS4 envelope (`{success, data}` or `{success:false, error}
 | `GET` | `/api/automation-runs/:id/output?step=<ref>` | Whole result of one step, up to 1 MB |
 | `POST` | `/api/automation-runs/:id/cancel` | Cancel a running or waiting run |
 | `GET` | `/api/automation-interactions` | List pending `ask_me` interactions |
-| `POST` | `/api/automation-interactions/:id/respond` | Submit form answers (`{ response: { ... } }`) |
+| `POST` | `/api/automation-interactions/:id/respond` | Submit form answers (`{ response: { ... } }`). Answers once they are stored; the run continues on its own |
 | `GET` | `/api/automation-actions` | Action catalog (built-ins, connectors, MCP tools) |
 | `GET` | `/api/automation-credentials` | List credential labels (never values) |
 | `GET` | `/api/automation-credentials/:label` | Get a credential's kind (never its value) |
@@ -240,6 +253,12 @@ the wire; a no-output action has an empty outputs list.
 | `mcp:<server>:<tool>` | `result: text` (+ structured content when present) |
 | `ask_agent` (verb, not an action id) | `result: text`, `chatId: text`, plus any keys declared in `expects` |
 
+`http.request` takes its `headers` param as a JSON object and `timeoutMs` as a
+number; a saved step carries both as text. A body that is a JSON object or array
+is sent as `application/json` unless `headers` sets a `Content-Type`.
+`github.list_prs` returns at most 500 pull requests, the longest list a `repeat`
+accepts.
+
 The `files.*` actions refuse Mainframe's own data and configuration folders,
 also through a link.
 
@@ -302,7 +321,9 @@ own message rather than surfacing as a generic 404.
 shell). Chips inside the script are never spliced into shell source: each
 becomes an `MF_<n>` environment variable and the script gets a quoted
 `"$MF_<n>"` where the chip sat, so untrusted token content (webhook
-payloads, PR titles) can't inject shell commands.
+payloads, PR titles) can't inject shell commands. Cancelling the run kills
+everything the script started. A background job started by a script that ends by
+itself keeps running.
 
 ## Env flags
 

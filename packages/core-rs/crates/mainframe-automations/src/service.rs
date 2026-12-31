@@ -11,7 +11,9 @@ use serde_json::{Map, Value};
 use tokio::task::JoinHandle;
 
 use crate::actions::{ActionCatalogEntry, ActionRegistry};
-use crate::credentials::{CredentialError, CredentialKind, CredentialStore, Credentials};
+use crate::credentials::{
+    CredentialError, CredentialKind, CredentialStore, Credentials, RefreshingCredentialStore,
+};
 use crate::domain::{
     AutomationCreateInput, AutomationDefinition, ValidationError, ValidationLevel, validate_save,
 };
@@ -91,6 +93,9 @@ pub struct AutomationsEngine {
     interpreter: Arc<Interpreter>,
     registry: Arc<ActionRegistry>,
     credentials: Arc<dyn CredentialStore>,
+    refreshing: Arc<RefreshingCredentialStore>,
+    /// Held while a hook gets its secret, so two callers cannot make two.
+    arming: tokio::sync::Mutex<()>,
     unsaved_sign_in: sign_in::UnsavedSignIn,
     webhooks: WebhookProcessor,
     /// The durable half of webhook state (the sample index is memory).
@@ -224,12 +229,10 @@ impl AutomationsEngine {
         self.credentials.set(label, Credentials::token(token)).await
     }
 
-    /// The store the link dialog writes through (`set_credential` above), for
-    /// callers outside this crate (the GitHub port adapter). The only other
-    /// permitted credential source: a second store built at boot would cache
-    /// its own snapshot and never see a token connected after startup.
-    pub fn credentials(&self) -> Arc<dyn CredentialStore> {
-        self.credentials.clone()
+    /// The store actions read, for the GitHub port adapter: a second one would
+    /// miss tokens connected after startup and could refresh one twice.
+    pub fn credentials(&self) -> Arc<RefreshingCredentialStore> {
+        self.refreshing.clone()
     }
 
     pub async fn delete_credential(&self, label: &str) -> Result<(), CredentialError> {
