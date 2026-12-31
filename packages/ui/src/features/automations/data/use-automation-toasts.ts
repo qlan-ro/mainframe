@@ -1,7 +1,6 @@
 /**
  * useAutomationToasts — toast notifications for the two "you should know
- * about this" automation events, through `gateway.onEvent` so they also show
- * against the fixture gateway.
+ * about this" automation events, heard through `gateway.onEvent`.
  *
  * Mount once, unconditionally (in `AutomationsHost`, ahead of its open/close
  * early return), so notifications fire even while the panel is closed.

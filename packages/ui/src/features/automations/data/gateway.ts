@@ -1,11 +1,4 @@
-/**
- * AutomationsGateway — every REST verb the Automations v2 UI needs (contract
- * §4), abstracted behind an interface so the store never cares whether it's
- * talking to the real daemon or the in-memory fixture gateway. `data/http-
- * gateway.ts` (Phase 6) implements this over `lib/api/automations.ts`;
- * `fixtures/fixture-gateway.ts` (this phase) implements it in-memory, seeded
- * from the six canonical fixtures, for development ahead of live routes.
- */
+/** Every request the Automations UI makes. `http-gateway.ts` answers them from the daemon, and tests bring their own. */
 import type { GithubDevicePollResult, GithubDeviceStart } from '@/lib/api/automations';
 import type {
   ActionCatalogEntry,
@@ -73,11 +66,6 @@ export interface AutomationsGateway {
   /** Whether a GitHub App client ID is configured — gates offering the device-flow button alongside the always-available token field (`GithubCredentialConnect.tsx`). */
   githubDeviceFlowStatus(): Promise<{ configured: boolean }>;
 
-  /**
-   * Subscribe to the 5 `automation.*` DaemonEvent members. The fixture
-   * gateway implements this as a synchronous local emitter; the Phase 6
-   * `http-gateway.ts` wraps `daemonWs.onEvent` behind the same shape so
-   * callers (`use-automation-toasts`) never care which backend is live.
-   */
+  /** Hears only the daemon's `automation.*` events. */
   onEvent(listener: (event: DaemonEvent) => void): () => void;
 }
