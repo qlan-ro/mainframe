@@ -3,6 +3,7 @@
  * as, whichever of the answer and the message comes first, however late, and never by its text.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
 import type { SessionUpdate } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../../../lib/api/chats', () => ({
@@ -18,6 +19,8 @@ import { CHAT_ID, flushMicrotasks, makeController, makeMsg } from './acp-test-ki
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
+
+type PromptCall = ReturnType<typeof makeController>['acpClient']['promptCalls'][number];
 
 const created = { _meta: { '_mainframe.dev': { created: true } } };
 const echo = (messageId: string, text: string): SessionUpdate => ({
@@ -50,7 +53,10 @@ it.each([
   expect(Object.keys(ctrl.getState().pendingUserMessages)).toEqual([second]);
 });
 
-it('shows a send once when the transcript settled it before its prompt was answered', async () => {
+it.each([
+  ['answered', (prompt: PromptCall, messageId: string) => prompt.insert(messageId)],
+  ['cut off by a lost connection', (prompt: PromptCall) => prompt.refuse(new PromptConnectionLost())],
+])('shows a send once when the transcript settled it before its prompt was %s', async (_name, end) => {
   const { ctrl, acpClient } = makeController();
   await ctrl.sendMessage(makeMsg('list the files'));
   const [prompt] = acpClient.promptCalls;
@@ -61,7 +67,7 @@ it('shows a send once when the transcript settled it before its prompt was answe
   expect(projectChatThreadMessages(ctrl.getState()).map((message) => message.id)).toEqual([messageId]);
   await vi.waitFor(() => expect(recordsOf(CHAT_ID).filter((record) => record.key === key)).toEqual([]));
 
-  prompt!.insert(messageId);
+  end(prompt!, messageId);
   await flushMicrotasks();
 
   expect(ctrl.getState().pendingUserMessages).toEqual({});
