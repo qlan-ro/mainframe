@@ -88,7 +88,11 @@ it('replaces the coordinator once on every linked worker, and on one that was of
 
 it('says once that a new coordinator is called Coordinator', async () => {
   await start({ name: 'Coordinator' });
-  await waitFor(() => expect(mfToast.info).toHaveBeenCalledWith('Northwind has a new coordinator', expect.anything()));
+  await waitFor(() =>
+    expect(mfToast.info).toHaveBeenCalledWith('Northwind has a new coordinator', {
+      description: 'The project owner replaced the old one. Your chats with it are in the archive.',
+    }),
+  );
 });
 
 it.each<[string, number, Start, number]>([

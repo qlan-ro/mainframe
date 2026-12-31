@@ -120,15 +120,37 @@ fn coordinators_still_called_atlas_become_coordinator() {
 
 #[test]
 fn coordinators_keep_atlas_beside_a_specialist_of_every_project_called_coordinator() {
-    let db = Connection::open_in_memory().unwrap();
-    run_migrations(&db, 114).unwrap();
-    seed_project(&db);
-    db.execute_batch(
-        "INSERT INTO personal_bots (id, name, created_at) VALUES ('mine', 'Coordinator', 'c');
-         INSERT INTO project_bots (id, project_id, name, coordinator, created_at)
-           VALUES ('lead', 'p1', 'Atlas', 1, 'c');",
-    )
-    .unwrap();
-    run_migrations(&db, LATEST_VERSION).unwrap();
-    assert_eq!(strings(&db, "SELECT name FROM project_bots"), ["Atlas"]);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mainframe.db");
+    {
+        let db = Connection::open(&path).unwrap();
+        run_migrations(&db, 114).unwrap();
+        seed_project(&db);
+        db.execute_batch(
+            "INSERT INTO personal_bots (id, name, created_at) VALUES ('mine', 'Coordinator', 'c');
+             INSERT INTO project_bots (id, project_id, name, coordinator, created_at)
+               VALUES ('lead', 'p1', 'Atlas', 1, 'c');",
+        )
+        .unwrap();
+    }
+    let db = mainframe_db::DatabaseManager::open(&path).unwrap();
+    db.connection()
+        .execute_batch(
+            "INSERT INTO projects (id, name, path, created_at, last_opened_at)
+               VALUES ('later', 'Later', '/tmp/later', 'c', 'c')",
+        )
+        .unwrap();
+    for project in ["p1", "later"] {
+        let directory = db.project_bots.directory(project).unwrap();
+        let names: Vec<_> = directory
+            .bots
+            .iter()
+            .map(|b| (b.name.as_str(), b.coordinator))
+            .collect();
+        assert_eq!(
+            names,
+            [("Atlas", true), ("Coordinator", false)],
+            "{project}"
+        );
+    }
 }
