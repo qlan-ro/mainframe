@@ -23,9 +23,7 @@ impl SessionSinkImpl {
     pub(super) fn handle_exit(&self, _code: Option<i32>) {
         self.finish_tool_timing();
         self.handle_stop_hook_status(None);
-        if self.take_partial_overlay() {
-            self.emit_display();
-        }
+        self.end_partial_overlay();
 
         let cell = self.shared.active(&self.chat_id);
         let session_id = cell.as_deref().and_then(Self::active_session_id);
@@ -173,6 +171,7 @@ impl SessionSinkImpl {
                 guard.turn_started_at = None;
                 guard.chat.clone()
             };
+            self.display.flush(&self.chat_id);
             self.shared
                 .prepare_live_update(
                     &self.chat_id,

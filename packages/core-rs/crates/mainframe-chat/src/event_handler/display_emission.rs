@@ -86,28 +86,41 @@ impl DisplayFeed {
         chat_surface::notify(self.surface.get(), event);
     }
 
-    /// Remove a session's overlay for a caller that then emits. Under the
-    /// lane, so no update shows the chat between the overlay's end and the
-    /// message that replaces it.
-    pub(super) fn take_overlay(&self, chat_id: &str, session_key: &str) -> bool {
+    /// Remove a session's overlay and show the chat without it. Nothing
+    /// changes without one, and no other session's overlay is touched.
+    pub(super) fn end_overlay(&self, chat_id: &str, session_key: &str) {
         let lane = self.lanes.of(chat_id);
         let mut turn = lane.lock_recover();
-        let taken = self.overlays.take(chat_id, session_key);
-        turn.held &= !taken;
-        taken
+        if self.overlays.take(chat_id, session_key) {
+            self.send(&mut turn, chat_id);
+        }
     }
 
-    pub(super) fn forget(&self, chat_id: &str) {
-        self.lanes.of(chat_id).lock_recover().held = false;
+    /// Remove a session's overlay just before its finished message is added
+    /// and emitted. What is held waits for that update, so none shows the chat
+    /// with neither.
+    pub(super) fn replace_overlay(&self, chat_id: &str, session_key: &str) {
+        let lane = self.lanes.of(chat_id);
+        let mut turn = lane.lock_recover();
+        if self.overlays.take(chat_id, session_key) {
+            turn.held = false;
+        }
+    }
+
+    /// Drop the chat's overlays and what is held, unseen.
+    pub(super) fn clear(&self, chat_id: &str) {
+        let lane = self.lanes.of(chat_id);
+        let mut turn = lane.lock_recover();
+        turn.held = false;
         self.overlays.remove_chat(chat_id);
-        self.lanes.forget(chat_id);
     }
 
     fn send(&self, turn: &mut Lane, chat_id: &str) {
-        let started = Instant::now();
         turn.held = false;
         let deps = &self.shared.deps;
         let categories = deps.get_tool_categories(chat_id);
+        // After the database read, whose waits say nothing about the turn's size.
+        let started = Instant::now();
         // The in-flight partial content projects as a synthetic tail message: it
         // groups into the current assistant turn (or opens it, under the API
         // message id the completed message will keep), so the surface streams

@@ -7,12 +7,16 @@ use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
 
-/// Rest per unit of cost: updates take at most a fifth of one core.
+/// Rest per unit of cost: updates take at most a fifth of one core, until the
+/// longest rest is reached.
 const REST_PER_COST: u32 = 4;
+/// No update keeps the next one waiting longer than this.
+const LONGEST_REST: Duration = Duration::from_secs(1);
 /// Clients get frames every 100 ms, so a cheaper update never needs a rest.
 const CHEAP: Duration = Duration::from_millis(5);
-/// A history this short is always cheap, however busy the machine is.
-const SHORT_HISTORY: usize = 200;
+/// Tests with a few messages expect each update at once, and on a busy machine
+/// even theirs can take longer than [`CHEAP`].
+pub(super) const SHORT_HISTORY: usize = 200;
 
 /// One chat's place in line: held for the length of an update, so its updates
 /// and events reach the surface in order while other chats go on.
@@ -35,10 +39,13 @@ impl Lane {
     /// An update over `messages` raw messages went out, after `cost`.
     pub(super) fn sent(&mut self, now: Instant, cost: Duration, messages: usize) {
         let costly = messages >= SHORT_HISTORY && cost >= CHEAP;
-        self.rest_until = costly.then(|| now + cost * REST_PER_COST);
+        let rest = (cost * REST_PER_COST).min(LONGEST_REST);
+        self.rest_until = costly.then(|| now + rest);
     }
 }
 
+/// Every chat's lane, kept for the daemon's life. A lane is a few words, and a
+/// second one for a chat would let its updates overtake each other.
 #[derive(Default)]
 pub(super) struct Lanes(DashMap<String, Arc<Mutex<Lane>>>);
 
@@ -48,13 +55,6 @@ impl Lanes {
             return Arc::clone(&lane);
         }
         Arc::clone(&self.0.entry(chat_id.to_string()).or_default())
-    }
-
-    /// Forget the chat's lane unless someone is using it: two lanes for one
-    /// chat would let its updates overtake each other.
-    pub(super) fn forget(&self, chat_id: &str) {
-        self.0
-            .remove_if(chat_id, |_, lane| Arc::strong_count(lane) == 1);
     }
 }
 

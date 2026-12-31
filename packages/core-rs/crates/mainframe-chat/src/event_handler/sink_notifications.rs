@@ -185,9 +185,7 @@ impl SessionSinkImpl {
         // The retried API call re-streams from scratch under a fresh message
         // id — the aborted call's partial content must disappear now, not
         // linger until the retry's first block lands.
-        if self.take_partial_overlay() {
-            self.emit_display();
-        }
+        self.end_partial_overlay();
     }
 
     pub(super) fn handle_message_partial(
@@ -203,7 +201,8 @@ impl SessionSinkImpl {
             return;
         }
         let stripped = self.clean_content(content);
-        self.partial_overlays
+        self.display
+            .overlays
             .insert(&self.chat_id, self.session_key(), api_message_id, stripped);
         self.emit_display();
     }

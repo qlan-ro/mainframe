@@ -23,7 +23,7 @@ impl EventHandler {
     ) -> R {
         let lane = self.display.lanes.of(chat_id);
         let _turn = lane.lock_recover();
-        let overlay = self.partial_overlays.message_for(chat_id);
+        let overlay = self.display.overlays.message_for(chat_id);
         let mut run = self.messages.lock_recover().begin_projection(chat_id);
         drop(std::mem::take(&mut run.history));
         self.read_run(chat_id, run, raw, overlay.as_ref(), read)
@@ -42,7 +42,7 @@ impl EventHandler {
                 return Err(read);
             }
             // Finalization removes the overlay before appending.
-            let overlay = self.partial_overlays.message_for(chat_id);
+            let overlay = self.display.overlays.message_for(chat_id);
             (cache.begin_projection(chat_id), overlay)
         };
         let raw = std::mem::take(&mut run.history);

@@ -1,17 +1,24 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
+use super::display_pace::SHORT_HISTORY;
 use super::tests::{Harness, cell, result};
 use super::*;
-use crate::test_support::test_chat;
+use crate::chat_manager::construct::Collaborators;
+use crate::test_support::{FakeDeps, FakeSession, test_chat};
+use mainframe_display::incremental::IncrementalProjector;
+use mainframe_types::adapter::{ControlBehavior, ControlResponse};
 
-/// Writes down what it was given.
-#[derive(Default)]
-struct Ledger(Mutex<Vec<String>>);
+/// Writes down what clients were told, in order. Slow enough that every
+/// update earns a rest.
+struct Ledger {
+    deps: Arc<FakeDeps>,
+    entries: Mutex<Vec<String>>,
+}
 
 impl Ledger {
     fn position(&self, wanted: &str) -> Option<usize> {
-        let entries = self.0.lock_recover();
+        let entries = self.entries.lock_recover();
         entries.iter().position(|entry| entry.contains(wanted))
     }
 }
@@ -20,12 +27,15 @@ impl ChatSurface for Ledger {
     fn on_chat_surface_event(&self, event: ChatSurfaceEvent) {
         let entry = match event {
             ChatSurfaceEvent::DisplayRevision { delta, .. } => {
+                std::thread::sleep(Duration::from_millis(20));
                 format!("{:?}", delta.snapshot.materialize())
             }
-            ChatSurfaceEvent::TurnFinished { .. } => "the turn's end".into(),
-            _ => return,
+            other => format!("{other:?}"),
         };
-        self.0.lock_recover().push(entry);
+        let mut entries = self.entries.lock_recover();
+        entries.extend(self.deps.events().iter().map(|event| format!("{event:?}")));
+        self.deps.clear_events();
+        entries.push(entry);
     }
 }
 
@@ -37,25 +47,86 @@ fn say(sink: &Arc<dyn SessionSink>, text: &str) {
     sink.on_message(vec![MessageContent::Leaf(leaf)], None);
 }
 
-/// Nothing yields to the runtime, so only the turn's end can send the update.
+fn request(id: &str) -> ControlRequest {
+    ControlRequest {
+        request_id: id.into(),
+        tool_name: "Bash".into(),
+        tool_use_id: format!("tool-{id}"),
+        input: HashMap::new(),
+        suggestions: Vec::new(),
+        decision_reason: None,
+        options: None,
+    }
+}
+
+fn allow(id: &str) -> ControlResponse {
+    ControlResponse {
+        request_id: id.into(),
+        tool_use_id: format!("tool-{id}"),
+        tool_name: None,
+        behavior: ControlBehavior::Allow,
+        updated_input: None,
+        question_answers: None,
+        updated_permissions: None,
+        message: None,
+        execution_mode: None,
+        clear_context: None,
+        scope: None,
+    }
+}
+
+/// Nothing yields to the runtime while an update is held, so only the event
+/// that follows it can send it.
 #[tokio::test]
-async fn a_held_update_goes_out_before_the_end_of_its_turn() {
-    let h = Harness::new(cell(ProcessState::Working, None));
-    let sink = h.sink("c1");
-    let ledger = Arc::new(Ledger::default());
-    h.handler.set_chat_surface(ledger.clone());
-    let lane = h.handler.display.lanes.of("c1");
-    let cost = Duration::from_secs(60);
-    lane.lock_recover().sent(Instant::now(), cost, 7_000);
+async fn a_held_update_goes_out_before_the_event_that_follows_it() {
+    let mut deps = FakeDeps::default();
+    deps.store.insert(test_chat("c1"));
+    deps.adapters.projector_factory = Some(|| Box::<IncrementalProjector>::default());
+    let deps = Arc::new(deps);
+    let shared = ChatShared::new(deps.clone());
+    let chat = Collaborators::build(&shared, &Arc::new(OnceLock::new()));
+    let active = cell(ProcessState::Working, Some(now_ms()));
+    active.lock_recover().session = Some(Arc::new(FakeSession {
+        spawned: true,
+        ..FakeSession::default()
+    }));
+    shared.active_chats.insert("c1".into(), active);
+    let ledger = Arc::new(Ledger {
+        deps,
+        entries: Mutex::default(),
+    });
+    let sink = chat.event_handler.build_sink("c1", None);
+    for _ in 0..SHORT_HISTORY {
+        say(&sink, "before");
+    }
+    chat.event_handler.set_chat_surface(ledger.clone());
+    let lane = chat.event_handler.display.lanes.of("c1");
+    let say_held = |text: &str| {
+        let cost = Duration::from_secs(60);
+        lane.lock_recover()
+            .sent(Instant::now(), cost, SHORT_HISTORY);
+        say(&sink, text);
+        assert_eq!(ledger.position(text), None, "{text} was not held");
+    };
+    let in_order = |first: &str, then: &str| {
+        let shown = ledger.position(first).expect("the update is lost");
+        assert!(Some(shown) < ledger.position(then), "{first}, then {then}");
+    };
 
-    say(&sink, "the last words");
-    assert_eq!(ledger.position("the last words"), None, "it was not held");
+    sink.on_permission(request("first"));
+    say_held("the second call");
+    sink.on_permission(request("second"));
+    let answers = chat.permission_handler;
+    let answer = |id| answers.respond_to_permission("c1", allow(id));
+    answer("first").await.unwrap();
+    in_order("the second call", "tool-second");
+    answer("second").await.unwrap();
 
+    say_held("the last words");
     sink.on_result(result("success", Some(false)));
-    let words = ledger
-        .position("the last words")
-        .expect("the update is lost");
-    assert!(Some(words) < ledger.position("the turn's end"));
+    in_order("the last words", "reason: Some(Completed)");
+    in_order("the last words", "TurnFinished");
+    in_order("TurnFinished", "turnDurationMs");
 }
 
 /// Keeps the update of chat `slow` until told to let go.

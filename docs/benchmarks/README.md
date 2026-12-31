@@ -25,7 +25,7 @@ What was measured, what was tried, and what worked. Read it before speed work, s
 | 27 Dec | Daemon cost of the design build | `30c1816bb`, `a79c197bb` | Tool-call turns 2.2 to 2.9 times fewer instructions | [daemon report](2026-12-27-design-build/DAEMON.md) |
 | 28 Dec | What does keeping the last two chats ready gain once it works properly? | `394afe26f`, #1389 | Switch back 140 to 101 ms by mouse, 128 to 106 by keyboard; away 8 to 34 ms slower | Not merged. [report](2026-12-28-keep-chats/REPORT.md) |
 | 30 Dec | What stays in memory after leaving older messages? | `364c3c2a6`, `2c01b7b91` | The session retained 0 of 501 detached messages, down from 501 | [Desktop history report](2026-12-30-history-retention/REPORT.md) |
-| 31 Dec | What does one streamed piece cost in a turn with thousands of tool calls? | `1c547a799`, todo 690 | At 100 pieces a second, 94 to 1.9 ms at 3,500 calls and 21.5 to 1.9 at 1,000 | Pacing the updates is enough. [report](2026-12-31-long-turn-streaming/REPORT.md) |
+| 31 Dec | What does one streamed piece cost in a turn with thousands of tool calls? | `1c547a799`, todo 690 | At 100 pieces a second, 94 to 1.7 ms at 3,500 calls and 21.5 to 1.9 at 1,000 | Pacing the updates is enough. [report](2026-12-31-long-turn-streaming/REPORT.md) |
 
 ## Tried and rejected, or not proven
 
@@ -72,7 +72,7 @@ Also shipped before these runs, to keep streaming smooth: client identity caches
 
 - Release the desktop converter when a history window closes. In the [synthetic test](2026-12-30-history-retention/REPORT.md), a 501-message window left 4.985 MiB less on the V8 heap.
 
-- Rest after a costly display update, so pieces that arrive meanwhile share the next one. In the [synthetic test](2026-12-31-long-turn-streaming/REPORT.md), a piece of text in a 3,500-call turn costs 1.9 ms on average at 100 pieces a second, down from 94 ms.
+- Rest after a costly display update, so pieces that arrive meanwhile share the next one. In the [synthetic test](2026-12-31-long-turn-streaming/REPORT.md), a piece of text in a 3,500-call turn costs 1.7 ms on average at 100 pieces a second, down from 94 ms.
 
 ## Open ideas, not built
 

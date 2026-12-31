@@ -319,11 +319,13 @@ fn the_overlay_timestamp_is_frozen_at_the_first_partial() {
     let messages = harness.messages();
     harness
         .handler
-        .partial_overlays
+        .display
+        .overlays
         .insert("chat-partial", "", "msg_1", vec![]);
     harness
         .handler
-        .partial_overlays
+        .display
+        .overlays
         .set_test_timestamp("2020-01-02T00:00:00.000Z");
     messages.lock().unwrap().append(
         "chat-partial",

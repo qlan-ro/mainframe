@@ -1,140 +1,64 @@
-//! One Codex turn of `calls` MCP tool calls, as generated data, and the
-//! viewer that receives its display updates.
+//! One Codex turn of `calls` MCP tool calls, as generated data.
 
-use mainframe_acp::SessionState;
-use mainframe_acp::encoder::delta::EncodedDelta;
-use mainframe_acp::encoder::encode_containers;
-use mainframe_acp::encoder::turns::LiveTurns;
-use mainframe_acp::revision_log::RevisionLog;
 use mainframe_adapter_api::SessionSink;
 use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
-use mainframe_chat::chat_surface::{ChatSurface, ChatSurfaceEvent};
+use mainframe_chat::chat_surface::ChatSurface;
 use mainframe_chat::message_cache::MessageCache;
 use mainframe_display::display_pipeline::prepare_messages_for_client;
-use mainframe_runtime::test_support::poll_until;
 use mainframe_types::chat::ChatMessage;
+use mainframe_types::display::DisplayMessage;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 const RESULT_BYTES: usize = 4_800;
 
-#[derive(Default)]
-pub struct Layers {
-    pub emissions: usize,
-    pub encode: Duration,
-    pub log: Duration,
-    pub viewer: Duration,
-    pub total: Duration,
-    state: SessionState,
-    record: Option<RevisionLog>,
-    turns: Option<LiveTurns>,
-}
-
-impl Layers {
-    pub fn reset(&mut self) {
-        self.emissions = 0;
-        for layer in [
-            &mut self.encode,
-            &mut self.log,
-            &mut self.viewer,
-            &mut self.total,
-        ] {
-            *layer = Duration::ZERO;
-        }
-    }
-}
-
-#[derive(Default)]
-pub struct Viewer(pub Mutex<Layers>);
-
-impl ChatSurface for Viewer {
-    fn on_chat_surface_event(&self, event: ChatSurfaceEvent) {
-        let ChatSurfaceEvent::DisplayRevision {
-            delta, streaming, ..
-        } = event
-        else {
-            return;
-        };
-        let mut layers = self.0.lock().unwrap();
-        let layers = &mut *layers;
-        let start = Instant::now();
-        layers.emissions += 1;
-        let full = || encode_containers(&delta.snapshot.materialize(), streaming);
-        let encoded = if delta.full {
-            let containers = full();
-            let seeded = delta
-                .snapshot
-                .read(|messages| LiveTurns::seeded(messages, &containers));
-            layers.turns = Some(seeded);
-            EncodedDelta::full(containers)
-        } else {
-            let ordinals = delta.changes.iter().map(|(ordinal, _)| *ordinal);
-            let turns = layers.turns.as_mut().unwrap();
-            let changes = delta
-                .snapshot
-                .read(|messages| turns.apply(messages, ordinals, streaming));
-            EncodedDelta {
-                full: false,
-                changes,
-                len: delta.len,
-            }
-        };
-        layers.encode += start.elapsed();
-        let step = Instant::now();
-        let log = layers
-            .record
-            .get_or_insert_with(|| RevisionLog::new("epoch".into()));
-        log.record_delta(&encoded, full);
-        layers.log += step.elapsed();
-        let step = Instant::now();
-        layers.state.apply(&encoded, full);
-        layers.viewer += step.elapsed();
-        drop((encoded, delta));
-        layers.total += start.elapsed();
-    }
-}
-
 pub struct LongTurn {
-    pub cache: Arc<Mutex<MessageCache>>,
-    pub viewer: Arc<Viewer>,
+    chat_id: String,
+    cache: Arc<Mutex<MessageCache>>,
     sink: Arc<dyn SessionSink>,
-    pub state: CodexSessionState,
+    state: CodexSessionState,
 }
 
 impl LongTurn {
-    pub fn with_calls(calls: usize) -> Self {
-        let mut one = Self::empty();
+    /// `surface` sees the turn from its last call on.
+    pub fn with_calls(calls: usize, chat_id: &str, surface: Arc<dyn ChatSurface>) -> Self {
+        let mut one = Self::empty(chat_id, None);
         one.call("call-0");
-        let template = one.cache.lock().unwrap().get("chat").unwrap().clone();
-        let mut turn = Self::empty();
+        let template = one.history();
+        let mut turn = Self::empty(chat_id, Some(surface));
         let messages: Vec<ChatMessage> = (0..calls)
             .flat_map(|n| template.iter().map(move |message| renamed(message, n)))
             .collect();
-        turn.cache.lock().unwrap().set("chat", messages);
+        turn.cache.lock().unwrap().set(chat_id, messages);
         turn.call("last-call");
-        turn.viewer.0.lock().unwrap().reset();
         turn
     }
 
-    fn empty() -> Self {
+    fn empty(chat_id: &str, surface: Option<Arc<dyn ChatSurface>>) -> Self {
         let cache = Arc::new(Mutex::new(MessageCache::new()));
         let handler = crate::presentation_support::handler(cache.clone(), "CollabAgent");
-        let viewer = Arc::new(Viewer::default());
-        handler.set_chat_surface(viewer.clone());
-        let sink = handler.build_sink("chat", Some("session".into()));
+        if let Some(surface) = surface {
+            handler.set_chat_surface(surface);
+        }
+        let sink = handler.build_sink(chat_id, Some("session".into()));
         let mut turn = Self {
+            chat_id: chat_id.into(),
             cache,
-            viewer,
             sink,
             state: CodexSessionState::default(),
         };
+        turn.state.agent_message_partial.emit_interval_ms = 0;
         turn.send("thread/started", json!({"thread": {"id": "parent"}}));
         turn.send(
             "turn/started",
             json!({"threadId": "parent", "turn": {"id": "turn"}}),
         );
         turn
+    }
+
+    fn history(&self) -> Vec<ChatMessage> {
+        let cache = self.cache.lock().unwrap();
+        cache.get(&self.chat_id).unwrap().clone()
     }
 
     fn send(&mut self, method: &str, params: Value) {
@@ -168,25 +92,10 @@ impl LongTurn {
         );
     }
 
-    /// What a viewer holds after a fold of the whole history as it is now.
-    pub fn full_fold(&self) -> EncodedDelta {
-        let history = self.cache.lock().unwrap().get("chat").unwrap().clone();
+    /// The whole history as it is now, folded from scratch.
+    pub fn full_fold(&self) -> Vec<DisplayMessage> {
         let categories = crate::presentation_support::categories("CollabAgent");
-        let messages = prepare_messages_for_client(&history, Some(&categories));
-        EncodedDelta::full(encode_containers(&messages, None))
-    }
-
-    fn viewer_shows(&self, expected: &EncodedDelta) -> bool {
-        let mut viewer = self.viewer.0.lock().unwrap();
-        viewer.state.apply(expected, || unreachable!()).is_empty()
-    }
-
-    /// Wait for the viewer to hold exactly the `expected` transcript.
-    pub async fn shown(&self, expected: &EncodedDelta) {
-        let (deadline, interval) = (Duration::from_secs(60), Duration::from_millis(5));
-        poll_until(deadline, interval, async || self.viewer_shows(expected))
-            .await
-            .expect("the held update never went out whole");
+        prepare_messages_for_client(&self.history(), Some(&categories))
     }
 }
 

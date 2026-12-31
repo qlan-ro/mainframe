@@ -39,9 +39,7 @@ impl SessionSinkImpl {
         if self.shared.maintenance.active(&self.chat_id) {
             self.promote_working();
         }
-        if self.take_partial_overlay() {
-            self.emit_display();
-        }
+        self.end_partial_overlay();
         self.shared
             .active_queue_echoes
             .remove_if(&self.chat_id, |_, echo| !echo.task_result);
@@ -260,6 +258,7 @@ impl SessionSinkImpl {
             ?reason,
             "emitting chat.updated with processState=idle"
         );
+        self.display.flush(&self.chat_id);
         update.emit(chat, Some(reason));
         self.shared.clear_turn_running(&self.chat_id);
         self.notify_surface(ChatSurfaceEvent::TurnFinished {
@@ -282,7 +281,8 @@ impl SessionSinkImpl {
                 serde_json::json!(turn_duration_ms),
             );
             let timing = self.transient(ChatMessageType::System, Vec::new(), Some(md));
-            self.append_and_display(timing);
+            self.messages.lock_recover().append(&self.chat_id, timing);
+            self.display.emit(&self.chat_id);
         }
         turn_started_at.is_some()
     }

@@ -65,7 +65,6 @@ pub struct EventHandler {
     shared: Arc<ChatShared>,
     messages: Arc<Mutex<MessageCache>>,
     permissions: Arc<Mutex<PermissionManager>>,
-    partial_overlays: PartialOverlays,
     /// A confirmed worktree-creating tool result triggers its rescan.
     worktree_offers: Arc<WorktreeOfferRegistry>,
     /// Survives a session resume because it is kept on the handler,
@@ -84,18 +83,16 @@ impl EventHandler {
         shared: Arc<ChatShared>,
         worktree_offers: Arc<WorktreeOfferRegistry>,
     ) -> Self {
-        let partial_overlays = PartialOverlays::new();
         Self {
             messages: shared.messages.clone(),
             permissions: shared.permissions.clone(),
             display: Arc::new(DisplayFeed {
                 shared: shared.clone(),
-                overlays: partial_overlays.clone(),
+                overlays: PartialOverlays::default(),
                 surface: OnceLock::new(),
                 lanes: Default::default(),
             }),
             shared,
-            partial_overlays,
             worktree_offers,
             attention_dedupe: Arc::new(Mutex::new(AttentionDedupe::default())),
         }
@@ -150,7 +147,6 @@ impl EventHandler {
             completion_text: Mutex::new(None),
             messages: self.messages.clone(),
             permissions: self.permissions.clone(),
-            partial_overlays: self.partial_overlays.clone(),
             shared: self.shared.clone(),
             worktree_offers: self.worktree_offers.clone(),
             pending_file_paths: Mutex::new(HashMap::new()),
@@ -177,14 +173,14 @@ impl EventHandler {
     /// held update (call on chat end/archive) — nothing else clears this
     /// per-chat bookkeeping.
     pub fn clear_display_state(&self, chat_id: &str) {
-        self.display.forget(chat_id);
+        self.display.clear(chat_id);
     }
 
     /// The chat's current in-flight overlay message, for `ChatManager`'s resume
     /// snapshot — the same read `DisplayFeed` uses for live revisions, so
     /// a snapshot taken mid-stream can project it through the identical step.
     pub fn current_overlay_message(&self, chat_id: &str) -> Option<ChatMessage> {
-        self.partial_overlays.message_for(chat_id)
+        self.display.overlays.message_for(chat_id)
     }
 }
 
@@ -197,7 +193,6 @@ struct SessionSinkImpl {
     built_for_session_id: Option<String>,
     messages: Arc<Mutex<MessageCache>>,
     permissions: Arc<Mutex<PermissionManager>>,
-    partial_overlays: PartialOverlays,
     shared: Arc<ChatShared>,
     worktree_offers: Arc<WorktreeOfferRegistry>,
     pending_file_paths: Mutex<HashMap<String, String>>,

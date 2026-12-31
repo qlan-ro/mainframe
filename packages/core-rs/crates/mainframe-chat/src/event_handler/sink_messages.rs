@@ -36,7 +36,8 @@ impl SessionSinkImpl {
                 .and_then(|p| p.parent_tool_use_id.as_ref())
                 .is_none()
         {
-            self.take_partial_overlay();
+            self.display
+                .replace_overlay(&self.chat_id, self.session_key());
         }
 
         self.track_tools(&content);
