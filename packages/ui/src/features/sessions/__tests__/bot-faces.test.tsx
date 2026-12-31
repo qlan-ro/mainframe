@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { faceFromId } from '@qlan-ro/mainframe-client-core/projects/bot-faces';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { resetHostForTesting } from '@/lib/host';
 import { useSessionFilters } from '@/store/session-filters';
@@ -132,6 +133,13 @@ it('keeps the bots of a worker that went away, and opens its page for one with a
   fireEvent.click(screen.getByRole('button', { name: 'Finch on Studio, offline' }));
   expect(await screen.findByTestId('away-session')).toHaveTextContent('Studio hasn’t answered since');
   expect(onScreen()).toBe('worker:studio:s');
+});
+
+it('gives a bot of an older worker, which sends no face, a face of its own', async () => {
+  studio.botsIn = { [NO_PROJECT]: [{ ...bot('Wren'), face: undefined } as never] };
+  show();
+  const face = await screen.findByRole('button', { name: /^Wren/ });
+  expect(face.querySelector('img')).toHaveAttribute('data-face', faceFromId('Wren'));
 });
 
 it('has the faces there before a worker answers, as they were last time', async () => {

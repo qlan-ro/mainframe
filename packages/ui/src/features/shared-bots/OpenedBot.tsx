@@ -19,8 +19,7 @@ export function OpenedBot({ open }: { open: OpenBot }) {
     closeSharedBot();
     mfToast.warning('You no longer have access to this shared bot.');
   }, [gone]);
-  if (!scope || !bot)
-    return <GuestHeader kind="bot" projectId={open.localId} name="Shared bot" face={faceFromId(open.botId)} />;
+  if (!scope || !bot) return <GuestHeader projectId={open.localId} name="Shared bot" face={faceFromId(open.botId)} />;
   const view = (
     <SharedBotView
       key={`${scope.project.membershipId}:${bot.id}:${open.sessionId ?? 'direct'}`}

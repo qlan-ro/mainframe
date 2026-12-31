@@ -1,7 +1,8 @@
 /**
- * Where this person's private bots run (D57). Ids and bot names only: never a
+ * Where this person's private bots run (D57). Ids, bot names and faces only: never a
  * token, instructions or transcript. Kept on this device.
  */
+import type { BotFace, ProjectBot } from '@qlan-ro/mainframe-types';
 import { create } from 'zustand';
 
 const KEY = 'mf:bot-placement';
@@ -21,6 +22,8 @@ export interface RemoteBot {
   projectId: string;
   botId: string;
   name: string;
+  /** Missing until its worker said it. */
+  face?: BotFace;
 }
 
 export interface Placement {
@@ -140,14 +143,41 @@ export function addRemoteBot(origin: Origin, bot: RemoteBot): void {
   });
 }
 
-export function renameRemoteBot(origin: Origin, workerId: string, botId: string, name: string): void {
-  const key = originKey(origin);
+type Named = Pick<ProjectBot, 'id' | 'name' | 'face'>;
+
+/** Keeps the name and face a worker now gives its bots. The lists read live from This Mac are read again too. */
+export function updateRemoteBots(workerId: string, bots: readonly Named[]): void {
+  const now = (bot: RemoteBot) => (bot.workerId === workerId ? bots.find(({ id }) => id === bot.botId) : undefined);
   save(({ remoteBots }) => ({
-    remoteBots: {
-      ...remoteBots,
-      [key]: (remoteBots[key] ?? []).map((b) => (b.workerId === workerId && b.botId === botId ? { ...b, name } : b)),
-    },
+    remoteBots: Object.fromEntries(
+      Object.entries(remoteBots).map(([key, list]) => [
+        key,
+        list.map((bot) => ({ ...bot, name: now(bot)?.name ?? bot.name, face: now(bot)?.face ?? bot.face })),
+      ]),
+    ),
   }));
+}
+
+let reads = 0;
+/** The latest read of each list that was answered. */
+const answered = new Map<string, number>();
+
+/** The same for a list that is only read, which mostly changes nothing. Call it before the read, and its result after. */
+export function noteRemoteBots(place: Origin) {
+  const { workerId } = place;
+  const key = originKey(place);
+  const read = ++reads;
+  return (bots: readonly Named[]): void => {
+    if (read < (answered.get(key) ?? 0)) return;
+    answered.set(key, read);
+    const placed = Object.values(usePlacement.getState().remoteBots).flat();
+    // An older worker sends no face.
+    const differs = (bot: RemoteBot, { name, face }: Named) => name !== bot.name || (!!face && face !== bot.face);
+    const changed = placed.some(
+      (bot) => bot.workerId === workerId && bots.some((now) => now.id === bot.botId && differs(bot, now)),
+    );
+    if (changed) updateRemoteBots(workerId, bots);
+  };
 }
 
 export function removeRemoteBot(origin: Origin, workerId: string, botId: string): void {

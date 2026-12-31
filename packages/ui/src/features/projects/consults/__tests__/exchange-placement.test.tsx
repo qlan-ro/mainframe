@@ -15,6 +15,7 @@ import { resetBotDirectories } from '../../bot-directory';
 import { BotExchange } from '../BotExchange';
 import { ConsultScope } from '../ConsultScope';
 import { useExchangeAnchors } from '../exchange-anchors';
+import { addRemoteBot } from '../../placement/placement-store';
 
 const chat = vi.hoisted(() => ({ older: false }));
 vi.mock('@/lib/api/project-bots', () => ({ projectBots: { list: vi.fn(), consults: vi.fn(), consult: vi.fn() } }));
@@ -85,11 +86,13 @@ function open(messages: ThreadMessage[]) {
 const answeredUnder = () =>
   screen.getByText('Answer in c1').closest('[data-message-id]')?.getAttribute('data-message-id');
 
+const shownFace = () => screen.getByTestId('bot-exchange-c1').querySelector('img')?.dataset.face;
+
 it('keeps an answer under the reply it was asked after, also once the app reopens', async () => {
   const { show } = open(FIRST);
   fireEvent.click(await screen.findByText('Ask Finch'));
   expect(await screen.findByText('Answer in c1')).toBeVisible();
-  expect(screen.getByTestId('bot-exchange-c1').querySelector('img')).toHaveAttribute('data-face', 'dash');
+  expect(shownFace()).toBe('dash');
   expect(api.consult.mock.calls[0]![3]).toMatchObject({ homeChatId: 'session', messageId: 'a1' });
   show(LATER);
   expect(answeredUnder()).toBe('a1');
@@ -97,9 +100,11 @@ it('keeps an answer under the reply it was asked after, also once the app reopen
   cleanup();
   resetBotDirectories();
   useExchangeAnchors.setState({ bySession: {} });
-  api.consults.mockResolvedValue([{ ...consult, messageId: 'a1' }]);
+  api.list.mockResolvedValue({ bots: [bots[0], { ...bots[1], id: 'wren', name: 'Wren' }] } as unknown as BotDirectory);
+  api.consults.mockResolvedValue([{ ...consult, face: 'nova', messageId: 'a1' }]);
   open(LATER);
   await screen.findByText('Answer in c1');
+  expect(shownFace()).toBe('nova');
   expect(answeredUnder()).toBe('a1');
 });
 
@@ -109,9 +114,11 @@ it('keeps the place on this device for an answer whose worker doesn’t', async 
   await screen.findByText('Answer in c1');
   cleanup();
   await useExchangeAnchors.persist.rehydrate();
-  api.consults.mockResolvedValue([consult]);
+  api.consults.mockResolvedValue([{ ...consult, face: 'nova' }]);
   open(LATER);
   await screen.findByText('Answer in c1');
+  // The bot got another face since that answer was read.
+  await waitFor(() => expect(shownFace()).toBe('dash'));
   expect(answeredUnder()).toBe('a1');
 });
 
@@ -131,6 +138,15 @@ it.each([
   const [first, second] = expected.map((piece) => seen.indexOf(piece));
   expect(first).toBeGreaterThanOrEqual(0);
   expect(second).toBeGreaterThan(first!);
+});
+
+it('shows the face this device knows for a bot elsewhere when its answer comes without one', async () => {
+  const bot = { workerId: 'studio', projectId: 'sp', botId: 'finch', name: 'Finch', face: 'sunny' } as const;
+  addRemoteBot({ workerId: 'local', projectId: 'p' }, bot);
+  api.consults.mockResolvedValue([{ ...consult, messageId: 'a1' }]);
+  open(LATER);
+  await screen.findByText('Answer in c1');
+  expect(shownFace()).toBe('sunny');
 });
 
 it('links only the web pages of an answer from another worker', () => {

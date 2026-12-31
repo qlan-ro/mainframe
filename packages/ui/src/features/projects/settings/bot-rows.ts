@@ -1,5 +1,6 @@
 import { workerInSentence } from '@/lib/daemon/local-target';
-import type { AdapterInfo, BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
+import { faceFromId } from '@qlan-ro/mainframe-client-core/projects/bot-faces';
+import type { AdapterInfo, BotDirectory, BotFace, ProjectBot } from '@qlan-ro/mainframe-types';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import type { Origin, RemoteBot } from '../placement/placement-store';
@@ -10,6 +11,8 @@ export interface BotRow {
   id: string;
   kind: 'coordinator' | 'private' | 'shared';
   name: string;
+  /** Missing while its worker hasn't said it. */
+  face?: BotFace;
   /** Shared bots expose only their public purpose. */
   about: string;
   /** Its provider and, once one was chosen, its model. */
@@ -85,6 +88,7 @@ function ownRow(sources: BotSources, bot: ProjectBot): BotRow {
     id: bot.id,
     kind: bot.coordinator ? 'coordinator' : 'private',
     name: bot.name,
+    face: bot.face,
     about: firstLine(bot.instructions),
     runsWith: describeModel(adapters, used.adapterId, used.model),
     worker: workerName(bot.coordinator ? coordinatorWorker : origin.workerId),
@@ -106,6 +110,7 @@ function remoteRow({ reads, adapters, workerName }: BotSources, remote: RemoteBo
     id: remote.botId,
     kind: 'private',
     name: bot?.name ?? remote.name,
+    face: bot?.face ?? remote.face,
     about: bot ? firstLine(bot.instructions) : '',
     runsWith: bot ? describeModel(adapters, bot.adapterId, bot.model) : '',
     worker,
@@ -136,6 +141,7 @@ function sharedRow({ adapters, cloudWorkers }: BotSources, bot: SharedBot): BotR
     id: bot.id,
     kind: 'shared',
     name: bot.name,
+    face: faceFromId(bot.id),
     about: bot.purpose ?? '',
     runsWith: describeModel(adapters, bot.adapterId, bot.model),
     worker: bot.workerName,

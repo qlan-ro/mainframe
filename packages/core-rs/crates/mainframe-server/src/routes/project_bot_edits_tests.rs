@@ -209,3 +209,22 @@ async fn a_picked_face_is_kept_and_a_removed_bot_keeps_its_own() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(bots.directory().await["removed"][0]["face"], "dash");
 }
+
+#[tokio::test]
+async fn a_new_bot_keeps_the_face_it_was_sent_and_an_unknown_one_makes_no_bot() {
+    let bots = Bots::start("bot-face-sent").await;
+    let route = format!("POST {}", bots.base);
+    let body = |name: &str, face: &str| json!({ "name": name, "instructions": "", "adapterId": "claude", "face": face });
+    let moved = bots.client.data(&route, body("Finch", "sunny")).await;
+    assert_eq!(moved["face"], "sunny");
+    let (status, _) = bots.client.send(&route, body("Wren", "rex")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let kept = bots.directory().await["bots"].take();
+    let names: Vec<_> = kept
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| &b["name"])
+        .collect();
+    assert_eq!(names, ["Coordinator", "Finch"]);
+}

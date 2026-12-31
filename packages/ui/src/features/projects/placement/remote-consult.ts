@@ -111,7 +111,7 @@ export function linkConsult(
   };
   if (build) link.build = build;
   addConsultLink(home, link);
-  return { botId: bot.botId, name: bot.name, question, chatId, link };
+  return { botId: bot.botId, name: bot.name, face: bot.face, question, chatId, link };
 }
 
 /** Posts the question and the project's rules; an unconfirmed send is retried with the same request. */

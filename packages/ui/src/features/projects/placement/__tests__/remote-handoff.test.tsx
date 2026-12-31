@@ -259,10 +259,10 @@ it('tells a coordinator whom it can propose elsewhere while another paired worke
   expect(await coordinatorTurn()).toBeUndefined();
 });
 
-it('still names the bots of a worker that is offline after a restart', async () => {
+it('still has the names and faces of the bots of a worker that is offline after a restart', async () => {
   usePlacement.setState(readPlacement(), true);
   addRemoteBot(HOME, finch);
-  studio.projectless = [{ id: 'lint', name: 'Linter', coordinator: false, shared: false }];
+  studio.projectless = [{ id: 'lint', name: 'Linter', coordinator: false, shared: false, face: 'nova' }];
   const stop = followWorker('studio');
   await waitFor(() => expect(useWorkerSessions.getState().workers.studio?.online).toBe(true));
   stop();
@@ -279,5 +279,5 @@ it('still names the bots of a worker that is offline after a restart', async () 
   const stopAgain = feed.followWorker('studio');
   await waitFor(() => expect(sessions.useWorkerSessions.getState().workers.studio?.unasked).toBe(false));
   stopAgain();
-  expect(restarted.knownRemoteBots(HOME)).toEqual([finch, linter]);
+  expect(restarted.knownRemoteBots(HOME)).toEqual([finch, { ...linter, face: 'nova' }]);
 });

@@ -103,7 +103,7 @@ plan feedback use at least 16 CSS pixels to avoid WebKit focus zoom.
 
 ## Bot mentions and worker choices
 
-Reuse the inline mention picker for bots. Show a people icon and Shared on a shared chip, and identify the readers before Send. Revalidate the selected bot and audience when restoring a draft. Keep an unverified question unsent. Send a selected request once, without an approval dialog. Reserve Approve once and Decline for a coordinator’s proposals.
+Reuse the inline mention picker for bots. Show the bot's face and “Shared” on a shared chip, and identify the readers before Send. Revalidate the selected bot and audience when restoring a draft. Keep an unverified question unsent. Send a selected request once, without an approval dialog. Reserve Approve once and Decline for a coordinator’s proposals.
 
 In Home, the @ list starts with the coordinator of each project, once each, as its project and its name, such as “northwind Coordinator”. Either name finds it, and its chat is not listed again as a session. Every bot in an @ list, here and in a session, has its face before its name, and keeps it in the chip. A message to a coordinator may be only files or quotes. Everything in the message box goes along. While it is on its way the box keeps it and says “Sending your message…”.
 

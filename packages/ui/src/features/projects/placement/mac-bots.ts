@@ -1,7 +1,7 @@
 /**
  * Private specialists on This Mac that a Home on another worker can ask (J42).
  * Listed only through a Run on binding a person confirmed from that Home's
- * project to a project on This Mac; read live there, ids and names only.
+ * project to a project on This Mac; read live there, ids, names and faces only.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -44,6 +44,7 @@ export async function macSpecialists(origin: Origin): Promise<RemoteBot[]> {
       projectId,
       botId: b.id,
       name: b.name,
+      face: b.face,
     }));
 }
 
@@ -80,8 +81,8 @@ const othersThan = (workerId: string, remotes: readonly { id: string }[]) =>
   [LOCAL_WORKER, ...remotes.map(({ id }) => id)].filter((id) => id !== workerId && !isWorkspace(id));
 
 const projectlessOn = (workerId: string, bots: WorkerBots = {}): RemoteBot[] =>
-  Object.values(bots).flatMap(({ id, name, coordinator, projectId }) =>
-    projectId === NO_PROJECT && !coordinator ? [{ workerId, projectId, botId: id, name }] : [],
+  Object.values(bots).flatMap(({ id, name, face, coordinator, projectId }) =>
+    projectId === NO_PROJECT && !coordinator ? [{ workerId, projectId, botId: id, name, face }] : [],
   );
 
 /** The person's bots without a project on their other workers, as last seen there. Any chat can ask them. */

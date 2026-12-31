@@ -68,11 +68,36 @@ it.each([
   expect(writes()).toMatchObject([{ worker, path, body: { face: 'nova' } }]);
 
   view.unmount();
-  localStorage.removeItem('mf-bot-faces');
   resetBotDirectories();
   showSettings();
   const again = await open(name);
   await waitFor(() => expect(shown(again)).toBe('nova'));
+});
+
+it('shows a pick at once and sends picks made during a slow save one after another', async () => {
+  keepFaces();
+  const saves: (() => void)[] = [];
+  const direct = globalThis.fetch;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') await new Promise<void>((resolve) => saves.push(resolve));
+    return direct(url, init);
+  });
+  showSettings();
+  const button = await open('Iris');
+  await userEvent.click(button);
+  const choice = (name: string) => screen.getByRole('radio', { name });
+  await userEvent.click(choice('Red face'));
+  expect(choice('Red face')).toBeChecked();
+  await userEvent.click(choice('Green face'));
+  expect(choice('Green face')).toBeChecked();
+  expect(saves).toHaveLength(1);
+  saves[0]!();
+  await waitFor(() => expect(saves).toHaveLength(2));
+  expect(shown(button)).toBe('milo');
+  saves[1]!();
+  await waitFor(() => expect(writes().map(({ body }) => body)).toEqual([{ face: 'nova' }, { face: 'milo' }]));
+  await waitFor(() => expect(net.bots.local.bots[1]!.face).toBe('milo'));
+  expect(shown(button)).toBe('milo');
 });
 
 it('keeps the face and says so when the worker refuses', async () => {

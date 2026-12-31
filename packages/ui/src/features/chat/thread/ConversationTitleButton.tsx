@@ -13,7 +13,7 @@ export function ConversationTitleButton({
   title,
   nameElsewhere = false,
 }: {
-  title: ConversationTitle;
+  title: Pick<ConversationTitle, 'name' | 'face' | 'projectName'>;
   /** The name follows as a control of its own. */
   nameElsewhere?: boolean;
 }) {

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { ApiRequestError } from '@/lib/api/http';
 import { projectBots } from '@/lib/api/project-bots';
 import type { BotMention } from '@/features/chat/composer/bot-mentions';
 import { rememberConsults } from './consult-chats';
 import { consultKey, type ConsultRow } from './ConsultReceipt';
-import { useFaceOf } from '../known-faces';
 import { homeKey, type HomeRef } from '../placement/consult-links';
 import { loadRemoteConsults } from '../placement/remote-consult';
 import type { RemoteBot } from '../placement/placement-store';
@@ -93,17 +93,23 @@ export const remoteMentionId = ({ workerId, projectId, botId }: RemoteBot) =>
 /** Private specialists this project placed on other workers, as @mention choices. */
 export function useRemoteSpecialists(home: HomeRef) {
   const bots = useRemoteBots(home);
-  const faceOf = useFaceOf();
   const mentions = useMemo<BotMention[]>(
     () =>
       bots.map((bot) => ({
         id: remoteMentionId(bot),
         name: bot.name,
         shared: false,
-        face: faceOf(bot.botId),
+        face: bot.face,
         worker: workerLabel(bot.workerId),
       })),
-    [bots, faceOf],
+    [bots],
   );
   return { bots, mentions };
 }
+
+/** The face each bot has now, over the one its answer was read with. */
+export const withFaces = (rows: ConsultRow[], here: ProjectBot[], elsewhere: RemoteBot[] = []) =>
+  rows.map((row) => {
+    const bot = elsewhere.find(({ botId }) => botId === row.botId) ?? here.find(({ id }) => id === row.botId);
+    return { ...row, face: bot?.face ?? row.face };
+  });

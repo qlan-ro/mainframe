@@ -1,3 +1,4 @@
+use mainframe_types::bot_face::BotFace;
 use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::time::now_iso8601;
 use rusqlite::{OptionalExtension, params};
@@ -30,6 +31,7 @@ pub struct ConsultQuestion<'a> {
 pub struct HomeConsult {
     bot_id: String,
     name: String,
+    face: BotFace,
     chat_id: String,
     question: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -96,7 +98,7 @@ impl ProjectBotsRepository {
     pub fn consults(&self, project: &str, home: &str) -> Result<Vec<HomeConsult>, DbError> {
         let mut stmt = self.connection().prepare(
             "SELECT r.bot_id, r.bot_name, r.chat_id, r.question, r.message_id,
-             r.request_id FROM project_bot_consults r
+             r.request_id, b.face FROM project_bot_consults r
              JOIN project_bots b ON b.id = r.bot_id JOIN chats c ON c.id = r.chat_id
              WHERE b.project_id = c.project_id AND c.project_id IN (?1, ?3)
              AND r.home_chat_id = ?2
@@ -105,9 +107,11 @@ impl ProjectBotsRepository {
         )?;
         Ok(stmt
             .query_map([project, home, NO_PROJECT_ID], |row| {
+                let face: String = row.get(6)?;
                 Ok(HomeConsult {
                     bot_id: row.get(0)?,
                     name: row.get(1)?,
+                    face: BotFace::parse(&face).unwrap_or_default(),
                     chat_id: row.get(2)?,
                     question: row.get(3)?,
                     message_id: row.get(4)?,

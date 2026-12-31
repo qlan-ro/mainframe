@@ -23,10 +23,10 @@ export function ProjectlessBotPage({ bot, directory }: { bot: ProjectBot; direct
   const { page, back } = usePageFocus();
   const row = rows.find(({ id }) => id === bot.id);
   if (!row) return null;
-  const reread = () => void refreshBots(port, NO_PROJECT);
+  const reread = () => refreshBots(port, NO_PROJECT);
   const close = () => useProjectSettings.getState().close(NO_PROJECT);
   function saved(name: string) {
-    reread();
+    void reread();
     close();
     mfToast.success(`Saved ${name}`);
   }

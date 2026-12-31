@@ -1,5 +1,5 @@
 /** The Bots tab against two workers: what it lists, and which worker each change reaches. */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Toaster } from '@/components/ui/sonner';
 import { toast } from 'sonner';
@@ -59,6 +59,10 @@ it('groups private bots and opens a chat from the settings page', async () => {
   showSettings();
   expect(await row('iris')).toHaveTextContent('IrisCheck the palette.');
   await waitFor(async () => expect(await row('finch')).toHaveTextContent('FinchReview designs.On Studio'));
+  const faces = await Promise.all(['coordinator', 'iris', 'finch'].map(row));
+  expect(faces.map((shown) => shown.querySelector('img')?.dataset.face)).toEqual(['pip', 'milo', 'dash']);
+  // The @ list reads it from here, also while Studio is offline.
+  expect(Object.values(usePlacement.getState().remoteBots).flat()).toMatchObject([{ botId: 'finch', face: 'dash' }]);
 
   expect(screen.getByText('Your bots')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Iris' }));
@@ -132,30 +136,50 @@ it('closes a changed bot at once, and Reopen shows its page as it was', async ()
   expect(await screen.findByLabelText('Instructions')).toHaveValue('Review type.');
 });
 
-async function moveIris() {
+async function openIris() {
   showSettings();
   await userEvent.click(await screen.findByTestId('bot-row-iris-open'));
-  const dialog = within(await screen.findByTestId('bot-edit-iris'));
-  await userEvent.click(await dialog.findByRole('combobox', { name: 'Runs on' }));
+  await screen.findByLabelText('Instructions');
+}
+async function moveToStudio() {
+  await userEvent.click(await screen.findByRole('combobox', { name: 'Runs on' }));
   await userEvent.click(await screen.findByRole('option', { name: 'Studio' }));
   fireEvent.click(screen.getByTestId('bot-edit-save'));
 }
 
-it('moves a bot with no conversation by creating it on the other worker with its face, then removing it here', async () => {
-  net.answer = ({ method, path }) =>
-    method === 'POST' && path.endsWith('/bots')
-      ? Response.json({ success: true, data: { ...iris, id: 'iris-2', projectId: 'sp' } })
-      : undefined;
-  await moveIris();
+it('moves a bot with no conversation with the face picked since its settings opened, then removes it here', async () => {
+  net.answer = ({ method, path, body }) => {
+    if (path.endsWith('/iris/face')) {
+      net.bots.local = listing(coordinator, { ...iris, ...(body as Pick<typeof iris, 'face'>) });
+      return Response.json({ success: true, data: net.bots.local.bots[1] });
+    }
+    if (method !== 'POST' || !path.endsWith('/bots')) return;
+    const made = { ...iris, ...(body as object), id: 'iris-2', projectId: 'sp' };
+    net.bots.studio = listing(made);
+    return Response.json({ success: true, data: made });
+  };
+  await openIris();
+  fireEvent.change(screen.getByLabelText('Instructions'), { target: { value: 'Check the type.' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Change the face of Iris' }));
+  await userEvent.click(await screen.findByRole('radio', { name: 'Red face' }));
+  await userEvent.keyboard('{Escape}');
+  await moveToStudio();
   await waitFor(() => expect(screen.queryByTestId('bot-edit-save')).toBeNull());
   expect(writes().map((r) => [r.worker, r.method, r.path])).toEqual([
+    ['local', 'PUT', '/api/projects/p/bots/iris/face'],
     ['studio', 'POST', '/api/projects/sp/bots'],
-    ['studio', 'PUT', '/api/projects/sp/bots/iris-2/face'],
     ['local', 'DELETE', '/api/projects/p/bots/iris'],
   ]);
-  expect(writes()[1]!.body).toEqual({ face: iris.face });
-  expect(writes()[0]!.body).toMatchObject({ name: 'Iris', instructions: 'Check the palette.', model: 'opus' });
-  expect(Object.values(usePlacement.getState().remoteBots).flat()).toMatchObject([{ botId: 'iris-2', name: 'Iris' }]);
+  expect(writes()[1]!.body).toMatchObject({
+    name: 'Iris',
+    face: 'nova',
+    instructions: 'Check the type.',
+    model: 'opus',
+  });
+  expect(Object.values(usePlacement.getState().remoteBots).flat()).toMatchObject([
+    { botId: 'iris-2', name: 'Iris', face: 'nova' },
+  ]);
+  await waitFor(async () => expect(await row('iris-2')).toHaveTextContent('IrisCheck the type.On Studio'));
 });
 
 it('says that both copies exist when the first one couldn’t be removed after a move', async () => {
@@ -165,7 +189,8 @@ it('says that both copies exist when the first one couldn’t be removed after a
       ? Response.json({ success: true, data: { ...iris, id: 'iris-2' } })
       : undefined;
   };
-  await moveIris();
+  await openIris();
+  await moveToStudio();
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Iris is now on Studio, but the first copy is still on this Mac. Disk is full.',
   );

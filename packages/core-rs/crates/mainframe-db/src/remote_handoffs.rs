@@ -24,6 +24,7 @@ fn row_to_proposal(row: &Row<'_>) -> rusqlite::Result<HandoffProposal> {
         id: row.get(0)?,
         bot_id: row.get(1)?,
         name: row.get(2)?,
+        face: None,
         question: row.get(3)?,
         status: HandoffStatus::parse(&status),
         home_chat_id: row.get(5)?,

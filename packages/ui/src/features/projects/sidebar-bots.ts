@@ -1,5 +1,6 @@
 /** The bots the sidebar shows as faces, each with what goes on in its own chat. */
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { faceFromId } from '@qlan-ro/mainframe-client-core/projects/bot-faces';
 import type { BotFace } from '@qlan-ro/mainframe-types';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { isWorkspace } from '@/lib/daemon/workspace';
@@ -54,7 +55,8 @@ function botsAt(from: BotSources, { workerId, projectId }: Pick<ProjectPlace, 'w
       kind: 'bot',
       key: `${workerId}:${bot.id}`,
       title: bot.name,
-      face: bot.face,
+      // The row shows no name, so an empty place would say nothing.
+      face: bot.face ?? faceFromId(bot.id),
       state: item && entry.online ? stateOf(item, from.isUnread(workerId, item)) : 'idle',
       offline: !entry.online,
       apart: ` on ${workerInSentence(from.labelOf(workerId))}`,

@@ -3,7 +3,6 @@
  * the pairing it already has. Nothing here pairs, signs in or falls back.
  */
 import { recordBot } from '@/features/sessions/runtime/worker-sessions';
-import { rememberFace, rememberFaces } from '../known-faces';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { createRelayDevice, type TrustedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
@@ -54,7 +53,7 @@ import { isWorkspace } from '@/lib/daemon/workspace';
 import { daemonTarget, peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
 import { knownWorkspace } from '@/features/project-workers/known-workspaces';
 import { dropTicket, workspaceTarget } from '@/features/project-workers/workspace-target';
-import { LOCAL_WORKER } from './placement-store';
+import { LOCAL_WORKER, noteRemoteBots } from './placement-store';
 import { workerSessionsApi, type WorkerSessionsApi } from './worker-sessions-api';
 
 const TIMEOUT_MS = 8000;
@@ -226,7 +225,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
   const change = <T>(request: Promise<T>) => call(request.catch((e: unknown) => explainMissing(target.label, e)));
   const took = (projectId: string) => (bot: ProjectBot) => {
     recordBot(workerId, projectId, bot);
-    return rememberFace(bot);
+    return bot;
   };
   const chatUrl = (chatId: string) => `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}`;
   return {
@@ -243,7 +242,12 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     projectFolders: (projectId) => call(projects.getProjectFolders(0, projectId)),
     clones: createSessionMovesApi(http, 0),
     createProject: (name, folders = []) => change(projects.createNamedProject(0, name, folders)),
-    directory: (projectId) => call(bots.list(0, projectId)).then(rememberFaces),
+    directory: async (projectId) => {
+      const note = noteRemoteBots({ workerId, projectId });
+      const directory = await call(bots.list(0, projectId));
+      note(directory.bots);
+      return directory;
+    },
     create: (projectId, input) => call(bots.create(0, projectId, input)).then(took(projectId)),
     skills: (projectId, adapterId) => call(bots.skills(0, projectId, adapterId)),
     changes: {

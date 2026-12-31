@@ -12,6 +12,7 @@ use axum::routing::{get, put};
 use serde::Deserialize;
 
 use mainframe_db::{BotCreate, InstructionsSave, NameHolder};
+use mainframe_types::bot_face::BotFace;
 use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::project_bots::{BotDelegation, NewProjectBot, ProjectBot};
 
@@ -34,6 +35,7 @@ struct CreateBotBody {
     skills: Vec<String>,
     #[serde(default)]
     delegation: BotDelegation,
+    face: Option<BotFace>,
 }
 
 #[derive(Deserialize)]
@@ -178,6 +180,7 @@ fn new_bot(body: CreateBotBody) -> Result<NewProjectBot, ApiError> {
         model,
         skills: super::project_bot_skills::normalize(body.skills)?,
         delegation: body.delegation,
+        face: body.face,
     })
 }
 

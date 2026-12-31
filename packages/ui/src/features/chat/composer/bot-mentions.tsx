@@ -8,7 +8,7 @@ export interface BotMention {
   id: string;
   name: string;
   shared: boolean;
-  face: BotFace;
+  face?: BotFace;
   /** The worker shown in the picker and shared audience notice. */
   worker?: string;
   /** Where a private bot on this worker belongs. */

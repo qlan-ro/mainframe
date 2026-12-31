@@ -19,8 +19,9 @@ const KEPT = 100;
 const SAVE_MS = 2000;
 const SAVE_ANSWER_MS = 60_000;
 
-/** A private bot, in the project or in none (`NO_PROJECT`). */
-export type WorkerBot = Pick<ProjectBot, 'id' | 'name' | 'coordinator' | 'face' | 'chatId'> & { projectId: string };
+/** A private bot, in the project or in none (`NO_PROJECT`). An older worker sends no face. */
+export type WorkerBot = Pick<ProjectBot, 'id' | 'name' | 'coordinator' | 'chatId'> &
+  Partial<Pick<ProjectBot, 'face'>> & { projectId: string };
 export type WorkerBots = Readonly<Record<string, WorkerBot>>;
 
 export interface WorkerList {

@@ -17,7 +17,7 @@ export function BotHeading({
   row: BotRow;
   back: () => void;
   open: () => void;
-  changed: () => void;
+  changed: () => Promise<unknown>;
   children: ReactNode;
   /** A project's own bot leads to the instructions it follows. */
   showGeneral?: () => void;

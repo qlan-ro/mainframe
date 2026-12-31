@@ -19,7 +19,6 @@ import { coordinatorHome, openHome, openRemoteBot } from './placement/open-place
 import { WorkerUnavailable, workerLabel } from './placement/worker-client';
 import type { RemoteBot } from './placement/placement-store';
 import { useProjectSettings } from './project-settings-store';
-import { rememberFaces } from './known-faces';
 
 const pending = new Map<string, Promise<BotDirectory>>();
 let generation = 0;
@@ -31,7 +30,6 @@ export function resetBotDirectories() {
 }
 
 function update(id: string, listing: Listing) {
-  if (listing.data) rememberFaces(listing.data);
   useDirectory.setState(({ entries }) => ({ entries: new Map(entries).set(id, listing) }));
 }
 
