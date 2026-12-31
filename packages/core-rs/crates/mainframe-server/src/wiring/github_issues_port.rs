@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use mainframe_automations::credentials::CredentialStore;
+use mainframe_automations::credentials::RefreshingCredentialStore;
 use mainframe_github::issues::GitHubIssuesClient;
 use mainframe_plugins::{
     BoxFuture, CreateIssue, GitHubIssues, GitHubPortError, IssueFieldTimes, IssuePatch,
@@ -12,11 +12,11 @@ use mainframe_plugins::{
 
 pub struct DaemonGitHubIssuesPort {
     client: GitHubIssuesClient,
-    credentials: Arc<dyn CredentialStore>,
+    credentials: Arc<RefreshingCredentialStore>,
 }
 
 impl DaemonGitHubIssuesPort {
-    pub fn new(credentials: Arc<dyn CredentialStore>) -> Result<Self, GitHubPortError> {
+    pub fn new(credentials: Arc<RefreshingCredentialStore>) -> Result<Self, GitHubPortError> {
         Ok(Self {
             client: GitHubIssuesClient::new()?,
             credentials,
@@ -26,7 +26,7 @@ impl DaemonGitHubIssuesPort {
     #[cfg(test)]
     pub fn with_base_url(
         base_url: impl Into<String>,
-        credentials: Arc<dyn CredentialStore>,
+        credentials: Arc<RefreshingCredentialStore>,
     ) -> Result<Self, GitHubPortError> {
         Ok(Self {
             client: GitHubIssuesClient::with_base_url(base_url)?,
@@ -46,7 +46,6 @@ impl DaemonGitHubIssuesPort {
                      again to connect one."
                 ))
             })?;
-        self.credentials.note_used(label).await;
         Ok(creds.token)
     }
 }

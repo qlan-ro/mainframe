@@ -12,6 +12,8 @@ use tokio::{
     sync::oneshot,
 };
 
+use super::reach::{GroupGuard, kill_and_reap};
+
 /// Why a captured run did not complete. The child is killed and reaped on
 /// every error variant, and when the owning future is cancelled.
 #[derive(Debug, thiserror::Error)]
@@ -55,7 +57,21 @@ pub async fn run_captured_limited(
     stream_limit: usize,
 ) -> Result<Output, ExecError> {
     let child = spawn_piped(command, Stdio::null()).map_err(ExecError::Spawn)?;
-    capture(child, timeout, stream_limit).await
+    capture(child, timeout, stream_limit, None).await
+}
+
+/// [`run_captured_limited`] in a process group of its own. A run that is cut
+/// short takes every process it started down with it; one that ends by itself
+/// leaves its background jobs running.
+pub async fn run_captured_group(
+    mut command: Command,
+    timeout: Option<Duration>,
+    stream_limit: usize,
+) -> Result<Output, ExecError> {
+    command.process_group(0);
+    let child = spawn_piped(command, Stdio::null()).map_err(ExecError::Spawn)?;
+    let group = GroupGuard::new(&child);
+    capture(child, timeout, stream_limit, Some(group)).await
 }
 
 /// [`run_captured`] with `input` as the child's stdin.
@@ -73,15 +89,16 @@ pub async fn run_captured_with_input(
             }
         });
     }
-    capture(child, timeout, usize::MAX).await
+    capture(child, timeout, usize::MAX, None).await
 }
 
 async fn capture(
     child: Child,
     timeout: Option<Duration>,
     stream_limit: usize,
+    group: Option<GroupGuard>,
 ) -> Result<Output, ExecError> {
-    let run = supervise(child, timeout, stream_limit, Overflow::Fail).await?;
+    let run = supervise(child, timeout, stream_limit, Overflow::Fail, group).await?;
     Ok(Output {
         status: run.ended?,
         stdout: run.stdout,
@@ -99,7 +116,7 @@ pub async fn run_captured_prefix(
     limit: usize,
 ) -> io::Result<RetainedOutput> {
     let child = spawn_piped(command, Stdio::null())?;
-    let run = supervise(child, Some(timeout), limit, Overflow::Discard).await?;
+    let run = supervise(child, Some(timeout), limit, Overflow::Discard, None).await?;
     let (timed_out, exit_code) = match run.ended {
         Ok(status) => (false, status.code()),
         Err(ExecError::Timeout) => (true, None),
@@ -146,9 +163,12 @@ async fn supervise(
     timeout: Option<Duration>,
     limit: usize,
     overflow: Overflow,
+    group: Option<GroupGuard>,
 ) -> io::Result<Run> {
     let (cancel, cancelled) = oneshot::channel::<()>();
-    let owner = tokio::spawn(own_capture(child, timeout, limit, overflow, cancelled));
+    let owner = tokio::spawn(own_capture(
+        child, timeout, limit, overflow, group, cancelled,
+    ));
     let run = owner
         .await
         .map_err(|error| io::Error::other(error.to_string()))?;
@@ -161,6 +181,7 @@ async fn own_capture(
     timeout: Option<Duration>,
     limit: usize,
     overflow: Overflow,
+    mut group: Option<GroupGuard>,
     cancelled: oneshot::Receiver<()>,
 ) -> Run {
     let (mut stdout_pipe, mut stderr_pipe) = (child.stdout.take(), child.stderr.take());
@@ -179,6 +200,9 @@ async fn own_capture(
             () = deadline(timeout) => Err(ExecError::Timeout),
             _ = cancelled => Err(io::Error::new(io::ErrorKind::Interrupted, "command cancelled").into()),
         };
+        if let (Ok(_), Some(group)) = (&exited, &mut group) {
+            group.disarm();
+        }
         // The deadline covers the child, not this drain: an exit it made in
         // time must not turn into a timeout.
         match exited {
@@ -190,11 +214,8 @@ async fn own_capture(
     if ended.is_ok() {
         keep_draining(stdout_pipe);
         keep_draining(stderr_pipe);
-    } else if let Err(error) = child.kill().await {
-        tracing::warn!(%error, "failed to kill and reap captured child");
-        if let Err(error) = child.wait().await {
-            tracing::warn!(%error, "failed to reap captured child");
-        }
+    } else {
+        kill_and_reap(&mut child, group).await;
     }
     Run {
         ended,

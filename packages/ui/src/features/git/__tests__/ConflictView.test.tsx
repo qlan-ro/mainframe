@@ -86,8 +86,8 @@ it.each([
     const agentComposer = { put: vi.fn(), focus: vi.fn() };
     render(popover({ agentComposer }));
     await screen.findByTestId('git-conflict-view');
-    // The closing menu hides the rest of the page from assistive tech until it is gone.
-    const buttons = await within(get('conflict-view')).findAllByRole('button');
+    // The fixture's menu ignores the request to close, so it can open late and hide the dialog.
+    const buttons = within(get('conflict-view')).getAllByRole('button', { hidden: true });
     expect(
       buttons
         .filter((button) => !button.dataset.testid?.startsWith('git-conflict-file-'))

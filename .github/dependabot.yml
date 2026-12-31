@@ -55,8 +55,11 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: 'typescript'
         update-types: ['version-update:semver-major']
+      # Their iOS code needs React Native 0.89. Unblocks when the Expo bundle moves to it.
       - dependency-name: '@dr.pogodin/react-native-fs'
-        versions: ['2.41.0']
+        versions: ['>=2.41.0']
+      - dependency-name: '@dr.pogodin/react-native-static-server'
+        versions: ['>=0.29.0']
       # The Tauri CLI rejects a build whose JS packages and Rust crates differ
       # in major or minor version, and no PR check compiles the shell. Bump
       # these by hand in the same PR as packages/app-tauri/src-tauri's crates.

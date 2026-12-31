@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
-use mainframe_runtime::process::{Signal, Target, signal};
+use mainframe_runtime::process::GroupGuard;
 use tokio::io::AsyncReadExt as _;
 use tokio::process::Command;
 
@@ -16,19 +16,6 @@ pub(super) enum Exit {
     /// A command that a signal ended reads as the shell would report it.
     Code(i32),
     NotStarted(String),
-}
-
-/// Kills what the command started when the run is dropped before its end.
-struct Group(Option<u32>);
-
-impl Drop for Group {
-    fn drop(&mut self) {
-        if let Some(pid) = self.0
-            && let Err(error) = signal(Target::Group(pid), Signal::Kill)
-        {
-            tracing::warn!(pid, %error, "a worktree setup command was not stopped");
-        }
-    }
 }
 
 pub(super) async fn run(
@@ -52,7 +39,7 @@ pub(super) async fn run(
         Ok(child) => child,
         Err(error) => return Exit::NotStarted(error.to_string()),
     };
-    let mut group = Group(child.id());
+    let mut group = GroupGuard::new(&child);
     let status = {
         let mut stdout = child.stdout.take();
         let mut buffer = [0; 4096];
@@ -74,7 +61,7 @@ pub(super) async fn run(
             None => child.wait().await,
         }
     };
-    group.0 = None;
+    group.disarm();
     match status {
         Ok(status) if status.success() => Exit::Done,
         Ok(status) => Exit::Code(status.code().unwrap_or(-1)),

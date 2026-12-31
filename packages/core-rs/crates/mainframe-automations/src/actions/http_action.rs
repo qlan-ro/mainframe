@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use mainframe_types::BoxFuture;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
-use serde::Deserialize;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
 use crate::tokens::TokenValue;
@@ -50,13 +51,49 @@ struct HttpInput {
     #[serde(default)]
     method: Option<Method>,
     url: String,
-    #[serde(default)]
-    headers: Option<BTreeMap<String, String>>,
+    #[serde(default, deserialize_with = "headers_param")]
+    headers: BTreeMap<String, String>,
     /// `string | object | array` — other JSON types are rejected below.
     #[serde(default)]
     body: Option<Value>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "timeout_param")]
     timeout_ms: Option<u64>,
+}
+
+/// A step's params all arrive as text, so a map comes in as its JSON.
+fn headers_param<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Headers {
+        Map(BTreeMap<String, String>),
+        Text(String),
+    }
+    match Headers::deserialize(deserializer)? {
+        Headers::Map(map) => Ok(map),
+        Headers::Text(text) if text.trim().is_empty() => Ok(BTreeMap::new()),
+        Headers::Text(text) => serde_json::from_str(&text)
+            .map_err(|_| D::Error::custom("headers must be a JSON object of strings")),
+    }
+}
+
+fn timeout_param<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Timeout {
+        Number(u64),
+        Text(String),
+    }
+    match Timeout::deserialize(deserializer)? {
+        Timeout::Number(ms) => Ok(Some(ms)),
+        Timeout::Text(text) if text.trim().is_empty() => Ok(None),
+        Timeout::Text(text) => text
+            .trim()
+            .parse()
+            .map(Some)
+            .map_err(|_| D::Error::custom("timeoutMs must be a whole number of milliseconds")),
+    }
 }
 
 pub struct HttpRequestAction {
@@ -128,19 +165,13 @@ impl Action for HttpRequestAction {
                 .map_err(|err| ActionError(format!("HTTP client initialization failed: {err}")))?
                 .request(method.into(), url)
                 .timeout(Duration::from_millis(timeout_ms));
-            request = match &input.body {
-                None => request,
-                Some(Value::String(text)) => request.body(text.clone()),
-                Some(value @ (Value::Object(_) | Value::Array(_))) => {
-                    if !headers.contains_key(CONTENT_TYPE) {
-                        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-                    }
-                    request.body(value.to_string())
+            if let Some(body) = &input.body {
+                let (text, is_json) = request_body(body)?;
+                if is_json && !headers.contains_key(CONTENT_TYPE) {
+                    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
                 }
-                Some(_) => {
-                    return Err(invalid("body must be a string, object, or array".into()));
-                }
-            };
+                request = request.body(text);
+            }
 
             let response = request
                 .headers(headers)
@@ -180,16 +211,29 @@ fn refused(host: &str, url: &str, status: u16, body: &str) -> ActionError {
     ))
 }
 
-fn build_headers(input: Option<&BTreeMap<String, String>>) -> Result<HeaderMap, ActionError> {
-    let mut headers = HeaderMap::new();
-    if let Some(map) = input {
-        for (name, value) in map {
-            let header_name = HeaderName::from_bytes(name.as_bytes())
-                .map_err(|_| invalid(format!("'{name}' is not a valid header name")))?;
-            let header_value = HeaderValue::from_str(value)
-                .map_err(|_| invalid(format!("header '{name}' has an invalid value")))?;
-            headers.insert(header_name, header_value);
+/// The body text, and whether it is a JSON object or array.
+fn request_body(body: &Value) -> Result<(String, bool), ActionError> {
+    match body {
+        Value::String(text) => {
+            let is_json = matches!(
+                serde_json::from_str(text),
+                Ok(Value::Object(_) | Value::Array(_))
+            );
+            Ok((text.clone(), is_json))
         }
+        Value::Object(_) | Value::Array(_) => Ok((body.to_string(), true)),
+        _ => Err(invalid("body must be a string, object, or array".into())),
+    }
+}
+
+fn build_headers(input: &BTreeMap<String, String>) -> Result<HeaderMap, ActionError> {
+    let mut headers = HeaderMap::new();
+    for (name, value) in input {
+        let header_name = HeaderName::from_bytes(name.as_bytes())
+            .map_err(|_| invalid(format!("'{name}' is not a valid header name")))?;
+        let header_value = HeaderValue::from_str(value)
+            .map_err(|_| invalid(format!("header '{name}' has an invalid value")))?;
+        headers.insert(header_name, header_value);
     }
     Ok(headers)
 }
@@ -229,7 +273,7 @@ fn param_specs() -> Vec<ActionParam> {
 }
 
 fn request_headers(input: &HttpInput, ctx: &ActionCtx) -> Result<HeaderMap, ActionError> {
-    let mut headers = build_headers(input.headers.as_ref())?;
+    let mut headers = build_headers(&input.headers)?;
     if let Some(creds) = &ctx.creds
         && !headers.contains_key(AUTHORIZATION)
     {

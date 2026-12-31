@@ -80,6 +80,7 @@ impl RunFinalizedHook for CompletionEmitter {
                         run_id: run.id.clone(),
                         status,
                         result,
+                        chain: run.checkpoint.trigger.chain.clone(),
                     })
                     .await;
             }
