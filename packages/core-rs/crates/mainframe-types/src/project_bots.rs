@@ -151,6 +151,8 @@ pub struct NewProjectBot {
     pub model: Option<String>,
     pub skills: Vec<String>,
     pub delegation: BotDelegation,
+    /// The face it keeps from before a move. The worker chooses one without it.
+    pub face: Option<BotFace>,
 }
 
 /// What one turn of a bot chat is told before the user's text.

@@ -121,6 +121,10 @@ impl ProjectBotsRepository {
         if let Some(holder) = self.name_holder(&bot.name, project_id, None)? {
             return Ok(BotCreate::NameTaken(holder));
         }
+        let face = match bot.face {
+            Some(face) => face,
+            None => self.new_face(project_id, false)?,
+        };
         let id = nanoid::nanoid!();
         self.db.execute(
             "INSERT INTO project_bots (id, project_id, name, instructions, skills, delegation, \
@@ -135,7 +139,7 @@ impl ProjectBotsRepository {
                 bot.adapter_id,
                 bot.model,
                 now_iso8601(),
-                self.new_face(project_id, false)?.as_str()
+                face.as_str()
             ],
         )?;
         tx.commit()?;

@@ -120,7 +120,7 @@ async fn a_proposal_runs_only_after_one_approval_and_retries_reuse_it() {
         .await;
     let id = first["structuredContent"]["proposalId"].as_str().unwrap();
     assert_eq!(again["structuredContent"]["proposalId"], id);
-    let pending = json!([{ "id": id, "botId": finch, "name": "Finch",
+    let pending = json!([{ "id": id, "botId": finch, "name": "Finch", "face": "nova",
         "question": "Check the launch dates", "status": "pending", "chatId": null }]);
     assert_eq!(bots.handoffs(&home).await, pending);
     assert_eq!(
