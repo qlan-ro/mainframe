@@ -65,7 +65,10 @@
         "packages/ui/src/features/project-scope/",
         "packages/ui/src/features/projects/ProjectTree",
         "packages/ui/src/features/projects/ProjectHeader",
-        "packages/ui/src/features/projects/ChatTreeRow"
+        "packages/ui/src/features/projects/ChatTreeRow",
+        "packages/ui/src/features/projects/BotFaces",
+        "packages/ui/src/features/projects/NoProjectBots",
+        "packages/ui/src/features/projects/sidebar-bots"
       ]
     },
     {
