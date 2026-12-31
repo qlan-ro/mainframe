@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, normalize, relative, resolve } from 'node:path';
@@ -113,6 +113,9 @@ const testAreas = {
   'app-tauri': ['shell'],
 };
 
+const tracked = execFileSync('git', ['ls-files', '-z'], { maxBuffer: 1 << 26 }).toString().split('\0');
+const isTracked = (path) => tracked.some((file) => file === path || file.startsWith(`${path.replace(/\/$/, '')}/`));
+
 function crossPackageReferences(file, pkg) {
   const anchors = [dirname(file), `packages/${pkg}`];
   const crate = file.match(/^(packages\/core-rs\/crates\/[^/]+)/);
@@ -124,12 +127,12 @@ function crossPackageReferences(file, pkg) {
       ? anchors.map((anchor) => normalize(join(anchor, literal)))
       : [literal];
     return paths.filter((path) => /^(packages|design)\//.test(path) &&
-      path !== `packages/${pkg}` && !path.startsWith(`packages/${pkg}/`) && existsSync(path));
+      path !== `packages/${pkg}` && !path.startsWith(`packages/${pkg}/`) && isTracked(path));
   });
 }
 
 test('tracked source and test files select their suites when cross-package inputs change', () => {
-  const files = execFileSync('git', ['ls-files', '-z', 'packages']).toString().split('\0');
+  const files = tracked.filter((file) => file.startsWith('packages/'));
   const missing = new Set();
   for (const file of files) {
     const pkg = file.split('/')[1];
