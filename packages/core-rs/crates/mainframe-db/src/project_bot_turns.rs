@@ -15,7 +15,7 @@ impl ProjectBotsRepository {
     /// the chat that asked it.
     pub fn turn_instructions(&self, chat_id: &str) -> Result<Option<TurnInstructions>, DbError> {
         let turn = self
-            .db
+            .connection()
             .query_row(
                 &format!("SELECT b.name, b.instructions, COALESCE(b.coordinator AND b.chat_id = ?1, 0), \
                  COALESCE(s.project_instructions, ''), COALESCE(s.my_instructions, ''), \

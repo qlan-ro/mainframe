@@ -148,9 +148,9 @@ function botConversation(projectId: string, bot: ProjectBot): Conversation[] {
   const { id: botId, chatId, name, shared } = bot;
   if (!chatId) return [];
   const base = { chatId, projectId, botId, name, shared };
+  if (!bot.coordinator) return [{ ...base, kind: 'bot', title: name }];
   if (projectId === MY_WORK) return [{ ...base, kind: 'assistant', title: 'Personal assistant' }];
-  if (bot.coordinator) return [{ ...base, kind: 'coordinator', title: name }];
-  return [{ ...base, kind: 'bot', title: name }];
+  return [{ ...base, kind: 'coordinator', title: name }];
 }
 
 type BotsApi = ReturnType<typeof createProjectBotsApi>;

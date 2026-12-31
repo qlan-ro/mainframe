@@ -3,7 +3,8 @@ import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs'
 import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { BotDirectory, Chat, ChatShareStatus } from '@qlan-ro/mainframe-types';
 import { useServersStore } from '../store/servers';
-import { getChatShare, getMoveLink, getProjectBots } from './api';
+import { getChatShare, getMoveLink } from './api';
+import { readAskableBots } from './askable-bots';
 import { takenOverNote } from './chat-offer';
 import { workerIdentity } from './worker-projects';
 
@@ -63,16 +64,17 @@ async function readMove(chatId: string, report: Report, signal: AbortSignal) {
 }
 
 async function readBots({ id, projectId }: ChatRef, report: Report) {
-  const bots = await getProjectBots(projectId);
+  const bots = await readAskableBots(projectId);
   report((last) => ({ ...last, bots, readOnly: last.readOnly ?? removedNote(bots, id) }));
 }
 
-async function readShare({ id, projectId }: ChatRef, report: Report) {
+async function readShare({ id, projectId, noProject }: ChatRef, report: Report) {
+  if (noProject) return;
   const share = await getChatShare(projectId, id);
   report((last) => ({ ...last, readers: readersOf(share) }));
 }
 
-type ChatRef = Pick<Chat, 'id' | 'projectId'>;
+type ChatRef = Pick<Chat, 'id' | 'projectId'> & Partial<Pick<Chat, 'noProject'>>;
 
 /**
  * Reports each part as it arrives. A move and a removal are final. A part that can't be read changes nothing:

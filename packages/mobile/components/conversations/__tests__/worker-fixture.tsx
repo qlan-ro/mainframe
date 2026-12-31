@@ -91,6 +91,8 @@ const defaults = {
   sessions: [] as ReturnType<typeof session>[],
   homeWaits: false,
   proposals: [] as object[],
+  /** Each worker's bots without a project. */
+  projectless: [] as { chatId: string; [field: string]: unknown }[],
   offline: null as string | null,
   unpaired: null as string | null,
 };
@@ -114,7 +116,7 @@ export const fetchWorker = vi.fn(async (url: string, init: RequestInit) => {
     return ok(null);
   }
   if (pathname === '/api/projects/mainframe-no-project/bots')
-    return ok({ bots: [{ id: 'aide', name: 'Aide', coordinator: true, chatId: 'aide' }] });
+    return ok({ bots: [{ id: 'aide', name: 'Aide', coordinator: true, chatId: 'aide' }, ...world.projectless] });
   if (pathname === '/api/projects/p-empty/bots') return ok({ bots: [] });
   if (pathname === '/api/chats')
     return ok(
@@ -133,14 +135,16 @@ export const fetchWorker = vi.fn(async (url: string, init: RequestInit) => {
       ],
     });
   if (pathname === `/api/projects/p-${worker}/bots/handoffs`) return ok(world.proposals);
-  if (pathname.startsWith('/api/chats/'))
+  if (pathname.startsWith('/api/chats/')) {
+    const id = pathname.split('/').pop();
     return ok({
-      id: pathname.split('/').pop(),
-      projectId: `p-${worker}`,
+      id,
+      projectId: world.projectless.some(({ chatId }) => chatId === id) ? 'mainframe-no-project' : `p-${worker}`,
       status: 'active',
       updatedAt: '2026-12-20T11:00:00Z',
       branchName: `fix-${worker}`,
     });
+  }
   return ok([]);
 });
 

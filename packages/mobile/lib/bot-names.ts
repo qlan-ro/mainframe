@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useReducer } from 'react';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type { Chat } from '@qlan-ro/mainframe-types';
@@ -42,12 +43,12 @@ export function useLoadBots() {
   }, [connection]);
   useEffect(() => {
     if (!connection.server) return;
-    for (const { id } of projects) {
-      const keys = chats.filter((chat) => chat.projectId === id && !chat.noProject).map((c) => `${c.id}:${c.title}`);
+    for (const id of [MY_WORK, ...projects.map((project) => project.id)]) {
+      const keys = chats.filter((chat) => chat.projectId === id).map((c) => `${c.id}:${c.title}`);
       if (keys.every((key) => connection.asked.has(key))) continue;
       keys.forEach((key) => connection.asked.add(key));
       readBots(id, () => connection.open).catch((error: unknown) => {
-        // A worker too old to have bots: the chats keep their own titles.
+        // The worker has no bots there: the chats keep their own titles.
         if (error instanceof ApiRequestError && error.status === 404) return;
         setTimeout(() => {
           keys.forEach((key) => connection.asked.delete(key));

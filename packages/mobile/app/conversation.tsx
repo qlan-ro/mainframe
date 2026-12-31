@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { EmbeddedChat } from '../components/chat/embed/EmbeddedChat';
 import { ConversationNotice } from '../components/conversations/ConversationNotice';
 import { OpenedConversation } from '../components/conversations/OpenedConversation';
@@ -82,7 +83,7 @@ function Thread({
     !bot && !task && connected
       ? { project, projectId: conversation.projectId, worker: server.label, chatId }
       : undefined;
-  const place = bot && kind !== 'assistant' ? project : undefined;
+  const place = bot && conversation.projectId !== MY_WORK ? project : undefined;
   const subtitle = [!place && project, server.label, bot?.shared && 'Shared with the project']
     .filter(Boolean)
     .join(' · ');
