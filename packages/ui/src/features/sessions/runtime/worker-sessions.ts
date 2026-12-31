@@ -5,7 +5,7 @@
  * never a token or a transcript.
  */
 import { create } from 'zustand';
-import type { Project, ProjectBot } from '@qlan-ro/mainframe-types';
+import type { BotDirectory, Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { SessionRef } from '../navigation-turn';
 import { checkInternet } from '@/lib/internet';
@@ -19,14 +19,16 @@ const KEPT = 100;
 const SAVE_MS = 2000;
 const SAVE_ANSWER_MS = 60_000;
 
-export type WorkerBot = Pick<ProjectBot, 'name' | 'coordinator' | 'face'>;
+/** A private bot, in the project or in none (`NO_PROJECT`). */
+export type WorkerBot = Pick<ProjectBot, 'id' | 'name' | 'coordinator' | 'face' | 'chatId'> & { projectId: string };
+export type WorkerBots = Readonly<Record<string, WorkerBot>>;
 
 export interface WorkerList {
   /** What the sidebar lists, without archived, delegated and automation chats. Each `id` is the worker's own. */
   items: SessionItem[];
   projects: Project[];
-  /** The bot behind a chat, by chat id. */
-  bots: Record<string, WorkerBot>;
+  /** By the bot's id, with a chat or without. */
+  bots: WorkerBots;
 }
 export interface WorkerEntry extends WorkerList {
   /** The worker answered the last time it was asked. */
@@ -46,13 +48,24 @@ const isRecord = (v: unknown): v is Record<string, unknown> => v != null && type
 const isList = (v: unknown): v is WorkerList =>
   isRecord(v) && [v.items, v.projects].every(Array.isArray) && isRecord(v.bots);
 
+/** An older app kept only the bots with a chat, by that chat. */
+function savedBots({ bots, items }: WorkerList): WorkerBots {
+  const projectOf = (chatId: string) => items.find(({ id }) => id === chatId)?.custom.projectId ?? '';
+  return Object.fromEntries(
+    Object.entries<Partial<WorkerBot>>(bots).map(([id, bot]) => [
+      id,
+      { id, chatId: id, projectId: projectOf(id), ...bot } as WorkerBot,
+    ]),
+  );
+}
+
 function readSaved(): Entries {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     if (!isRecord(saved) || saved.version !== VERSION || !isRecord(saved.workers)) return {};
     return Object.fromEntries(
       Object.entries(saved.workers).flatMap(([id, list]) =>
-        isList(list) ? [[id, { ...list, online: false, unasked: true }]] : [],
+        isList(list) ? [[id, { ...list, bots: savedBots(list), online: false, unasked: true }]] : [],
       ),
     );
   } catch {
@@ -145,6 +158,27 @@ export function recordWorker(workerId: string, list: WorkerList): void {
     return unchanged ? before : next;
   });
 }
+
+export const botsIn = (projectId: string, { bots }: Pick<BotDirectory, 'bots'>): WorkerBot[] =>
+  bots.flatMap(({ id, name, coordinator, face, chatId, removedAt }) =>
+    removedAt ? [] : [{ id, name, coordinator, face, chatId, projectId }],
+  );
+
+export const byId = (bots: readonly WorkerBot[]): WorkerBots => Object.fromEntries(bots.map((bot) => [bot.id, bot]));
+
+/** Takes a bot this app made, changed or removed there, before the worker is read again. */
+export function recordBot(workerId: string, projectId: string, bot: ProjectBot): void {
+  put(workerId, (entry) => {
+    if (!entry) return entry;
+    const { [bot.id]: _before, ...others } = entry.bots;
+    const bots = bot.removedAt ? others : { ...entry.bots, ...byId(botsIn(projectId, { bots: [bot] })) };
+    return { ...entry, bots };
+  });
+}
+
+/** The bot whose own chat it is. */
+export const botOfChat = (list: Pick<WorkerList, 'bots'> | undefined, chatId: string): WorkerBot | undefined =>
+  list && Object.values(list.bots).find((bot) => bot.chatId === chatId);
 
 export function markOffline(workerId: string): void {
   void checkInternet();

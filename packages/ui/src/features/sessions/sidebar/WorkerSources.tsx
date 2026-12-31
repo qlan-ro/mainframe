@@ -9,7 +9,7 @@ import type { LinkedTreeRow } from '../../projects/project-tree';
 import type { SessionRef } from '../navigation-turn';
 import { workerRowKey } from '../new-thread/column-guest';
 import { useOwnListReady, useSessionWorkerIds } from '../runtime/use-worker-index';
-import { sessionRef, useWorkerSessions, type WorkerEntry } from '../runtime/worker-sessions';
+import { botOfChat, sessionRef, useWorkerSessions, type WorkerEntry } from '../runtime/worker-sessions';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { sessionStatus } from '../view-model/session-status';
 import { usePublishLinkedChats } from './linked-chats';
@@ -26,7 +26,7 @@ function toRow(
   open: Open,
   unread: ReadonlySet<string>,
 ): LinkedTreeRow[] {
-  const bot = entry.bots[item.id];
+  const bot = botOfChat(entry, item.id);
   const status = sessionStatus(item.custom);
   const state = status === 'idle' && unread.has(item.id) ? 'unread' : status;
   if (bot && (state === 'idle' || !entry.online)) return [];

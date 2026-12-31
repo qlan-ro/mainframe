@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import { useProjectsStore } from '@/store/projects';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { useWorkerSessions, type WorkerList } from '../sessions/runtime/worker-sessions';
+import { botOfChat, useWorkerSessions, type WorkerList } from '../sessions/runtime/worker-sessions';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { directBot, useDirectory } from './bot-listings';
 
@@ -13,7 +13,7 @@ const projectOf = (projects: readonly { id: string; name: string }[], { custom }
 
 /** What a session on another worker is called there. */
 export function workerSessionName(list: Pick<WorkerList, 'bots' | 'projects'> | undefined, item: Named) {
-  const bot = list?.bots[item.remoteId ?? item.id];
+  const bot = botOfChat(list, item.remoteId ?? item.id);
   return bot ? placedName(bot.name, projectOf(list!.projects, item)) : item.title;
 }
 

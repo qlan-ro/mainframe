@@ -2,6 +2,7 @@
 import { useEffect, useMemo } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { useIsConnected, useReconnectPhase } from '@/app/ConnectionStatusContext';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
@@ -18,7 +19,7 @@ import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
 import { useSessionListLoadState } from './list-load-state';
 import { useThreadItems } from './use-thread-items';
 import { followWorker } from './worker-feed';
-import { keepWorkers, markOffline, recordWorker, useWorkerSessions, type WorkerBot } from './worker-sessions';
+import { botsIn, byId, keepWorkers, markOffline, recordWorker, useWorkerSessions } from './worker-sessions';
 
 /** Every paired worker, this Mac first. The order never depends on which one is active. */
 export function useWorkerIds(): string[] {
@@ -53,12 +54,12 @@ function useRecordActive(workerId: string): void {
     const items = listedThreadItemsToSessionItems(threads).flatMap(({ remoteId, ...item }) =>
       remoteId ? [{ ...item, id: remoteId, remoteId }] : [],
     );
-    const loaded = projects.every(({ id }) => directories.get(id)?.data);
-    const bots: Record<string, WorkerBot> = loaded ? {} : { ...useWorkerSessions.getState().workers[workerId]?.bots };
-    for (const { data } of directories.values())
-      for (const { chatId, removedAt, name, coordinator, face } of data?.bots ?? [])
-        if (chatId && !removedAt) bots[chatId] = { name, coordinator, face };
-    recordWorker(workerId, { items, projects: underOwnNames(projects), bots });
+    const before = Object.values(useWorkerSessions.getState().workers[workerId]?.bots ?? {});
+    const bots = [...projects.map(({ id }) => id), NO_PROJECT].flatMap((id) => {
+      const data = directories.get(id)?.data;
+      return data ? botsIn(id, data) : before.filter((bot) => bot.projectId === id);
+    });
+    recordWorker(workerId, { items, projects: underOwnNames(projects), bots: byId(bots) });
   }, [ready, connected, workerId, threads, projects, directories]);
   useEffect(() => {
     if (offline && workerId !== LOCAL_WORKER) markOffline(workerId);

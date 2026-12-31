@@ -8,7 +8,6 @@ import { confirmWorkerBinding } from '@/features/sessions/run-on/worker-bindings
 import { answerWorkerProject, useProjectQuestion } from '../choose-project';
 import { createOnWorker, openHome, openRemoteBot, type HomeArgs } from '../open-placed';
 import { coordinatorSlot, readPlacement, recordOpened, setDefaultWorker, usePlacement } from '../placement-store';
-import { readProjectless, useProjectless } from '../projectless-bots';
 import { WorkerUnavailable } from '../worker-client';
 
 vi.mock('@/lib/host', () => ({
@@ -176,9 +175,7 @@ it('creates a specialist on another worker and keeps only its reference on this 
 });
 
 it('opens a bot without a project on another worker without a project link', async () => {
-  await readProjectless('studio');
   const finch = { workerId: 'studio', projectId: 'mainframe-no-project', botId: 'other-finch', name: 'Finch' };
-  expect(useProjectless.getState().studio).toEqual([finch]);
   const opened = openRemoteBot(finch, { workerId: 'local', projectId: 'second' }, home().switchToWorker);
   await expect(opened).resolves.toMatchObject({ projectId: 'mainframe-no-project', chatId: 'c-finch' });
 });

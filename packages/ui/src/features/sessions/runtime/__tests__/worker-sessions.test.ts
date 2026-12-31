@@ -11,7 +11,7 @@ const item = (id: string, title = id) => ({ id, title, custom: { projectId: 'p' 
 const list = (...items: SessionItem[]): WorkerList => ({
   items,
   projects: [{ id: 'p', name: 'P' } as Project],
-  bots: { b: { name: 'Bot', coordinator: false, face: 'pip' } },
+  bots: { b: { id: 'b', name: 'Bot', coordinator: false, face: 'pip', chatId: null, projectId: 'p' } },
 });
 const entry = (id: string) => useWorkerSessions.getState().workers[id];
 
@@ -85,4 +85,13 @@ it('filters again only when a worker whose session asked changes', () => {
   expect(result.current).toBe(first);
   act(() => recordWorker('asker', list()));
   expect(result.current([item('answer')])).toHaveLength(1);
+});
+
+it('still knows whose chat it is in a list an older app saved', async () => {
+  const older = { ...list(item('b')), bots: { b: { name: 'Finch', coordinator: false, face: 'pip' } } };
+  localStorage.setItem('mf:worker-sessions', JSON.stringify({ version: 1, workers: { w: older } }));
+  vi.resetModules();
+  const restarted = await import('../worker-sessions');
+  const { w } = restarted.useWorkerSessions.getState().workers;
+  expect(restarted.botOfChat(w, 'b')).toMatchObject({ name: 'Finch', projectId: 'p' });
 });

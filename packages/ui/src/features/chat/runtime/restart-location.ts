@@ -2,7 +2,7 @@ import { workerSessionName } from '@/features/projects/placed-name';
 import { workerLabel } from '@/features/projects/placement/worker-client';
 import { listedChat } from '@/features/sessions/new-thread/unsent-in-chat';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
-import { useWorkerSessions } from '@/features/sessions/runtime/worker-sessions';
+import { botOfChat, useWorkerSessions } from '@/features/sessions/runtime/worker-sessions';
 import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { workerInSentence } from '@/lib/daemon/local-target';
@@ -34,7 +34,7 @@ export function restartLocation(worker: string, chat: string, draft?: DraftStash
   if (!item && !listed && !controller && !draft?.parked && !config) return;
   const name =
     (item && workerSessionName(list, item)) ||
-    list?.bots[id]?.name ||
+    botOfChat(list, id)?.name ||
     listed?.title ||
     config?.title ||
     draft?.parked?.title ||

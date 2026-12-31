@@ -28,7 +28,6 @@ import {
   type Placed,
   type RemoteBot,
 } from './placement-store';
-import { readProjectless } from './projectless-bots';
 import { WorkerUnavailable, conversationStarted, workerApi } from './worker-client';
 
 /** Does nothing once `isCurrent` says the person has picked something else. */
@@ -207,7 +206,6 @@ export async function createOnWorker(
   const projectId = await workerProject(workerId, origin, originName);
   if (!projectId) return;
   const bot = await (await workerApi(workerId)).create(projectId, input);
-  if (projectId === NO_PROJECT) void readProjectless(workerId);
-  else addRemoteBot(origin, { workerId, projectId, botId: bot.id, name: bot.name });
+  if (projectId !== NO_PROJECT) addRemoteBot(origin, { workerId, projectId, botId: bot.id, name: bot.name });
   return bot;
 }

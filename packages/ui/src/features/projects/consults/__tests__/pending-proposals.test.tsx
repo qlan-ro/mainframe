@@ -20,7 +20,10 @@ const worker = (custom: object = {}, over: object = {}) => ({
     { id: chat, title: 'Plan', custom: { projectId: 'p', updatedAt: 1, ...custom } },
     { id: `${chat}-bot`, title: 'Copy', custom: { projectId: 'p', updatedAt: 1 } },
   ],
-  bots: { [chat]: { name: 'Coordinator', coordinator: true }, [`${chat}-bot`]: { name: 'Finch', coordinator: false } },
+  bots: {
+    lead: { id: 'lead', name: 'Coordinator', coordinator: true, chatId: chat },
+    finch: { id: 'finch', name: 'Finch', coordinator: false, chatId: `${chat}-bot` },
+  },
   projects: [{ id: 'p', name: 'Garden' }],
   online: true,
   ...over,

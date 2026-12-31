@@ -4,11 +4,14 @@
  * project to a project on This Mac; read live there, ids and names only.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { peekRemoteDaemons, useRemoteDaemons } from '@/features/daemon/use-daemon-registry';
+import { useWorkerSessions, type WorkerBots } from '@/features/sessions/runtime/worker-sessions';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { subscribeWorkerBindings } from '@/features/sessions/run-on/worker-bindings';
 import { askWorkerProject, boundProject } from './choose-project';
 import { LOCAL_WORKER, originKey, usePlacement, type Origin, type RemoteBot } from './placement-store';
-import { knownProjectless, useProjectlessElsewhere } from './projectless-bots';
 import { workerApi } from './worker-client';
 
 const NONE: RemoteBot[] = [];
@@ -71,6 +74,27 @@ export function useMacSpecialists({ workerId, projectId }: Origin): RemoteBot[] 
   }, [workerId, projectId, linked, key, placed]);
   if (!linked) return NONE;
   return read?.key === key ? read.bots : (lastRead.get(key) ?? NONE);
+}
+
+const othersThan = (workerId: string, remotes: readonly { id: string }[]) =>
+  [LOCAL_WORKER, ...remotes.map(({ id }) => id)].filter((id) => id !== workerId && !isWorkspace(id));
+
+const projectlessOn = (workerId: string, bots: WorkerBots = {}): RemoteBot[] =>
+  Object.values(bots).flatMap(({ id, name, coordinator, projectId }) =>
+    projectId === NO_PROJECT && !coordinator ? [{ workerId, projectId, botId: id, name }] : [],
+  );
+
+/** The person's bots without a project on their other workers, as last seen there. Any chat can ask them. */
+export function useProjectlessElsewhere(workerId: string): RemoteBot[] {
+  const remotes = useRemoteDaemons();
+  const others = useMemo(() => othersThan(workerId, remotes), [workerId, remotes]);
+  const lists = useWorkerSessions(useShallow((s) => others.map((id) => s.workers[id]?.bots)));
+  return useMemo(() => others.flatMap((id, i) => projectlessOn(id, lists[i])), [others, lists]);
+}
+
+function knownProjectless(workerId: string): RemoteBot[] {
+  const { workers } = useWorkerSessions.getState();
+  return othersThan(workerId, peekRemoteDaemons()).flatMap((id) => projectlessOn(id, workers[id]?.bots));
 }
 
 const combine = (bots: RemoteBot[]): RemoteBot[] => [
