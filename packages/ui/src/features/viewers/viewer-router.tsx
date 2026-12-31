@@ -12,8 +12,8 @@
  *
  * File loading is daemon-only (worktree-aware): project files are fetched via
  * the daemon REST API, which owns the filesystem. There is no local-disk
- * fallback — a path with no active project context resolves to an error, so the
- * viewer works unchanged against a remote daemon.
+ * fallback, so the viewer works unchanged against a remote daemon. Without a
+ * project only an absolute path can be read.
  */
 import { CenteredState } from '@/features/shared/CenteredState';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -72,7 +72,7 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
   const retry = useFileLoadRetry(openRequest, state.status === 'error');
   const port = useDaemonPort();
   const identity = useActiveIdentity();
-  const { projectId, chatId, draftFolder, noProject } = identity;
+  const { projectId, chatId, draftFolder } = identity;
   const fileKey = editorBufferKey(path, identity);
 
   useEffect(() => {
@@ -92,10 +92,9 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
         }
 
         // File reads are daemon-only (worktree-aware): there is no local-disk
-        // fallback. Under a remote daemon the file lives on the server, so a
-        // path with no active project context cannot be read here.
-        if (!projectId && !noProject) {
-          setState(reportFileLoadError(fileKey, path, 'No project context for this file'));
+        // fallback. Under a remote daemon the file lives on the server.
+        if (!projectId && !path.startsWith('/')) {
+          setState(reportFileLoadError(fileKey, path, 'Mainframe can’t tell where this file is.'));
           return;
         }
 
@@ -108,7 +107,7 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
         const place = folderScope(chatId, draftFolder);
         const { content: raw, keptAt }: Pick<ViewFileResult, 'content' | 'keptAt'> = projectId
           ? await getFileForView(port, projectId, path, place, { base64: isBinary })
-          : { content: await getExternalFile(port, path, isBinary ? 'base64' : undefined, chatId) };
+          : { content: await getExternalFile(port, path, isBinary ? 'base64' : undefined) };
 
         if (cancelled) return;
 
@@ -139,7 +138,7 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
     return () => {
       cancelled = true;
     };
-  }, [fileKey, path, port, projectId, chatId, draftFolder, noProject, retry, again]);
+  }, [fileKey, path, port, projectId, chatId, draftFolder, retry, again]);
 
   if (state.status === 'idle' || state.status === 'loading') {
     return <CenteredState state="loading" message="Loading the file…" onRetry={loadAgain} testId="viewer-retry" />;

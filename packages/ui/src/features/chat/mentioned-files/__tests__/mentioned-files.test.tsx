@@ -10,20 +10,15 @@ import { assistant, stamps, text, TurnFixture, user } from '../../messages/turn/
 import { show } from '../../messages/turn/__tests__/transcript-harness';
 import { buildChatExtras } from '../../runtime/chat-extras';
 
-const mocks = vi.hoisted(() => ({ page: vi.fn(), image: vi.fn(), external: vi.fn(), intent: vi.fn() }));
+const mocks = vi.hoisted(() => ({ page: vi.fn(), image: vi.fn(), intent: vi.fn() }));
 vi.mock('@/lib/api/workspace-html', () => ({ getWorkspaceHtmlPreview: mocks.page }));
-vi.mock('@/lib/api/files', async (original) => ({
-  ...(await original<object>()),
-  getFileForView: mocks.image,
-  getExternalFile: mocks.external,
-}));
+vi.mock('@/lib/api/files', async (original) => ({ ...(await original<object>()), getFileForView: mocks.image }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: mocks.intent }));
 vi.mock('../../messages/AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 
 beforeEach(() => {
   mocks.intent.mockReset();
   mocks.page.mockReset().mockResolvedValue({ absolutePath: '/tmp/x.html', access: 'external', srcDoc: '<h1>X</h1>' });
-  mocks.external.mockReset().mockResolvedValue('aGk=');
   mocks.image.mockReset().mockResolvedValue({ content: 'aGk=', external: true });
   useUiPrefs.setState({ showMentionedFiles: true });
   vi.stubGlobal(
@@ -65,18 +60,6 @@ it('draws the page and the image a reply mentions, and opens one from its header
   expect(screen.getByAltText('img.png')).toHaveAttribute('src', 'data:image/png;base64,aGk=');
   fireEvent.click(screen.getByRole('button', { name: 'Open x.html' }));
   expect(mocks.intent).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: '/tmp/x.html' });
-});
-
-it('reads what a chat without a project mentions from its own folder', async () => {
-  const chat = { id: 'chat-fixture', projectId: 'mainframe-no-project', noProject: true } as never;
-  const state = { ...createChatThreadState('chat-fixture'), chatConfig: chat };
-  show(reply('The page is x.html, the chart img.png.'), {
-    extras: buildChatExtras({} as AcpChatController, 31415, state),
-  });
-  await settle();
-  expect(files()).toEqual(['x.html', 'img.png']);
-  expect(mocks.page.mock.calls[0]![0]).toEqual({ chatId: 'chat-fixture', path: 'x.html' });
-  expect(mocks.external).toHaveBeenCalledExactlyOnceWith(0, 'img.png', 'base64', 'chat-fixture');
 });
 
 it.each([

@@ -1,6 +1,7 @@
 import { createContext, useContext, useId, useMemo, type ReactNode } from 'react';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useChatExtras } from '../../runtime/chat-extras';
+import { ChatFileBasesContext } from '../../tools/chat-file-bases';
 
 export interface TranscriptScope {
   rootThreadId: string;
@@ -42,7 +43,15 @@ export function RootTranscriptScope({ children }: { children: ReactNode }) {
     }),
     [threadId, chatId, fallback, pendingToolIds],
   );
-  return <TranscriptScopeProvider value={value}>{children}</TranscriptScopeProvider>;
+  const given = useContext(ChatFileBasesContext);
+  // A chat without a project: its file paths leave the transcript absolute.
+  const folder = extras?.state.chatConfig?.scratchPath;
+  const bases = useMemo(() => given ?? (folder ? { worktreePath: folder } : null), [given, folder]);
+  return (
+    <TranscriptScopeProvider value={value}>
+      <ChatFileBasesContext.Provider value={bases}>{children}</ChatFileBasesContext.Provider>
+    </TranscriptScopeProvider>
+  );
 }
 
 /**

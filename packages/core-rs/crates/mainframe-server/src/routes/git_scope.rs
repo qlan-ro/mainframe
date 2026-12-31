@@ -5,13 +5,10 @@
 //! fallback to the primary folder.
 
 use std::collections::HashMap;
-use std::path::Path;
 
 use axum::http::StatusCode;
 use mainframe_acp::session_setup::same_path;
 use mainframe_services::workspace::ScopeError;
-use mainframe_services::workspace::worktree::is_directory_present_async;
-use mainframe_types::chat::NO_PROJECT_ID;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -140,31 +137,6 @@ pub(crate) async fn resolve_work_scope(
         path: scope.path,
         root: scope.project_path,
     })
-}
-
-/// The folder of a chat without a project, or `None` when it is gone and `requested` needs none.
-/// The routes that write take no such chat.
-pub(crate) async fn resolve_own_folder(
-    ctx: &AppCtx,
-    chat_id: &str,
-    requested: &str,
-) -> Result<Option<ResolvedGitScope>, ApiError> {
-    let id = chat_id.to_owned();
-    let chat = ctx.core.db.call(move |db| db.chats.get(&id)).await?;
-    let chat = chat.ok_or_else(ApiError::chat_not_found)?;
-    if chat.project_id != NO_PROJECT_ID {
-        return Err(ApiError::BadRequest(
-            "This session has a project: projectId is required".into(),
-        ));
-    }
-    match chat.directory_override() {
-        Some(path) if is_directory_present_async(path).await => Ok(Some(ResolvedGitScope {
-            path: path.to_owned(),
-            root: path.to_owned(),
-        })),
-        _ if Path::new(requested).is_absolute() => Ok(None),
-        _ => Err(ApiError::NotFound("File not found".into())),
-    }
 }
 
 /// [`resolve_work_scope`] for a route that takes both as query params.

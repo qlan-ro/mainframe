@@ -21,7 +21,7 @@ use crate::ctx::AppCtx;
 use crate::net::is_loopback_request;
 use crate::respond::{ApiError, fail, ok};
 use crate::routes::files::is_html;
-use crate::routes::git_scope::{ResolvedGitScope, resolve_own_folder, resolve_work_scope};
+use crate::routes::git_scope::{ResolvedGitScope, resolve_work_scope};
 use crate::routes::kept_file::kept_file;
 
 mod assets;
@@ -164,13 +164,10 @@ impl Request {
             return Err(invalid());
         }
         let (chat, folder) = (self.chat_id.as_deref(), self.folder.as_deref());
-        match (&self.project_id, chat) {
-            (Some(id), _) => resolve_work_scope(ctx, id, chat, folder).await.map(Some),
-            (None, Some(chat)) if folder.is_none() => {
-                resolve_own_folder(ctx, chat, &self.path).await
-            }
-            (None, None) if path.is_absolute() && folder.is_none() => Ok(None),
-            _ => Err(invalid()),
+        match &self.project_id {
+            Some(id) => resolve_work_scope(ctx, id, chat, folder).await.map(Some),
+            None if path.is_absolute() && chat.is_none() && folder.is_none() => Ok(None),
+            None => Err(invalid()),
         }
     }
 }
@@ -186,11 +183,9 @@ async fn select(
     tokio::task::spawn_blocking(move || {
         let (target, file) = paths::Target::open(&ctx.core.own_files, &request, scope)?;
         let mut result = json!({"absolutePath":target.path, "access":target.access});
-        if kept || request.project_id.is_none() {
+        if kept {
             // Read-only, like a page outside the project.
             result["access"] = json!("external");
-        }
-        if kept {
             result["kept"] = json!(true);
         }
         match request.purpose {

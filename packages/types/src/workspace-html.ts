@@ -20,10 +20,9 @@ const absolute = /^(?:\/|[a-z]:[\\/])/i;
 const folder = boundedText(4096).regex(absolute);
 const target = { path, projectId: id.optional(), chatId: id.optional(), folder: folder.optional() };
 
-/** A chat alone is one without a project, and stands for its own folder. */
 function scoped(value: z.infer<typeof unscoped>) {
   if (value.folder && (!value.projectId || value.chatId)) return false;
-  return !!value.projectId || !!value.chatId || absolute.test(value.path);
+  return !!value.projectId || (!value.chatId && absolute.test(value.path));
 }
 
 const unscoped = z.strictObject(target);

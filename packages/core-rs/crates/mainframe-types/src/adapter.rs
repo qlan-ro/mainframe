@@ -15,7 +15,7 @@ pub use control_update::{ControlDestination, ControlRule, ControlUpdate, RuleBeh
 pub use detected_pr::{DetectedPr, DetectedPrSource};
 pub use interrupt_outcome::InterruptOutcome;
 pub use message_metadata::{MessageMetadata, MessageUsage};
-pub use session_options::{SessionOptions, SessionSpawnOptions};
+pub use session_options::{FILE_LINKS_PROMPT, SessionOptions, SessionSpawnOptions};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionResult {

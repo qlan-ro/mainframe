@@ -26,6 +26,11 @@ pub struct SessionOptions {
     pub fork_source: Option<ForkSource>,
 }
 
+/// Said to every session in its adapter's own system-prompt channel: a relative link has no folder to start from
+/// once it leaves the chat.
+pub const FILE_LINKS_PROMPT: &str = "Link every file you cite or produce by its absolute path, as in \
+     [http.ts:42](/abs/path/http.ts:42), so the user can open it in Mainframe.";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionSpawnOptions {

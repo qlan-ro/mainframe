@@ -91,7 +91,9 @@ function ParentScope({ chatId, state, world, pending, children }: ParentScopePro
     <TranscriptScopeProvider value={scope}>
       <AgentWorldProvider value={world}>
         <OwnChatStateProvider value={state}>
-          <OwnFiles chatId={chatId}>{children}</OwnFiles>
+          <OwnFiles chatId={chatId} chat={state.chatConfig}>
+            {children}
+          </OwnFiles>
         </OwnChatStateProvider>
       </AgentWorldProvider>
     </TranscriptScopeProvider>

@@ -104,11 +104,11 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
 
 function useFileEditor(props: EditorFileProps) {
   const { path, openRequest, identity, tabId } = props;
-  const { projectId, chatId, noProject, draftFolder, projectPath } = identity;
+  const { projectId, chatId, draftFolder, projectPath } = identity;
   const port = useDaemonPort();
   const base = identity.worktreePath ?? projectPath;
   const { state, reload, retryLoad, bufferKey, writePath } = useEditorSource(
-    { path, projectId, chatId, noProject, draftFolder, port, tabId, base },
+    { path, projectId, chatId, draftFolder, port, tabId, base },
     props.bufferKey,
     openRequest,
   );

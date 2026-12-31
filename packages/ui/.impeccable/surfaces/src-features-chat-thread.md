@@ -42,6 +42,8 @@ On desktop, show the restored chat with the normal transcript renderer from its 
 
 On desktop, link absolute paths, local file URLs and paths under a known daemon home. Link relative paths only in inline code when they have a slash and a filename extension. Shorten paths inside the project to their relative names. A path is set in mono, in the one link style. Hover shows its full path with Copy, as a web link shows its address. A click opens it at the given line and column, and dragging selects text. Make mentions in sent messages clickable. In tool output link only file names with a line number, never an address and its port. On the phone only HTML pages and images are links. A tap opens the file over the whole transcript, with its name and Close on top.
 
+In a chat without a project, resolve paths against the chat's own folder. Tool rows and links show names relative to it, and previews, Copy path and the opened tab use the full path.
+
 With "Show files in the chat" on (a preview setting, off by default, kept per device), the last three HTML pages and images a finished reply mentions show under it. Each has its name and Open in a header. Pages get a 420 px frame, images their own size up to 400 px. A file that can't be read shows nothing.
 
 A page an agent shows in the chat has a … button at its top right, there while the pointer or the keyboard is on it. On a Mac, Copy file puts it on the clipboard as one HTML file under the page's title, to paste into a mail or a chat. Save to Downloads writes the same file there. An existing file is never replaced: the next one gets a number.

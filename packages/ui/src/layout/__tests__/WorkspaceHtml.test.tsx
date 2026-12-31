@@ -20,7 +20,6 @@ import {
   editor,
   saveKey,
   setSaved,
-  withoutProject,
 } from './workspace-html-harness';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
@@ -55,30 +54,6 @@ it('loads only on first display and exposes just the saved file in the sandbox a
   expect(JSON.parse(String(init.body))).toEqual({ purpose: 'report', path: file, projectId: 'p', chatId: 'c' });
   open();
   expect(screen.getByTestId('html-preview-frame')).toBe(frame);
-});
-
-it.each([file, '/data/scratch/c/' + file])(
-  'opens %s of a chat without a project, as a page and as source',
-  async (path) => {
-    withoutProject('c');
-    open(path);
-    render(show());
-    await loaded(markup);
-    source();
-    await editor();
-    const asked = fetchFile.mock.calls.map(([, init]) => JSON.parse(String(init.body))).filter((body) => !body.ticket);
-    expect(asked).toEqual(['report', 'source'].map((purpose) => ({ purpose, path, chatId: 'c' })));
-  },
-);
-
-it('says in words that it can’t find a page before the chat exists, and offers Retry', async () => {
-  withoutProject();
-  open();
-  render(show());
-  expect(await screen.findByRole('alert')).toHaveTextContent('Mainframe can’t tell where this page is.');
-  expect(screen.getByTestId('html-retry')).toBeEnabled();
-  expect(await screen.findByTestId('toast-description')).not.toHaveTextContent(/[{[]/);
-  expect(fetchFile).not.toHaveBeenCalled();
 });
 
 it.each([

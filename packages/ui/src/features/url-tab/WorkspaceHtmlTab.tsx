@@ -43,7 +43,7 @@ function isCurrent(tab: Pick<RunTab, 'id' | 'path' | 'daemonId' | 'scopeKey'>) {
 }
 
 function useDocument(tab: RunTab, path: string) {
-  const { projectId, chatId, draftFolder, noProject } = useActiveIdentity();
+  const { projectId, chatId, draftFolder } = useActiveIdentity();
   const { id, scopeKey, daemonId } = tab;
   const [result, setResult] = useState<{ attempt: number; state: PreviewState }>();
   const [refresh, reload] = useReducer((n: number) => n + 1, 0);
@@ -56,9 +56,7 @@ function useDocument(tab: RunTab, path: string) {
     // A symlink may no longer point to the last document while this read is pending.
     useLayoutStore.getState().resolveHtmlTab(id, path, null);
     const controller = new AbortController();
-    const target = projectId
-      ? { projectId, chatId, folder: draftFolder, path }
-      : { path, chatId: noProject ? chatId : undefined };
+    const target = projectId ? { projectId, chatId, folder: draftFolder, path } : { path };
     const current = () => !controller.signal.aborted && isCurrent({ id, path, daemonId, scopeKey });
     void getWorkspaceHtmlPreview(target, controller.signal)
       .then((document) => {
@@ -75,7 +73,7 @@ function useDocument(tab: RunTab, path: string) {
         setResult({ attempt, state: reportFileLoadError(errorKey, path, message) });
       });
     return () => controller.abort();
-  }, [attempt, projectId, chatId, draftFolder, noProject, errorKey, path, id, daemonId, scopeKey]);
+  }, [attempt, projectId, chatId, draftFolder, errorKey, path, id, daemonId, scopeKey]);
 
   function loaded() {
     if (!isCurrent(tab) || state.status !== 'rendering' || state.signal.aborted) return;

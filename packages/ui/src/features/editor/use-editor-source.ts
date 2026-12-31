@@ -24,29 +24,22 @@ interface FileRequest {
   path: string;
   projectId?: string;
   chatId?: string;
-  noProject: boolean;
   draftFolder: string | undefined;
   port: number;
 }
 
-interface TabRequest extends FileRequest {
-  tabId: string;
-  base?: string;
-}
-
 async function readSource(
-  { path, projectId, chatId, noProject, draftFolder, port }: FileRequest,
+  { path, projectId, chatId, draftFolder, port }: FileRequest,
   signal: AbortSignal,
 ): Promise<{ content: string | null; external: boolean; keptAt?: string; location?: HtmlLocation }> {
-  const ownChat = noProject ? chatId : undefined;
   if (isHtmlFile(path)) {
-    const target = projectId ? { path, projectId, chatId, folder: draftFolder } : { path, chatId: ownChat };
+    const target = projectId ? { path, projectId, chatId, folder: draftFolder } : { path };
     const { content, ...location } = await getWorkspaceHtmlSource(target, signal);
     const keptAt = location.kept ? location.absolutePath : undefined;
     return { content, location, external: location.access === 'external', keptAt };
   }
   if (projectId) return getFileForView(port, projectId, path, folderScope(chatId, draftFolder));
-  return { content: await getExternalFile(port, path, undefined, ownChat), external: true };
+  return { content: await getExternalFile(port, path), external: true };
 }
 
 function htmlTarget({ access, absolutePath }: HtmlLocation, projectId?: string, base?: string): SourceTarget {
@@ -71,8 +64,11 @@ function acceptSource(
   return { ...target, status: 'ready', value: draft?.dirty ? draft.value : content, external };
 }
 
-export function useEditorSource(request: TabRequest, key: string, openRequest?: number) {
-  const { path, projectId, chatId, noProject, draftFolder, port, tabId, base } = request;
+export function useEditorSource(
+  { path, projectId, chatId, draftFolder, port, tabId, base }: FileRequest & { tabId: string; base?: string },
+  key: string,
+  openRequest?: number,
+) {
   const resolveTab = useLayoutStore((s) => s.resolveHtmlTab);
   const [state, setState] = useState<LoadState>(() => {
     const cached = !isHtmlFile(path) && useEditorStore.getState().getBuffer(key);
@@ -98,7 +94,7 @@ export function useEditorSource(request: TabRequest, key: string, openRequest?: 
     const controller = new AbortController();
     const daemonId = getActiveDaemon().id;
     const current = () => !controller.signal.aborted && getActiveDaemon().id === daemonId;
-    void readSource({ path, projectId, chatId, noProject, draftFolder, port }, controller.signal)
+    void readSource({ path, projectId, chatId, draftFolder, port }, controller.signal)
       .then(({ content, external, keptAt, location }) => {
         if (!current()) return;
         if (location && !resolveTab(tabId, path, location)) return;
@@ -111,7 +107,7 @@ export function useEditorSource(request: TabRequest, key: string, openRequest?: 
         setState(reportFileLoadError(key, path, error instanceof Error ? error.message : String(error)));
       });
     return () => controller.abort();
-  }, [key, path, port, projectId, chatId, noProject, draftFolder, retry, again, resolveTab, tabId, base]);
+  }, [key, path, port, projectId, chatId, draftFolder, retry, again, resolveTab, tabId, base]);
 
   useCleanBufferOnUnmount(bufferKey);
   return { state, reload, retryLoad, bufferKey, writePath };

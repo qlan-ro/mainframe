@@ -4,4 +4,4 @@
 "@qlan-ro/mainframe-ui": patch
 ---
 
-Files from a chat without a project open: pages, pictures and text in the chat's own folder, whether the reply names them by file name or by full path. A page that can't be found says so in a sentence.
+Files that a chat without a project links to now open: pages, pictures, PDFs, CSVs and text, in older replies too. If Mainframe can't tell where a page is, it says so in a sentence. Claude, Codex and Antigravity are now told to link files by full path.

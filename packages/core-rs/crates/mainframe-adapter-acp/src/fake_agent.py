@@ -143,13 +143,17 @@ def handle(method, p):
     global current_mode
     if method == "initialize":
         assert p["protocolVersion"] == 1 and p["clientCapabilities"]["elicitation"]["form"] == {}
+        appends = os.path.isfile("appends") and {"_meta": {"antigravity": {"systemPrompt": {"append": True}}}}
         return {"protocolVersion": 1, "agentCapabilities": {
+            **(appends or {}),
             "loadSession": True, "sessionCapabilities": {"resume": {}},
             "promptCapabilities": {"image": True}}}
     if method in ("session/new", "session/resume", "session/load"):
         assert os.path.samefile(os.getcwd(), p["cwd"]) and p["mcpServers"] == []
         if method != "session/new":
             assert p["sessionId"] == "session-one"
+        with open("session-meta", "w") as file:
+            json.dump(p.get("_meta"), file)
         if method == "session/load" and os.path.isfile("agy-history"):
             agy_history()
             return {}

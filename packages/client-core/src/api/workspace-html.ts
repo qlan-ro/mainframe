@@ -4,9 +4,9 @@ import {
   MAX_WORKSPACE_HTML_BYTES,
   WorkspaceHtmlGrantSchema,
   WorkspaceHtmlPreviewSchema,
+  WorkspaceHtmlRedemptionSchema,
   WorkspaceHtmlRequestSchema,
   WorkspaceHtmlSourceSchema,
-  type WorkspaceHtmlRedemption,
   type WorkspaceHtmlRequest,
   type WorkspaceHtmlTarget,
 } from '@qlan-ro/mainframe-types';
@@ -75,7 +75,7 @@ export function createWorkspaceHtmlApi(endpoint: Endpoint, fetch: ClientFetch) {
       const post = capture(endpoint, fetch, signal);
       const request = requestFor(target, 'report');
       const grant = validated(WorkspaceHtmlGrantSchema, await unpack(await post(request), signal));
-      const body: WorkspaceHtmlRedemption = { ticket: grant.ticket };
+      const body = WorkspaceHtmlRedemptionSchema.parse({ ticket: grant.ticket });
       const response = await post(body, '/' + grant.documentId);
       const mime = response.headers.get('Content-Type');
       if (Number(response.headers.get('Content-Length')) > MAX_WORKSPACE_HTML_BYTES)
