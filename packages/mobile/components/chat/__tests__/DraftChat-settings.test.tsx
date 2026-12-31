@@ -69,7 +69,11 @@ afterEach(() => {
 });
 
 const LABELS: Record<string, string> = { default: 'Interactive', acceptEdits: 'Auto-edits', yolo: 'Unattended' };
-const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+/** Until the app and its worker have nothing more to tell each other. */
+async function settled() {
+  do await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+  while (daemon.underway > 0);
+}
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
 const write = (text: string) => {
   fireEvent.focus(screen.getByTestId('composer-input'));
@@ -86,7 +90,7 @@ async function startApp() {
   useProviderSettingsStore.setState({ settings: {} });
   useProjectsStore.setState({ projects: [] });
   renderHook(() => useAppInit());
-  await pause(100);
+  await settled();
   expect(useServersStore.getState().status.studio).toBe('connected');
 }
 const appState = (state: string) => act(async () => (AppState as unknown as { emit(s: string): void }).emit(state));
@@ -95,12 +99,12 @@ const appState = (state: string) => act(async () => (AppState as unknown as { em
 async function openNewSession() {
   useDraftSessionStore.getState().init('garden', newSessionAdapterId());
   const view = render(<DraftChat />);
-  await pause(50);
+  await settled();
   return view;
 }
 async function send() {
   press(screen.queryByTestId('composer-unsent') ? 'composer-unsent-Send now' : 'composer-send');
-  await pause(100);
+  await settled();
 }
 
 it('shows and runs a default changed while the app stayed connected', async () => {
@@ -119,7 +123,7 @@ it('shows a default changed while the app was away, in a new session that was al
   await appState('background');
   daemon.defaultMode = 'yolo';
   await appState('active');
-  await pause(50);
+  await settled();
   expect(shownMode()).toBe('Permission mode: Unattended');
 });
 
