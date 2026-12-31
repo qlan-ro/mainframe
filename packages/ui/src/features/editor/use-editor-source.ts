@@ -24,22 +24,24 @@ interface FileRequest {
   path: string;
   projectId?: string;
   chatId?: string;
+  noProject: boolean;
   draftFolder: string | undefined;
   port: number;
 }
 
 async function readSource(
-  { path, projectId, chatId, draftFolder, port }: FileRequest,
+  { path, projectId, chatId, noProject, draftFolder, port }: FileRequest,
   signal: AbortSignal,
 ): Promise<{ content: string | null; external: boolean; keptAt?: string; location?: HtmlLocation }> {
+  const ownChat = noProject ? chatId : undefined;
   if (isHtmlFile(path)) {
-    const target = projectId ? { path, projectId, chatId, folder: draftFolder } : { path };
+    const target = projectId ? { path, projectId, chatId, folder: draftFolder } : { path, chatId: ownChat };
     const { content, ...location } = await getWorkspaceHtmlSource(target, signal);
     const keptAt = location.kept ? location.absolutePath : undefined;
     return { content, location, external: location.access === 'external', keptAt };
   }
   if (projectId) return getFileForView(port, projectId, path, folderScope(chatId, draftFolder));
-  return { content: await getExternalFile(port, path), external: true };
+  return { content: await getExternalFile(port, path, undefined, ownChat), external: true };
 }
 
 function htmlTarget({ access, absolutePath }: HtmlLocation, projectId?: string, base?: string): SourceTarget {
@@ -65,7 +67,16 @@ function acceptSource(
 }
 
 export function useEditorSource(
-  { path, projectId, chatId, draftFolder, port, tabId, base }: FileRequest & { tabId: string; base?: string },
+  {
+    path,
+    projectId,
+    chatId,
+    noProject,
+    draftFolder,
+    port,
+    tabId,
+    base,
+  }: FileRequest & { tabId: string; base?: string },
   key: string,
   openRequest?: number,
 ) {
@@ -94,7 +105,7 @@ export function useEditorSource(
     const controller = new AbortController();
     const daemonId = getActiveDaemon().id;
     const current = () => !controller.signal.aborted && getActiveDaemon().id === daemonId;
-    void readSource({ path, projectId, chatId, draftFolder, port }, controller.signal)
+    void readSource({ path, projectId, chatId, noProject, draftFolder, port }, controller.signal)
       .then(({ content, external, keptAt, location }) => {
         if (!current()) return;
         if (location && !resolveTab(tabId, path, location)) return;
@@ -107,7 +118,7 @@ export function useEditorSource(
         setState(reportFileLoadError(key, path, error instanceof Error ? error.message : String(error)));
       });
     return () => controller.abort();
-  }, [key, path, port, projectId, chatId, draftFolder, retry, again, resolveTab, tabId, base]);
+  }, [key, path, port, projectId, chatId, noProject, draftFolder, retry, again, resolveTab, tabId, base]);
 
   useCleanBufferOnUnmount(bufferKey);
   return { state, reload, retryLoad, bufferKey, writePath };

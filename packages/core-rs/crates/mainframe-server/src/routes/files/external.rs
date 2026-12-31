@@ -2,6 +2,7 @@ use super::*;
 use crate::bounded_read::{self, MIB, ReadError, TEXT_LIMIT};
 use crate::own_files::{OwnFiles, refused};
 use crate::respond::ApiError;
+use crate::routes::git_scope::resolve_own_folder;
 
 pub(super) enum Source {
     Project {
@@ -92,13 +93,28 @@ pub(crate) fn is_blocked_external(resolved: &str) -> bool {
         || resolved.contains("/.gnupg/")
 }
 
-/// The path with its links resolved. A path that leads nowhere is checked as given.
-fn resolve(own: &OwnFiles, requested: &str) -> Result<String, ApiError> {
-    if is_blocked_external(requested) {
+/// Whether a path names a file in `folder` but a `..` or a link takes it out.
+fn leaves(folder: &Path, requested: &Path, resolved: &Path) -> bool {
+    let Ok(real) = folder.canonicalize() else {
+        return true;
+    };
+    (requested.starts_with(folder) || requested.starts_with(&real)) && !resolved.starts_with(&real)
+}
+
+/// The path with its links resolved, from `folder` when it is relative. A path that leads nowhere is
+/// checked as given.
+fn resolve(own: &OwnFiles, folder: Option<&Path>, requested: &str) -> Result<String, ApiError> {
+    let requested = folder.unwrap_or(Path::new("")).join(requested);
+    if is_blocked_external(&requested.to_string_lossy()) {
         return Err(refused());
     }
-    let resolved = std::fs::canonicalize(requested);
-    let path = resolved.as_deref().unwrap_or(Path::new(requested));
+    let resolved = std::fs::canonicalize(&requested);
+    if let (Some(folder), Ok(path)) = (folder, &resolved)
+        && leaves(folder, &requested, path)
+    {
+        return Err(refused());
+    }
+    let path = resolved.as_deref().unwrap_or(&requested);
     if own.holds(path) || is_blocked_external(&path.to_string_lossy()) {
         return Err(refused());
     }
@@ -124,8 +140,15 @@ pub(super) async fn content(
         return invalid("Invalid option: expected one of \"base64\"");
     }
     let is_base64 = encoding.is_some();
-    let resolved = tokio::task::spawn_blocking(move || resolve(&ctx.core.own_files, &requested))
-        .await
-        .map_err(|err| ApiError::internal("resolve external file", err))??;
+    let folder = match qget(&q, "chatId") {
+        Some(chat) => Some(resolve_own_folder(&ctx, chat).await?.path),
+        None => None,
+    };
+    let resolved = tokio::task::spawn_blocking(move || {
+        let folder = folder.as_deref().map(Path::new);
+        resolve(&ctx.core.own_files, folder, &requested)
+    })
+    .await
+    .map_err(|err| ApiError::internal("resolve external file", err))??;
     Ok(read_file(&resolved, &resolved, is_base64, Source::External).await)
 }

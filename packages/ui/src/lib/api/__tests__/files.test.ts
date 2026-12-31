@@ -59,6 +59,14 @@ describe('file routes', () => {
       result: 'aGVsbG8=',
     },
     {
+      name: 'getExternalFile from the folder of a chat',
+      call: () => files.getExternalFile(PORT, 'notes.txt', undefined, 'chat-abc'),
+      url: '/api/files/external?path=notes.txt&chatId=chat-abc',
+      init: GET,
+      data: content('hello'),
+      result: 'hello',
+    },
+    {
       name: 'saveProjectFile without a chat',
       call: () => files.saveProjectFile(PORT, ID, 'src/a.ts', 'x'),
       url: `${P}/files`,

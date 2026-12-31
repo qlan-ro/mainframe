@@ -9,10 +9,17 @@ import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 
 const getFileForView = vi.fn();
+const getExternalFile = vi.fn();
+let noProject = false;
 let projectId: string | null = null;
-vi.mock('@/lib/api/files', () => ({ getFileForView: (...args: unknown[]) => getFileForView(...args) }));
+vi.mock('@/lib/api/files', () => ({
+  getFileForView: (...args: unknown[]) => getFileForView(...args),
+  getExternalFile: (...args: unknown[]) => getExternalFile(...args),
+}));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 1 }));
-vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({ projectId, chatId: 'c1' }) }));
+vi.mock('@/features/sessions/use-active-identity', () => ({
+  useActiveIdentity: () => ({ projectId, chatId: 'c1', noProject }),
+}));
 vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftConfig: () => undefined }));
 vi.mock('@assistant-ui/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@assistant-ui/react')>()),
@@ -29,6 +36,8 @@ const open = (path: string, renderCode?: (path: string) => string) =>
 
 beforeEach(() => {
   projectId = 'p1';
+  noProject = false;
+  getExternalFile.mockReset();
   getFileForView.mockReset();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:file');
@@ -58,6 +67,19 @@ it.each<[path: string, base64: boolean, content: string, shown: () => void]>([
   open(path);
   await screen.findByTestId('viewer-shell');
   expect(getFileForView).toHaveBeenCalledExactlyOnceWith(1, 'p1', path, 'c1', { base64 });
+  shown();
+});
+
+it.each([
+  ['chart.png', 'base64', 'Zm9v', image('image/png')],
+  ['/data/scratch/c1/data.csv', undefined, 'a,b\n1,2', () => expect(screen.getByRole('table')).toHaveTextContent('12')],
+])('reads %s of a chat without a project from its own folder', async (path, encoding, content, shown) => {
+  projectId = null;
+  noProject = true;
+  getExternalFile.mockResolvedValueOnce(content);
+  open(path);
+  await screen.findByTestId('viewer-shell');
+  expect(getExternalFile).toHaveBeenCalledExactlyOnceWith(1, path, encoding, 'c1');
   shown();
 });
 

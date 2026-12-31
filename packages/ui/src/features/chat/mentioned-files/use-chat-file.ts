@@ -12,12 +12,13 @@ export type ChatFile = { image: string } | { document: WorkspaceHtmlPreview } | 
 
 interface Location {
   projectId?: string;
+  /** Without a project: only for a chat known to have none. */
   chatId?: string;
   path: string;
 }
 
 async function readContent({ projectId, chatId, path }: Location, base64: boolean): Promise<string> {
-  if (!projectId) return getExternalFile(0, path, base64 ? 'base64' : undefined);
+  if (!projectId) return getExternalFile(0, path, base64 ? 'base64' : undefined, chatId);
   return (await getFileForView(0, projectId, path, chatId, { base64 })).content;
 }
 
@@ -25,7 +26,7 @@ async function read({ projectId, chatId, path }: Location, signal: AbortSignal):
   const mime = imageMimeForPath(path);
   if (mime) return { image: `data:${mime};base64,${await readContent({ projectId, chatId, path }, true)}` };
   if (!isHtmlFile(path)) return { text: await readContent({ projectId, chatId, path }, false) };
-  const document = await getWorkspaceHtmlPreview(projectId ? { projectId, chatId, path } : { path }, signal);
+  const document = await getWorkspaceHtmlPreview({ projectId, chatId, path }, signal);
   return { document: 'srcDoc' in document ? { ...document, srcDoc: desktopPreviewHtml(document.srcDoc) } : document };
 }
 
@@ -34,20 +35,25 @@ export function useChatFile(path: string, wanted: boolean): { file: ChatFile | n
   const chatId = useChatId();
   const projectId = useChatExtrasSelector((extras) => {
     const chat = extras?.state.chatConfig;
-    return chat && chat.id === chatId ? chat.projectId : undefined;
+    return chat && chat.id === chatId && !chat.noProject ? chat.projectId : undefined;
   });
+  const noProject = useChatExtrasSelector((extras) => {
+    const chat = extras?.state.chatConfig;
+    return chat?.id === chatId && chat?.noProject;
+  });
+  const scopeId = projectId || noProject ? chatId : undefined;
   const [file, setFile] = useState<ChatFile | null>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!wanted) return;
     const request = new AbortController();
     const { signal } = request;
-    void read({ projectId, chatId, path }, signal).then(
+    void read({ projectId, chatId: scopeId, path }, signal).then(
       (next) => !signal.aborted && setFile(next),
       () => !signal.aborted && setFile(null),
     );
     return () => request.abort();
-  }, [wanted, projectId, chatId, path, attempt]);
+  }, [wanted, projectId, scopeId, path, attempt]);
   const retry = () => {
     setFile(undefined);
     setAttempt((n) => n + 1);

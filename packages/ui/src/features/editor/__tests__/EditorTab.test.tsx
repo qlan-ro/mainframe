@@ -11,7 +11,12 @@ vi.mock('@/lib/api/files', () => ({
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
   useDaemonPort: () => 31415,
 }));
-const identity = { projectId: 'proj-1' as string | undefined, chatId: 'chat-1', projectPath: '/project' };
+const identity = {
+  projectId: 'proj-1' as string | undefined,
+  chatId: 'chat-1',
+  projectPath: '/project',
+  noProject: false,
+};
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => identity,
 }));
@@ -111,6 +116,7 @@ beforeEach(() => {
   lspCallOrder.length = 0;
   mockConnected = false;
   identity.projectId = 'proj-1';
+  identity.noProject = false;
   useEditorStore.setState({ buffers: new Map() });
   watchedPaths.clear();
   vi.clearAllMocks();
@@ -191,15 +197,19 @@ describe('EditorTab — read-only', () => {
     expect(lastMd().readOnly).toBe(true);
   });
 
-  it('reads the file of a chat without a project from the daemon, and says it is read-only', async () => {
-    identity.projectId = undefined;
-    vi.mocked(getExternalFile).mockResolvedValue('agent notes');
-    render(<EditorTab tabId="t" path="/scratch/chat-1/notes.txt" />);
-    await screen.findByTestId('cm-editor-mock');
-    expect(getExternalFile).toHaveBeenCalledExactlyOnceWith(31415, '/scratch/chat-1/notes.txt');
-    expect(lastCm()).toMatchObject({ value: 'agent notes', readOnly: true });
-    expect(screen.getByTestId('editor-tab-readonly')).toHaveTextContent(/^Read-only$/);
-  });
+  it.each(['/scratch/chat-1/notes.txt', 'notes.txt'])(
+    'reads %s of a chat without a project from its folder, and says it is read-only',
+    async (path) => {
+      identity.projectId = undefined;
+      identity.noProject = true;
+      vi.mocked(getExternalFile).mockResolvedValue('agent notes');
+      render(<EditorTab tabId="t" path={path} />);
+      await screen.findByTestId('cm-editor-mock');
+      expect(getExternalFile).toHaveBeenCalledExactlyOnceWith(31415, path, undefined, 'chat-1');
+      expect(lastCm()).toMatchObject({ value: 'agent notes', readOnly: true });
+      expect(screen.getByTestId('editor-tab-readonly')).toHaveTextContent(/^Read-only$/);
+    },
+  );
 });
 
 describe('EditorTab — routing and LSP', () => {

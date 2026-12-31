@@ -86,7 +86,7 @@ async fn requires_valid_scoped_json() {
     for request in [
         json!(["source", "/report.html"]),
         json!({"purpose":"preview","path":"report.html"}),
-        json!({"purpose":"source","path":"/report.html","chatId":"chat"}),
+        json!({"purpose":"source","path":"/report.html","chatId":"chat","folder":"/"}),
         json!({"purpose":"source","path":"/report.html","projectId":"../project"}),
         json!({"purpose":"source","path":"/report.html","projectId":null}),
         json!({"purpose":"source","path":"/report.html","projectId":"p","chatId":" "}),

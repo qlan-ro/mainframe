@@ -4,9 +4,10 @@ import {
   MAX_WORKSPACE_HTML_BYTES,
   WorkspaceHtmlGrantSchema,
   WorkspaceHtmlPreviewSchema,
-  WorkspaceHtmlRedemptionSchema,
   WorkspaceHtmlRequestSchema,
   WorkspaceHtmlSourceSchema,
+  type WorkspaceHtmlRedemption,
+  type WorkspaceHtmlRequest,
   type WorkspaceHtmlTarget,
 } from '@qlan-ro/mainframe-types';
 import { ApiRequestError, createHttpClient } from './http';
@@ -21,10 +22,14 @@ function checkAbort(signal?: ClientAbortSignal) {
   if (signal?.aborted) throw Object.assign(new Error('HTML request cancelled.'), { name: 'AbortError' });
 }
 
-function validated<T>(schema: z.ZodType<T>, value: unknown): T {
+function validated<T>(schema: z.ZodType<T>, value: unknown, message = 'Invalid HTML response.'): T {
   const result = schema.safeParse(value);
-  if (!result.success) throw new Error('Invalid HTML response.');
+  if (!result.success) throw new Error(message);
   return result.data;
+}
+
+function requestFor(target: WorkspaceHtmlTarget, purpose: WorkspaceHtmlRequest['purpose']) {
+  return validated(WorkspaceHtmlRequestSchema, { ...target, purpose }, 'Mainframe can’t tell where this page is.');
 }
 
 async function unpack(response: ClientResponse, signal?: ClientAbortSignal) {
@@ -61,16 +66,16 @@ export function createWorkspaceHtmlApi(endpoint: Endpoint, fetch: ClientFetch) {
   return {
     async getWorkspaceHtmlSource(target: WorkspaceHtmlTarget, signal?: ClientAbortSignal) {
       const post = capture(endpoint, fetch, signal);
-      const request = WorkspaceHtmlRequestSchema.parse({ ...target, purpose: 'source' });
+      const request = requestFor(target, 'source');
       return validated(WorkspaceHtmlSourceSchema, await unpack(await post(request), signal));
     },
 
     async getWorkspaceHtmlPreview(target: WorkspaceHtmlTarget, signal?: ClientAbortSignal) {
       const hostUrl = endpoint.getBaseUrl() + PREVIEW_DOCUMENTS + 'workspace/host';
       const post = capture(endpoint, fetch, signal);
-      const request = WorkspaceHtmlRequestSchema.parse({ ...target, purpose: 'report' });
+      const request = requestFor(target, 'report');
       const grant = validated(WorkspaceHtmlGrantSchema, await unpack(await post(request), signal));
-      const body = WorkspaceHtmlRedemptionSchema.parse({ ticket: grant.ticket });
+      const body: WorkspaceHtmlRedemption = { ticket: grant.ticket };
       const response = await post(body, '/' + grant.documentId);
       const mime = response.headers.get('Content-Type');
       if (Number(response.headers.get('Content-Length')) > MAX_WORKSPACE_HTML_BYTES)

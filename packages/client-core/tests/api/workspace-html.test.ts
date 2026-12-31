@@ -88,3 +88,11 @@ it('keeps interactive reports out of srcdoc and binds the host to the granting d
     hostUrl: 'https://one.test/api/html-preview-document/workspace/host',
   });
 });
+
+it.each(['getWorkspaceHtmlPreview', 'getWorkspaceHtmlSource'] as const)(
+  '%s says in a sentence that a path without a folder leads nowhere, and asks no daemon',
+  async (read) => {
+    const api = createWorkspaceHtmlApi(endpoint, () => Promise.reject(new Error('asked')));
+    await expect(api[read]({ path: 'report.html' })).rejects.toThrow(/^Mainframe can’t tell where this page is\.$/);
+  },
+);

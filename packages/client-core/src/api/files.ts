@@ -227,9 +227,11 @@ function fileReads(http: Http, createQuery: CreateQuery, getDaemonId?: () => str
     return (await readProjectFile(port, projectId, path, scope, 'base64')).content;
   }
 
-  async function getExternalFile(port: number, path: string, encoding?: 'base64'): Promise<string> {
+  /** `chatId`: a chat without a project, whose own folder a relative path is in. */
+  async function getExternalFile(port: number, path: string, encoding?: 'base64', chatId?: string): Promise<string> {
     const qs = createQuery({ path });
     if (encoding) qs.set('encoding', encoding);
+    if (chatId) qs.set('chatId', chatId);
     const data = await http.request<FileContentResponse>('GET', `${http.apiBase(port)}/api/files/external?${qs}`);
     return data.content;
   }

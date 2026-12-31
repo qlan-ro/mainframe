@@ -16,7 +16,14 @@ import { FilesPanel } from '@/features/files/FilesPanel';
 import { shownSide, useRightColumn } from '@/store/right-column';
 import { WorkspaceSurface } from '../surfaces/WorkspaceSurface';
 
-export const identity = { projectId: 'p', chatId: 'c', projectPath: '/repo', worktreePath: '/repo/wt' };
+const inProject = { projectId: 'p', chatId: 'c', projectPath: '/repo', worktreePath: '/repo/wt', noProject: false };
+export const identity = { ...inProject };
+/** The chat on screen has no project. Called before the first render. */
+export function withoutProject(chatId?: string) {
+  Object.assign(identity, { projectId: undefined, chatId, projectPath: undefined, worktreePath: undefined });
+  identity.noProject = true;
+  useActiveBasesStore.getState().setActiveBases({}, null);
+}
 export const file = 'report.HtMl';
 export const literal = 'quota\\daily #%2F?+.htm';
 export const main = '/repo/' + file;
@@ -128,6 +135,7 @@ beforeEach(() => {
   links.clear();
   denied.clear();
   saved = markup;
+  Object.assign(identity, inProject);
   vi.stubGlobal('fetch', fetchFile);
   useEditorStore.setState({ buffers: new Map(), viewStates: new Map(), revealTargets: new Map() });
   useLayoutStore.setState({ run: null, activeSessionId: null, sessions: new Map() });
