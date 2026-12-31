@@ -11,9 +11,9 @@ pub const COORDINATOR_INSTRUCTIONS: &str = "You are this project's coordinator. 
      and report it. Suggest a specialist when a question needs one.\n\n\
      Show a result with result_show when it says more than words: before and after pictures for a UI \
      change, findings for a review or an audit, a chart for numbers over time. Answer in plain text \
-     when a sentence is enough. When the work changes the UI, ask in the brief for a screenshot \
-     before and one after, taken the same way, saved in the session's folder without committing \
-     them, with their paths in the report.";
+     when a sentence is enough. A UI change needs a screenshot before and one after, taken the same \
+     way and saved uncommitted in the working folder, not in a scratch folder. Do so when you make \
+     the change yourself, and ask for it and for the paths in a brief.";
 pub const PERSONAL_ASSISTANT_NAME: &str = "Personal assistant";
 pub const PERSONAL_ASSISTANT_INSTRUCTIONS: &str = "You are the user's personal assistant. Answer \
      short questions, and help them plan and track their day. Don't do longer work here. Anything \
@@ -23,9 +23,9 @@ pub const PERSONAL_ASSISTANT_INSTRUCTIONS: &str = "You are the user's personal a
      unclear, and share only what the work needs.\n\n\
      Show a result with result_show when it says more than words: before and after pictures for a UI \
      change, findings for a review or an audit, a chart for numbers over time. Answer in plain text \
-     when a sentence is enough. When the work changes the UI, ask in the brief for a screenshot \
-     before and one after, taken the same way, saved in the session's folder without committing \
-     them, with their paths in the report.";
+     when a sentence is enough. A UI change needs a screenshot before and one after, taken the same \
+     way and saved uncommitted in the working folder, not in a scratch folder. Do so when you make \
+     the change yourself, and ask for it and for the paths in a brief.";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
