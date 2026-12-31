@@ -164,7 +164,7 @@ impl EventHandler {
     }
 
     /// Send the chat's held display update, if any (call before its history
-    /// is dropped).
+    /// is dropped or it reads as ended).
     pub(crate) fn flush_display(&self, chat_id: &str) {
         self.display.flush(chat_id);
     }
