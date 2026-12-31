@@ -20,7 +20,8 @@ fn finished_agent_session(adapter: &str) -> Chat {
 
 fn run_just_finished(deps: &Arc<FakeDeps>, chat: Chat) -> (ChatManager, Arc<FakeSession>) {
     let mgr = ChatManager::new(deps.clone());
-    let session = FakeSession::with_activity(true, Some(now_ms() - 1));
+    let has_clock = chat.adapter_id != "antigravity";
+    let session = FakeSession::with_activity(true, has_clock.then(|| now_ms() - 1));
     seed_active(&mgr, "c1", chat, session.clone());
     (mgr, session)
 }
@@ -50,12 +51,14 @@ fn background_command() -> mainframe_types::background_task::BackgroundTask {
 #[tokio::test]
 async fn an_agents_session_is_released_on_the_next_pass_once_nobody_needs_it() {
     type Case = (&'static str, bool, fn(&mut Chat), fn(&FakeDeps, &ChatManager));
-    let cases: [Case; 11] = [
+    let cases: [Case; 13] = [
         ("finished, its result out", true, |_| {}, |_, _| {}),
         ("its result is not out", false, |c| c.orchestration.owes_result = true, |_, _| {}),
         ("a person started it", false, |c| c.orchestration.created_by_chat_id = None, |_, _| {}),
         ("the person wrote in it", false, |c| c.last_written_at = Some("2026-12-31".into()), |_, _| {}),
         ("the person has it open", false, |_| {}, |_, m| m.attach_viewers(Arc::new(OnScreen))),
+        ("its turn failed", false, |c| c.failed_at = Some("2026-12-31".into()), |_, _| {}),
+        ("its adapter has no activity clock", false, |c| c.adapter_id = "antigravity".into(), |_, _| {}),
         ("a temporary chat", false, |c| c.temporary = true, |_, _| {}),
         ("a turn runs", false, |c| c.process_state = Some(Some(ProcessState::Working)), |_, _| {}),
         ("its own sub-agent works", false, |c| c.orchestration.active_child_ids = vec!["kid".into()], |_, _| {}),

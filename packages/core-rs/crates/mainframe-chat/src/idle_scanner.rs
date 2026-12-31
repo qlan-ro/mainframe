@@ -163,6 +163,12 @@ pub(crate) fn holds_process(session: Option<&Arc<dyn AdapterSession>>) -> bool {
     session.is_some_and(|session| session.is_spawned() || session.is_closing())
 }
 
+/// Whether a finished session's process may go before the threshold. Without an
+/// activity clock (ACP) it may not: its provider can hold work Mainframe can't see.
+pub(crate) fn may_release_early(session: Option<&Arc<dyn AdapterSession>>) -> bool {
+    holds_process(session) && session.is_some_and(|session| session.last_activity_at().is_some())
+}
+
 /// The single idle-eligibility rule, shared by
 /// `select_idle_candidates` and `ChatOffload::recheck`: a spawned session's
 /// idle clock (also for a closing session) is `session.last_activity_at()` alone (unchanged —
@@ -188,9 +194,9 @@ pub fn idle_since(session: Option<&Arc<dyn AdapterSession>>, last_used_at: i64) 
 /// and no chat-state mutation. A chat qualifies when `idle_since` (which
 /// covers both a spawned session and a session-less/unspawned cell) reports
 /// an idle clock past `threshold_ms`, or at once when it is an agent's own
-/// session at rest with a process. Every other check (an undelivered result, a
-/// pending permission, in-flight activity) belongs to the offload's own
-/// re-check, so a race between this read and that re-check (AC4) always
+/// session at rest that `may_release_early`. Every other check (an undelivered
+/// result, a pending permission, in-flight activity) belongs to the offload's
+/// own re-check, so a race between this read and that re-check (AC4) always
 /// resolves in favor of NOT offloading a chat that woke up.
 pub fn select_idle_candidates(active_chats: &Registry, now: i64, threshold_ms: i64) -> Vec<String> {
     active_chats
@@ -201,7 +207,7 @@ pub fn select_idle_candidates(active_chats: &Registry, now: i64, threshold_ms: i
                 let agents_own = is_agents_own(&guard.chat) && !is_working(&guard.chat);
                 (guard.session.clone(), guard.last_used_at, agents_own)
             };
-            if agents_own && holds_process(session.as_ref()) {
+            if agents_own && may_release_early(session.as_ref()) {
                 return Some(entry.key().clone());
             }
             let last = idle_since(session.as_ref(), last_used_at)?;

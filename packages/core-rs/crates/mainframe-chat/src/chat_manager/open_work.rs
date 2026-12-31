@@ -20,12 +20,14 @@ pub(crate) fn is_agents_own(chat: &Chat) -> bool {
 impl ChatShared {
     /// Whether a session an agent started is over for everyone: its result is
     /// out, nothing runs or waits in it, and the person neither wrote in it nor
-    /// has it open. Read from the store, since a report never reaches the live cell.
+    /// has it open. A failed one is not, as Codex keeps its error row only in
+    /// memory. Read from the store, since a report never reaches the live cell.
     pub(crate) fn is_agents_finished(&self, chat_id: &str) -> Result<bool, SeamError> {
         let Some(chat) = self.deps.chats_get(chat_id)?.filter(is_agents_own) else {
             return Ok(false);
         };
-        Ok(!chat.orchestration.owes_result
+        Ok(chat.failed_at.is_none()
+            && !chat.orchestration.owes_result
             && !self.is_viewed(chat_id)
             && !self.has_timers(chat_id)
             && self.open_work(&chat)?.is_none())

@@ -9,7 +9,8 @@
 //!
 //! A session an agent started goes as soon as it is finished, its result is out
 //! and nobody has it open (`ChatShared::is_agents_finished`). Every other chat,
-//! and such a session until then, waits out the idle threshold.
+//! and such a session until then, waits out the idle threshold. A session
+//! without an activity clock is never released while it holds a process.
 
 use mainframe_types::sync::LockExt as _;
 use std::sync::{Arc, Mutex};
@@ -20,7 +21,7 @@ use tracing::{info, warn};
 
 use crate::chat_manager::ChatShared;
 use crate::chat_teardown::{ChatTeardown, TeardownMode};
-use crate::idle_scanner::{IDLE_THRESHOLD_MS, IdleOffloader, holds_process, idle_since};
+use crate::idle_scanner::{IDLE_THRESHOLD_MS, IdleOffloader, idle_since, may_release_early};
 use crate::lifecycle_manager::ChatLifecycleManager;
 
 /// The offload sequence for one `ChatManager`, built once from the state the
@@ -159,7 +160,7 @@ impl ChatOffload {
         {
             return None;
         }
-        let finished = holds_process(session.as_ref()) && self.is_agents_finished(chat_id);
+        let finished = may_release_early(session.as_ref()) && self.is_agents_finished(chat_id);
         let idle_before = now_ms() - if finished { 0 } else { IDLE_THRESHOLD_MS };
         if !finished && idle_since(session.as_ref(), last_used_at)? >= idle_before {
             return None;
