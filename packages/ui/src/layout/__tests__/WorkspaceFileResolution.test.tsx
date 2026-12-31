@@ -2,6 +2,7 @@ import { EditorView } from '@codemirror/view';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { shownToast } from '@/__tests__/shown-toast';
 import { local, main, notes, ok, pendingResponse, remote, request, serveFiles, topic } from './workspace-files-daemon';
 import { click, first, menu, palette, panes, pick, scope, select } from './workspace-file-fixture';
 import { mount } from './workspace-file-render';
@@ -98,7 +99,7 @@ it('retries a deleted project file in place beside a same-named external file', 
   disk.delete(main);
   await act(async () => click('directory-picker-confirm'));
   expect(await screen.findByText('· File not found')).toBeVisible();
-  expect(await screen.findByText(/File not found .*src\/a\.ts/)).toBeVisible();
+  await shownToast(/File not found .*src\/a\.ts/);
   const missingId = first().active;
   disk.set(main, 'Recovered');
   await pick(main);
@@ -116,7 +117,7 @@ it('reports resolution failures without opening a tab and clears the error after
   request.mockResolvedValueOnce(Response.json({ success: false, error: 'Cannot resolve' }));
   await act(async () => click('directory-picker-confirm'));
   expect(panes()).toEqual([]);
-  expect(await screen.findByText('Cannot resolve ' + main)).toBeVisible();
+  await shownToast('Cannot resolve ' + main);
   await pick(main, 'empty');
   expect(await screen.findByText('MAIN')).toBeVisible();
   await waitFor(() => expect(screen.queryByText('Cannot resolve ' + main)).toBeNull());
