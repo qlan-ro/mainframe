@@ -141,6 +141,34 @@ differs from a task as follows:
 - A chat that waits for a report is not idle: it can't move to another worker, and archiving idle
   sessions skips it.
 
+### Finished sessions
+
+A session an agent started, as a task or with `chat_launch`, gives up its process once it is finished
+(todo #680). The idle scan runs every minute and takes the same steps as the two-hour offload. The next
+message, from the user or from `chat_send`, starts the session again with its history.
+
+One of these stops the early release, and the scan looks again a minute later:
+
+- Its result has not reached the chat that waits for it.
+- It works, waits for the user, or has a queued message, a background command, a timer or unfinished
+  sessions of its own. A timer counts until a minute after it fires, so that its turn can start.
+- The user, or a waiting agent, has it open.
+- Its last turn failed. Codex keeps the error message only in memory.
+
+They stop only the early release. The [two-hour rule](2026-09-25-todo-178-idle-whole-chat-offload.md)
+still applies with its own, shorter list of exceptions, so a session with a timer days away still loses
+its process after two hours without activity.
+
+A session the user wrote in counts as theirs. It keeps its process for two hours after its last activity,
+like a session the user started. So does a session in which a project bot answers a question.
+
+Antigravity and other ACP sessions are not released early. They report no activity time, and their
+provider can run tasks and timers that Mainframe can't see. The two-hour rule skips a running ACP process
+for the same reason.
+
+A released session opens from its stored history. Until its next turn the context card has no breakdown,
+and Mainframe does not know which effort the session last ran with.
+
 ### Stop cascade
 
 A Stop on a chat stops its delegated work depth-first. That covers the user's Stop button,

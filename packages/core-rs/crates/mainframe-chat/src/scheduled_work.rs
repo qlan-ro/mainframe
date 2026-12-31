@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 const MAX_TITLE_CHARS: usize = 200;
 const UNTITLED: &str = "Scheduled work";
+const MINUTE_MS: i64 = 60_000;
 
 struct Timer {
     title: String,
@@ -104,11 +105,16 @@ fn wakes_after(input: &HashMap<String, Value>, asked_at: AskedAt, now_ms: i64) -
     }
     let delay = input.get("delaySeconds").and_then(Value::as_f64);
     asked_at.zip(delay).is_none_or(|(asked, seconds)| {
-        asked
-            .timestamp_millis()
-            .saturating_add((seconds * 1000.0) as i64)
-            > now_ms
+        // The Claude CLI keeps a delay within these bounds and fires at the next whole minute.
+        let due_ms = asked.timestamp_millis() + (seconds.clamp(60.0, 3600.0) * 1000.0) as i64;
+        let fires_ms = (due_ms + MINUTE_MS - 1).div_euclid(MINUTE_MS) * MINUTE_MS;
+        still_waits(fires_ms, now_ms)
     })
+}
+
+/// A timer waits until its turn had a minute to start.
+fn still_waits(fires_ms: i64, now_ms: i64) -> bool {
+    fires_ms + MINUTE_MS > now_ms
 }
 
 fn runs_after(input: &HashMap<String, Value>, asked_at: AskedAt, now_ms: i64) -> bool {
@@ -120,7 +126,7 @@ fn runs_after(input: &HashMap<String, Value>, asked_at: AskedAt, now_ms: i64) ->
         let local = asked.with_timezone(&chrono::Local);
         cron.find_next_occurrence(&local, false).ok()
     });
-    next.is_none_or(|next| next.timestamp_millis() > now_ms)
+    next.is_none_or(|next| still_waits(next.timestamp_millis(), now_ms))
 }
 
 #[cfg(test)]
@@ -138,8 +144,18 @@ mod tests {
         answer: &str,
         failed: bool,
     ) -> [ChatMessage; 2] {
-        let id = format!("{name}{minutes}");
-        let at = chrono::DateTime::from_timestamp_millis(NOON + minutes * MINUTE).unwrap();
+        call_at(NOON + minutes * MINUTE, name, input, answer, failed)
+    }
+
+    fn call_at(
+        at_ms: i64,
+        name: &str,
+        input: Value,
+        answer: &str,
+        failed: bool,
+    ) -> [ChatMessage; 2] {
+        let id = format!("{name}{at_ms}");
+        let at = chrono::DateTime::from_timestamp_millis(at_ms).unwrap();
         let message = |role: &str, content: Value| {
             serde_json::from_value(json!({"id":id,"chatId":"c","type":role,
                 "content":[content],"timestamp":at.to_rfc3339()}))
@@ -162,14 +178,15 @@ mod tests {
         call(minutes, "ScheduleWakeup", input, "ok", false)
     }
 
+    fn once(prompt: &str, minutes: i64) -> Value {
+        let at = chrono::DateTime::from_timestamp_millis(NOON + minutes * MINUTE).unwrap();
+        let cron = at.with_timezone(&chrono::Local).format("%M %H %d %m *");
+        json!({"cron":cron.to_string(),"prompt":prompt,"recurring":false})
+    }
+
     #[test]
     fn names_only_the_timers_that_still_wait() {
         let every = |prompt: &str| json!({"cron":"*/5 * * * *","prompt":prompt});
-        let once = |prompt: &str, minutes: i64| {
-            let at = chrono::DateTime::from_timestamp_millis(NOON + minutes * MINUTE).unwrap();
-            let cron = at.with_timezone(&chrono::Local).format("%M %H %d %m *");
-            json!({"cron":cron.to_string(),"prompt":prompt,"recurring":false})
-        };
         let messages = [
             wakeup(-60, "Replaced", 3600 * 3),
             wakeup(-10, "Check the build", 1200),
@@ -214,5 +231,24 @@ mod tests {
         let stop = call(-1, "ScheduleWakeup", json!({"stop":true}), "ok", false);
         let stopped = [&messages[2..4], &stop].concat();
         assert!(pending(&stopped, NOON).is_empty());
+    }
+
+    #[test]
+    fn a_timer_set_at_44_seconds_waits_until_its_turn_had_time_to_start() {
+        let wakes = |seconds: i64| ("ScheduleWakeup", json!({"delaySeconds": seconds}));
+        let runs = |minutes: i64| ("CronCreate", once("Once", minutes));
+        for (case, (name, input), minute, second, waits) in [
+            ("fires at the next whole minute", wakes(1500), 25, 50, true),
+            ("its turn still starts", wakes(1500), 26, 50, true),
+            ("its turn had time to start", wakes(1500), 27, 0, false),
+            ("a short delay lasts a minute", wakes(5), 2, 50, true),
+            ("a long delay lasts an hour", wakes(86_400), 62, 0, false),
+            ("a one-time cron just ran", runs(26), 26, 50, true),
+            ("a one-time cron is over", runs(26), 27, 0, false),
+        ] {
+            let asked = call_at(NOON + 44_000, name, input, "ok", false);
+            let now = NOON + minute * MINUTE + second * 1000;
+            assert_eq!(!pending(&asked, now).is_empty(), waits, "{case}");
+        }
     }
 }
