@@ -51,7 +51,7 @@ fn sentence(written: &str) -> Option<String> {
     (fits && !line.contains('\n')).then(|| line.to_owned())
 }
 
-pub(super) fn session_name(chat: Option<&Chat>) -> String {
+fn session_title(chat: Option<&Chat>) -> String {
     let title = chat.and_then(|chat| chat.title.clone());
     title
         .filter(|title| !title.trim().is_empty())
@@ -59,6 +59,15 @@ pub(super) fn session_name(chat: Option<&Chat>) -> String {
 }
 
 impl ChatShared {
+    /// What a notice calls a chat: a bot's by its project and name, any other by its title.
+    pub(crate) fn session_name(&self, chat_id: &str) -> String {
+        let bot = self.deps.placed_bot(chat_id).unwrap_or_else(|error| {
+            warn!(chat_id, %error, "a notice can't tell whether the chat is a bot's");
+            None
+        });
+        bot.unwrap_or_else(|| session_title(self.chat_or_db(chat_id).as_ref()))
+    }
+
     pub(super) fn still_unread(&self, chat_id: &str, at: &str) -> bool {
         self.chat_or_db(chat_id)
             .is_some_and(|chat| chat.unread_at.as_deref() == Some(at))
@@ -116,7 +125,7 @@ fn push_completed(shared: &Arc<ChatShared>, chat_id: &str, end: RunEnd) {
     }
     let push = PushOut {
         chat_id: chat_id.to_owned(),
-        title: session_name(shared.chat_or_db(chat_id).as_ref()),
+        title: shared.session_name(chat_id),
         body: end.body,
         push_type: "task_complete".to_string(),
         priority: "default".to_string(),
@@ -136,7 +145,7 @@ async fn write_sentence(shared: &Arc<ChatShared>, chat_id: &str, at: &str) -> Op
         let messages = shared.messages.lock_recover();
         mainframe_types::chat_text::last_assistant_text(messages.get(chat_id)?)
     };
-    let prompt = prompt(&session_name(Some(&chat)), &excerpt(&answer));
+    let prompt = prompt(&session_title(Some(&chat)), &excerpt(&answer));
     let written = shared.write_short(&chat.adapter_id, &prompt).await?;
     let sentence = sentence(&written)?;
     if !shared.still_unread(chat_id, at) {

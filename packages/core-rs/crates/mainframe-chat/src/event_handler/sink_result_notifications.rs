@@ -1,4 +1,4 @@
-use super::outcome::{RunEnd, session_name, tell_end};
+use super::outcome::{RunEnd, tell_end};
 use super::*;
 
 impl SessionSinkImpl {
@@ -45,7 +45,7 @@ impl SessionSinkImpl {
                 let reason = chat.as_ref().and_then(|c| c.failure_reason.clone());
                 let unread_at = chat.as_ref().and_then(|c| c.unread_at.clone());
                 let push = PushOut {
-                    title: session_name(chat.as_ref()),
+                    title: shared.session_name(&chat_id),
                     body: reason.map_or_else(|| "Failed".into(), |why| format!("Failed: {why}")),
                     chat_id,
                     push_type: "error".to_string(),

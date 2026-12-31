@@ -81,6 +81,23 @@ async fn an_unseen_end_is_told_in_one_sentence() {
     }
 }
 
+/// The chat's own database, where it is the conversation of northwind's Atlas.
+fn as_atlas() -> mainframe_db::actor::SqliteActor<mainframe_db::DatabaseManager> {
+    let open = || {
+        let db = mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:"))?;
+        db.connection().execute_batch(
+            "INSERT INTO projects (id, name, path, created_at, last_opened_at)
+             VALUES ('p1', 'northwind', '/p', '', '');
+             INSERT INTO chats (id, project_id, adapter_id, status, created_at, updated_at)
+             VALUES ('c1', 'p1', 'claude', 'active', '', '');
+             INSERT INTO project_bots (id, project_id, name, coordinator, chat_id, created_at)
+             VALUES ('b1', 'p1', 'Atlas', 1, 'c1', '')",
+        )?;
+        Ok(db)
+    };
+    mainframe_db::actor::SqliteActor::spawn(open).unwrap()
+}
+
 async fn check(case: Case) {
     let started = (!case.self_started).then(now_ms);
     let active = cell(ProcessState::Working, started);
@@ -90,6 +107,7 @@ async fn check(case: Case) {
     *h.deps.adapters.short.answer.lock_recover() = case.written.map(str::to_owned);
     if case.bot {
         *h.deps.store.bot.lock_recover() = Some(Ok(TurnInstructions::default()));
+        assert!(h.deps.store.idle_db.set(as_atlas()).is_ok());
     }
     if case.off {
         use mainframe_types::settings_kv::SettingsKv as _;
@@ -136,9 +154,12 @@ async fn check(case: Case) {
         .into_iter()
         .map(|p| (p.title, p.body))
         .collect();
-    let expected = case
-        .pushed
-        .map(|body| ("Trim the bundle".to_owned(), body.to_owned()));
+    let called = if case.bot {
+        "northwind / Atlas"
+    } else {
+        "Trim the bundle"
+    };
+    let expected = case.pushed.map(|body| (called.to_owned(), body.to_owned()));
     assert_eq!(pushes, Vec::from_iter(expected), "{name}");
     let outcome = active.lock_recover().chat.outcome.clone();
     let told = case.pushed.filter(|body| *body == SENTENCE);

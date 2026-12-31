@@ -35,11 +35,9 @@ impl ChatStore for DaemonChatDeps {
             d.project_bots.set_remote_specialists(id, &specialists)
         })
     }
-
     fn idle_markers(&self, chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {
         super::store_queue::on_chat(&self.db, chat_id, |d, id| markers(d.connection(), id))
     }
-
     fn idle_commands(&self, chat_id: &str) -> Result<Vec<NativeCompactionRequest>, SeamError> {
         super::store_queue::on_chat(&self.db, chat_id, |d, id| commands(d.connection(), id))
     }
@@ -128,6 +126,9 @@ impl ChatStore for DaemonChatDeps {
     }
     fn removed_bot(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
         super::store_queue::on_chat(&self.db, chat_id, |d, id| d.project_bots.removed_bot(id))
+    }
+    fn placed_bot(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| d.project_bots.placed_name(id))
     }
     fn withdraw_move_request(&self, chat_id: &str) -> Result<bool, SeamError> {
         super::store_queue::on_chat(&self.db, chat_id, |d, id| withdraw(d.connection(), id))

@@ -269,6 +269,8 @@ pub trait OrchestrationPort: Send + Sync {
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent>;
     fn emit(&self, event: DaemonEvent);
     fn notice(&self, chat_id: &str, text: &str);
+    /// What the person is told the chat is called. A bot's has its project in front.
+    fn session_name(&self, chat_id: &str) -> String;
     /// `chat_id`'s derived orchestration state changed (its task, its
     /// children's tasks, or the messages held for it): refresh the chat and
     /// re-announce it with `chat.updated`.

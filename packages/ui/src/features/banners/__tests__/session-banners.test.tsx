@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { Chat, Project } from '@qlan-ro/mainframe-types';
 import { getHost, resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { useSettingsStore } from '@/store/settings';
@@ -140,4 +140,17 @@ it.each([
   list([item]);
   vi.advanceTimersByTime(SHARED_MS);
   expect(banners.mock.calls.slice(1)).toEqual(told);
+});
+
+it.each([
+  ['a coordinator', 'p', 'Atlas', 'Northwind / Atlas'],
+  ['a specialist', 'p', 'Finch', 'Northwind / Finch'],
+  ['the personal assistant', 'no-project', 'Personal assistant', 'Personal assistant'],
+])('names %s with its project, if it has one', (_, projectId, name, title) => {
+  const projects = [{ id: 'p', name: 'Northwind' } as Project];
+  const bots = { lead: { name, coordinator: name !== 'Finch' } as never };
+  const items = [ended('lead', { projectId, title: name, outcome: 'Now 286 kB' })];
+  recordWorker('local', { items, projects, bots });
+  vi.advanceTimersByTime(SHARED_MS);
+  expect(banners.mock.calls).toEqual([[title, 'Now 286 kB', { workerId: 'local', chatId: 'lead' }]]);
 });

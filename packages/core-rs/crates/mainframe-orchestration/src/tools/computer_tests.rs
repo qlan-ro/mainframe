@@ -56,6 +56,21 @@ async fn claude_has_these_tools_at_once_and_looks_for_the_others() {
     }
 }
 
+/// Many projects have an Atlas, and the panel is read outside the app.
+#[tokio::test]
+async fn the_panel_names_a_bots_chat_with_its_project() {
+    let c = Computer::start().await;
+    c.port.lock().bots.insert("chat".into(), BotKind::Private);
+    let args = json!({ "app": NOTES });
+    c.call("chat", "computer_request_app", args).await;
+    let named = |m: &ToHelper| match m {
+        ToHelper::RequestApp { chat_title, .. } => Some(chat_title.clone()),
+        _ => None,
+    };
+    let panels: Vec<_> = c.helper.received().iter().filter_map(named).collect();
+    assert_eq!(panels, ["northwind / Chat chat"]);
+}
+
 #[tokio::test]
 async fn side_and_temporary_chats_have_the_tools_and_automation_runs_do_not() {
     let c = Computer::start().await;

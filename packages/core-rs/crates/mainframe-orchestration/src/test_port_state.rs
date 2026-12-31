@@ -81,6 +81,16 @@ pub struct FakeState {
 }
 
 impl FakeState {
+    pub(crate) fn session_name(&self, chat_id: &str) -> String {
+        let title = self.chats[chat_id].title.clone().unwrap_or_default();
+        let is_bot = self.bots.contains_key(chat_id);
+        if is_bot {
+            format!("northwind / {title}")
+        } else {
+            title
+        }
+    }
+
     pub(crate) fn awaits_setup(&self) -> Option<BoxFuture<'static, ()>> {
         let mut setup = self.setup.clone()?;
         let waits = !*setup.borrow();

@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::routes::expo_test_support::Expo;
+use mainframe_types::adapter::SessionResult;
 
 /// The bots of a daemon with one paired phone.
 async fn with_phone() -> (Bots, Expo) {
@@ -143,7 +144,10 @@ async fn a_new_proposal_and_a_suggested_move_each_push_once() {
     bots.proposed(&token, "Check the dates").await;
     let sent = expo.next().await;
     assert_eq!(sent["title"], "Proposal waiting");
-    assert_eq!(sent["body"], "Atlas proposes asking Finch");
+    assert_eq!(
+        sent["body"],
+        "mf-route-project-waiting / Atlas proposes asking Finch"
+    );
     assert_eq!(
         sent["data"],
         json!({ "chatId": home, "type": "permission" })
@@ -175,7 +179,7 @@ async fn a_new_proposal_and_a_suggested_move_each_push_once() {
     bots.propose(&token, "Reviewer", "Check the total").await;
     assert_eq!(
         expo.next().await["body"],
-        "Atlas proposes asking Reviewer on Studio"
+        "mf-route-project-waiting / Atlas proposes asking Reviewer on Studio"
     );
 }
 
@@ -196,4 +200,56 @@ async fn requests_turned_off_in_the_notification_settings_stay_silent() {
     let suggest = json!({ "name": "chat_move_propose", "arguments": { "reason": "Closing" } });
     bots.mcp(&agent, "tools/call", suggest).await;
     assert_eq!(expo.next().await["data"]["chatId"], json!(chat));
+}
+
+#[tokio::test]
+async fn a_notice_calls_a_bots_chat_by_its_project_and_name() {
+    let (bots, mut expo) = with_phone().await;
+    bots.client.ctx.services.push.set_previews("phone", true);
+    let assistant = bots.client.data("GET /api/my-work", "").await["bots"][0]["id"].take();
+    let route = format!(
+        "POST /api/my-work/{}/conversation",
+        assistant.as_str().unwrap()
+    );
+    let assistant = bots.client.data(&route, json!({})).await["id"].take();
+    let session = bots.session().await;
+    let manager = &bots.client.ctx.chat.chat_manager;
+    manager.rename_chat(&session, "Fix the parser").unwrap();
+    let finch = bots.finch().await;
+    for (chat, called) in [
+        (bots.home().await, "mf-route-project-waiting / Atlas"),
+        (bots.open(&finch).await, "mf-route-project-waiting / Finch"),
+        (assistant.as_str().unwrap().into(), "Personal assistant"),
+        (session, "Fix the parser"),
+    ] {
+        manager.send_message(&chat, "Go", None, None).await.unwrap();
+        let sink = bots.live.sink(&chat);
+        let failure = SessionResult {
+            cut_off: None,
+            total_cost_usd: None,
+            usage: None,
+            context_tokens: None,
+            subtype: Some("error_during_execution".into()),
+            result: None,
+            is_error: Some(true),
+        };
+        let told: [(&str, &dyn Fn()); 3] = [
+            ("permission", &|| {
+                sink.on_permission(super::super::beside::wants_to_run("perm-1"));
+            }),
+            ("task_complete", &|| bots.live.end_turn(&chat, "success")),
+            ("error", &|| sink.on_result(failure.clone())),
+        ];
+        for (kind, happens) in told {
+            happens();
+            let sent = expo.next().await;
+            assert_eq!(sent["data"]["type"], kind, "{sent}");
+            assert_eq!(sent["title"], called, "{sent}");
+        }
+        assert_eq!(
+            manager.session_name(&chat),
+            called,
+            "the Computer Use panel"
+        );
+    }
 }

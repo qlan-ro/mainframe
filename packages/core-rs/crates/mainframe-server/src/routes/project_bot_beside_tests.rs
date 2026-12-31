@@ -18,7 +18,7 @@ async fn in_worktree(bots: &Bots, worktree: &std::path::Path) -> String {
     made.await.unwrap().id
 }
 
-fn wants_to_run(id: &str) -> ControlRequest {
+pub(super) fn wants_to_run(id: &str) -> ControlRequest {
     let request = json!({
         "requestId": id, "toolName": "Bash", "toolUseId": "t1",
         "input": { "command": "pnpm test" }, "suggestions": []
@@ -120,6 +120,16 @@ async fn what_a_bot_asks_waits_in_the_session_that_asked_it() {
     assert_eq!(
         push.body,
         r#""Finch consult" (asked in "Untitled session") needs permission"#
+    );
+    let (_, asked) = bots
+        .consult(&finch, &bots.home().await, "r2", "And now?")
+        .await;
+    let of_atlas = asked["data"]["chatId"].as_str().unwrap();
+    let db = &ctx.core.db;
+    let push = crate::orchestration_deps::push::delegated_permission_push(db, of_atlas, "asks");
+    assert_eq!(
+        push.await.unwrap().body,
+        r#""Finch consult" (asked in "mf-route-project-bots-ask-back / Atlas") asks"#
     );
 
     let answer = serde_json::from_value(json!({

@@ -16,7 +16,6 @@ use crate::computer_access::{ComputerAccess, check_mode};
 use crate::errors::ToolError;
 use crate::input::{Validate, object_schema, parse_args};
 use crate::policy::MAX_SINGLE_WAIT_MS;
-use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 
 const MAX_BUNDLE_ID: usize = 255;
@@ -153,20 +152,20 @@ pub(super) async fn run_request(
     let mode = input.mode.unwrap_or(ComputerMode::SeeOnly);
     check_mode(&caller, mode)?;
     let provider = svc.own_provider(&caller).await;
-    let request = app_request(ctx, caller, (provider, None), target(&input.app)?, mode);
+    let request = app_request(svc, ctx, (provider, None), target(&input.app)?, mode);
     reply(&ask(ctx, computer, request).await?)
 }
 
 pub(super) fn app_request(
+    svc: &OrchestrationService,
     ctx: &CallCtx,
-    caller: ChatView,
     (provider, reports_to): (Provider, Option<Provider>),
     app: AppTarget,
     mode: ComputerMode,
 ) -> AppRequest {
     AppRequest {
-        chat_id: caller.id,
-        chat_title: caller.title.unwrap_or_else(|| "Untitled session".into()),
+        chat_id: ctx.caller.chat_id.clone(),
+        chat_title: svc.port.session_name(&ctx.caller.chat_id),
         provider,
         reports_to,
         app,
