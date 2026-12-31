@@ -40,6 +40,8 @@ impl RunStore {
                      JOIN automation_reports p ON p.run_id = r.id
                      WHERE this.id = ?1 AND r.status = 'succeeded'
                      AND p.chat_id IS NOT NULL
+                     AND NOT EXISTS (SELECT 1 FROM delegated_tasks
+                                     WHERE id = 'report_run_' || r.id AND delivery = 'dropped')
                      AND json_extract(r.checkpoint, '$.definition.steps')
                        = json_extract(this.checkpoint, '$.definition.steps')
                      ORDER BY r.finished_at DESC, r.rowid DESC LIMIT 1",

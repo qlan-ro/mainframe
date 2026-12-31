@@ -3,6 +3,9 @@
 use super::*;
 use crate::wiring::automation_reports;
 
+#[path = "assistant_automation_long_answer_tests.rs"]
+mod long_answer;
+
 type Outcome = Result<AgentOutcome, AgentPortError>;
 
 fn answered(text: &str) -> Outcome {
@@ -123,6 +126,13 @@ async fn a_run_sees_the_last_answer_told_to_the_same_question() {
     let last = desk.last_prompt();
     assert!(last.contains(unchanged), "{last}");
 
+    desk.report().await;
+    let drop = "UPDATE delegated_tasks SET delivery = 'dropped' WHERE summary LIKE '%Three wait%'";
+    desk.write(drop).await;
+    desk.run(&id, answered("Four wait for a review.")).await;
+    let last = desk.last_prompt();
+    assert!(last.contains(unchanged), "nobody heard of three: {last}");
+
     let other =
         json!({ "action": "change", "automationId": id, "prompt": "List the open issues." });
     let other = desk.proposes(other).await;
@@ -141,9 +151,11 @@ async fn an_answer_to_other_steps_is_not_there_to_compare_with() {
     let ping = json!({ "id": "ping", "kind": "notify", "message": ["Done."] });
     let question = ask(json!(["List what waits."]));
     let filled = ask(json!(["List what waits on ", today]));
+    let named = ask(json!(["List what waits on $today."]));
     for (name, before, now) in [
         ("cut down", json!([question, ping]), json!([question])),
         ("a value in the question", json!([filled]), json!([filled])),
+        ("a value by its name", json!([named]), json!([named])),
     ] {
         desk.set_steps(&id, before).await;
         desk.run(&id, answered("Two wait for a review.")).await;
