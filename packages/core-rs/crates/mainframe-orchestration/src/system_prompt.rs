@@ -19,7 +19,7 @@ use crate::tools::Tool;
 /// When to draw, in every chat that has `html_render`.
 macro_rules! show_visuals {
     () => {
-        "- Draw with `html_render`, unasked, what is clearer seen than read: chart numbers over time, compare options, diagram how something works, mock up a screen. Facts, lookups, steps and requested tables stay Markdown. The page holds only the visual; explain it briefly in text, don't repeat it or mention HTML. Not for files to keep or publish, or if your instructions name another tool."
+        "- Draw with `html_render`, unasked, what is clearer seen than read: chart numbers over time, compare options, diagram how something works, mock up a screen. Facts, lookups, steps and requested tables stay Markdown. The page holds only the visual; give the main answer in text too, without mentioning HTML. Not for files to keep or publish, or if your instructions name another tool."
     };
 }
 
