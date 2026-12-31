@@ -9,6 +9,7 @@ use axum::response::Response;
 use axum::routing::{post, put};
 use mainframe_db::orchestration::chats_awaiting_decision;
 use mainframe_db::{BotRemoval, BotSettingsSave, CoordinatorReplace};
+use mainframe_types::bot_face::BotFaceUpdate;
 use mainframe_types::project_bots::{
     BotEditUpdate, COORDINATOR_NAME, CoordinatorReplacement, DelegationUpdate, ProjectBot,
 };
@@ -135,6 +136,23 @@ async fn remove(
     }
 }
 
+async fn set_face(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((project_id, bot_id)): Path<(String, String)>,
+    body: RequestJson<BotFaceUpdate>,
+) -> Result<Response, ApiError> {
+    let face = body.0?.face;
+    require_bot(&ctx, &project_id, &bot_id).await?;
+    let saved = ctx
+        .core
+        .db
+        .call(move |db| db.project_bots.set_face(&project_id, &bot_id, face))
+        .await?;
+    saved
+        .map(ok)
+        .ok_or_else(|| ApiError::NotFound("Bot not found".into()))
+}
+
 async fn set_delegation(
     State(ctx): State<Arc<AppCtx>>,
     Path(project_id): Path<String>,
@@ -227,5 +245,9 @@ pub(super) fn router() -> Router<Arc<AppCtx>> {
         .route(
             "/api/projects/{project_id}/bots/{bot_id}",
             put(edit).delete(remove),
+        )
+        .route(
+            "/api/projects/{project_id}/bots/{bot_id}/face",
+            put(set_face),
         )
 }

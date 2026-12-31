@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ChevronDown, Cpu, Search, Shield } from 'lucide-react-native';
 import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { BotFace as Face, Chat } from '@qlan-ro/mainframe-types';
+import { BotFace } from '../ui/bot-face';
 import { FadingName } from '../ui/fading-name';
 import { Menu, type MenuRow } from '../ui/menu';
 import { Text } from '../ui/text';
@@ -12,6 +13,7 @@ import { useComposerConfig } from './composer/useComposerConfig';
 
 interface Props {
   name: string;
+  face: Face;
   project?: string;
   subtitle?: string;
   chat?: Chat;
@@ -20,8 +22,8 @@ interface Props {
   onSearch?: () => void;
 }
 
-/** A bot's picture and name over its chat, with what its message box leaves out behind them. */
-export function BotTitle({ name, project, subtitle, chat, readOnly, onSearch }: Props) {
+/** A bot's face and name over its chat, with what its message box leaves out behind them. */
+export function BotTitle({ name, face, project, subtitle, chat, readOnly, onSearch }: Props) {
   const [anchor, setAnchor] = useState<number>();
   const t = useHeaderTheme();
   const settings = chat && !readOnly ? chat : undefined;
@@ -35,7 +37,7 @@ export function BotTitle({ name, project, subtitle, chat, readOnly, onSearch }: 
         onPress={(e) => setAnchor(e.nativeEvent?.pageY ?? 60)}
         className="min-h-11 max-w-full flex-row items-center gap-2"
       >
-        <BotPicture name={name} />
+        <BotFace face={face} size={32} />
         <View className="min-w-0 shrink">
           <View className="flex-row items-center gap-1">
             {project && (
@@ -57,14 +59,6 @@ export function BotTitle({ name, project, subtitle, chat, readOnly, onSearch }: 
       {anchor !== undefined && (
         <BotMenu chat={settings} onSearch={onSearch} anchor={anchor} onClose={() => setAnchor(undefined)} />
       )}
-    </View>
-  );
-}
-
-export function BotPicture({ name }: { name: string }) {
-  return (
-    <View accessible={false} className="size-7 items-center justify-center rounded-full bg-mv-sel-bg">
-      <Text className="text-mv-13 font-semibold text-mv-accent-ink">{name.trim().charAt(0).toUpperCase()}</Text>
     </View>
   );
 }

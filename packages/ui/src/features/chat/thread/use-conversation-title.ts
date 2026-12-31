@@ -1,3 +1,4 @@
+import type { BotFace } from '@qlan-ro/mainframe-types';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useShownProjects } from '@/features/sessions/sidebar/use-shown-projects';
 import { useProjects } from '@/features/sessions/use-projects';
@@ -7,6 +8,8 @@ import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
 export interface ConversationTitle {
   kind: 'bot' | 'session';
   name: string;
+  /** Of a bot whose name isn't a menu of its own. */
+  face?: BotFace;
   /** Shown before the name. */
   projectName?: string;
   projectId?: string;

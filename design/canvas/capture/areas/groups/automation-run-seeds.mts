@@ -1,5 +1,5 @@
 /**
- * Demo runs for the fixture gateway, one per a handful of the canonical
+ * Runs for the automations boards, one per a handful of the canonical
  * automations. Timelines have the daemon's shape: leaf steps only, inner steps
  * as `<stepId>#<index>` from 0, nothing for a block or a step not reached.
  */
@@ -9,8 +9,8 @@ import type {
   AutomationRunSummary,
   AutomationSummary,
   AutomationTimelineEntry,
-} from '../contract';
-import { findStepById } from '../domain/tokens';
+} from '../../../../../packages/ui/src/features/automations/contract.js';
+import { findStepById } from '../../../../../packages/ui/src/features/automations/domain/tokens.js';
 
 function askMeFields(automation: AutomationSummary, stepId: string): AutomationFormField[] {
   const step = findStepById(automation.definition.steps, stepId);
@@ -23,7 +23,7 @@ export interface DemoRunSeeds {
   interactions: AutomationInteractionSummary[];
 }
 
-/** Builds the demo runs for whichever of the seeded automations are present, matched by name (ids are assigned fresh per gateway instance). */
+/** Builds the demo runs for whichever of the seeded automations are present, matched by name. */
 export function buildDemoRuns(
   definitions: AutomationSummary[],
   nextId: (prefix: string) => string,

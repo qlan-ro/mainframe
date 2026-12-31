@@ -1,10 +1,10 @@
 import { openView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
 import { readFileSync } from 'node:fs';
 import type { AutomationCreateInput } from '../../../../../packages/ui/src/features/automations/contract.js';
-import { buildDemoRuns } from '../../../../../packages/ui/src/features/automations/fixtures/run-seeds.js';
 import { CAPTURE_TIME } from '../../determinism.mts';
 import { parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
+import { buildDemoRuns } from './automation-run-seeds.mts';
 
 type Page = CaptureContext['page'];
 const DAY = 86_400_000;

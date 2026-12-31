@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { BotFace } from '@/components/ui/bot-face';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { SettingGroup } from '../../settings/panes/shared/SettingGroup';
 import { SettingRow } from '../../settings/panes/shared/SettingRow';
@@ -46,6 +47,7 @@ function Group({ rows, open, shared, projectName }: GroupProps) {
         <SettingRow
           key={row.key}
           label={row.name}
+          icon={<BotFace face={row.face} size={28} />}
           description={
             row.kind === 'coordinator'
               ? 'Coordinates ' + projectName

@@ -103,9 +103,9 @@ plan feedback use at least 16 CSS pixels to avoid WebKit focus zoom.
 
 ## Bot mentions and worker choices
 
-Reuse the inline mention picker for bots. Show a people icon and Shared on a shared chip, and identify the readers before Send. Revalidate the selected bot and audience when restoring a draft. Keep an unverified question unsent. Send a selected request once, without an approval dialog. Reserve Approve once and Decline for a coordinator’s proposals.
+Reuse the inline mention picker for bots. Show the bot's face and “Shared” on a shared chip, and identify the readers before Send. Revalidate the selected bot and audience when restoring a draft. Keep an unverified question unsent. Send a selected request once, without an approval dialog. Reserve Approve once and Decline for a coordinator’s proposals.
 
-In Home, the @ list starts with the coordinator of each project, once each, as its project and its name, such as “northwind Coordinator”. Either name finds it, and its chat is not listed again as a session. A message to a coordinator may be only files or quotes. Everything in the message box goes along. While it is on its way the box keeps it and says “Sending your message…”.
+In Home, the @ list starts with the coordinator of each project, once each, as its project and its name, such as “northwind Coordinator”. Either name finds it, and its chat is not listed again as a session. Every bot in an @ list, here and in a session, has its face before its name, and keeps it in the chip. A message to a coordinator may be only files or quotes. Everything in the message box goes along. While it is on its way the box keeps it and says “Sending your message…”.
 
 A project’s private bot on this worker works in the session’s folder. One line above the buttons names the folder and its changed files, and says that the bot asks before it changes anything. A bot without a project works in its own folder, and the line says so. What the message box holds goes along: quotes, notes, files and references. There is no control to attach something to a bot. A shared bot or one on another worker gets only the question, so the box refuses to send anything else to it.
 

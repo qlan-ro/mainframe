@@ -65,7 +65,7 @@ beforeEach(() => {
   resetBotDirectories();
   const bots = [
     { id: 'coordinator', name: 'Coordinator', chatId: 'home', coordinator: true },
-    { id: 'finch', name: 'Finch', chatId: null, coordinator: false },
+    { id: 'finch', name: 'Finch', chatId: null, coordinator: false, face: 'dash' },
   ];
   api.list.mockResolvedValue({ bots } as unknown as BotDirectory);
   api.consults.mockResolvedValue([]);
@@ -118,12 +118,13 @@ it('starts an approved proposal with the rules the phone read, and not without t
   expect(api.decideHandoff.mock.lastCall![4]).toMatchObject({ homeChatId: 'home', projectInstructions: '' });
 });
 
-it('shows an ordinary session what it asked, and no proposals', async () => {
+it('shows an ordinary session what it asked with the bot’s current face, and no proposals', async () => {
   api.consults.mockResolvedValue([
-    { botId: 'finch', name: 'Finch', chatId: 'c0', question: 'Is it ready?', messageId: 'a1' },
+    { botId: 'finch', name: 'Finch', chatId: 'c0', question: 'Is it ready?', messageId: 'a1', face: 'nova' },
   ]);
   show('session');
   expect(await screen.findByText('Answer in c0')).toBeVisible();
+  expect(screen.getByTestId('bot-exchange-c0').querySelector('img')?.dataset.face).toBe('dash');
   expect(api.handoffs).not.toHaveBeenCalled();
 });
 

@@ -13,7 +13,7 @@ import { handoffDraft, takeStash } from '../../runtime/draft-stash';
 import { clearDraftConfig, setDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { fieldText, findField, pressKey, setFieldMode, typeInto } from './composer-field-driver';
 
-const FINCH = { id: 'finch-id', name: 'Finch', shared: false };
+const FINCH = { id: 'finch-id', name: 'Finch', shared: false, face: 'dash' } as const;
 const SCOPE = { workerId: 'local', projectId: 'p' };
 
 const TASK = { title: 'Fix the coupon', prompt: 'Expired coupons still work at checkout.' };

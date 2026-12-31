@@ -52,8 +52,8 @@ export function EmbeddedChat({
 }) {
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
   const { shared, ...standing } = useChatStanding(readOnly ? undefined : chat);
-  const opened = useContext(OpenedConversation)?.name;
-  const bot = opened ?? standing.bots?.bots.find((item) => item.chatId === chatId)?.name;
+  const opened = useContext(OpenedConversation)?.bot;
+  const bot = opened ?? standing.bots?.bots.find((item) => item.chatId === chatId);
   const named = usePushedRequest((s) => (s.request?.chatId === chatId ? s.request.session : undefined));
   const { theme } = useUniwind();
   const content = theme === 'dark' ? MV_DARK.content : MV_LIGHT.content;
@@ -67,8 +67,8 @@ export function EmbeddedChat({
   useFollowMove(chatId, chat, focused);
   useFocusEffect(
     useCallback(() => {
-      deactivate.current = activate(chatId, hostName, bot);
-    }, [activate, chatId, hostName, bot]),
+      deactivate.current = activate(chatId, hostName, bot?.name);
+    }, [activate, chatId, hostName, bot?.name]),
   );
   // Retain the transcript in the departing native screen until it unmounts.
   useEffect(() => () => deactivate.current?.(), []);

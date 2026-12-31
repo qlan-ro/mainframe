@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Brain, ChevronDown, ChevronRight, Cpu, Search, Settings, Shield } from 'lucide-react';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
+import { BotFace } from '@/components/ui/bot-face';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -27,17 +28,6 @@ import { KeptForm } from '../../shared/KeptForm';
 import { useProjectSettings } from '../project-settings-store';
 
 type Panel = 'model' | 'permissions';
-
-function BotMark({ name }: { name: string }) {
-  return (
-    <span
-      aria-hidden
-      className="flex size-5.5 shrink-0 items-center justify-center rounded-full bg-accent-fill/12 text-xs font-semibold text-accent-ink"
-    >
-      {name.trim().charAt(0).toUpperCase()}
-    </span>
-  );
-}
 
 function Value({ children }: { children: string }) {
   return (
@@ -110,7 +100,7 @@ export function BotMenu({ bot, projectId }: { bot: ProjectBot; projectId?: strin
               aria-label={bot.name}
               className="h-7 min-w-0 shrink gap-1.5 px-1.5 text-body font-medium hover:bg-sidebar-accent"
             >
-              <BotMark name={bot.name} />
+              <BotFace face={bot.face} size={24} />
               <FadeLabel className="max-w-40">{bot.name}</FadeLabel>
               <ChevronDown aria-hidden className="text-muted-foreground" />
             </Button>

@@ -63,7 +63,7 @@ export function useLocalConsult({ projectId, bots, conversation }: Source) {
     const sent = await projectBots.consult(port, projectId, botId, request);
     if (worker !== getActiveDaemon()) return;
     pending.current = null;
-    return { botId, name: bot.name, question, chatId: sent.chatId, messageId: anchor };
+    return { botId, name: bot.name, face: target.face, question, chatId: sent.chatId, messageId: anchor };
   }
   return { consult, loadDrafts };
 }

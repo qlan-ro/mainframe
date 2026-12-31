@@ -7,7 +7,7 @@ import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import { sessionStatus, type SessionStatus } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-status';
-import type { Chat, Project, ProjectBot } from '@qlan-ro/mainframe-types';
+import type { BotFace, Chat, Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import { getActiveServerEpoch, useServersStore, type Server } from '../store/servers';
 import { getToken, normalizeUrl } from './auth';
 import { listedMobileSessions } from './session-list';
@@ -21,7 +21,14 @@ export type Conversation = {
   title: string;
   waitingReason?: Chat['waitingReason'];
 } & (
-  | { kind: 'assistant' | 'coordinator' | 'bot'; botId: string; name: string; shared: boolean; status?: SessionStatus }
+  | {
+      kind: 'assistant' | 'coordinator' | 'bot';
+      botId: string;
+      name: string;
+      face: BotFace;
+      shared: boolean;
+      status?: SessionStatus;
+    }
   | { kind: 'session'; status: SessionStatus; updatedAt: number }
 );
 
@@ -133,9 +140,9 @@ export async function cloudProjectOf(server: Server, projectId: string): Promise
 }
 
 function botConversation(projectId: string, bot: ProjectBot): Conversation[] {
-  const { id: botId, chatId, name, shared } = bot;
+  const { id: botId, chatId, name, face, shared } = bot;
   if (!chatId) return [];
-  const base = { chatId, projectId, botId, name, shared };
+  const base = { chatId, projectId, botId, name, face, shared };
   if (!bot.coordinator) return [{ ...base, kind: 'bot', title: name }];
   if (projectId === NO_PROJECT) return [{ ...base, kind: 'assistant', title: 'Personal assistant' }];
   return [{ ...base, kind: 'coordinator', title: name }];

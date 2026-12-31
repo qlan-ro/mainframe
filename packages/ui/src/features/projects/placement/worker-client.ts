@@ -28,6 +28,7 @@ import type {
   MarkArtifactPublishedInput,
   BotDirectory,
   BotEditUpdate,
+  BotFace,
   BotSkill,
   Chat,
   ChatHistoryPayload,
@@ -51,7 +52,7 @@ import { isWorkspace } from '@/lib/daemon/workspace';
 import { daemonTarget, peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
 import { knownWorkspace } from '@/features/project-workers/known-workspaces';
 import { dropTicket, workspaceTarget } from '@/features/project-workers/workspace-target';
-import { LOCAL_WORKER } from './placement-store';
+import { LOCAL_WORKER, noteRemoteBots } from './placement-store';
 import { workerSessionsApi, type WorkerSessionsApi } from './worker-sessions-api';
 
 const TIMEOUT_MS = 8000;
@@ -163,6 +164,7 @@ export interface WorkerApi {
   changes: {
     edit(projectId: string, botId: string, input: BotEditUpdate): Promise<ProjectBot>;
     remove(projectId: string, botId: string): Promise<ProjectBot>;
+    setFace(projectId: string, botId: string, face: BotFace): Promise<ProjectBot>;
     setDelegation(projectId: string, input: DelegationUpdate): Promise<ProjectBot>;
     replaceCoordinator(projectId: string, input: CoordinatorReplacement): Promise<ProjectBot>;
   };
@@ -235,12 +237,18 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     projectFolders: (projectId) => call(projects.getProjectFolders(0, projectId)),
     clones: createSessionMovesApi(http, 0),
     createProject: (name, folders = []) => change(projects.createNamedProject(0, name, folders)),
-    directory: (projectId) => call(bots.list(0, projectId)),
+    directory: async (projectId) => {
+      const note = noteRemoteBots({ workerId, projectId });
+      const directory = await call(bots.list(0, projectId));
+      note(directory.bots);
+      return directory;
+    },
     create: (projectId, input) => call(bots.create(0, projectId, input)),
     skills: (projectId, adapterId) => call(bots.skills(0, projectId, adapterId)),
     changes: {
       edit: (projectId, botId, input) => change(bots.edit(0, projectId, botId, input)),
       remove: (projectId, botId) => change(bots.remove(0, projectId, botId)),
+      setFace: (projectId, botId, face) => change(bots.setFace(0, projectId, botId, face)),
       setDelegation: (projectId, input) => change(bots.setDelegation(0, projectId, input)),
       replaceCoordinator: (projectId, input) => change(bots.replaceCoordinator(0, projectId, input)),
     },

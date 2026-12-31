@@ -42,12 +42,13 @@ export function AwaySession({ away }: { away: SessionRef }) {
   );
   const worker = useWorkerLabel(workerId);
   const online = useHasInternet();
-  const title = entry?.bots[chatId]?.name ?? entry?.items.find(({ id }) => id === chatId)?.title;
+  const bot = entry?.bots[chatId];
+  const title = bot?.name ?? entry?.items.find(({ id }) => id === chatId)?.title;
   return (
     <div className="flex flex-col">
       <GuestHeader
-        kind="session"
         name={title || 'Untitled session'}
+        face={bot?.face}
         projectId={projectId}
         projectName={entry?.projects.find(({ id }) => id === projectId)?.name}
       />

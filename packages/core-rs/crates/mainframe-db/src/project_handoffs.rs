@@ -2,6 +2,7 @@
 //! proposes for one of the person's private specialists. A proposal never
 //! runs anything; the member approves it once or declines it in Home.
 
+use mainframe_types::bot_face::BotFace;
 use mainframe_types::time::now_iso8601;
 use rusqlite::{OptionalExtension, Row, params};
 use serde::Serialize;
@@ -33,6 +34,9 @@ pub struct HandoffProposal {
     pub id: String,
     pub bot_id: String,
     pub name: String,
+    /// Only its own worker knows the face of a bot that lives elsewhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub face: Option<BotFace>,
     pub question: String,
     pub status: HandoffStatus,
     /// The consult an approval started.
@@ -73,17 +77,19 @@ pub(crate) const UNSTARTED: &str = "status = 'approved' AND NOT EXISTS (
         AND r.accepted_at IS NOT NULL)";
 
 const SELECT: &str = "SELECT h.id, h.bot_id, b.name, h.question, h.status, h.home_chat_id,
-    r.chat_id, r.message_id
+    r.chat_id, r.message_id, b.face
     FROM project_handoff_proposals h JOIN project_bots b ON b.id = h.bot_id
     LEFT JOIN project_bot_consults r ON r.bot_id = h.bot_id
         AND r.request_id = 'handoff:' || h.id AND r.accepted_at IS NOT NULL";
 
 fn row_to_proposal(row: &Row<'_>) -> rusqlite::Result<HandoffProposal> {
     let status: String = row.get(4)?;
+    let face: String = row.get(8)?;
     Ok(HandoffProposal {
         id: row.get(0)?,
         bot_id: row.get(1)?,
         name: row.get(2)?,
+        face: BotFace::parse(&face),
         question: row.get(3)?,
         status: HandoffStatus::parse(&status),
         home_chat_id: row.get(5)?,

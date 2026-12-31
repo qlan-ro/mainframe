@@ -7,7 +7,7 @@ import { coordinator, claude, finch, iris, listing, makeBot } from './fixtures';
 
 const origin = { workerId: 'local', projectId: 'p' };
 const there = { workerId: 'studio', projectId: 'sp' };
-const remote = { ...there, botId: 'finch', name: 'Finch' };
+const remote = { ...there, botId: 'finch', name: 'Finch', face: 'sunny' } as const;
 const shared = {
   id: 's',
   name: 'Designer',
@@ -74,10 +74,14 @@ it('names the model a bot’s conversation uses, then its own, then only the pro
 
 const offline = 'Studio is offline or unreachable.';
 it.each<[string, WorkerRead | undefined, object]>([
-  ['not read yet', undefined, { state: 'loading', blocked: 'Checking Studio…', about: '' }],
-  ['read', { data: listing(finch) }, { state: 'ready', blocked: undefined, about: 'Review designs.' }],
+  ['not read yet', undefined, { state: 'loading', blocked: 'Checking Studio…', about: '', face: 'sunny' }],
+  ['read', { data: listing(finch) }, { state: 'ready', blocked: undefined, about: 'Review designs.', face: 'dash' }],
   ['offline, never read', { failed: offline }, { state: 'offline', blocked: offline, about: '' }],
-  ['offline, read before', { data: listing(finch), failed: offline }, { state: 'offline', about: 'Review designs.' }],
+  [
+    'offline, read before',
+    { data: listing(finch), failed: offline },
+    { state: 'offline', about: 'Review designs.', face: 'dash' },
+  ],
   ['read without the bot', { data: listing(coordinator) }, { state: 'missing' }],
   ['read before the bot joined', { data: listing(coordinator), stale: true }, { state: 'loading' }],
 ])('describes a bot on another worker: %s', (_, read, expected) => {

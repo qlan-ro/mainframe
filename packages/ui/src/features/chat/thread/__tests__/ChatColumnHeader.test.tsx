@@ -65,8 +65,14 @@ beforeEach(() => {
   useKnownCloud.setState({ known: null });
   useDirectory.setState({
     entries: new Map([
-      ['p', bots({ id: 'c', name: 'Ada', coordinator: true, chatId: 'lead' }, { id: 'q', name: 'QA', chatId: 'qa' })],
-      ['home', bots({ id: 'h', name: 'Assistant', coordinator: true, chatId: 'mine' })],
+      [
+        'p',
+        bots(
+          { id: 'c', name: 'Ada', coordinator: true, face: 'nova', chatId: 'lead' },
+          { id: 'q', name: 'QA', face: 'dash', chatId: 'qa' },
+        ),
+      ],
+      ['home', bots({ id: 'h', name: 'Assistant', coordinator: true, face: 'sunny', chatId: 'mine' })],
     ]),
   });
 });
@@ -92,6 +98,17 @@ const show = (identity: object, column?: ReactNode) => {
 const SETTINGS = 'Project settings';
 const SHARE = 'Share project';
 const COORDINATOR = 'Ada';
+
+it.each([
+  ['QA', { chatId: 'qa', projectId: 'p' }, 'dash'],
+  ['Ada', { chatId: 'lead', projectId: 'p' }, 'nova'],
+  ['Assistant', { chatId: 'mine', noProject: true }, 'sunny'],
+])('shows the face of %s, and only its name to a screen reader', (name, identity, face) => {
+  show(identity);
+  const shown = screen.getByRole('button', { name });
+  expect(shown.querySelector('img')).toHaveAttribute('data-face', face);
+  expect(screen.queryByRole('img')).toBeNull();
+});
 
 it.each<[string, object, string, (RegExp | string)[]]>([
   ['a session', { chatId: 'fix', projectId: 'p' }, 'Northwind / Fix the parser', []],

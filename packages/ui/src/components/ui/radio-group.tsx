@@ -27,4 +27,18 @@ function RadioGroupItem({ className, ...props }: React.ComponentProps<typeof Rad
   );
 }
 
-export { RadioGroup, RadioGroupItem };
+/** A choice that is a picture instead of a dot and a label. */
+function RadioGroupTile({ className, ...props }: React.ComponentProps<typeof RadioGroupPrimitive.Item>) {
+  return (
+    <RadioGroupPrimitive.Item
+      data-slot="radio-group-tile"
+      className={cn(
+        'shrink-0 rounded-md p-1.5 outline-none hover:bg-accent focus-visible:focus-line disabled:opacity-50 data-[state=checked]:bg-accent data-[state=checked]:ring-1 data-[state=checked]:ring-primary',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export { RadioGroup, RadioGroupItem, RadioGroupTile };

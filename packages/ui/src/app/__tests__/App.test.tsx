@@ -74,6 +74,8 @@ import type { DaemonEvent, UpdateStatus } from '@qlan-ro/mainframe-types';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { createFakeGateway } from '@/features/automations/data/__tests__/fake-gateway';
+import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { App, STARTUP_CARD_DELAY_MS, STARTUP_CARD_MIN_VISIBLE_MS } from '../App';
 
 const ROUND = ['adapters 31415', 'quota 31415', 'cli 31415', 'tunnels 31415'];
@@ -100,6 +102,7 @@ beforeEach(() => {
   h.connected = false;
   h.seeds.length = 0;
   h.runtimePort = null;
+  useAutomationsStore.setState({ gateway: createFakeGateway() });
 });
 afterEach(() => vi.useRealTimers());
 

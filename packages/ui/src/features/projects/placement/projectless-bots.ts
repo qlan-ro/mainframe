@@ -25,7 +25,7 @@ export async function readProjectless(workerId: string): Promise<void> {
     const { bots } = await (await workerApi(workerId)).directory(NO_PROJECT);
     const found = bots
       .filter((bot) => !bot.coordinator)
-      .map(({ id, name }) => ({ workerId, projectId: NO_PROJECT, botId: id, name }));
+      .map(({ id, name, face }) => ({ workerId, projectId: NO_PROJECT, botId: id, name, face }));
     useProjectless.setState({ [workerId]: found });
   } catch (error) {
     console.warn('[projects] could not read the bots without a project on another worker', error);

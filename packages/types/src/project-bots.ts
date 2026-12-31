@@ -6,12 +6,17 @@ import type { FileReference, TurnContext } from './acp/extensions-prompt.js';
  */
 export type ProjectContext = Pick<TurnContext, 'projectInstructions' | 'projectKnowledge'>;
 
+/** Which of the five drawings stands for a bot. The names are never shown. */
+export type BotFace = 'pip' | 'nova' | 'milo' | 'dash' | 'sunny';
+
 export interface ProjectBot {
   id: string;
   /** Its project, or `mainframe-no-project` for a bot without one. */
   projectId: string;
   name: string;
   coordinator: boolean;
+  /** Given when the bot is made. Only its person changes it. */
+  face: BotFace;
   instructions: string;
   skills: string[];
   /** The coordinator's value is the project's one delegation setting. */
@@ -82,6 +87,8 @@ export interface NewProjectBot {
   model?: string;
   skills?: string[];
   delegation?: ProjectBot['delegation'];
+  /** The face it keeps from before a move. The worker chooses one without it. */
+  face?: BotFace;
 }
 
 export interface ConsultDraft {
@@ -124,6 +131,8 @@ export interface HandoffDecision extends ProjectContext {
 export interface HomeConsult {
   botId: string;
   name: string;
+  /** An older worker sends none. */
+  face?: BotFace;
   chatId: string;
   question: string;
   /** The message the question was asked from, when the chat named one. */
@@ -137,6 +146,8 @@ export interface HandoffProposal {
   id: string;
   botId: string;
   name: string;
+  /** Not given for a bot on another worker. */
+  face?: BotFace;
   question: string;
   status: 'pending' | 'approved' | 'declined';
   /** The consult an approval started. */

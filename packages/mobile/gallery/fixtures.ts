@@ -128,6 +128,7 @@ const galleryBot = (kind: 'assistant' | 'coordinator' | 'bot', name: string): Co
   projectId: 'mv-project-0',
   botId: name,
   name,
+  face: kind === 'assistant' ? 'sunny' : 'nova',
   title: name,
   shared: false,
 });

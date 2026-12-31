@@ -6,7 +6,7 @@ import { $getSelection } from 'lexical';
 import { BotMentionProvider } from '../bot-mentions';
 import { editorOf, fieldText, findField, setFieldMode, typeInto } from './composer-field-driver';
 
-const FINCH = { id: 'finch-id', name: 'Finch', shared: false };
+const FINCH = { id: 'finch-id', name: 'Finch', shared: false, face: 'dash' } as const;
 const SCOPE = { workerId: 'local', projectId: 'p' };
 
 beforeEach(() => setFieldMode('textarea'));

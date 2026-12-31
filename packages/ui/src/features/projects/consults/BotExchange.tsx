@@ -1,7 +1,8 @@
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
-import { ArrowUpRight, Bot, Paperclip, Square, Users } from 'lucide-react';
+import { ArrowUpRight, Paperclip, Square } from 'lucide-react';
+import { BotFace } from '@/components/ui/bot-face';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -72,11 +73,10 @@ function SentFiles({ chatId }: { chatId: string }) {
 }
 
 function Credit({ consult, onOpen }: { consult: ConsultRow; onOpen: () => void }) {
-  const { name, link, shared } = consult;
-  const Icon = shared ? Users : Bot;
+  const { name, face, link, shared } = consult;
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-body">
-      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <BotFace face={face} size={20} />
       <FadeLabel className="font-medium">{name}</FadeLabel>
       {shared && <span className="shrink-0 text-meta text-muted-foreground">Shared</span>}
       {link && (

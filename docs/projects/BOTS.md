@@ -3,10 +3,11 @@
 These routes use the existing daemon authentication and success envelope. The path prefix is `/api/projects/{projectId}/bots`. The project ID `mainframe-no-project` stands for the person's [bots without a project](#bots-without-a-project). All IDs are opaque and worker-local.
 
 - GET on the prefix returns `BotDirectory`. Every existing project starts with a coordinator named Coordinator. Looking up the directory starts no model call and creates no chat.
-- POST on the prefix accepts `{name, instructions, adapterId, model?, skills?, delegation?}` and returns the created private `ProjectBot`. A specialist starts without a conversation. Its name must be free among the project's bots and the bots without a project.
+- POST on the prefix accepts `{name, instructions, adapterId, model?, skills?, delegation?, face?}` and returns the created private `ProjectBot`. A specialist starts without a conversation. Its name must be free among the project's bots and the bots without a project.
 - GET on `/skills?adapterId=…` returns the skill names and descriptions the chosen provider offers in this project. Creation validates the names on the selected worker. The specialist receives the names in its instructions. Selecting a skill grants no extra permissions.
 - PUT on `/{botId}` accepts `{previous, next}`, each `{name, instructions, skills, memory}`, and returns the saved `ProjectBot`. If any stored value differs from `previous`, nothing is saved and it returns 409. Only skills added by the edit are checked against the provider. The coordinator takes its instructions from the project and its name from a replacement, so changing either here returns 400. A new name follows the rules of a new bot: a taken one returns 409. The bot's own conversation takes the new name too, unless the person named it. Memory is refused on a project worker, which other people use. The next turn uses the new settings in the existing conversation.
 - DELETE on `/{botId}` marks a specialist removed and returns it. Removing it again returns the same bot. Its waiting proposals are declined, also approved ones that never started, its name is free again, and the coordinator returns 400, because it is replaced instead. Its conversations and consults stay readable. Every message, steer or new question to them is refused. A turn that is already running finishes. Messages still in the queue pause there, so the person can copy or remove them.
+- PUT on `/{botId}/face` accepts `{face}` and returns the bot with its new [face](#faces). It takes effect at once, apart from the other settings, and the last one sent stays. A removed bot returns 409.
 - PUT on `/delegation` accepts `{previous, next}` and returns the coordinator, which holds the project's one setting. A stale `previous` returns 409. A specialist's own `delegation` has no effect.
 - POST on `/coordinator` accepts `{previousId, name, adapterId?, model?, cloudRevision?}`. It archives the old coordinator's conversation, opens a new one and returns the new coordinator with its `chatId`. Project instructions, My instructions and delegation stay. The old coordinator's memory stays with it. A repeated request returns the same coordinator. If another replacement came first, it returns 409.
 - PUT on `/instructions` accepts `{revision, projectInstructions, myInstructions}` and returns the updated directory. Reject a stale revision with 409. This is the single-user worker. Cloud project ownership checks are required before exposing writes outside that scope.
@@ -27,6 +28,7 @@ interface ProjectBot {
   projectId: string
   name: string
   coordinator: boolean
+  face: 'pip' | 'nova' | 'milo' | 'dash' | 'sunny'
   instructions: string
   skills: string[]
   delegation: 'ask' | 'manual'
@@ -38,6 +40,25 @@ interface ProjectBot {
   removedAt: string | null
 }
 ```
+
+## Faces
+
+Every bot has one of five faces, in blue (`pip`), red (`nova`), green (`milo`), purple (`dash`) or orange (`sunny`). The names are for code only and never shown. The drawings are in `packages/client-core/src/projects/bot-faces.ts`, and `BotFace` draws them on the desktop and on the phone.
+
+The worker gives a bot its face when it makes it:
+
+- A project's bot gets the face used least among the active bots of that project, its coordinator included. The bots without a project count as one such group, with the personal assistant.
+- A coordinator gets the one used least among the other projects' coordinators. A replacement is a new bot, so it can have another face than the one before it.
+- The personal assistant is `sunny`.
+- A tie goes to the first in the order above.
+
+The face stays until its person picks another in the bot's settings. It also stays when a bot without a chat moves to another worker: the app reads it from the old worker and sends it as `face` with the new bot. A bot made without `face` gets one by the rules above, and an unknown one returns 400. A removed bot keeps its face, which no longer counts.
+
+A shared bot has no stored face, because Cloud holds its definition. Each app works one out from the bot's ID, so it is the same on every device, and its settings offer no picker.
+
+The face travels with the bot's name, so consults and proposals carry it too. Where an app doesn't know it yet, as with a bot on a worker it hasn't reached, its place stays empty.
+
+The face stands beside the bot's name, so screen readers get only the name.
 
 ## Replacing the coordinator of a shared project
 

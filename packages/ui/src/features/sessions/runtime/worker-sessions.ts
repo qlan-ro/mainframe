@@ -19,7 +19,7 @@ const KEPT = 100;
 const SAVE_MS = 2000;
 const SAVE_ANSWER_MS = 60_000;
 
-export type WorkerBot = Pick<ProjectBot, 'name' | 'coordinator'>;
+export type WorkerBot = Pick<ProjectBot, 'name' | 'coordinator' | 'face'>;
 
 export interface WorkerList {
   /** What the sidebar lists, without archived, delegated and automation chats. Each `id` is the worker's own. */

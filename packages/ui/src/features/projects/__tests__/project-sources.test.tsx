@@ -21,7 +21,7 @@ const lastSeen = (items: SessionItem[], ...bots: string[]) =>
   recordWorker(getActiveDaemon().id, {
     items,
     projects,
-    bots: Object.fromEntries(bots.map((id) => [id, { name: id, coordinator: true }])),
+    bots: Object.fromEntries(bots.map((id) => [id, { name: id, coordinator: true, face: 'pip' as const }])),
   });
 const show = () =>
   render(

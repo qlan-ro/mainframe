@@ -1,6 +1,7 @@
 import type {
   BotDirectory,
   BotEditUpdate,
+  BotFace,
   BotSkill,
   ConsultDraftChoice,
   ConsultRequest,
@@ -42,6 +43,8 @@ export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClie
       http.request<ProjectBot>('PUT', recipient(port, project, bot), input),
     remove: (port: number, project: string, bot: string) =>
       http.request<ProjectBot>('DELETE', recipient(port, project, bot)),
+    setFace: (port: number, project: string, bot: string, face: BotFace) =>
+      http.request<ProjectBot>('PUT', `${recipient(port, project, bot)}/face`, { face }),
     setDelegation: (port: number, project: string, input: DelegationUpdate) =>
       http.request<ProjectBot>('PUT', `${directory(port, project)}/delegation`, input),
     replaceCoordinator: (port: number, project: string, input: CoordinatorReplacement) =>

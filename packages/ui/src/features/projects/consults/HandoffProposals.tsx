@@ -102,8 +102,8 @@ export function HandoffProposals({ port, home, coordinator, started, lastMessage
       (done) => {
         if (done?.status === 'declined') setDeclined(done.id);
         if (!done?.chatId) return;
-        const { botId, name, question, chatId, messageId } = done;
-        started(remoteHandoffConsult(home, done) ?? { botId, name, question, chatId, messageId });
+        const { botId, name, face, question, chatId, messageId } = done;
+        started(remoteHandoffConsult(home, done) ?? { botId, name, face, question, chatId, messageId });
       },
       (error: unknown) =>
         mfToast.error(decision === 'approve' ? `Couldn’t ask ${row.name}` : 'Couldn’t decline', {

@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use mainframe_types::bot_face::BotFace;
 use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::project_bots::{BotDelegation, BotDirectory, NewProjectBot, ProjectBot};
 use mainframe_types::time::now_iso8601;
@@ -11,7 +12,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::{DbError, SettingsRepository};
 
 const SELECT: &str = "SELECT id, name, coordinator, instructions, skills, delegation, adapter_id, \
-     model, chat_id, project_id, memory, removed_at FROM project_bots";
+     model, chat_id, project_id, memory, removed_at, face FROM project_bots";
 /// A chat a bot can keep using: stored, not deleted and not archived.
 pub(crate) const LIVE_CHAT: &str = "EXISTS (SELECT 1 FROM chats c WHERE c.id = ?1 AND c.deleted_at IS NULL AND c.status <> 'archived')";
 
@@ -45,10 +46,12 @@ pub enum NameHolder {
 fn row_to_bot(row: &Row<'_>) -> rusqlite::Result<ProjectBot> {
     let skills: String = row.get(4)?;
     let delegation: String = row.get(5)?;
+    let face: String = row.get(12)?;
     Ok(ProjectBot {
         id: row.get(0)?,
         name: row.get(1)?,
         coordinator: row.get(2)?,
+        face: BotFace::parse(&face).unwrap_or_default(),
         instructions: row.get(3)?,
         skills: serde_json::from_str(&skills).unwrap_or_default(),
         delegation: BotDelegation::parse(&delegation).unwrap_or_default(),
@@ -118,10 +121,14 @@ impl ProjectBotsRepository {
         if let Some(holder) = self.name_holder(&bot.name, project_id, None)? {
             return Ok(BotCreate::NameTaken(holder));
         }
+        let face = match bot.face {
+            Some(face) => face,
+            None => self.new_face(project_id, false)?,
+        };
         let id = nanoid::nanoid!();
         self.db.execute(
             "INSERT INTO project_bots (id, project_id, name, instructions, skills, delegation, \
-             adapter_id, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             adapter_id, model, created_at, face) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 id,
                 project_id,
@@ -131,7 +138,8 @@ impl ProjectBotsRepository {
                 bot.delegation.as_str(),
                 bot.adapter_id,
                 bot.model,
-                now_iso8601()
+                now_iso8601(),
+                face.as_str()
             ],
         )?;
         tx.commit()?;

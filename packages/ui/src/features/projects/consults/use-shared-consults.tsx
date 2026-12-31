@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { faceFromId } from '@qlan-ro/mainframe-client-core/projects/bot-faces';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { ConsultRefused } from '../../chat/composer/bot-mentions';
 import { projectAccess } from '../../cloud/workspace';
@@ -27,7 +28,8 @@ function links(key: string): Link[] {
 }
 
 function receipt(target: SharedTarget, { id, question = '' }: Link): ConsultRow {
-  return { chatId: id, botId: target.bot.id, name: target.bot.name, question, shared: target };
+  const { id: botId, name } = target.bot;
+  return { chatId: id, botId, name, face: faceFromId(botId), question, shared: target };
 }
 
 function address(scope: Scope, bot: SharedBot) {
@@ -55,6 +57,7 @@ export function useSharedConsults(home: HomeRef) {
             id: address(scope, bot),
             name: bot.name,
             shared: true,
+            face: faceFromId(bot.id),
             description: bot.purpose,
             worker: bot.workerName,
           }))

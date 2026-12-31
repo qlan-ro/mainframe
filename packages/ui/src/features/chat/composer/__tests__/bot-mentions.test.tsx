@@ -10,7 +10,7 @@ import { onUserSent } from '../../controller/user-sent';
 import { useFileReferences } from '../../file-reference/file-reference-store';
 import { editorOf, fieldText, findField, pressKey, setFieldMode, typeInto } from './composer-field-driver';
 
-const FINCH = { id: 'finch-id', name: 'Finch', shared: false };
+const FINCH = { id: 'finch-id', name: 'Finch', shared: false, face: 'dash' } as const;
 const SCOPE = { workerId: 'local', projectId: 'p' };
 
 const reference = { id: 'brief', projectId: 'p', origin: 'worker', revision: 3 };

@@ -154,7 +154,9 @@ it('names the bot in the reply prompt only inside a bot thread', () => {
   expect(draftField()).toHaveAttribute('placeholder', 'Reply to Mainframe…');
   plain.unmount();
   render(
-    <OpenedConversation.Provider value={{ name: 'Iris', title: 'Home · Iris', subtitle: 'Garden' }}>
+    <OpenedConversation.Provider
+      value={{ bot: { name: 'Iris', face: 'dash' }, title: 'Home · Iris', subtitle: 'Garden' }}
+    >
       <EmbeddedComposer chatId="garden" />
     </OpenedConversation.Provider>,
   );

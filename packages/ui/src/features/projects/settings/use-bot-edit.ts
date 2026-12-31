@@ -115,7 +115,7 @@ export function useBotEdit(row: BotRow, origin: Origin, projectName: string, don
         const move = { port, origin, projectName, row, bot, adapterId, next, target: worker };
         if (!(await moveBot(move))) return setBusy(false);
       } else {
-        await saveBot(row, origin, bot, next);
+        await saveBot(row, bot, next);
       }
       clear();
       done();

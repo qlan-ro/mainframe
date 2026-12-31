@@ -1,9 +1,7 @@
 /**
  * Automations v2 data store — definitions/runs/interactions/catalog/
- * credentials, all fetched through an injected `AutomationsGateway`. Defaults
- * to the in-memory fixture gateway so every surface works with no live daemon
- * routes; `setGateway` swaps in the real `http-gateway.ts` at the entry-point
- * boundary.
+ * credentials, all fetched from the daemon through an `AutomationsGateway`.
+ * Tests swap in their own with `setGateway`.
  *
  * The library is a SCOPE-KEYED cache (`libraries`, see `library-cache.ts`):
  * the sidebar list and the body load `'all'`, and one project's entry never
@@ -22,8 +20,8 @@ import type {
   AutomationRunSummary,
   AutomationSummary,
 } from '../contract';
-import { createFixtureGateway } from '../fixtures/fixture-gateway';
 import type { AutomationsGateway } from './gateway';
+import { createHttpGateway } from './http-gateway';
 import { dropAnswers } from './kept-answers';
 import {
   ALL_SCOPE,
@@ -125,7 +123,7 @@ const EMPTY = {
 } satisfies Partial<AutomationsState>;
 
 export const useAutomationsStore = create<AutomationsState>((set, get) => ({
-  gateway: createFixtureGateway(),
+  gateway: createHttpGateway(),
   scopeProjectId: null,
   ...EMPTY,
 

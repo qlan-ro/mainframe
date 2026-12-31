@@ -277,6 +277,9 @@ fn upgraded_tasks_keep_their_meaning_and_every_row_gains_empty_columns() {
 #[path = "migrations_projectless_bots.rs"]
 mod projectless_bots;
 
+#[path = "migrations_bot_faces.rs"]
+mod bot_faces;
+
 #[path = "migrations_reports.rs"]
 mod reports;
 

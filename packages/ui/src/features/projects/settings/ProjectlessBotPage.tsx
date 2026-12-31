@@ -9,6 +9,7 @@ import { useProjectSettings } from '../project-settings-store';
 import { BackArrow } from './BackArrow';
 import { RemoveBot, type Asked } from './BotDialogs';
 import { BotMenu } from './BotMenu';
+import { FacePicker } from './FacePicker';
 import { PrivateBotPage } from './PrivateBotPage';
 import { useBotRows } from './use-bot-rows';
 import { navigate } from './use-bot-navigation';
@@ -22,10 +23,10 @@ export function ProjectlessBotPage({ bot, directory }: { bot: ProjectBot; direct
   const { page, back } = usePageFocus();
   const row = rows.find(({ id }) => id === bot.id);
   if (!row) return null;
-  const reread = () => void refreshBots(port, NO_PROJECT);
+  const reread = () => refreshBots(port, NO_PROJECT);
   const close = () => useProjectSettings.getState().close(NO_PROJECT);
   function saved(name: string) {
-    reread();
+    void reread();
     close();
     mfToast.success(`Saved ${name}`);
   }
@@ -39,6 +40,7 @@ export function ProjectlessBotPage({ bot, directory }: { bot: ProjectBot; direct
       <div className="mx-auto w-full max-w-3xl px-6 pt-5 pb-8">
         <div className="mb-4 flex items-center gap-1">
           <BackArrow ref={back} to="chat" testId="projectless-bot-back" onClick={() => navigate(close)} />
+          <FacePicker row={row} changed={reread} />
           <h1 className="min-w-0 flex-1 text-lg font-semibold text-foreground">
             <FadeLabel>{row.name}</FadeLabel>
           </h1>

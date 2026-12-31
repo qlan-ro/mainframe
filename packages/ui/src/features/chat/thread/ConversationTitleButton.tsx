@@ -1,4 +1,5 @@
-import { Bot, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
+import { BotFace } from '@/components/ui/bot-face';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
@@ -12,13 +13,13 @@ export function ConversationTitleButton({
   title,
   nameElsewhere = false,
 }: {
-  title: ConversationTitle;
+  title: Pick<ConversationTitle, 'name' | 'face' | 'projectName'>;
   /** The name follows as a control of its own. */
   nameElsewhere?: boolean;
 }) {
   const open = useOverlaysStore((s) => s.paletteOpen);
   const setOpen = useOverlaysStore((s) => s.setPaletteOpen);
-  const { kind, name, projectName } = title;
+  const { face, name, projectName } = title;
   if (nameElsewhere && !projectName) return null;
   return (
     <Button
@@ -40,7 +41,7 @@ export function ConversationTitleButton({
           </span>
         </>
       )}
-      {!nameElsewhere && kind === 'bot' && <Bot aria-hidden className="text-muted-foreground" />}
+      {!nameElsewhere && face && <BotFace face={face} size={24} />}
       {!nameElsewhere && (
         <>
           <FadeLabel>{name}</FadeLabel>

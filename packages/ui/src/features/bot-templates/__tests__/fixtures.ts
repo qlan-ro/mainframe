@@ -24,6 +24,7 @@ export const designerBot: ProjectBot = {
   projectId: 'p',
   name: 'Designer',
   coordinator: false,
+  face: 'pip',
   instructions: 'Review layout hierarchy and contrast.',
   skills: ['design-critique', 'accessibility'],
   delegation: 'ask',

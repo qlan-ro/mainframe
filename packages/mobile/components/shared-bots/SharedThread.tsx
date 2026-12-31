@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { router } from 'expo-router';
+import { faceFromId } from '@qlan-ro/mainframe-client-core/projects/bot-faces';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { useSharedBotSession, type SessionState } from '../../hooks/useSharedBotSession';
 import type { Account } from '../../lib/cloud/account';
@@ -8,8 +9,8 @@ import { personName, refreshSharedDirectory, type SharedProject } from '../../li
 import { draftKey, forgetDraft, quoteInDraft } from '../../lib/shared-bots/drafts';
 import { audienceText } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
 import type { BotSession } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
-import { BotPicture } from '../chat/BotTitle';
 import { BackButton, HeaderFrame } from '../chat/HeaderFrame';
+import { BotFace } from '../ui/bot-face';
 import { Btn } from '../ui/btn';
 import { Text } from '../ui/text';
 import { BotComposer } from './BotComposer';
@@ -75,7 +76,7 @@ export function SharedThread({ account, entry, bot, sessionId }: Props) {
     <KeyboardAvoidingView className="flex-1 bg-mv-window-bg" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <HeaderFrame left={<BackButton onPress={() => router.back()} />}>
         <View testID="shared-bot-nav" className="min-w-0 flex-1 flex-row items-center justify-center gap-2 px-1">
-          <BotPicture name={bot.name} />
+          <BotFace face={faceFromId(bot.id)} size={32} />
           <View className="min-w-0 shrink">
             <Text accessibilityRole="header" numberOfLines={1} className="text-mv-17 font-semibold text-mv-text">
               {bot.name}
