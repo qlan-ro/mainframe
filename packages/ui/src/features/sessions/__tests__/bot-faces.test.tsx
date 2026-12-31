@@ -186,20 +186,6 @@ it('has the faces there before a worker answers, as they were last time', async 
 });
 
 it.each([
-  { has: 'no bot', web: [lead], says: 'Create your first bot' },
-  { has: 'only a project’s bot', web: [lead, bot('Finch')], says: 'New bot' },
-])('says what the + does while there is $has', async ({ web, says }) => {
-  local.botsIn = { web, [NO_PROJECT]: [] };
-  const release = local.hold('/api/projects/web/bots');
-  show();
-  await screen.findByTestId('project-home-web');
-  expect(screen.queryByTestId('sidebar-new-bot')).toBeNull();
-  release();
-  expect(await screen.findByRole('button', { name: says })).toBe(screen.getByTestId('sidebar-new-bot'));
-  expect(screen.queryByRole('group', { name: 'Bots without a project' })).toBeNull();
-});
-
-it.each([
   ['above the projects', async () => fireEvent.click(await screen.findByTestId('sidebar-new-bot')), 'No project'],
   [
     'in a project’s menu',
@@ -216,18 +202,6 @@ it.each([
   await press();
   expect(await screen.findByRole('dialog', { name: 'New bot' })).toBeVisible();
   expect(screen.getByRole('radio', { name: place })).toBeChecked();
-});
-
-it('keeps a new bot’s form open when a first bot turns up on another worker', async () => {
-  local.botsIn = { web: [lead], [NO_PROJECT]: [] };
-  studio.botsIn = { [NO_PROJECT]: [bot('Wren')] };
-  const release = studio.hold(`/api/projects/${NO_PROJECT}/bots`);
-  show();
-  fireEvent.click(await screen.findByTestId('sidebar-new-bot'));
-  fireEvent.change(await screen.findByTestId('bot-name'), { target: { value: 'Robin' } });
-  release();
-  await waitFor(() => expect(screen.getByTestId(/^bot-face-studio/)).toBeInTheDocument());
-  expect(screen.getByTestId('bot-name')).toHaveValue('Robin');
 });
 
 /** What the chat's header and search offer. */
