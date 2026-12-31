@@ -3,8 +3,8 @@
 use super::*;
 
 /// The assistant listed first at `base`, in a running turn: its chat and credential.
-async fn assistant_at(bots: &Bots, list: &str, base: &str) -> (String, String) {
-    let listed = bots.client.data(&format!("GET {list}"), "").await;
+async fn assistant_at(bots: &Bots, base: &str) -> (String, String) {
+    let listed = bots.client.data(&format!("GET {base}"), "").await;
     let id = listed["bots"][0]["id"].as_str().unwrap();
     let route = format!("POST {base}/{id}/conversation");
     let chat = bots.client.data(&route, json!({})).await;
@@ -41,7 +41,7 @@ async fn only_an_assistant_gets_the_tools_and_a_coordinator_only_its_project() {
     refused(&refusal, "only in its own project");
 
     let base = format!("/api/projects/{}/bots", elsewhere.id);
-    let (_, stranger) = assistant_at(&desk.bots, &base, &base).await;
+    let (_, stranger) = assistant_at(&desk.bots, &base).await;
     let list = desk.tool(&stranger, "automation_list", json!({})).await;
     assert_eq!(list["structuredContent"]["automations"], json!([]));
     let delete = json!({ "action": "delete", "automationId": id });
@@ -53,7 +53,7 @@ async fn only_an_assistant_gets_the_tools_and_a_coordinator_only_its_project() {
 async fn the_personal_assistant_works_in_every_project_but_names_it() {
     let desk = Desk::start("schedule-personal").await;
     let id = desk.created().await;
-    let (chat, token) = assistant_at(&desk.bots, "/api/my-work", "/api/my-work").await;
+    let (chat, token) = assistant_at(&desk.bots, "/api/projects/mainframe-no-project/bots").await;
     let list = desk.tool(&token, "automation_list", json!({})).await;
     let listed = &list["structuredContent"]["automations"][0];
     assert_eq!(listed["automationId"], json!(id), "{list}");
