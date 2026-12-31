@@ -78,8 +78,6 @@ it.each([
     listChanges();
     expect(getProjectBots).toHaveBeenCalledTimes(2);
     await act(() => vi.advanceTimersByTimeAsync(1));
-    listChanges();
-    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(getProjectBots).toHaveBeenCalledTimes(reads);
     expect(result.current[0]).toBe(reads === 4 ? 'Northwind / Atlas' : 'Atlas');
   } finally {

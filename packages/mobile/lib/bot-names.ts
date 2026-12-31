@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useReducer } from 'react';
 import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type { Chat } from '@qlan-ro/mainframe-types';
@@ -8,7 +8,7 @@ import { useProjectsStore } from '../store/projects';
 import { useServersStore } from '../store/servers';
 import { getProjectBots } from './api';
 
-/** After a failed read, the first change of the lists this much later asks again. */
+/** A failed read is asked again this much later. */
 export const RETRY_MS = 10_000;
 
 export type ListedBot = { name: string; coordinator: boolean };
@@ -34,6 +34,7 @@ export function useLoadBots() {
   const chats = useChatsStore((s) => s.chats);
   const projects = useProjectsStore((s) => s.projects);
   const connection = useMemo(() => ({ server, asked: new Set<string>(), open: true }), [server]);
+  const [retries, retry] = useReducer((n: number) => n + 1, 0);
   useEffect(() => useBots.setState({ bots: new Map() }), [activeId]);
   useEffect(() => {
     connection.open = true;
@@ -48,10 +49,13 @@ export function useLoadBots() {
       readBots(id, () => connection.open).catch((error: unknown) => {
         // A worker too old to have bots: the chats keep their own titles.
         if (error instanceof ApiRequestError && error.status === 404) return;
-        setTimeout(() => keys.forEach((key) => connection.asked.delete(key)), RETRY_MS);
+        setTimeout(() => {
+          keys.forEach((key) => connection.asked.delete(key));
+          if (connection.open) retry();
+        }, RETRY_MS);
       });
     }
-  }, [connection, chats, projects]);
+  }, [connection, chats, projects, retries]);
 }
 
 type Named = Pick<Chat, 'id' | 'title' | 'projectId'>;

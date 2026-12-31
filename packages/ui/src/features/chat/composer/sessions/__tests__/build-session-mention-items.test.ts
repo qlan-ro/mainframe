@@ -27,6 +27,7 @@ const resolved = (chatId: string): [string, TranscriptResolution] => [
 it('offers this project first, then the newest, then by id, each under a label of its own', () => {
   const sessions = [
     session('theirs', 'Theirs', { projectId: 'proj-2', adapterId: 'codex', updatedAt: 2000 }),
+    session('bot', 'Other project / Atlas', { projectId: 'proj-2', updatedAt: 1700 }),
     session('none', 'Loose', { projectId: 'x', noProject: true, updatedAt: 1500 }),
     session('untitled', undefined, { updatedAt: 100 }),
     session('tie-b', 'B', { updatedAt: 200 }),
@@ -49,6 +50,7 @@ it('offers this project first, then the newest, then by id, each under a label o
     ['tie-b', 'B', undefined],
     ['untitled', 'Untitled session', undefined],
     ['theirs', 'Theirs', 'Other project'],
+    ['bot', 'Other project Atlas', undefined],
     ['none', 'Loose', 'No project'],
   ]);
   expect(new Set(items.map((item) => item.type))).toEqual(new Set(['session']));
