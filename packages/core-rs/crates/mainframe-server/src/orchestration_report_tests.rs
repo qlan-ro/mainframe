@@ -20,6 +20,8 @@ async fn a_started_chat_stays_top_level_and_reports_once_over_the_real_queue() {
 
     h.end_turn(&h.parent);
     h.until_idle(&h.parent).await;
+    let blocker = || h.ctx.chat.chat_manager.move_blocker(&h.parent).unwrap();
+    assert_eq!(blocker(), Some("a started session"));
     h.end_turn(&started);
     until(|| h.result_sends(&report.id) == 1).await;
     h.task_until(&report.id, |t| t.delivery == TaskDelivery::Delivered)

@@ -9,7 +9,7 @@ use mainframe_types::sync::LockExt as _;
 
 use crate::calls::CallCtx;
 use crate::errors::ToolError;
-use crate::outbox::OutboxKind;
+use crate::outbox::{OutboxEntry, OutboxKind};
 use crate::outcome::Outcome;
 use crate::ports::ChatView;
 use crate::service::OrchestrationService;
@@ -60,6 +60,7 @@ impl OrchestrationService {
             let report = new_report(caller, child);
             self.tasks.insert(report.clone()).await?;
             self.track_child(&report);
+            self.announce_task(&report);
             report
         };
         // Catches a chat that finished before it was tracked.
@@ -145,23 +146,46 @@ impl OrchestrationService {
         );
     }
 
+    /// How a task or report ends whose chat was deleted. For a report, archiving
+    /// counts too: nobody asks for the outcome of a chat they closed, except a
+    /// chat whose own result depends on it.
+    pub(crate) fn gone_outcome(&self, task: &DelegatedTask) -> Outcome {
+        if !is_report(task) {
+            return Outcome::without_summary(TaskStatus::Failed, "The task's chat was deleted.");
+        }
+        if self.tracked_task(&task.parent_chat_id).is_none() {
+            return unreported();
+        }
+        Outcome::without_summary(
+            TaskStatus::Interrupted,
+            "The session was closed before it finished.",
+        )
+    }
+
+    /// Whether `report` covers work sent after the turn an Interrupted event
+    /// tells of: that event can arrive once the chat has its next message.
+    pub(crate) fn outlives_interrupt(&self, report: &DelegatedTask, child: &ChatView) -> bool {
+        let sent = |entry: &OutboxEntry| entry.kind == OutboxKind::Send;
+        is_report(report)
+            && (child.turn_running() || self.outbox.list_for(&child.id).iter().any(sent))
+    }
+
     pub(crate) fn forget_waiting(&self, report: &DelegatedTask) {
         self.outbox.drop_waiting(&report.id);
         self.told_waiting.lock_recover().remove(&report.id);
     }
 
     /// Drops the reports held for `target` whose chat was archived or deleted
-    /// since. The caller holds `flush_lock`.
+    /// since, unless `target` owes a result of its own that needs them. The
+    /// caller holds `flush_lock`.
     pub(crate) async fn drop_closed_reports(&self, target: &str) {
+        if self.tracked_task(target).is_some() {
+            return;
+        }
         for entry in self.outbox.list_for(target) {
-            let (OutboxKind::TaskResult { task_id } | OutboxKind::Waiting { task_id }) =
-                &entry.kind
-            else {
+            let Some(task_id) = report_of(&entry).filter(|_| entry.steer.is_none()) else {
                 continue;
             };
-            if !task_id.starts_with(REPORT_ID_PREFIX) || entry.steer.is_some() {
-                continue;
-            }
             let closed = match self.port.chat(&entry.from_chat_id).await {
                 Ok(child) => child.is_none_or(|chat| self.state_of(&chat) == ChatState::Archived),
                 Err(_) => false,
@@ -175,13 +199,14 @@ impl OrchestrationService {
     }
 }
 
-/// How a task or report ends whose chat was deleted. For a report, archiving
-/// counts too: nobody asks for the outcome of a chat they closed.
-pub(crate) fn gone_outcome(task: &DelegatedTask) -> Outcome {
-    if is_report(task) {
-        return unreported();
+/// The report a held entry belongs to, if any.
+pub(crate) fn report_of(entry: &OutboxEntry) -> Option<&str> {
+    match &entry.kind {
+        OutboxKind::TaskResult { task_id } | OutboxKind::Waiting { task_id } => Some(task_id),
+        OutboxKind::Send | OutboxKind::Notice => None,
     }
-    Outcome::without_summary(TaskStatus::Failed, "The task's chat was deleted.")
+    .map(String::as_str)
+    .filter(|task_id| task_id.starts_with(REPORT_ID_PREFIX))
 }
 
 /// An ending the starting chat is not told about.
@@ -222,3 +247,7 @@ mod tests;
 #[cfg(test)]
 #[path = "reports_waiting_tests.rs"]
 mod waiting_tests;
+
+#[cfg(test)]
+#[path = "reports_stop_tests.rs"]
+mod stop_tests;

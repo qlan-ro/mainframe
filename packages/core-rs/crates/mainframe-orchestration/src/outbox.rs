@@ -146,11 +146,6 @@ impl Outbox {
             .collect()
     }
 
-    /// Removes and returns every entry owed to `target`, oldest first.
-    pub(crate) fn take_for(&self, target: &str) -> Vec<OutboxEntry> {
-        self.take_matching(target, |_| true)
-    }
-
     /// Every entry for `target` but the steers still unsettled.
     pub(crate) fn take_ready_for(&self, target: &str) -> Vec<OutboxEntry> {
         self.take_matching(target, |entry| entry.steer.is_none())
@@ -216,7 +211,8 @@ impl Outbox {
         self.take_matching(target, |entry| carries(entry, input_id))
     }
 
-    fn take_matching(
+    /// Removes and returns what `matches` of `target`'s entries, oldest first.
+    pub(crate) fn take_matching(
         &self,
         target: &str,
         matches: impl Fn(&OutboxEntry) -> bool,

@@ -6,7 +6,7 @@ use crate::test_fixture::{Fixture, finish, fixture};
 use crate::test_support::{announce, call_ctx};
 use crate::tools::Tool;
 
-fn ask(f: &Fixture, chat: &str) {
+pub(super) fn ask(f: &Fixture, chat: &str) {
     f.port.update(chat, |c| {
         c.pending_permission = Some(PendingPermissionView {
             tool_name: "Bash".into(),

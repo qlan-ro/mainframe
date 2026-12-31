@@ -111,7 +111,7 @@ Once Cloud says the offer was accepted, the sender's desktop asks the worker tha
 
 | `by`     | What holds the chat up                                                                 | What ends it                                                                    |
 | -------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `busy`   | A running turn, a pending request, queued messages, background tasks or delegated work | It ends by itself or the owner answers. The desktop asks again every 5 seconds. |
+| `busy`   | A running turn, a pending request, queued messages, background tasks, delegated work or a started session | It ends by itself or the owner answers. The desktop asks again every 5 seconds. |
 | `review` | Something the owner has not agreed to                                                  | They look through the chat again and confirm, or undo it                        |
 | `files`  | A symbolic link, a submodule change or an LFS file                                     | They fix it                                                                     |
 | `size`   | More than 50 MB                                                                        | They push the branch                                                            |

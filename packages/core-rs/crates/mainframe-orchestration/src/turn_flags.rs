@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 
+use mainframe_types::chat::ChatStatus;
 use mainframe_types::sync::LockExt as _;
 
 use crate::service::OrchestrationService;
@@ -50,7 +51,10 @@ impl OrchestrationService {
             return;
         }
         let running = match self.port.chat(chat_id).await {
-            Ok(chat) => chat.map(|c| c.turn_running()),
+            // A closed chat has no next turn to wait for.
+            Ok(chat) => chat
+                .filter(|c| !matches!(c.status, ChatStatus::Ended | ChatStatus::Archived))
+                .map(|c| c.turn_running()),
             Err(err) => {
                 tracing::warn!(chat_id, error = %err, "failed to read a chat's turn state");
                 return;
@@ -59,7 +63,8 @@ impl OrchestrationService {
         if stopping && running != Some(true) {
             self.stopping.lock_recover().remove(chat_id);
         }
-        if held && running != Some(false) {
+        // A stopped turn that has not ended yet is not the next one.
+        if held && running.is_none_or(|running| running && !stopping) {
             self.release(chat_id);
         }
     }

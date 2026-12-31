@@ -130,7 +130,12 @@ differs from a task as follows:
 - `chat_wait` returns the outcome in `report` and settles it, so no message follows.
 - There is no report once either chat is archived or deleted, or when the starting chat stopped the
   other one itself with `chat_interrupt`. The user's Stop on a started chat is reported as `interrupted`.
-- A Stop on the starting chat leaves its started chats running. They still report.
+  One exception: a starting chat that owes a result itself is told `interrupted` when a chat it started is
+  closed, because its own result depends on it.
+- A Stop on the starting chat leaves its started chats running. They still report. A report it had not
+  received yet waits for its next turn.
+- A chat that waits for a report is not idle: it can't move to another worker, and archiving idle
+  sessions skips it.
 
 ### Stop cascade
 
@@ -141,7 +146,8 @@ A Stop on a chat stops its delegated work depth-first. That covers the user's St
    is rejected with `caller_not_active` and starts nothing.
 2. For each nonterminal task of the chat: mark the task `cancelled` (with the optional reason), then
    interrupt the child chats, deepest descendants first. A task that finished first keeps its result.
-3. Drop every outbox entry owed **to** the stopped chat, both task results and queued agent messages.
+3. Drop every outbox entry owed **to** the stopped chat, both task results and queued agent messages, but
+   not the reports of [started chats](#started-chats).
 4. Interrupt the chat's own turn (existing `interrupt_chat`).
 
 Child chats are kept after a cascade. The user can open, read, or continue them. Archiving or

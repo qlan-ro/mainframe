@@ -80,6 +80,8 @@ pub(super) async fn run(
     // Re-read right before dispatch: the user may have raised the target's
     // mode since the caller last looked.
     check_ceiling(&caller.privileges(), &target.privileges())?;
+    // A stopped turn can be over before its event came: this message starts the next one.
+    svc.settle_turn(&target.id).await;
     let state = svc.state_of(&target);
     let awaits_setup = svc.port.awaits_setup(&target.id).is_some();
     let (delivery, entry_id) = match (state, input.mode) {

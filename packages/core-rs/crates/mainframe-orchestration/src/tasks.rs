@@ -13,7 +13,7 @@ use crate::outcome::{
     Outcome, failed_outcome, idle_outcome, interrupted_outcome, not_started, noun,
 };
 use crate::ports::ChatView;
-use crate::reports::{gone_outcome, is_report};
+use crate::reports::is_report;
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
 use crate::tasks_ops::STOPPED_BY_PERSON;
@@ -151,13 +151,15 @@ impl OrchestrationService {
         let child = match self.port.chat(&task.child_chat_id).await? {
             Some(child) if !is_report(&task) || child.status != ChatStatus::Archived => child,
             _ => {
-                let gone = gone_outcome(&task);
+                let gone = self.gone_outcome(&task);
                 return self.finalize(guard, task, gone).await;
             }
         };
         let task = self.record_effort(task, &child).await?;
         let state = self.state_of(&child);
         let noun = noun(&task);
+        let interrupted = reason == Some(ChatUpdatedReason::Interrupted)
+            && !self.outlives_interrupt(&task, &child);
         let next = match state {
             ChatState::Ended | ChatState::Archived => {
                 let closed = Outcome::without_summary(
@@ -166,9 +168,7 @@ impl OrchestrationService {
                 );
                 return self.finalize(guard, task, closed).await;
             }
-            _ if reason == Some(ChatUpdatedReason::Interrupted)
-                || (state == ChatState::Idle && self.is_stopping(&child.id)) =>
-            {
+            _ if interrupted || (state == ChatState::Idle && self.is_stopping(&child.id)) => {
                 let messages = self.port.messages(&child.id).await;
                 return self
                     .finalize(guard, task, interrupted_outcome(&messages, noun))

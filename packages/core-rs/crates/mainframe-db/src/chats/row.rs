@@ -138,6 +138,12 @@ chat_row! {
     ),
     owed_result: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
         WHERE t.parent_chat_id = chats.id AND t.delivery = 'owed')",
+    awaits_report: bool = concat!(
+        "EXISTS(SELECT 1 FROM delegated_tasks t \
+        WHERE t.parent_chat_id = chats.id AND t.role = 'session' AND t.status IN ",
+        open_task_statuses!(),
+        ")"
+    ),
     moved_to: Option<String> = "(SELECT m.worker_id FROM session_moves m WHERE m.chat_id = chats.id)",
     arrived_chat_id: Option<String> = "(SELECT m.arrived_chat_id FROM session_moves m \
         WHERE m.chat_id = chats.id)",
@@ -145,7 +151,7 @@ chat_row! {
 
 impl ChatRow {
     fn take_orchestration(&mut self) -> ChatOrchestration {
-        stored_orchestration(
+        let stored = stored_orchestration(
             self.created_by_chat_id.take(),
             self.asked_by_chat_id.take(),
             self.delegation.take(),
@@ -153,7 +159,11 @@ impl ChatRow {
             self.asked_child_ids.take(),
             self.has_running_delegated_task,
             self.owed_result,
-        )
+        );
+        ChatOrchestration {
+            awaits_report: self.awaits_report,
+            ..stored
+        }
     }
 
     fn take_tuning(&mut self) -> SessionTuning {

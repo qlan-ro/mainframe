@@ -219,6 +219,45 @@ async fn nothing_is_told_once_either_chat_is_closed() {
 }
 
 #[tokio::test]
+async fn a_chat_that_owes_a_result_is_told_that_the_chat_it_waits_for_was_closed() {
+    for (deleted, finished_first, told) in [
+        (false, false, "The session was closed before it finished."),
+        (true, false, "The session was closed before it finished."),
+        (false, true, "the part"),
+    ] {
+        let f = fixture();
+        let chat = start(&f).await;
+        finish(&f, "parent", "started").await;
+        let args = json!({ "prompt": "part" });
+        let out = call(&f, &call_ctx(&f.svc, &chat), Tool::ChatLaunch, args).await;
+        let nested = out["chatId"].as_str().unwrap();
+        if finished_first {
+            finish(&f, nested, "the part").await;
+        } else {
+            finish(&f, &chat, "waiting for the part").await;
+        }
+        if deleted {
+            f.port.remove(nested);
+        } else {
+            f.port.update(nested, |c| c.status = ChatStatus::Archived);
+        }
+        announce(&f.svc, nested).await;
+        if finished_first {
+            finish(&f, &chat, "waiting for the part").await;
+        }
+        let got = received(&f, &chat);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].contains(told), "{got:?}");
+        assert!(received(&f, "parent").is_empty());
+
+        finish(&f, &chat, "went on without it").await;
+        let got = received(&f, "parent");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].contains("went on without it"));
+    }
+}
+
+#[tokio::test]
 async fn reports_survive_a_restart() {
     let f = fixture();
     let (finished, cut_off) = (start(&f).await, start(&f).await);

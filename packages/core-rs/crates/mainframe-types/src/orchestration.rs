@@ -264,11 +264,10 @@ pub struct ChatOrchestration {
     /// Set on a delegated child: the task it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegation: Option<ChatDelegation>,
-    /// Set on a chat with unfinished delegated tasks or questions to bots:
-    /// whether any of those children, or any unfinished task below them, waits on a permission or
-    /// question gate. Same pattern as `side_chat_waiting`. It spans the whole
-    /// subtree because a task chat has no sidebar row of its own: its gate
-    /// shows on the top-level chat that delegated it.
+    /// Set on a chat with unfinished delegated tasks or questions to bots: whether any of
+    /// those children, or any unfinished task below them, waits on a permission or question
+    /// gate. Same pattern as `side_chat_waiting`. It spans the whole subtree because a task
+    /// chat has no sidebar row of its own: its gate shows on the chat that delegated it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegated_waiting: Option<bool>,
     /// The user has something to decide here: a handoff this coordinator
@@ -294,6 +293,9 @@ pub struct ChatOrchestration {
     /// A finished task's result is still to be put in this chat's queue. Daemon-internal.
     #[serde(skip)]
     pub owed_result: bool,
+    /// A chat this one started still owes it a report. Daemon-internal.
+    #[serde(skip)]
+    pub awaits_report: bool,
 }
 
 #[cfg(test)]

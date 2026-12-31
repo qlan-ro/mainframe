@@ -117,7 +117,7 @@ impl OrchestrationService {
                 Flush::default()
             }
             (None, _) | (_, Some(ChatState::Ended | ChatState::Archived)) if !results_only => {
-                self.drop_held_messages(chat_id).await;
+                self.drop_held_messages(chat_id, |_| true).await;
                 Flush::default()
             }
             _ => Flush::default(),
@@ -208,10 +208,14 @@ impl OrchestrationService {
         self.outbox.restore(entries);
     }
 
-    /// Drops everything held for `chat_id` and records it on the task results
-    /// among them: one left owed would be queued again by the next daemon.
-    pub(crate) async fn drop_held_messages(&self, chat_id: &str) -> usize {
-        let dropped = self.outbox.take_for(chat_id);
+    /// Drops what `matches` of the messages held for `chat_id` and records it on the task
+    /// results among them: one left owed would be queued again by the next daemon.
+    pub(crate) async fn drop_held_messages(
+        &self,
+        chat_id: &str,
+        matches: impl Fn(&OutboxEntry) -> bool,
+    ) -> usize {
+        let dropped = self.outbox.take_matching(chat_id, matches);
         self.set_delivery(&dropped, TaskDelivery::Dropped).await;
         dropped.len()
     }
