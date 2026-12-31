@@ -25,11 +25,15 @@ async fn a_scan_offloads_every_chat_idle_past_the_threshold_and_no_other() {
         ("kept: at the threshold", None, OLD + 1),
         ("kept: a live session at work", spawned(Some(NOW)), OLD),
         ("kept: no activity tracking", spawned(None), OLD),
+        ("kept: an agent's, no activity tracking", spawned(None), OLD),
         ("kept: just used, no session", None, NOW),
         ("kept: just used, a dead handle", dead(), NOW),
     ] {
         let session = session.map(|s| s as Arc<dyn AdapterSession>);
-        let mut active = ActiveChat::new(test_chat(id), session);
+        let mut chat = test_chat(id);
+        let by_agent = id.contains("an agent's");
+        chat.orchestration.created_by_chat_id = by_agent.then(|| "lead".into());
+        let mut active = ActiveChat::new(chat, session);
         active.last_used_at = last_used_at;
         reg.insert(id.to_string(), Arc::new(Mutex::new(active)));
     }
