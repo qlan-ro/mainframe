@@ -693,10 +693,10 @@ Source: `routes/automations.rs`, `routes/automation_admin.rs`,
 | `POST /api/automations/{id}/webhooks/{triggerId}/register` | Connect a webhook trigger. Stores its HMAC secret the first time, then answers with the same one | — | Webhook credentials |
 | `POST /api/automations/{id}/runs` | Start a run manually | Optional run inputs | `202 Accepted`, run summary |
 | `GET /api/automations/{id}/runs` | List an automation's runs | — | Run summaries |
-| `GET /api/automation-news` | What automations did by themselves since yesterday, and the runs whose agent sessions are open | — | `{ news, waiting }`; one row per automation: failures, then missed runs, then results. Leaves out the runs an assistant told of in its chat |
+| `GET /api/automation-news` | What automations did by themselves since yesterday, and the runs whose agent sessions are open | — | `{ news, waiting }`; one row per automation: failures, then missed runs, then results. Leaves out the runs whose result reached an assistant's chat |
 | `GET /api/chats/{id}/automation-proposals` | What the chat's assistant proposed to do with automations | — | The proposals, oldest first. Each has `status`, `changed` when its automation changed since, and the `automation` as it is now |
-| `POST /api/chats/{id}/automation-proposals/{proposalId}/accept` | Carry a waiting proposal out, once | — | The proposal; `409` when it is settled, its automation changed since or its project was removed |
-| `POST /api/chats/{id}/automation-proposals/{proposalId}/decline` | Decline a waiting proposal | — | The proposal; `409` when it was accepted or replaced |
+| `POST /api/chats/{id}/automation-proposals/{proposalId}/accept` | Carry a waiting proposal out, once | — | The proposal; `409` when it is settled, its automation changed since, or the project a new automation is for was removed |
+| `POST /api/chats/{id}/automation-proposals/{proposalId}/decline` | Decline a waiting proposal | — | The proposal; `accepted` when its automation was already created. `409` when it was accepted or replaced |
 | `POST /api/automations/{id}/news-seen` | Hide what this automation did so far | — | `ok_empty` |
 | `GET /api/automation-runs/{id}` | Get one run | — | Run detail, with a 32 KB truncated output preview per step. A failed action step has `sent`: each field as text parts, with `{ empty: { stepId, name } }` for a value that was missing. Stored credential values are masked in `sent`, `error` and the outputs |
 | `GET /api/automation-runs/{id}/output` | Get the whole result of one step | Query `step`: the step reference from the run detail | `{ output }`, or `413` when the result is over 1 MB |

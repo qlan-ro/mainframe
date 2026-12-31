@@ -4,17 +4,21 @@
 use chrono::{DateTime, Local};
 use mainframe_types::chat_text::truncate_with_ellipsis;
 
-use crate::domain::{AutomationDefinition, Step};
+use crate::domain::{AutomationDefinition, ChipPart, Step};
 use crate::error::StoreError;
 use crate::service::news::last_answer;
 use crate::store::RunStore;
 
 const PREVIOUS_MAX_CHARS: usize = 4_000;
 
-/// Only for an automation that is one question: the answers of several steps go to the steps after them.
+/// Only for an automation that is one question, the same each time: the answers of several steps go
+/// to the steps after them, and a value filled in makes it another question.
 fn is_one_question(definition: &AutomationDefinition) -> bool {
     match definition.steps.as_slice() {
-        [Step::AskAgent(step)] => step.expects.as_ref().is_none_or(Vec::is_empty),
+        [Step::AskAgent(step)] => {
+            let asks_the_same = |part: &ChipPart| matches!(part, ChipPart::Text(_));
+            step.expects.as_ref().is_none_or(Vec::is_empty) && step.prompt.iter().all(asks_the_same)
+        }
         _ => false,
     }
 }
@@ -36,10 +40,10 @@ pub(super) async fn report_note(store: &RunStore, run_id: &str) -> Result<String
             });
         note.push_str(&format!(
             " Your last answer{} was:\n<last_answer>\n{}\n</last_answer>\nIt is \
-             only there to compare with. If this task looks for something new or changed, say what is \
-             new since then, or answer with one sentence that nothing is and leave the rest out. A \
-             reminder, or anything else that is wanted each time, you do as if for the first time, \
-             without a word about the last one.",
+             only there to compare with. If this task looks for something new or changed, start with \
+             what is new since then, or with one sentence that nothing is. Give your full answer again \
+             below that, because the next run compares with it. A reminder, or anything else that is \
+             wanted each time, you do as if for the first time, without a word about the last one.",
             at.map(|at| at.to_string()).unwrap_or_default(),
             truncate_with_ellipsis(answer, PREVIOUS_MAX_CHARS)
         ));

@@ -50,7 +50,8 @@ fn task_of(report: &AutomationReport) -> DelegatedTask {
             "failed. Tell the user what went wrong."
         } else {
             "ran. Always tell the user the result. Its name stands above your reply, so don't say \
-             that it ran. If nothing is new, say only that, in one short sentence."
+             that it ran. If it compares with last time, tell only what is new and leave out what \
+             stayed the same, or say in one short sentence that nothing is new."
         }
     );
     let text = cap_chars(&report.text, SUMMARY_CAP);

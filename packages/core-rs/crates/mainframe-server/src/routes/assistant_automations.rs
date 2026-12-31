@@ -193,7 +193,16 @@ async fn decline(ctx: &AppCtx, chat: String, id: String) -> Result<Response, Res
     let _guard = DECIDING.lock().await;
     let proposal = find(ctx, &chat, &id).await?;
     match proposal.status {
-        Status::Pending => settle(ctx, engine, chat, id, Status::Declined).await,
+        Status::Pending => {
+            // A crash inside Create can leave the automation without the decision.
+            let made = engine.get(&proposal.automation_id).await;
+            let made = made.map_err(engine_error)?.is_some();
+            let status = match proposal.action {
+                Action::Create if made => Status::Accepted,
+                _ => Status::Declined,
+            };
+            settle(ctx, engine, chat, id, status).await
+        }
         Status::Declined => Ok(ok(show(ctx, engine, proposal).await?)),
         status => Err(settled(status)),
     }

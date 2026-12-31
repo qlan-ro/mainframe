@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS automation_proposals (
 CREATE INDEX IF NOT EXISTS idx_automation_proposals_chat ON automation_proposals(chat_id);
 CREATE TABLE IF NOT EXISTS automation_reports (
   run_id  TEXT PRIMARY KEY REFERENCES automation_runs(id) ON DELETE CASCADE,
-  chat_id TEXT REFERENCES chats(id) ON DELETE CASCADE
+  chat_id TEXT REFERENCES chats(id) ON DELETE SET NULL
 );
 ";
 

@@ -16,13 +16,12 @@ use crate::DbError;
 const SELECT: &str = "SELECT id, action, automation_id, name, input, status, created_at, base \
      FROM automation_proposals";
 
-/// The chat an automation `a` reports to: its assistant's, or the current coordinator's of the
-/// same project once that assistant was replaced.
-const TARGET: &str = "SELECT b.chat_id FROM project_bots owner JOIN project_bots b
-       ON b.id = owner.id OR (owner.removed_at IS NOT NULL AND b.coordinator = 1
-                              AND b.project_id = owner.project_id)
+/// The chat an automation `a` reports to: the current coordinator's where its assistant worked, or
+/// in its own project once that assistant's row went with the project.
+const TARGET: &str = "SELECT b.chat_id FROM project_bots b
      JOIN chats c ON c.id = b.chat_id AND c.deleted_at IS NULL AND c.status <> 'archived'
-     WHERE owner.id = a.reports_to AND b.removed_at IS NULL LIMIT 1";
+     WHERE b.coordinator = 1 AND b.removed_at IS NULL AND b.project_id = COALESCE(
+       (SELECT project_id FROM project_bots WHERE id = a.reports_to), a.project_id)";
 
 /// What to record. `automation_id` is new for a create, so accepting it twice makes one automation.
 pub struct NewProposal {
@@ -163,11 +162,13 @@ pub fn report_chat(db: &Connection, automation_id: &str) -> Result<Option<String
         .flatten())
 }
 
-/// Which of `run_ids` were told in a chat.
+/// Which of `run_ids` reached a chat.
 pub fn told_in_a_chat(db: &Connection, run_ids: &[String]) -> Result<HashSet<String>, DbError> {
     let mut stmt = db.prepare(
         "SELECT run_id FROM automation_reports
-         WHERE chat_id IS NOT NULL AND run_id IN (SELECT value FROM json_each(?))",
+         WHERE chat_id IS NOT NULL AND run_id IN (SELECT value FROM json_each(?))
+         AND NOT EXISTS (SELECT 1 FROM delegated_tasks WHERE id = 'report_run_' || run_id
+                         AND delivery IN ('owed', 'queued', 'dropped'))",
     )?;
     Ok(stmt
         .query_map([serde_json::json!(run_ids).to_string()], |row| row.get(0))?

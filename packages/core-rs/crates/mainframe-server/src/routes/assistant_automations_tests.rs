@@ -180,6 +180,19 @@ async fn a_schedule_exists_only_after_one_confirmation() {
 }
 
 #[tokio::test]
+async fn declining_what_a_crash_left_created_shows_it_as_accepted() {
+    let desk = Desk::start("schedule-crash").await;
+    desk.created().await;
+    let waits = "UPDATE automation_proposals SET status = 'pending', decided_at = NULL";
+    desk.write(waits).await;
+    let id = desk.cards().await[0]["id"].as_str().unwrap().to_owned();
+    let (status, card) = desk.decide(&id, "decline").await;
+    assert_eq!(status, StatusCode::OK, "{card}");
+    assert_eq!(card["data"]["status"], "accepted");
+    assert_eq!(desk.names().await, ["Check the open PRs"]);
+}
+
+#[tokio::test]
 async fn an_assistant_changes_turns_off_and_deletes_on_confirmation() {
     let desk = Desk::start("schedule-edit").await;
     let id = desk.created().await;

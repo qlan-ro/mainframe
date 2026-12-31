@@ -43,9 +43,9 @@ impl Desk {
         news["news"].clone()
     }
 
-    async fn write(&self, sql: &'static str) {
-        let db = &self.bots.client.ctx.core.db;
-        let done = db.call(move |db| Ok(db.connection().execute_batch(sql)?));
+    pub(super) async fn write(&self, sql: &str) {
+        let (db, sql) = (&self.bots.client.ctx.core.db, sql.to_owned());
+        let done = db.call(move |db| Ok(db.connection().execute_batch(&sql)?));
         done.await.unwrap();
     }
 
@@ -54,6 +54,16 @@ impl Desk {
         let db = &self.bots.client.ctx.core.db;
         let count = db.call(move |db| Ok(db.connection().query_row(&sql, [], |row| row.get(0))?));
         count.await.unwrap()
+    }
+
+    async fn set_steps(&self, id: &str, steps: Value) {
+        let route = format!("/api/automations/{id}");
+        let made = self.bots.client.data(&format!("GET {route}"), "").await;
+        let body = json!({
+            "name": made["name"], "scope": made["scope"], "projectId": made["projectId"],
+            "definition": { "triggers": made["definition"]["triggers"], "steps": steps },
+        });
+        self.bots.client.data(&format!("PUT {route}"), body).await;
     }
 
     fn last_prompt(&self) -> String {
@@ -77,8 +87,9 @@ async fn a_result_comes_back_once() {
     let [result] = desk.results().try_into().unwrap();
     assert!(result.contains("status=\"completed\""), "{result}");
     let told = "Your automation \"Check the open PRs\" ran. Always tell the user the result. Its name \
-                stands above your reply, so don't say that it ran. If nothing is new, say only that, \
-                in one short sentence.\n\nTwo wait for a review.";
+                stands above your reply, so don't say that it ran. If it compares with last time, tell \
+                only what is new and leave out what stayed the same, or say in one short sentence that \
+                nothing is new.\n\nTwo wait for a review.";
     assert!(result.contains(told), "{result}");
     assert_eq!(desk.activity().await, json!([]));
 }
@@ -90,7 +101,8 @@ async fn a_run_sees_the_last_answer_told_to_the_same_question() {
     desk.run(&id, answered("Two wait for a review.")).await;
     assert!(!desk.last_prompt().contains("<last_answer>"));
     desk.report().await;
-    desk.run(&id, answered("Nothing is new since then.")).await;
+    let unchanged = "Nothing is new since then. Two wait for a review.";
+    desk.run(&id, answered(unchanged)).await;
     let last = desk.last_prompt();
     assert!(
         last.contains("was:\n<last_answer>\nTwo wait for a review.\n</last_answer>"),
@@ -98,6 +110,7 @@ async fn a_run_sees_the_last_answer_told_to_the_same_question() {
     );
     let today = chrono::Local::now().format("Your last answer, from %A, %B %-d, %Y");
     assert!(last.contains(&today.to_string()), "{last}");
+    assert!(last.contains("Give your full answer again"), "{last}");
     desk.report().await;
     let steered = desk.bots.live.steered();
     let told = steered.iter().filter(|(chat, ..)| *chat == desk.home);
@@ -108,8 +121,7 @@ async fn a_run_sees_the_last_answer_told_to_the_same_question() {
     desk.report().await;
     desk.run(&id, answered("Three wait for a review.")).await;
     let last = desk.last_prompt();
-    assert!(last.contains("Nothing is new since then."), "{last}");
-    assert!(!last.contains("Two wait"), "{last}");
+    assert!(last.contains(unchanged), "{last}");
 
     let other =
         json!({ "action": "change", "automationId": id, "prompt": "List the open issues." });
@@ -118,6 +130,71 @@ async fn a_run_sees_the_last_answer_told_to_the_same_question() {
     desk.run(&id, answered("One is open.")).await;
     let asked = desk.last_prompt();
     assert!(!asked.contains("<last_answer>"), "{asked}");
+}
+
+#[tokio::test]
+async fn an_answer_to_other_steps_is_not_there_to_compare_with() {
+    let desk = Desk::start("report-steps").await;
+    let id = desk.created().await;
+    let today = json!({ "token": { "stepId": "builtin", "output": "today" } });
+    let ask = |prompt: Value| json!({ "id": "ask", "kind": "ask_agent", "prompt": prompt });
+    let ping = json!({ "id": "ping", "kind": "notify", "message": ["Done."] });
+    let question = ask(json!(["List what waits."]));
+    let filled = ask(json!(["List what waits on ", today]));
+    for (name, before, now) in [
+        ("cut down", json!([question, ping]), json!([question])),
+        ("a value in the question", json!([filled]), json!([filled])),
+    ] {
+        desk.set_steps(&id, before).await;
+        desk.run(&id, answered("Two wait for a review.")).await;
+        desk.report().await;
+        desk.set_steps(&id, now).await;
+        desk.run(&id, answered("Three wait for a review.")).await;
+        let asked = desk.last_prompt();
+        assert!(!asked.contains("<last_answer>"), "{name}: {asked}");
+    }
+}
+
+#[tokio::test]
+async fn activity_lists_a_result_until_the_chat_has_it() {
+    let desk = Desk::start("report-delivery").await;
+    let id = desk.created().await;
+    desk.run(&id, answered("Two wait for a review.")).await;
+    desk.report().await;
+    for (delivery, listed) in [
+        ("owed", 1),
+        ("queued", 1),
+        ("dropped", 1),
+        ("delivered", 0),
+        ("acknowledged", 0),
+    ] {
+        let sql = format!("UPDATE delegated_tasks SET delivery = '{delivery}'");
+        desk.write(&sql).await;
+        let activity = desk.activity().await;
+        assert_eq!(activity.as_array().unwrap().len(), listed, "{delivery}");
+    }
+}
+
+#[tokio::test]
+async fn a_project_that_was_added_again_gets_only_its_new_results() {
+    let desk = Desk::start("report-again").await;
+    let id = desk.created().await;
+    desk.run(&id, answered("Two wait for a review.")).await;
+    desk.report().await;
+    let remove = format!("DELETE /api/projects/{}", desk.bots.project);
+    assert_eq!(desk.bots.client.send(&remove, "").await.0, StatusCode::OK);
+    let folder = std::env::temp_dir().join("mf-route-project-report-again");
+    let again = json!({ "path": folder });
+    let again = desk.bots.client.data("POST /api/projects", again).await;
+    assert_eq!(again["id"], json!(desk.bots.project));
+    let home = desk.bots.home().await;
+    desk.run(&id, answered("Three wait for a review.")).await;
+    desk.report().await;
+    let sent = desk.bots.sent_to(&home);
+    let [told] = sent.as_slice() else {
+        panic!("{sent:?}")
+    };
+    assert!(told.contains("Three wait for a review."), "{told}");
 }
 
 #[tokio::test]

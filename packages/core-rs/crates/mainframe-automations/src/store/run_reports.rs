@@ -25,7 +25,7 @@ impl RunStore {
             .await
     }
 
-    /// The newest run before `run_id` whose answer to the same question was told in a chat.
+    /// The newest run before `run_id` with the same steps whose answer was told in a chat.
     pub(crate) async fn last_told_run(
         &self,
         run_id: &str,
@@ -40,8 +40,8 @@ impl RunStore {
                      JOIN automation_reports p ON p.run_id = r.id
                      WHERE this.id = ?1 AND r.status = 'succeeded'
                      AND p.chat_id IS NOT NULL
-                     AND json_extract(r.checkpoint, '$.definition.steps[0].prompt')
-                       = json_extract(this.checkpoint, '$.definition.steps[0].prompt')
+                     AND json_extract(r.checkpoint, '$.definition.steps')
+                       = json_extract(this.checkpoint, '$.definition.steps')
                      ORDER BY r.finished_at DESC, r.rowid DESC LIMIT 1",
                     [&run_id],
                 )
