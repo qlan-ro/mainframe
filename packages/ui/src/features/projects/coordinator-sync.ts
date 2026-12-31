@@ -74,8 +74,9 @@ async function applyOn({ workerId, projectId }: Origin, account: Account, projec
 function announce(project: CloudProject, { replaced, name }: Outcome) {
   if (!replaced?.chatId) return;
   const called = name && coordinatorRole(name) ? `, ${name}` : '';
+  const old = coordinatorRole(replaced.name) ? replaced.name : 'the old one';
   mfToast.info(`${project.name} has a new coordinator${called}`, {
-    description: `The project owner replaced ${replaced.name}. Your chats with it are in the archive.`,
+    description: `The project owner replaced ${old}. Your chats with it are in the archive.`,
   });
 }
 
