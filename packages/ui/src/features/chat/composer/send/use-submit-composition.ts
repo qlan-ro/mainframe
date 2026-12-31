@@ -43,7 +43,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { checkDraftNotes } from '@/features/review/use-place-draft-notes';
 import { watchPlace } from '@/features/sessions/new-thread/draft-place';
-import { readDraft, subscribeDrafts } from '../../runtime/take-drafts';
+import { holdsDraft, readDraft, subscribeDrafts } from '../../runtime/take-drafts';
 import { composerOnly, isEmptyDraft } from '../../runtime/draft-stash';
 import { mfToast } from '@/lib/toast';
 import { isKnowledgeCommand, saveKnowledgeCommand } from '@/features/projects/knowledge-command';
@@ -209,15 +209,7 @@ export function useSendBlock(): string | undefined {
  */
 export function useHasDraft(): boolean {
   const threadId = useActiveThreadId();
-  const composed = useSyncExternalStore(subscribeDrafts, () => {
-    if (!threadId) return false;
-    const draft = composerOnly(readDraft(threadId, []));
-    // Deleting the last mention leaves its lookup entry behind.
-    return !isEmptyDraft({
-      ...draft,
-      rest: draft.rest && { ...draft.rest, bound: { ...draft.rest.bound, references: {} } },
-    });
-  });
+  const composed = useSyncExternalStore(subscribeDrafts, () => !!threadId && holdsDraft(threadId, []));
   const typed = useAuiState((s) => (s.composer?.text ?? '') !== '' || (s.composer?.attachments?.length ?? 0) > 0);
   return composed || typed;
 }
