@@ -15,7 +15,18 @@ export function questionOf({ definition }: AutomationCreateInput): string | unde
 export const whenOf = ({ triggers }: AutomationDefinition) =>
   triggers.map((trigger) => summarizeTrigger(trigger, CLOCK)).join(', ');
 
-const Old = ({ children }: { children: ReactNode }) => <del className="text-muted-foreground">{children}</del>;
+/** The line goes through the words, not through the space around them. */
+function Old({ children: text }: { children: string }) {
+  const words = text.trim();
+  const [left, right] = text.split(words);
+  return (
+    <>
+      {left}
+      <del className="text-muted-foreground">{words}</del>
+      {right}
+    </>
+  );
+}
 const New = ({ children }: { children: ReactNode }) => (
   <ins className="font-medium text-foreground no-underline">{children}</ins>
 );
@@ -54,7 +65,7 @@ export function Changed({ before = '', after }: { before?: string; after: string
     ) : (
       <Fragment key={i}>
         {piece.old.trim() && <Old>{piece.old}</Old>}
-        {piece.old.trim() && piece.new.trim() && ' '}
+        {piece.old.trim() && piece.new.trim() && !/\s$/.test(piece.old) && !/^\s/.test(piece.new) && ' '}
         {piece.new.trim() && <New>{piece.new}</New>}
       </Fragment>
     ),

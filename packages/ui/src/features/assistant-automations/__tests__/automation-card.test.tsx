@@ -160,9 +160,10 @@ it('marks what a change takes out and puts in', async () => {
   });
   show({ ...waiting, action: 'change', before, input: after });
   const card = await screen.findByTestId('automation-proposal-p');
-  const marked = (tag: string) => [...card.querySelectorAll(tag)].map((node) => node.textContent?.trim());
+  const marked = (tag: string) => [...card.querySelectorAll(tag)].map((node) => node.textContent);
   expect(marked('del')).toEqual(['Every Mon']);
-  expect(marked('ins')).toEqual(['Skip drafts.', 'Weekdays']);
+  expect(marked('ins').map((words) => words?.trim())).toEqual(['Skip drafts.', 'Weekdays']);
+  expect(card).toHaveTextContent(/Every Mon Weekdays at 9:00/);
   expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
 });
 
