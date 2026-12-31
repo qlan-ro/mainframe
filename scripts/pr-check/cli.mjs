@@ -8,7 +8,7 @@ import { designState } from './design.mjs';
 import { RESUME, designRefresh } from './design-refresh.mjs';
 import { github, openPr } from './github.mjs';
 import { checkKeys, commitPassed, passes, rememberCommit } from './passes.mjs';
-import { repository } from './repo.mjs';
+import { isRefreshed, repository } from './repo.mjs';
 import { StillWaiting, runStage } from './run-checks.mjs';
 
 const say = (line) => process.stdout.write(`${line}\n`);
@@ -27,24 +27,25 @@ async function prepare(root) {
   const open = await openPr(root);
   const baseRef = values.base ?? `origin/${open?.baseRefName ?? 'main'}`;
   repo.git('fetch', '--quiet', 'origin');
-  const conflicts = conflictsWith(repo, baseRef);
-  if (conflicts)
-    throw new Error(
-      `Merge ${baseRef} first. These files conflict, and GitHub runs nothing until they merge:\n${conflicts}`,
-    );
+  refuseConflicts(repo, baseRef);
   const base = repo.mergeBase(baseRef, 'HEAD');
   const noVisibleChange =
     values['no-visible-change'] || open?.labels.some(({ name }) => name === 'design: none') || false;
   return { root, repo, baseRef, base, noVisibleChange, changed: repo.changed(base, 'HEAD'), notes: [] };
 }
 
-function conflictsWith(repo, baseRef) {
+/** GitHub runs nothing until the branch merges. Boards both sides captured are captured once more anyway. */
+function refuseConflicts(repo, baseRef) {
   try {
     repo.git('merge-tree', '--write-tree', '--name-only', '--no-messages', baseRef, 'HEAD');
-    return '';
   } catch (error) {
     if (error.status !== 1) throw error;
-    return error.stdout.trim().split('\n').slice(1).join('\n');
+    const files = error.stdout.trim().split('\n').slice(1);
+    throw new Error(
+      files.every(isRefreshed)
+        ? `Only captured boards conflict with ${baseRef}. Run git merge -X theirs ${baseRef}, then pnpm pr:check, which captures them again.`
+        : `Merge ${baseRef} first. These files conflict:\n${files.join('\n')}`,
+    );
   }
 }
 
