@@ -1,6 +1,8 @@
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { StateRow } from '@/features/shared/StateRow';
 import { workerInSentence } from '@/lib/daemon/local-target';
+import { isWorkspace } from '@/lib/daemon/workspace';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { BotEdit } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { useBotNavigation } from '@/features/projects/settings/use-bot-navigation';
@@ -66,13 +68,12 @@ function Fact({ label, testId, children }: { label: string; testId: string; chil
 
 /** Why the bot stays where it is, or nothing while it can still move. */
 function fixedReason(row: BotRow, started: boolean) {
-  if (row.everywhere) return `All your projects on ${workerInSentence(row.worker)} use this bot, so it stays there.`;
   if (started) return `Your chat with this bot is on ${workerInSentence(row.worker)}, so it stays there.`;
   return undefined;
 }
 
 function RunsOn({ row, edit }: { row: BotRow; edit: Edit }) {
-  const choices = useWorkerChoices();
+  const choices = useWorkerChoices().filter(({ id }) => row.place?.projectId !== NO_PROJECT || !isWorkspace(id));
   const reason = fixedReason(row, !!edit.bot?.chatId);
   return (
     <div className="grid gap-1.5">
@@ -158,11 +159,7 @@ export function PrivateBotPage({ row, origin, projectName, close, saved }: Props
       }}
       data-testid={`bot-edit-${row.id}`}
     >
-      <p className="text-body text-muted-foreground">
-        {row.everywhere
-          ? `Changes apply in all your projects on ${workerInSentence(row.worker)}.`
-          : 'Only you can use this bot.'}
-      </p>
+      <p className="text-body text-muted-foreground">Only you can use this bot.</p>
       {draft && <Fields row={row} edit={edit} draft={draft} />}
       {!draft && !error && (
         <StateRow

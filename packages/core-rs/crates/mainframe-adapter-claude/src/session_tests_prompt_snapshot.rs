@@ -100,7 +100,7 @@ async fn repeated_resumes_compare_with_the_original_prompt_snapshot() {
         system_prompt: ORCHESTRATION_PROMPT.into(),
         only_these_tools: false,
     });
-    let combined = format!("{MAINFRAME_SYSTEM_PROMPT_APPEND}\n\n{ORCHESTRATION_PROMPT}");
+    let with = |parts: &[&str]| [parts, &[FILE_LINKS_PROMPT]].concat().join("\n\n");
     let fresh = fixture.launch(Fresh, both.clone()).await;
     assert!(values(&fresh, "--system-prompt-snapshot").is_empty());
     let mut tools = both.clone();
@@ -108,24 +108,25 @@ async fn repeated_resumes_compare_with_the_original_prompt_snapshot() {
     let mut mainframe = both.clone();
     mainframe.orchestration_mcp = None;
     let neither = spawn_opts(None);
-    let original = Some(combined.as_str());
-    let orchestration = Some(ORCHESTRATION_PROMPT);
-    let ask = Some(MAINFRAME_SYSTEM_PROMPT_APPEND);
+    let original = with(&[MAINFRAME_SYSTEM_PROMPT_APPEND, ORCHESTRATION_PROMPT]);
+    let orchestration = with(&[ORCHESTRATION_PROMPT]);
+    let ask = with(&[MAINFRAME_SYSTEM_PROMPT_APPEND]);
+    let files = with(&[]);
     for (name, options, prompt, bypass) in [
-        ("unchanged", both.clone(), original, false),
-        ("tools only", tools.clone(), orchestration, true),
-        ("tools again", tools, orchestration, true),
-        ("mainframe only", mainframe, ask, true),
-        ("removed", neither.clone(), None, true),
-        ("still removed", neither, None, true),
-        ("restored", both, original, false),
+        ("unchanged", both.clone(), &original, false),
+        ("tools only", tools.clone(), &orchestration, true),
+        ("tools again", tools, &orchestration, true),
+        ("mainframe only", mainframe, &ask, true),
+        ("removed", neither.clone(), &files, true),
+        ("still removed", neither, &files, true),
+        ("restored", both, &original, false),
     ] {
         let args = fixture.launch(Own("original".into()), options).await;
         assert_eq!(values(&args, "--resume"), ["original"], "{name}");
         assert_eq!(mode_arg(&args), "default", "{name}");
         assert_eq!(
             values(&args, "--append-system-prompt"),
-            prompt.as_slice(),
+            [prompt.as_str()],
             "{name}"
         );
         assert_eq!(

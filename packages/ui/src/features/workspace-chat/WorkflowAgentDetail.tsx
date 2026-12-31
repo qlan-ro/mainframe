@@ -45,7 +45,9 @@ function Scope({ chatId, state, children }: { chatId: string; state: ChatThreadS
     <TranscriptScopeProvider value={scope}>
       <AgentWorldProvider value={world}>
         <OwnChatStateProvider value={state}>
-          <OwnFiles chatId={chatId}>{children}</OwnFiles>
+          <OwnFiles chatId={chatId} chat={state.chatConfig}>
+            {children}
+          </OwnFiles>
         </OwnChatStateProvider>
       </AgentWorldProvider>
     </TranscriptScopeProvider>

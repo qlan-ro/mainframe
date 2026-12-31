@@ -13,7 +13,7 @@ use crate::DbError;
 use crate::project_bots::ProjectBotsRepository;
 use crate::project_handoffs::UNSTARTED;
 
-/// What a coordinator is called where a specialist of every project already has its name.
+/// What a coordinator is called where a bot without a project already has its name.
 const COORDINATOR_NAME_TAKEN: &str = "Atlas";
 const CLOUD_REVISION: &str = "projectCoordinatorRevision";
 
@@ -48,13 +48,7 @@ impl ProjectBotsRepository {
         let (name, instructions) = if project_id == NO_PROJECT_ID {
             (PERSONAL_ASSISTANT_NAME, PERSONAL_ASSISTANT_INSTRUCTIONS)
         } else {
-            let taken: bool = self.connection().query_row(
-                "SELECT EXISTS (SELECT 1 FROM personal_bots WHERE removed_at IS NULL \
-                 AND name = ? COLLATE NOCASE)",
-                [COORDINATOR_NAME],
-                |row| row.get(0),
-            )?;
-            let name = if taken {
+            let name = if self.named_without_project(COORDINATOR_NAME, None)? {
                 COORDINATOR_NAME_TAKEN
             } else {
                 COORDINATOR_NAME
@@ -76,8 +70,7 @@ impl ProjectBotsRepository {
     }
 
     /// Marks a specialist removed and declines each proposal to it that never
-    /// started. A
-    /// personal specialist goes from every project that lists it.
+    /// started.
     pub fn remove_bot(&self, project_id: &str, bot_id: &str) -> Result<BotRemoval, DbError> {
         let tx = self.connection().unchecked_transaction()?;
         let Some(bot) = self.get(project_id, bot_id)? else {
@@ -87,21 +80,10 @@ impl ProjectBotsRepository {
             return Ok(BotRemoval::Coordinator);
         }
         let now = now_iso8601();
-        if let Some(personal) = self.personal_id(bot_id)? {
-            tx.execute(
-                "UPDATE personal_bots SET removed_at = ?2 WHERE id = ?1 AND removed_at IS NULL",
-                [&personal, &now],
-            )?;
-            tx.execute(
-                "UPDATE project_bots SET removed_at = ?2 WHERE personal_id = ?1 AND removed_at IS NULL",
-                [&personal, &now],
-            )?;
-        } else {
-            tx.execute(
-                "UPDATE project_bots SET removed_at = ?2 WHERE id = ?1 AND removed_at IS NULL",
-                [bot_id, &now],
-            )?;
-        }
+        tx.execute(
+            "UPDATE project_bots SET removed_at = ?2 WHERE id = ?1 AND removed_at IS NULL",
+            [bot_id, &now],
+        )?;
         tx.execute(
             &format!(
                 "UPDATE project_handoff_proposals SET status = 'declined', decided_at = ?

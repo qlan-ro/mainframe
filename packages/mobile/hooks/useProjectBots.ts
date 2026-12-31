@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { BotDirectory } from '@qlan-ro/mainframe-types';
-import { getProjectBots } from '../lib/api';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { readAskableBots } from '../lib/askable-bots';
 
-/** The bots of a new session's project. An older worker has none to name. */
+/** The bots a new session can ask. An older worker has none to name. */
 export function useProjectBots(projectId: string | null) {
   const [bots, setBots] = useState<BotDirectory>();
   useEffect(() => {
-    if (!projectId) return;
     let current = true;
-    getProjectBots(projectId).then(
+    readAskableBots(projectId ?? NO_PROJECT).then(
       (found) => current && setBots(found),
       () => undefined,
     );

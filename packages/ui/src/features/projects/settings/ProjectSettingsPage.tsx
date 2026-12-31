@@ -1,5 +1,5 @@
 import { StateRow } from '@/features/shared/StateRow';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cloudConfigured, useNotesOwner } from '../../cloud/account';
@@ -8,6 +8,7 @@ import { People } from '../../cloud/People';
 import { useSharedWork } from '../../cloud/workspace';
 import { useBotDirectory } from '../bot-directory';
 import { memoryKey } from '../PrivateMemory';
+import { usePageFocus } from './use-page-focus';
 import { useProjectSettings, type SettingsTab } from '../project-settings-store';
 import { useOnceShared, useSharedAs } from '../shared-copy';
 import { BackArrow } from './BackArrow';
@@ -101,20 +102,6 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
       </TabsContent>
     </>
   );
-}
-
-/** Moves the focus into the page, unless a part of it took it already, and gives it back on close. */
-function usePageFocus() {
-  const [opener] = useState(() => document.activeElement);
-  const page = useRef<HTMLElement>(null);
-  const back = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!page.current?.contains(document.activeElement)) back.current?.focus();
-    return () => {
-      if (opener instanceof HTMLElement) opener.focus();
-    };
-  }, [opener]);
-  return { page, back };
 }
 
 /** Project settings, shown over the project's Home while its conversation stays mounted. */

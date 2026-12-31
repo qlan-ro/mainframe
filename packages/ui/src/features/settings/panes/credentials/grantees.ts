@@ -1,6 +1,6 @@
 import type { CredentialGrant } from '@qlan-ro/mainframe-types';
 import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { getChat } from '@/lib/api/chats';
 import { projectBots } from '@/lib/api/project-bots';
 import { getProjects } from '@/lib/api/projects';
@@ -35,7 +35,7 @@ async function botsAndProjects(port: number, grants: CredentialGrant[]) {
   for (const { id, name } of projects) names.set(id, name);
   if (!grants.some(({ grantee }) => grantee.kind === 'bot')) return names;
   const lists = await Promise.allSettled(
-    [...projects.map(({ id }) => id), MY_WORK].map((id) => projectBots.list(port, id)),
+    [...projects.map(({ id }) => id), NO_PROJECT].map((id) => projectBots.list(port, id)),
   );
   lists.forEach((list, index) => {
     if (list.status !== 'fulfilled') return;

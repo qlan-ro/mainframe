@@ -247,4 +247,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     Migration::new(113, v113_started_chats::up),
     Migration::new(114, v114_assistant_instructions::up),
     Migration::new(115, v115_coordinator_name::up),
+    Migration::new(116, v116_assistant_results::up),
+    Migration::new(117, v117_assistant_automations::up),
+    Migration::new(118, v118_projectless_bots::up),
 ];

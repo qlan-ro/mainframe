@@ -1,13 +1,17 @@
 import { FadeLabel } from '@/components/ui/fade-label';
 import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import type { RemoteBot } from './placement-store';
-import { useRemoteBots } from './mac-bots';
-import { useActiveWorkerId, workerLabel } from './worker-client';
+import { workerLabel } from './worker-client';
+
+interface Props {
+  projectId: string;
+  bots: RemoteBot[];
+  open: (bot: RemoteBot) => void;
+}
 
 /** Private specialists created on another worker: a click opens them there. */
-export function RemoteBotRows({ projectId, open }: { projectId: string; open: (bot: RemoteBot) => void }) {
-  const workerId = useActiveWorkerId();
-  return useRemoteBots({ workerId, projectId }).map((bot) => (
+export function RemoteBotRows({ projectId, bots, open }: Props) {
+  return bots.map((bot) => (
     <SidebarMenuItem key={`${bot.workerId}:${bot.botId}`}>
       <SidebarMenuButton
         size="sm"

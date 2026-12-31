@@ -151,7 +151,14 @@ it('replaces a proposal another device approved with the bot’s answer', async 
   await waitFor(() => expect(screen.queryByText('Coordinator proposes asking Finch')).toBeNull());
 });
 
-it('asks nothing in a session without a project', () => {
-  show('loose', { noProject: true });
-  expect(api.list).not.toHaveBeenCalled();
+it('shows a session without a project what a bot without one answered', async () => {
+  api.consults.mockResolvedValue([{ botId: 'finch', name: 'Finch', chatId: 'c0', question: 'Is it ready?' }]);
+  show('loose', { noProject: true, projectId: 'mainframe-no-project' });
+  expect(await screen.findByText('Answer in c0')).toBeVisible();
+  expect(api.consults).toHaveBeenCalledWith(31415, 'mainframe-no-project', 'loose');
+});
+
+it('looks for no answers in a temporary chat', () => {
+  show('loose', { temporary: true });
+  expect(api.consults).not.toHaveBeenCalled();
 });

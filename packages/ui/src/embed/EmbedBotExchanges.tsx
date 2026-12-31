@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from 'react';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import { BotExchangesProvider } from '@/features/chat/messages/BotExchanges';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
+import { useAssistantAutomations } from '@/features/assistant-automations/proposals';
 import { refreshBots } from '@/features/projects/bot-directory';
 import { consultKey, type ConsultRow } from '@/features/projects/consults/ConsultReceipt';
 import { recordAnchor } from '@/features/projects/consults/exchange-anchors';
@@ -20,7 +21,8 @@ export function EmbedBotExchanges({ controller, children }: { controller: Contro
   const { chatId } = controller.getState();
   const projectId = useChatExtrasSelector((extras) => {
     const chat = extras?.state.chatConfig;
-    return chat && !chat.noProject && !chat.temporary ? chat.projectId : '';
+    if (!chat || chat.temporary) return '';
+    return chat.projectId;
   });
   const home = { workerId: getActiveDaemon().id, projectId, chatId };
   // The page outlives a chat, and bots may have changed on another device since it last read them.
@@ -29,6 +31,8 @@ export function EmbedBotExchanges({ controller, children }: { controller: Contro
   }, [port, projectId, chatId]);
   const { own, coordinator, isHome } = useBots(home);
   const consults = useConsults(port, home, { off: !projectId || (!isHome && own.length === 0), isHome });
+  // The personal assistant's conversation is in no project.
+  useAssistantAutomations(chatId, isHome || !projectId);
   const lastMessage = () => lastMessageId(controller.getState().messages);
   function started(row: ConsultRow) {
     const messageId = row.messageId ?? lastMessage();

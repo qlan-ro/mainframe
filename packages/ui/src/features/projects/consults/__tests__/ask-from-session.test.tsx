@@ -29,6 +29,7 @@ vi.mock('@/lib/api/project-bots', () => ({
 }));
 
 const bot = {
+  projectId: 'p1',
   instructions: '',
   adapterId: null,
   model: null,
@@ -107,6 +108,24 @@ it('starts the session first when the question comes from a draft, then asks fro
   expect(prompt).not.toHaveBeenCalled();
   expect(await screen.findByLabelText('Reply from Finch')).toHaveTextContent('@Finch Which date is right?');
   expect(fieldText(field)).toBe('');
+});
+
+it('asks a bot without a project from a new session set to No project, before its first message', async () => {
+  const [coordinator, finch] = directory.bots;
+  const projectId = 'mainframe-no-project';
+  const loose = [
+    { ...coordinator!, id: 'assistant', projectId },
+    { ...finch!, projectId },
+  ];
+  api.list.mockImplementation(async (_port, id) => ({ ...directory, bots: id === projectId ? loose : [coordinator!] }));
+  mount(<Session />);
+  const draft = await openDraft();
+  act(() => patchDraftConfig(draft, { projectId: null }));
+  await ask('Which date is right?');
+  const homeChatId = aui().threads.item({ id: draft }).getState().remoteId;
+  expect(api.consult.mock.calls).toEqual([
+    [PORT, projectId, 'finch', expect.objectContaining({ homeChatId, question: 'Which date is right?' })],
+  ]);
 });
 
 it('keeps the question and shows the worker’s reason for refusing it', async () => {

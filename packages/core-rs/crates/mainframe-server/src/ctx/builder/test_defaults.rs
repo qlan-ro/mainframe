@@ -185,6 +185,7 @@ impl AppCtxBuilder {
                     version: &core.version,
                     daemon_port: core.port,
                     own_files: core.own_files.clone(),
+                    attachments: services.attachments.clone(),
                     credentials: services.credentials.clone(),
                 },
             )

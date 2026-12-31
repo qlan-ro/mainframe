@@ -4,6 +4,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use super::paths::{Target, open_canonical};
 use crate::bounded_read::{MIB, read_open};
+use crate::picture_type;
 
 pub(super) struct Assets<'a> {
     target: &'a Target,
@@ -60,7 +61,7 @@ impl<'a> Assets<'a> {
             return None;
         }
         let bytes = self.read(&resolved, 5 * MIB)?;
-        if !matches_signature(mime, &bytes) {
+        if picture_type::of(&bytes) != Some(mime) {
             return None;
         }
         let mut data = format!("data:image/{mime};base64,");
@@ -85,15 +86,5 @@ fn image_type(path: &Path) -> Option<&'static str> {
         "gif" => Some("gif"),
         "webp" => Some("webp"),
         _ => None,
-    }
-}
-
-fn matches_signature(mime: &str, bytes: &[u8]) -> bool {
-    match mime {
-        "png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
-        "jpeg" => bytes.starts_with(b"\xff\xd8\xff"),
-        "gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
-        "webp" => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"),
-        _ => false,
     }
 }

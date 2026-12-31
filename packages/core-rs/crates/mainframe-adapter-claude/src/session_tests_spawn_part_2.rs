@@ -30,7 +30,7 @@ async fn proxy_spawn_uses_the_selected_models_window_or_the_fallback() {
 }
 
 #[test]
-fn appends_the_orchestration_prompt_once_an_orchestration_mcp_launch_is_set() {
+fn appends_the_orchestration_prompt_before_the_file_links_once_a_launch_is_set() {
     let mut o = spawn_opts(None);
     o.orchestration_mcp = Some(mainframe_types::orchestration::OrchestrationMcpLaunch {
         url: "http://127.0.0.1:31415/mcp".into(),
@@ -43,7 +43,10 @@ fn appends_the_orchestration_prompt_once_an_orchestration_mcp_launch_is_set() {
         .iter()
         .position(|a| a == "--append-system-prompt")
         .unwrap();
-    assert_eq!(args[i + 1], "How to delegate.");
+    assert_eq!(
+        args[i + 1],
+        format!("How to delegate.\n\n{FILE_LINKS_PROMPT}")
+    );
 }
 
 #[test]

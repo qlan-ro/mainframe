@@ -1,3 +1,4 @@
+pub(crate) mod automation_reports;
 pub(crate) mod builtin_plugins;
 pub(crate) mod computer;
 pub(crate) mod e2e_mock;

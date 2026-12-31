@@ -21,8 +21,6 @@ export interface BotRow {
   /** Why the coordinator can't be replaced from here. */
   fixed?: string;
   audience: string;
-  /** Listed in every project on its worker. */
-  everywhere: boolean;
   /** The bot as its worker last returned it. */
   bot?: ProjectBot;
   place?: Origin;
@@ -93,7 +91,6 @@ function ownRow(sources: BotSources, bot: ProjectBot): BotRow {
     state: 'ready',
     fixed: bot.coordinator ? fixedElsewhere(sources, bot) : undefined,
     audience: 'Only you',
-    everywhere: bot.personal,
     bot,
     place: origin,
   };
@@ -115,7 +112,6 @@ function remoteRow({ reads, adapters, workerName }: BotSources, remote: RemoteBo
     state,
     blocked: state === 'loading' ? `Checking ${workerInSentence(worker)}…` : read?.failed,
     audience: 'Only you',
-    everywhere: !!remote.personal,
     bot,
     place: { workerId: remote.workerId, projectId: remote.projectId },
     remote,
@@ -145,7 +141,6 @@ function sharedRow({ adapters, cloudWorkers }: BotSources, bot: SharedBot): BotR
     worker: bot.workerName,
     state: worker?.retiredAt ? 'retired' : 'ready',
     audience: sharedAudience(bot, worker),
-    everywhere: false,
     shared: bot,
   };
 }

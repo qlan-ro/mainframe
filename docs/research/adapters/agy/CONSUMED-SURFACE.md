@@ -18,6 +18,7 @@ Select Google Antigravity and choose a model from your account. The agent checks
 | AGY-RPC-03 | History and cancellation | `session/load`, `session/resume`, `session/cancel` | `src/setup.rs::open`, `src/connection.rs::cancel` | load_replays_history_and_resume_does_not_repeat_it | scripted peer | Duplicated history or a stuck prompt |
 | AGY-FILE-01 | History cache validation | `~/.gemini/antigravity-cli/conversations/<uuid>.db` and its optional SQLite WAL | `src/google/history.rs::sources` | a_google_conversation_tracks_pending_sqlite_writes_and_refuses_ambiguous_sources | Local file metadata and fixture | Stale history or a full reload |
 | AGY-RPC-04 | Turns, permissions and questions | `session/prompt`, `session/update`, `session/request_permission`, `elicitation/create` | `src/stream.rs::update`, `src/gates.rs::request` | google_turn_streams_and_round_trips_permissions_and_typed_answers, google_unattended_approves_tools_and_keeps_forms_and_plan_gated | scripted peer | Missing output or unanswered requests |
+| AGY-RPC-07 | Appended instructions | `initialize` → `agentCapabilities._meta.antigravity.systemPrompt.append`; `session/new` and `session/resume` → `_meta.antigravity.systemPrompt.append` | `src/setup.rs::open` | an_agent_that_appends_to_its_system_prompt_is_told_how_to_link_files | T3 Code's adapter and the schema names in agy 1.6.7; scripted peer, no live session | Replies link files by relative path |
 | AGY-RPC-06 | Tool calls | `tool_call`/`tool_call_update` `name` and `args` (`run_command`, `read_file`, `edit_file`, `write_file`, `call_mcp_tool`, `search_web`), `rawOutput.exit_code`, `diff` content | `src/tool/google.rs::shape`, `src/tool/output.rs::shell`, `src/tool/diff.rs::change` | google_tools_use_the_shared_cards_and_keep_each_outcome, reloaded_google_history_draws_the_same_cards | 1.5.31 | Generic "Called …" rows instead of command, file, diff, web and MCP cards |
 
 ## Scope
@@ -34,4 +35,4 @@ Antigravity names each tool call in `name` and `args`, beside the ACP fields. Ma
 
 ## Not consumed
 
-Fork, steering, custom Antigravity instructions, nonpersistent chats and orchestration MCP are outside this integration. Replayed messages use the read time when the protocol supplies no timestamp.
+Fork, steering, instructions other than the file-link rule, nonpersistent chats and orchestration MCP are outside this integration. Replayed messages use the read time when the protocol supplies no timestamp.

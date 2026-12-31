@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessage } from '@assistant-ui/react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { bg, facade, settle, world } from '@/features/workspace-chat/__tests__/subagent-tab-body-fixture';
 import { TurnFixture, assistant, running, tool } from '@/features/chat/messages/turn/__tests__/fixtures';
 import { childOf } from '@/features/session-panel/__tests__/task-stop-kit';
+import { onSurfaceIntent } from '@/store/surface-intents';
 import { EmbedAgents } from './EmbedAgents';
 import { EmbedPages, applyPageCommand } from './EmbedPages';
 import { installTouchTranscript } from './touch-transcript';
@@ -99,6 +100,16 @@ it('goes back from an agent’s own agent to the agent, and offers no Stop once 
   expect(page()).toMatchObject({ title: 'Read the tests', from: 'Check the layout' });
   await command('back');
   expect(page()).toMatchObject({ title: 'Check the layout' });
+});
+
+it('opens a file an agent of a chat without a project links to from the chat’s folder', async () => {
+  const paths: string[] = [];
+  world.state['chatConfig'] = { noProject: true, scratchPath: '/scratch/c1' };
+  onTestFinished(onSurfaceIntent((intent) => intent.type === 'open-file' && paths.push(intent.path)));
+  await showAgents(agent('call-1', 'Check the layout', { result: 'See [the report](./report.html)' }));
+  await open(/^Open Check the layout/);
+  fireEvent.click(await screen.findByRole('link', { name: /the report/ }));
+  expect(paths).toEqual(['/scratch/c1/report.html']);
 });
 
 it('leaves a selection on an agent’s page to the phone, without the desktop’s toolbar', async () => {

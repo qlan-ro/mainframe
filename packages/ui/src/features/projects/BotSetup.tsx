@@ -6,7 +6,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { cn } from '@/lib/utils';
 import { BotSkillsField } from './bot-skills/BotSkillsField';
 import { missingSkills } from './bot-skills/use-bot-skills';
-import { BotScope } from './BotScope';
 import { choiceLabel, WorkerSelect } from './placement/WorkerSelect';
 import type { NewBot } from './use-new-bot';
 
@@ -62,14 +61,13 @@ function workerName({ runsOn, everyone }: NewBot): string {
   return runsOn.choices.find((c) => c.id === runsOn.worker)?.offline ? `${name} (offline)` : name;
 }
 
-/** What the bot gets, in the order of the fields: “Claude Code · This Mac · This project · No skills”. */
+/** What the bot gets, in the order of the fields: “Claude Code · This Mac · No skills”. */
 function summary(bot: NewBot): string {
-  const { provider, scope, skills } = bot;
+  const { provider, skills } = bot;
   const count = skills.selected.length;
   return [
     provider.adapters.find((a) => a.id === provider.adapter)?.name ?? (!provider.loading && 'No provider'),
     workerName(bot),
-    scope && (scope.personal ? 'All my projects' : 'This project'),
     count === 0 ? 'No skills' : count === 1 ? '1 skill' : `${count} skills`,
   ]
     .filter(Boolean)
@@ -87,7 +85,7 @@ function stopsCreate({ provider, runsOn, everyone, skills }: NewBot): boolean {
 /** One line for the fields that start with a good answer. They unfold on a press, and while one of them is in the
  *  way. Once the person works in them they stay open. */
 export function BotSetup({ bot }: { bot: NewBot }) {
-  const { runsOn, everyone, scope, skills, busy } = bot;
+  const { everyone, skills, busy } = bot;
   const id = useId();
   const [picked, setPicked] = useState<boolean>();
   const [stopped, setStopped] = useState(false);
@@ -116,7 +114,6 @@ export function BotSetup({ bot }: { bot: NewBot }) {
           <div className="grid gap-3">
             <ProviderField bot={bot} />
             <WorkerField bot={bot} />
-            {scope && <BotScope {...scope} disabled={busy} worker={choiceLabel(runsOn.choices, runsOn.worker)} />}
           </div>
           <BotSkillsField
             selected={skills.selected}

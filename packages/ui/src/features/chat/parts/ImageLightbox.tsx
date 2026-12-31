@@ -8,6 +8,8 @@ import { LightboxSurface } from './LightboxSurface';
 export interface LightboxImage {
   src?: string;
   alt?: string;
+  /** Stands in place of the picture's number. */
+  label?: string;
   error?: boolean;
   onRetry?: () => void;
 }
@@ -50,7 +52,7 @@ export function ImageLightbox({ images, index, onIndexChange }: ImageLightboxPro
           alt={current.alt}
           onDismiss={() => onIndexChange(null)}
         >
-          {hasNav && <GalleryNavigation index={index ?? 0} length={images.length} go={go} />}
+          {hasNav && <GalleryNavigation index={index ?? 0} length={images.length} label={current.label} go={go} />}
         </LightboxSurface>
       )}
     </Dialog>
@@ -70,7 +72,14 @@ function useGalleryKeys(index: number | null, length: number, onIndexChange: (in
   }, [index, length, onIndexChange]);
 }
 
-function GalleryNavigation({ index, length, go }: { index: number; length: number; go: (delta: number) => void }) {
+interface GalleryNavigationProps {
+  index: number;
+  length: number;
+  label?: string;
+  go: (delta: number) => void;
+}
+
+function GalleryNavigation({ index, length, label, go }: GalleryNavigationProps) {
   return (
     <>
       <GalleryArrow direction="prev" onClick={() => go(-1)} />
@@ -79,7 +88,7 @@ function GalleryNavigation({ index, length, go }: { index: number; length: numbe
         data-testid="image-lightbox-counter"
         className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/45 px-2.5 py-1 text-xs font-medium text-white"
       >
-        {index + 1} / {length}
+        {label ?? `${index + 1} / ${length}`}
       </div>
     </>
   );

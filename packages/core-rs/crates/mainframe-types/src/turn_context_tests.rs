@@ -13,6 +13,7 @@ fn bot(consult: bool) -> TurnInstructions {
         skills: Vec::new(),
         memory: String::new(),
         linked: false,
+        asked_from: None,
     }
 }
 

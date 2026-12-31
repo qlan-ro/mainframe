@@ -2,7 +2,8 @@
  * Where a transcript's own files are. The chat column needs none: the open-file
  * intents resolve against the active session, which is the conversation. A chat
  * in a workspace tab can be another worktree's or project's, where the same
- * relative path is a different file, so its paths leave the tab absolute.
+ * relative path is a different file, so its paths leave the tab absolute. So do
+ * those of a chat without a project, wherever it is shown.
  */
 import { createContext, useCallback, useContext } from 'react';
 import { useActiveBasesStore } from '@/store/active-bases-store';
@@ -26,7 +27,7 @@ export function useWorkingFolder(): string | undefined {
   return bases.worktreePath ?? bases.projectPath;
 }
 
-/** The path to put in an intent: absolute inside a tab with bases of its own, as given otherwise. */
+/** The path to open or read a file by: absolute in a transcript with bases of its own, as given otherwise. */
 export function useIntentPath(): (path: string) => string {
   const bases = useContext(ChatFileBasesContext);
   return useCallback((path: string) => (bases == null ? path : (toFileRef(path, bases).absolute ?? path)), [bases]);

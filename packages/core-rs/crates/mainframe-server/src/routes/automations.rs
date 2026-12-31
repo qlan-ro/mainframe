@@ -103,10 +103,12 @@ async fn update(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>, body: By
     }
 }
 
-async fn remove(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
-    let Some(engine) = engine(&ctx) else {
-        return unavailable();
-    };
+/// Deletes the automation, its runs and the sessions they started.
+pub(crate) async fn delete_with_chats(
+    ctx: &AppCtx,
+    engine: &AutomationsEngine,
+    id: &str,
+) -> Result<(), EngineError> {
     let cleanup = async |runs: Vec<String>| {
         if runs.is_empty() {
             return Ok(());
@@ -121,13 +123,20 @@ async fn remove(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Respo
                 EngineError::ChatCleanup
             })?;
         for chat in chats {
-            crate::acp_ws::delete_run_chat(&ctx, &chat)
+            crate::acp_ws::delete_run_chat(ctx, &chat)
                 .await
                 .map_err(|_| EngineError::ChatCleanup)?;
         }
         Ok(())
     };
-    match engine.delete(&id, cleanup).await {
+    engine.delete(id, cleanup).await
+}
+
+async fn remove(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
+    let Some(engine) = engine(&ctx) else {
+        return unavailable();
+    };
+    match delete_with_chats(&ctx, engine, &id).await {
         Ok(()) => ok_empty(),
         Err(err) => engine_error(err),
     }
@@ -225,6 +234,7 @@ async fn preview(
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
+        .merge(super::assistant_automations::router())
         .route("/api/automations", get(list).post(create))
         .route("/api/automation-schedule/preview", post(preview))
         .route("/api/automation-news", get(news::list))

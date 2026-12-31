@@ -10,6 +10,8 @@ export interface BotMention {
   shared: boolean;
   /** The worker shown in the picker and shared audience notice. */
   worker?: string;
+  /** Where a private bot on this worker belongs. */
+  projectId?: string;
   /** Replaces the picker's default audience line. */
   description?: string;
   /** Its own conversation, which the picker then doesn't offer again as a session. */

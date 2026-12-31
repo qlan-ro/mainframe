@@ -81,13 +81,13 @@ export function useActiveIdentity(): ActiveIdentity {
   const draft = useActiveDraftConfig();
   const scope = useBridgedScope(localId, resolveActiveScope(custom, draft));
 
-  // A real chat's `noProject` comes off its own Chat object (the daemon's
-  // `chat.updated` broadcast), never re-derived from the sentinel project id.
-  // A draft has no Chat yet, so "No project" is whatever the picker chose.
+  // The list entry carries the flag before the chat itself loads; a chat too
+  // new for the list has only its own. Never derived from the sentinel id.
   // The one boolean, not the whole extras: this hook backs the app shell, which
   // must not re-render on every run-state or usage move of the active chat.
   const chatNoProject = useChatExtrasSelector((extras) => Boolean(extras?.state.chatConfig?.noProject));
-  const noProject = chatId != null ? chatNoProject : draft !== undefined && draft.projectId === null;
+  const noProject =
+    chatId != null ? (custom?.noProject ?? chatNoProject) : draft !== undefined && draft.projectId === null;
 
   const projects = useShownProjects(useProjects().projects);
   const project = scope.projectId ? projects.find((p) => p.id === scope.projectId) : undefined;

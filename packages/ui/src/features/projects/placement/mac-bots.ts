@@ -4,10 +4,11 @@
  * project to a project on This Mac; read live there, ids and names only.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { subscribeWorkerBindings } from '@/features/sessions/run-on/worker-bindings';
 import { askWorkerProject, boundProject } from './choose-project';
 import { LOCAL_WORKER, originKey, usePlacement, type Origin, type RemoteBot } from './placement-store';
-import { knownPersonalBots, useLinkedPersonalBots } from './personal-bots';
+import { knownProjectless, useProjectlessElsewhere } from './projectless-bots';
 import { workerApi } from './worker-client';
 
 const NONE: RemoteBot[] = [];
@@ -40,7 +41,6 @@ export async function macSpecialists(origin: Origin): Promise<RemoteBot[]> {
       projectId,
       botId: b.id,
       name: b.name,
-      ...(b.personal ? { personal: true } : {}),
     }));
 }
 
@@ -73,33 +73,30 @@ export function useMacSpecialists({ workerId, projectId }: Origin): RemoteBot[] 
   return read?.key === key ? read.bots : (lastRead.get(key) ?? NONE);
 }
 
-function combine(origin: Origin, bots: RemoteBot[]): RemoteBot[] {
-  const all = new Map<string, RemoteBot>();
-  for (const bot of bots) {
-    if (bot.personal && boundProject(bot.workerId, origin) !== bot.projectId) continue;
-    all.set(JSON.stringify([bot.workerId, bot.botId]), bot);
-  }
-  return [...all.values()];
-}
+const combine = (bots: RemoteBot[]): RemoteBot[] => [
+  ...new Map(bots.map((bot) => [JSON.stringify([bot.workerId, bot.botId]), bot])).values(),
+];
 
-/** Specialists on other workers this project's Home can ask: those placed from here, then This Mac's linked ones. */
+/** Specialists on other workers this project's Home can ask: those placed from here, This Mac's linked ones, then those
+ *  without a project. */
 export function useRemoteBots(origin: Origin): RemoteBot[] {
   const placed = usePlacement((p) => p.remoteBots[originKey(origin)] ?? NONE);
   const onMac = useMacSpecialists(origin);
-  const personal = useLinkedPersonalBots(origin);
-  const { workerId, projectId } = origin;
-  return useMemo(
-    () => combine({ workerId, projectId }, [...placed, ...onMac, ...personal]),
-    [placed, onMac, personal, workerId, projectId],
-  );
+  const projectless = useProjectlessElsewhere(origin.workerId);
+  return useMemo(() => combine([...placed, ...onMac, ...projectless]), [placed, onMac, projectless]);
 }
 
-/** The same bots as last read. Undefined while a linked worker hasn't answered since the app started. */
+/** Those of them that belong to the project. */
+export function useProjectBotsElsewhere(origin: Origin): RemoteBot[] {
+  const bots = useRemoteBots(origin);
+  return useMemo(() => bots.filter((bot) => bot.projectId !== NO_PROJECT), [bots]);
+}
+
+/** The same bots as last read. Undefined while a linked This Mac hasn't answered since the app started. */
 export function knownRemoteBots(origin: Origin): RemoteBot[] | undefined {
   const linked = macProjectOf(origin);
   const onMac = linked ? lastRead.get(readKey(origin, linked)) : NONE;
-  const personal = knownPersonalBots(origin);
-  if (!onMac || !personal) return;
+  if (!onMac) return;
   const placed = usePlacement.getState().remoteBots[originKey(origin)] ?? NONE;
-  return combine(origin, [...placed, ...onMac, ...personal]);
+  return combine([...placed, ...onMac, ...knownProjectless(origin.workerId)]);
 }

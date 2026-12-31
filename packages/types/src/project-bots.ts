@@ -8,6 +8,8 @@ export type ProjectContext = Pick<TurnContext, 'projectInstructions' | 'projectK
 
 export interface ProjectBot {
   id: string;
+  /** Its project, or `mainframe-no-project` for a bot without one. */
+  projectId: string;
   name: string;
   coordinator: boolean;
   instructions: string;
@@ -18,8 +20,6 @@ export interface ProjectBot {
   model: string | null;
   chatId: string | null;
   shared: boolean;
-  /** A personal specialist, listed in every regular project on this personal worker. Its id and chats are this project's own. */
-  personal: boolean;
   /** What the bot remembers. Only its own turns may read it. */
   memory: string;
   /** Set once the bot is removed. Its conversations stay readable. */
@@ -82,8 +82,6 @@ export interface NewProjectBot {
   model?: string;
   skills?: string[];
   delegation?: ProjectBot['delegation'];
-  /** List it in every regular project on this personal worker. Project workers refuse it. */
-  personal?: boolean;
 }
 
 export interface ConsultDraft {

@@ -1,5 +1,5 @@
 //! `project_handoff_proposals` (migration 59): questions a Home's coordinator
-//! proposes for one of the project's private specialists. A proposal never
+//! proposes for one of the person's private specialists. A proposal never
 //! runs anything; the member approves it once or declines it in Home.
 
 use mainframe_types::time::now_iso8601;
@@ -145,26 +145,21 @@ impl ProjectBotsRepository {
         )?)
     }
 
-    pub fn handoffs(&self, project: &str, home: &str) -> Result<Vec<HandoffProposal>, DbError> {
+    pub fn handoffs(&self, home: &str) -> Result<Vec<HandoffProposal>, DbError> {
         let mut stmt = self.connection().prepare(&format!(
-            "{SELECT} WHERE b.project_id = ? AND h.home_chat_id = ?
-             ORDER BY h.created_at, h.rowid"
+            "{SELECT} WHERE h.home_chat_id = ? ORDER BY h.created_at, h.rowid"
         ))?;
         let mut rows = stmt
-            .query_map([project, home], row_to_proposal)?
+            .query_map([home], row_to_proposal)?
             .collect::<Result<Vec<_>, _>>()?;
         rows.extend(self.remote_handoffs(home)?);
         Ok(rows)
     }
 
-    pub fn handoff(&self, project: &str, id: &str) -> Result<Option<HandoffProposal>, DbError> {
+    pub fn handoff(&self, id: &str) -> Result<Option<HandoffProposal>, DbError> {
         let here = self
             .connection()
-            .query_row(
-                &format!("{SELECT} WHERE b.project_id = ? AND h.id = ?"),
-                [project, id],
-                row_to_proposal,
-            )
+            .query_row(&format!("{SELECT} WHERE h.id = ?"), [id], row_to_proposal)
             .optional()?;
         here.map_or_else(|| self.remote_handoff(id), |found| Ok(Some(found)))
     }
