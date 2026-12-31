@@ -1,6 +1,7 @@
 //! `chat_launch`: create an ordinary top-level chat, optionally with a first
 //! prompt. The chat records the caller as `created_by_chat_id` but has no
-//! lineage: it is not a fork and not a task.
+//! lineage: it is not a fork and not a task. It reports back once its work is
+//! over (`reports.rs`).
 
 use std::sync::Arc;
 
@@ -23,19 +24,22 @@ use crate::input::{
 use crate::outbox::OutboxKind;
 use crate::policy::TITLE_MAX;
 use crate::ports::{ChatView, LaunchRequest};
+use crate::reports::reports_to;
 use crate::service::OrchestrationService;
 use crate::state::{AgentMessageKind, wrap_agent_message};
 
 pub(super) fn definition() -> ToolDef {
     ToolDef {
         title: "Launch a Mainframe chat",
-        description: "Create a new top-level chat the user can open, optionally sending it a first \
-            prompt. Set effort to what the work needs. Defaults: the caller's project, \
-            adapter, model, permission mode, and plan mode; workspace project_root. Overrides \
+        description: "Start a separate top-level chat the user can open, optionally with a first \
+            prompt. Use it when the user or your own instructions ask for a separate session. When \
+            its work is over, or it needs the user, one message arrives in this chat: end your turn \
+            instead of waiting for it. Set effort to what the work needs. Defaults: the caller's \
+            project, adapter, model, permission mode, and plan mode; workspace project_root. Overrides \
             may only narrow privileges. The result's effort is null until the provider \
             has confirmed one. There is no retry key: if a launch result is lost, call chat_list \
             before launching again. promptDelivery queued means the prompt goes out once the new \
-            worktree is set up.",
+            worktree is set up. reportBack in the result says whether a report comes.",
         input_schema: object_schema(
             json!({
                 "projectId": id_schema("Project id, or \"no-project\". Default: the caller's."),
@@ -49,7 +53,11 @@ pub(super) fn definition() -> ToolDef {
                 "workspace": workspace_schema(
                     &["inherit", "project_root", "new_worktree", "existing_worktree"],
                     "Where the chat runs. inherit is allowed only within the caller's project."
-                )
+                ),
+                "reportBack": {
+                    "type": "boolean",
+                    "description": "Default true. false: start it and hear nothing back."
+                }
             }),
             &[],
         ),
@@ -71,6 +79,7 @@ struct Input {
     permission_mode: Option<ExecutionMode>,
     plan_mode: Option<bool>,
     workspace: Option<WorkspaceInput>,
+    report_back: Option<bool>,
 }
 
 impl Validate for Input {
@@ -103,6 +112,10 @@ pub(super) async fn run(
             return Err(err);
         }
     };
+    let report_back = input.report_back.unwrap_or(true)
+        && delivery != "none"
+        && reports_to(&chat, &caller)
+        && svc.expect_report(&caller, &chat).await;
     let chat = svc.reread(chat).await;
     Ok(json!({
         "chatId": chat.id,
@@ -116,6 +129,7 @@ pub(super) async fn run(
         "branchName": chat.branch_name,
         "state": svc.state_of(&chat),
         "promptDelivery": delivery,
+        "reportBack": report_back,
     }))
 }
 

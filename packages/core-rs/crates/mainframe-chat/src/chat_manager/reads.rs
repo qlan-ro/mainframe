@@ -193,6 +193,17 @@ impl ChatManager {
         self.emit_chat_updated(chat_id);
     }
 
+    /// Whether an archive, a delete or a project removal is closing the chat.
+    pub fn is_closing(&self, chat_id: &str) -> bool {
+        self.lifecycle.is_closing(chat_id)
+    }
+
+    /// Whether the daemon stopped the chat's session mid-turn, with none started since.
+    pub fn was_cut_short(&self, chat_id: &str) -> bool {
+        self.get_active(chat_id)
+            .is_some_and(|cell| cell.lock_recover().cut_short)
+    }
+
     /// Re-reads a chat's agent lineage and delegation state into its cached
     /// cell, then announces the chat. The orchestration server calls this when
     /// a task, the lineage, or the chat's agent outbox changes; without it the

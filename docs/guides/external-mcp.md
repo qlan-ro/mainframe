@@ -24,6 +24,8 @@ bearer_token_env_var = "MAINFRAME_EXTERNAL_MCP_TOKEN"
 
 Provide the key through `MAINFRAME_EXTERNAL_MCP_TOKEN` in the environment of the Codex process. A shell variable set after a desktop app starts will not update that running process. Keep credentials out of project configuration, source control, command history and logs. See [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) for supported credential sources.
 
+Codex also loads this server in chats that run inside Mainframe. Agents there are told to use the built-in `mainframe` tools, because a chat started through `mainframe_external` doesn't report back.
+
 ## Tools
 
 | Tool | Access | Behavior |
@@ -45,7 +47,7 @@ Sent prompts identify the external client in the transcript. A launch can create
 
 ## Hands-free use
 
-`chat_launch` and `chat_send` return as soon as the message is accepted. Call `chat_wait` next: it returns when the chat is idle, waiting for an answer or ended, with the last assistant text and any pending prompt. One call blocks for at most 45 seconds. While `stillWaiting` is true, call again with `timeoutMs` set to `remainingMs`; `waitTimedOut` means the whole budget passed with the chat still working. A client may hold four waits at a time.
+`chat_launch` and `chat_send` return as soon as the message is accepted. Call `chat_wait` next: it returns when the chat is idle, waiting for an answer or ended, with the last assistant text and any pending prompt, so no `chat_read` is needed after it. Chats started from outside Mainframe send no report. One call blocks for at most 45 seconds. While `stillWaiting` is true, call again with `timeoutMs` set to `remainingMs`; `waitTimedOut` means the whole budget passed with the chat still working. A client may hold four waits at a time.
 
 A pending prompt is reported as `pendingPrompt`: its `requestId`, its `kind` (`permission`, `question` or `plan`), the tool, a summary of the request, and the questions with their options for a question. `answerable` says whether this client may answer it.
 

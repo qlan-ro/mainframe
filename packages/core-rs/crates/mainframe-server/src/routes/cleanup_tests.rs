@@ -190,6 +190,34 @@ async fn cleanup_groups_linked_chats_and_detects_missing_runs_by_id() {
 }
 
 #[tokio::test]
+async fn a_started_session_is_cleaned_up_as_an_ordinary_one_once_its_report_is_over() {
+    let (client, _, _) = RouteClient::with_chat().await;
+    seed(
+        &client,
+        "INSERT INTO chats(id,adapter_id,project_id,status,created_at,updated_at)
+        SELECT v.column1,adapter_id,project_id,'active','2001-01-01','2001-01-01'
+        FROM chats, (VALUES ('starter'),('started')) v;
+        INSERT INTO delegated_tasks(id,parent_chat_id,child_chat_id,role,status,depth,delivery,created_at,updated_at)
+        VALUES ('r1','starter','started','session','completed',0,'delivered','2001-01-01','2001-01-01'),
+        ('r2','starter','started','session','completed',0,'delivered','2001-01-01','2001-01-01')",
+    )
+    .await;
+    assert_eq!(client.data(PREVIEW, request("delegated")).await["chats"], 0);
+    seed(
+        &client,
+        "UPDATE chats SET status='ended' WHERE id LIKE 'start%'",
+    )
+    .await;
+    assert_eq!(client.data(PREVIEW, request("ended")).await["chats"], 2);
+    seed(
+        &client,
+        "UPDATE delegated_tasks SET status='running' WHERE id='r2'",
+    )
+    .await;
+    assert_eq!(client.data(PREVIEW, request("ended")).await["chats"], 0);
+}
+
+#[tokio::test]
 async fn a_newly_archived_old_session_gets_the_full_retention_period() {
     let (client, _, _) = RouteClient::with_chat().await;
     seed(

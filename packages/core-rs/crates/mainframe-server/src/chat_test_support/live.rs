@@ -29,6 +29,10 @@ pub(crate) struct LiveStub {
     pub(crate) work_busy: AtomicBool,
     /// Sessions refuse input, as a provider busy with maintenance does.
     pub(crate) not_ready: AtomicBool,
+    /// A stopped session reports its exit from another task, as Claude's does.
+    pub(crate) exit_on_kill: AtomicBool,
+    /// That report races the return of the kill, which it otherwise precedes.
+    pub(crate) late_exit: AtomicBool,
     /// Sessions never confirm they stopped.
     pub(crate) refuse_kill: AtomicBool,
     /// Sessions refuse the user's Stop, as a CLI that ignores the interrupt.

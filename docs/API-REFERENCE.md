@@ -773,6 +773,10 @@ Tools: `capabilities`, `chat_list`, `chat_read`, `chat_wait`,
 failure is a tool result with `isError: true` and `structuredContent.error
 = { code, message }`; an unknown tool name is JSON-RPC `-32602`.
 
+A chat started with `chat_launch`, or continued by the chat that started it with
+`chat_send`, reports back with one message in the starting chat. See
+[started chats](specs/2026-10-06-mcp-orchestration-server.md#started-chats).
+
 Codex Stop gives the target turn up to five seconds to finish before closing its
 app-server. For Codex, orchestration `chat_interrupt` also returns an `outcome`
 of `stopped`, `forceStopped`, or `nothingToStop`. The next send on a saved

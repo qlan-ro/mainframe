@@ -185,7 +185,8 @@ impl OrchestrationService {
 
     /// The parent hears why, with what the child said last.
     async fn interrupt_goal(&self, task: DelegatedTask, why: &str) -> Result<(), ToolError> {
-        let mut outcome = interrupted_outcome(&self.port.messages(&task.child_chat_id).await);
+        let mut outcome =
+            interrupted_outcome(&self.port.messages(&task.child_chat_id).await, "task");
         outcome.error = Some(why.to_owned());
         let task = {
             let guard = self.task_lock.lock().await;

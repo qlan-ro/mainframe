@@ -1,5 +1,6 @@
 //! `chat_wait`: block until a chat is idle, waiting for permission, or ended.
 
+use mainframe_types::orchestration::DelegatedTask;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -25,8 +26,12 @@ pub(super) fn definition() -> ToolDef {
             caller's own budget is not yet used up, it returns early with stillWaiting true, \
             waitTimedOut false, and remainingMs set — call chat_wait again with timeoutMs: \
             remainingMs to keep waiting. waitTimedOut only becomes true once a call's own \
-            (possibly reduced) timeoutMs is itself used up with nothing happening. Prefer ending \
-            your turn over long waits when nothing depends on the answer.",
+            (possibly reduced) timeoutMs is itself used up with nothing happening. A chat you \
+            started or delegated to reports back on its own: end your turn, and don't call this in \
+            a loop. Wait only when you can't go on without the answer. lastAssistantText is the \
+            answer, so don't call chat_read after it. report is set for a chat that owes you one: \
+            with a final status you have the outcome and no message follows; running or waiting \
+            means it is still to come.",
         input_schema: object_schema(
             json!({
                 "chatId": id_schema("The chat to wait on."),
@@ -117,7 +122,9 @@ pub(super) async fn run(
         }
         WaitEnd::Cancelled => return Err(CallCtx::wait_cancelled()),
     };
-    Ok(result(svc, &chat, state, matches(state), remaining_ms).await)
+    // Before the wait slot is released: a report is steered in once nobody waits.
+    let report = svc.read_report(ctx, &chat.id, state).await?;
+    Ok(result(svc, &chat, state, matches(state), remaining_ms, report).await)
 }
 
 async fn result(
@@ -126,8 +133,16 @@ async fn result(
     state: ChatState,
     matched: bool,
     remaining_ms: u64,
+    report: Option<DelegatedTask>,
 ) -> Value {
-    let text = last_assistant_text(&svc.port.messages(&chat.id).await);
+    let read = report.as_ref().and_then(|report| report.summary.clone());
+    let text = match read {
+        Some(text) => text,
+        None => {
+            let messages = svc.port.messages(&chat.id).await;
+            cap_chars(&last_assistant_text(&messages), LAST_TEXT_CAP)
+        }
+    };
     let still_waiting = !matched && remaining_ms > 0;
     json!({
         "chatId": chat.id,
@@ -136,9 +151,10 @@ async fn result(
         "waitTimedOut": !matched && !still_waiting,
         "stillWaiting": still_waiting,
         "remainingMs": still_waiting.then_some(remaining_ms),
-        "lastAssistantText": (!text.is_empty()).then(|| cap_chars(&text, LAST_TEXT_CAP)),
+        "lastAssistantText": (!text.is_empty()).then_some(text),
         "pendingPermission": chat.pending_permission.as_ref()
             .map(|p| json!({ "toolName": p.tool_name, "summary": p.summary })),
+        "report": report.map(|r| json!({ "status": r.status, "error": r.error })),
     })
 }
 

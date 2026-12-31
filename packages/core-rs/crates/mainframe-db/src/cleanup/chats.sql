@@ -24,6 +24,6 @@ SELECT c.id, c.automation_run_id, c.status, c.updated_at, task.id IS NOT NULL,
     ),0
   ) AS eligible,
   c.parent_chat_id
-FROM chats c LEFT JOIN delegated_tasks task ON task.child_chat_id=c.id
+FROM chats c LEFT JOIN delegated_tasks task ON task.child_chat_id=c.id AND task.role <> 'session'
 WHERE c.deleted_at IS NULL AND (c.automation_run_id IS NOT NULL)=?2
 ORDER BY c.id

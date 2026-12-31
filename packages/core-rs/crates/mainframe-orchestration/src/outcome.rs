@@ -1,7 +1,7 @@
 //! How a delegated task ended.
 
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
-use mainframe_types::orchestration::TaskStatus;
+use mainframe_types::orchestration::{DelegatedTask, TaskRole, TaskStatus};
 
 use crate::errors::{PortError, cap_chars};
 use crate::policy::{ERROR_MESSAGE_CAP, SUMMARY_CAP};
@@ -33,6 +33,14 @@ pub(crate) fn not_started(why: &PortError) -> Outcome {
         PortError::Internal(_) => "The task prompt could not be delivered.",
     };
     Outcome::without_summary(TaskStatus::Failed, error)
+}
+
+/// What an outcome calls the work: a started chat is no task.
+pub(crate) fn noun(task: &DelegatedTask) -> &'static str {
+    match task.role {
+        TaskRole::Session => "session",
+        _ => "task",
+    }
 }
 
 /// What a finished child reports: a failed last turn leads with its error.
@@ -69,20 +77,20 @@ fn error_text(message: &ChatMessage) -> String {
     cap_chars(&lines.join("\n"), ERROR_MESSAGE_CAP)
 }
 
-pub(crate) fn failed_outcome(messages: &[ChatMessage]) -> Outcome {
+pub(crate) fn failed_outcome(messages: &[ChatMessage], noun: &str) -> Outcome {
     let mut outcome = idle_outcome(messages);
     outcome.status = TaskStatus::Failed;
     outcome.error = outcome
         .error
-        .or_else(|| Some("The task's turn failed.".into()));
+        .or_else(|| Some(format!("The {noun}'s turn failed.")));
     outcome
 }
 
-pub(crate) fn interrupted_outcome(messages: &[ChatMessage]) -> Outcome {
+pub(crate) fn interrupted_outcome(messages: &[ChatMessage], noun: &str) -> Outcome {
     let mut outcome = idle_outcome(messages);
     outcome.status = TaskStatus::Interrupted;
     outcome.error = outcome
         .error
-        .or_else(|| Some("The task was interrupted.".into()));
+        .or_else(|| Some(format!("The {noun} was interrupted.")));
     outcome
 }

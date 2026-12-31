@@ -45,6 +45,7 @@ mod orchestration;
 mod projects;
 #[path = "projects_named.rs"]
 mod projects_named;
+mod recent_chats;
 mod release_forks;
 #[path = "side_chats.rs"]
 mod side_chats;

@@ -1,5 +1,5 @@
 use crate::DbError;
-use crate::delegated_tasks::open_task_statuses;
+use crate::delegated_tasks::{is_task, open_task_statuses};
 use crate::orchestration::stored_orchestration;
 use crate::sql_types::{FromRow, JsonCol, SqlEnum};
 use mainframe_types::adapter::EffortLevel;
@@ -98,16 +98,24 @@ chat_row! {
     asked_by_chat_id: Option<String> = "(SELECT a.id FROM project_bot_consults r \
         JOIN chats a ON a.id = r.home_chat_id WHERE r.chat_id = chats.id \
         AND a.project_id = chats.project_id AND a.deleted_at IS NULL)",
-    delegation: Option<String> = "(SELECT t.id || ' ' || t.role || ' ' || t.status \
+    delegation: Option<String> = concat!(
+        "(SELECT t.id || ' ' || t.role || ' ' || t.status \
         || COALESCE(' ' || t.completed_at, '') \
-        FROM delegated_tasks t WHERE t.child_chat_id = chats.id)",
+        FROM delegated_tasks t WHERE t.child_chat_id = chats.id AND t.",
+        is_task!(),
+        ")"
+    ),
     active_child_ids: Option<String> = concat!(
         "(WITH RECURSIVE open_tasks(child) AS ( \
             SELECT t.child_chat_id FROM delegated_tasks t \
-              WHERE t.parent_chat_id = chats.id AND t.status IN ",
+              WHERE t.parent_chat_id = chats.id AND t.",
+        is_task!(),
+        " AND t.status IN ",
         open_task_statuses!(),
         " UNION SELECT t.child_chat_id FROM delegated_tasks t JOIN open_tasks o \
-            ON t.parent_chat_id = o.child WHERE t.status IN ",
+            ON t.parent_chat_id = o.child WHERE t.",
+        is_task!(),
+        " AND t.status IN ",
         open_task_statuses!(),
         ") SELECT group_concat(child, ' ') FROM open_tasks)"
     ),
@@ -116,14 +124,26 @@ chat_row! {
             SELECT r.chat_id FROM project_bot_consults r JOIN chats a ON a.id = r.chat_id \
               WHERE r.home_chat_id = chats.id AND a.deleted_at IS NULL AND a.status <> 'archived' \
             UNION SELECT t.child_chat_id FROM delegated_tasks t JOIN asked ON t.parent_chat_id = asked.child \
-              WHERE t.status IN ",
+              WHERE t.",
+        is_task!(),
+        " AND t.status IN ",
         open_task_statuses!(),
         ") SELECT group_concat(child, ' ') FROM asked)"
     ),
-    has_running_delegated_task: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
-        WHERE t.parent_chat_id = chats.id AND t.status = 'running')",
+    has_running_delegated_task: bool = concat!(
+        "EXISTS(SELECT 1 FROM delegated_tasks t \
+        WHERE t.parent_chat_id = chats.id AND t.status = 'running' AND t.",
+        is_task!(),
+        ")"
+    ),
     owed_result: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
         WHERE t.parent_chat_id = chats.id AND t.delivery = 'owed')",
+    awaits_report: bool = concat!(
+        "EXISTS(SELECT 1 FROM delegated_tasks t \
+        WHERE t.parent_chat_id = chats.id AND t.role = 'session' AND t.status IN ",
+        open_task_statuses!(),
+        ")"
+    ),
     moved_to: Option<String> = "(SELECT m.worker_id FROM session_moves m WHERE m.chat_id = chats.id)",
     arrived_chat_id: Option<String> = "(SELECT m.arrived_chat_id FROM session_moves m \
         WHERE m.chat_id = chats.id)",
@@ -131,7 +151,7 @@ chat_row! {
 
 impl ChatRow {
     fn take_orchestration(&mut self) -> ChatOrchestration {
-        stored_orchestration(
+        let stored = stored_orchestration(
             self.created_by_chat_id.take(),
             self.asked_by_chat_id.take(),
             self.delegation.take(),
@@ -139,7 +159,11 @@ impl ChatRow {
             self.asked_child_ids.take(),
             self.has_running_delegated_task,
             self.owed_result,
-        )
+        );
+        ChatOrchestration {
+            awaits_report: self.awaits_report,
+            ..stored
+        }
     }
 
     fn take_tuning(&mut self) -> SessionTuning {

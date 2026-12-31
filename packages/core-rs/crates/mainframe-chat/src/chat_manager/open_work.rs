@@ -51,6 +51,8 @@ impl ChatShared {
             Some("compacting")
         } else if delegates(chat) {
             Some("delegated work")
+        } else if chat.orchestration.awaits_report {
+            Some("a started session")
         } else if chat.orchestration.owed_result || !self.orchestration.agent_outbox(id).is_empty()
         {
             Some("undelivered results")

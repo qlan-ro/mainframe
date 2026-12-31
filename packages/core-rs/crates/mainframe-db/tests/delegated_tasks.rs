@@ -239,3 +239,56 @@ fn a_steer_attempt_survives_until_its_delivery_settles() {
             .is_empty()
     );
 }
+
+#[test]
+fn a_started_chats_reports_count_as_no_task_and_stay_owed_after_a_restart() {
+    let (db, project) = memory_db();
+    let chat = || db.chats.create(&new_chat(&project)).unwrap().id;
+    let (starter, started) = (chat(), chat());
+    let report = |id: &str| {
+        let mut report = task(id, &starter, &started, id);
+        report.role = TaskRole::Session;
+        report
+    };
+    let mut first = report("r1");
+    db.delegated_tasks.insert(&first).unwrap();
+    first.status = TaskStatus::Completed;
+    first.delivery = TaskDelivery::Delivered;
+    db.delegated_tasks.update(&first).unwrap();
+    db.delegated_tasks.insert(&report("r2")).unwrap();
+
+    let view = |id: &str| db.chats.get(id).unwrap().unwrap();
+    assert!(view(&started).orchestration.delegation.is_none());
+    assert!(view(&starter).orchestration.active_child_ids.is_empty());
+    assert!(db.delegated_tasks.get_by_child(&started).unwrap().is_none());
+    assert!(
+        db.delegated_tasks
+            .list_by_parent(&starter, 9)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(db.delegated_tasks.list_nonterminal().unwrap().is_empty());
+    let awaited = || {
+        let rows = db.delegated_tasks.list_awaited(&starter).unwrap();
+        rows.into_iter().map(|t| t.id).collect::<Vec<_>>()
+    };
+    assert_eq!(awaited(), ["r2"]);
+
+    db.delegated_tasks.interrupt_unfinished("9").unwrap();
+    let cut_off = db.delegated_tasks.get("r2").unwrap().unwrap();
+    assert_eq!(
+        (cut_off.status, cut_off.delivery),
+        (TaskStatus::Interrupted, TaskDelivery::Owed)
+    );
+    assert_eq!(awaited(), ["r2"]);
+
+    let mut second_task = task("t1", &starter, &started, "1");
+    db.delegated_tasks.insert(&second_task).unwrap();
+    second_task.id = "t2".into();
+    assert!(
+        db.delegated_tasks.insert(&second_task).is_err(),
+        "a chat still runs at most one task"
+    );
+    db.chats.delete(&started).unwrap();
+    assert!(awaited().is_empty());
+}

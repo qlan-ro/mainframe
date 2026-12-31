@@ -18,8 +18,8 @@ pub(super) fn definition() -> ToolDef {
     ToolDef {
         title: "Interrupt a Mainframe chat",
         description: "Stop a chat's active turn. Its delegated tasks are cancelled first, deepest \
-            first, and messages Mainframe was holding for it are dropped. The chat itself is \
-            kept and can be continued. An idle Codex chat returns nothingToStop. Other idle chats return no_active_turn. \
+            first, and messages Mainframe was holding for it are dropped, except the reports of \
+            chats it started. The chat itself is kept and can be continued. An idle Codex chat returns nothingToStop. Other idle chats return no_active_turn. \
             A bot's conversation can't be interrupted by agents.",
         input_schema: object_schema(
             json!({
@@ -63,6 +63,7 @@ pub(super) async fn run(
         svc.state_of(&target),
         ChatState::Working | ChatState::WaitingForPermission
     ) {
+        svc.close_report(&caller.id, &target.id).await?;
         let cancelled = svc.cascade_stop(&target.id, input.reason.as_deref()).await;
         (svc.port.interrupt(&target.id).await?, cancelled)
     } else if codex {

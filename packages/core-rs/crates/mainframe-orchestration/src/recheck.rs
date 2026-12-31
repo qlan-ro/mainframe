@@ -35,7 +35,7 @@ impl OrchestrationService {
         for entry in entries {
             let refusal = match entry.kind {
                 OutboxKind::Send => self.send_refusal(&entry.from_chat_id, target).await,
-                OutboxKind::TaskResult { .. } | OutboxKind::Notice => Ok(None),
+                _ => Ok(None),
             };
             match refusal {
                 Ok(None) => sorted.deliverable.push(entry),
