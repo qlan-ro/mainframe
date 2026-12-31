@@ -68,7 +68,7 @@ pub fn chat_identity(db: &Connection, chat_id: &str) -> Result<Option<ChatIdenti
     Ok(db
         .query_row(
             "SELECT c.id, c.project_id,
-                 CASE WHEN EXISTS (SELECT 1 FROM delegated_tasks WHERE child_chat_id = c.id)
+                 CASE WHEN EXISTS (SELECT 1 FROM delegated_tasks WHERE child_chat_id = c.id AND role <> 'session')
                  THEN NULL ELSE (
                      SELECT b.id FROM project_bots b
                      WHERE b.project_id = c.project_id AND b.removed_at IS NULL AND (
@@ -77,7 +77,7 @@ pub fn chat_identity(db: &Connection, chat_id: &str) -> Result<Option<ChatIdenti
                          OR (b.coordinator = 1 AND EXISTS (
                              SELECT 1 FROM assistant_handoffs WHERE chat_id = c.id)))
                      ORDER BY b.chat_id IS c.id DESC LIMIT 1) END,
-                 EXISTS (SELECT 1 FROM delegated_tasks WHERE child_chat_id = c.id)
+                 EXISTS (SELECT 1 FROM delegated_tasks WHERE child_chat_id = c.id AND role <> 'session')
              FROM chats c WHERE c.id = ? AND c.deleted_at IS NULL",
             [chat_id],
             |row| {

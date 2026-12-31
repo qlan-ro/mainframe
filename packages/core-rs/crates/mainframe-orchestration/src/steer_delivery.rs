@@ -29,7 +29,7 @@ pub(crate) fn task_ids(entries: &[OutboxEntry]) -> Vec<String> {
         .iter()
         .filter_map(|entry| match &entry.kind {
             OutboxKind::TaskResult { task_id } => Some(task_id.clone()),
-            OutboxKind::Send | OutboxKind::Notice => None,
+            OutboxKind::Send | OutboxKind::Waiting { .. } | OutboxKind::Notice => None,
         })
         .collect()
 }

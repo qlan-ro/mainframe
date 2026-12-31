@@ -3,6 +3,7 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::settings::{EXECUTION_MODES, ExecutionMode};
 
 use super::ToolDef;
@@ -23,9 +24,10 @@ pub(super) fn definition() -> ToolDef {
         description: "Describe the calling chat (adapter, model, permission mode, plan mode, \
             orchestration depth), the installed adapters with their models and reasoning efforts, \
             the permission modes this chat may grant on each adapter, and the orchestration \
-            limits. Call this before launching or delegating to pick a valid adapter, model and \
-            effort. An adapter's defaultEffort is what its user configured (null: each model's own \
-            defaultEffort applies; unknown: it could not be read); defaultUltracode true runs \
+            limits. A chat without a project also gets the user's projects. Call this before \
+            launching or delegating to pick a valid adapter, model and effort. An adapter's \
+            defaultEffort is what its user configured (null: each model's own defaultEffort applies; \
+            unknown: it could not be read); defaultUltracode true runs \
             models that support it at xhigh whatever effort you pass.",
         input_schema: object_schema(json!({}), &[]),
         read_only: true,
@@ -77,7 +79,13 @@ pub(super) async fn run(
     for adapter in &adapters {
         adapter_entries.push(adapter_json(svc, adapter, &caller).await?);
     }
+    // It has no project to start work in by default, and no other tool names one.
+    let projects = match caller.project_id.as_str() {
+        NO_PROJECT_ID => Some(svc.port.projects().await?),
+        _ => None,
+    };
     Ok(json!({
+        "projects": projects,
         "caller": {
             "chatId": caller.id,
             "projectId": caller.project_id,

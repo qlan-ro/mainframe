@@ -104,7 +104,11 @@ impl OrchestrationService {
         match self.advance(task_id, reason).await {
             Ok(_) => {}
             // Deleting a chat deletes its task rows, so there is nothing left to advance.
-            Err(err) if err.code == ErrorCode::TaskNotFound => self.untrack_task(task_id),
+            Err(err) if err.code == ErrorCode::TaskNotFound => {
+                for parent in self.untrack_task(task_id) {
+                    self.port.chat_changed(&parent);
+                }
+            }
             Err(err) => tracing::warn!(task_id, error = %err, "failed to advance a delegated task"),
         }
     }

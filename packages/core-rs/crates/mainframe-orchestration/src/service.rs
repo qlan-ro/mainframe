@@ -19,6 +19,7 @@ use crate::ports::{
     NoHandoffs, NoMoveRequests, OrchestrationPort, PreviewStore, TaskStore,
 };
 use crate::state::{ChatState, derive_state};
+use crate::tracking::TrackedTask;
 
 mod attach;
 mod launch;
@@ -41,14 +42,16 @@ pub struct OrchestrationService {
     /// Serializes task state transitions, so the event loop and a waiting
     /// tool call cannot both finalize (and deliver) one task.
     pub(crate) task_lock: tokio::sync::Mutex<()>,
-    /// `child chat id → task id` for every started, nonterminal task: the
+    /// The task of every child chat with a started, nonterminal one: the
     /// event loop's in-memory index of which chat events advance a task.
-    pub(crate) active_children: Mutex<HashMap<String, String>>,
+    pub(crate) active_children: Mutex<HashMap<String, TrackedTask>>,
     /// One lock per chat that tops a chain of agent-created chats, so two
     /// concurrent `delegate_task` calls in the same tree cannot both pass the
     /// idempotency and limit checks before either inserts its task. Trees
     /// topped by different chats never contend.
     pub(crate) tree_locks: KeyedMutex,
+    /// Open reports whose chat already told that it waits for the person.
+    pub(crate) told_waiting: Mutex<HashSet<String>>,
     // A restart or failed delivery must not wake a chat on every update.
     pub(crate) held: Mutex<HashSet<String>>,
     /// The chat whose held messages are being sent (`flush_lock` allows one).
@@ -94,6 +97,7 @@ impl OrchestrationService {
             task_lock: tokio::sync::Mutex::new(()),
             active_children: Mutex::new(HashMap::new()),
             tree_locks: KeyedMutex::default(),
+            told_waiting: Mutex::default(),
             held: Mutex::new(HashSet::new()),
             delivering: Mutex::new(None),
             steer_backoff: crate::steer_backoff::SteerBackoff::default(),
@@ -232,7 +236,7 @@ impl OrchestrationService {
     pub(crate) fn state_of(&self, chat: &ChatView) -> ChatState {
         // Held across the outbox read: a flush marks the chat before taking its entries.
         let delivering = self.delivering.lock_recover();
-        let pending = delivering.as_ref() == Some(&chat.id) || self.outbox.has_for(&chat.id);
+        let pending = delivering.as_ref() == Some(&chat.id) || self.has_work_held(&chat.id);
         derive_state(chat, pending)
     }
 

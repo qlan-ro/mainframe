@@ -10,6 +10,7 @@ use mainframe_types::model_choice::CliDefaults;
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::ports::{
     AdapterView, BotKind, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
+    ProjectView,
 };
 use crate::test_port_steer::FakeSteering;
 use crate::test_support::{chat_view, model};
@@ -89,6 +90,23 @@ impl FakeState {
         } else {
             title
         }
+    }
+
+    pub(crate) fn project_views(&self) -> Vec<ProjectView> {
+        let view = |id: &String| ProjectView {
+            id: id.clone(),
+            name: format!("Project {id}"),
+        };
+        self.projects.iter().map(view).collect()
+    }
+
+    pub(crate) fn chats_in(&self, project_id: &str) -> Vec<ChatView> {
+        let chats = self.chats.values().filter(|c| c.project_id == project_id);
+        chats.cloned().collect()
+    }
+
+    pub(crate) fn messages_of(&self, chat_id: &str) -> Vec<ChatMessage> {
+        self.messages.get(chat_id).cloned().unwrap_or_default()
     }
 
     pub(crate) fn awaits_setup(&self) -> Option<BoxFuture<'static, ()>> {

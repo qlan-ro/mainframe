@@ -7,6 +7,7 @@ use mainframe_types::orchestration::{DelegatedTask, TaskDelivery};
 use crate::calls::CallCtx;
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outbox::{OutboxEntry, OutboxKind, SteerAttempt};
+use crate::reports::is_report;
 use crate::service::OrchestrationService;
 use crate::tasks::now;
 
@@ -36,9 +37,13 @@ impl OrchestrationService {
     }
 
     pub(crate) fn announce_task(&self, task: &DelegatedTask) {
+        self.port.chat_changed(&task.parent_chat_id);
+        // Clients list what this event names as nested tasks.
+        if is_report(task) {
+            return;
+        }
         self.port
             .emit(DaemonEvent::DelegatedTaskUpdated { task: task.clone() });
-        self.port.chat_changed(&task.parent_chat_id);
         self.port.chat_changed(&task.child_chat_id);
     }
 
@@ -52,12 +57,17 @@ impl OrchestrationService {
         let kind = OutboxKind::TaskResult {
             task_id: task.id.clone(),
         };
+        let fallback = if is_report(task) {
+            "Session"
+        } else {
+            "Sub-agent"
+        };
         self.outbox.push_as(
             &task.parent_chat_id,
             &task.child_chat_id,
             kind,
             result_body(task),
-            task.title.as_deref().unwrap_or("Sub-agent"),
+            task.title.as_deref().unwrap_or(fallback),
             steer,
         );
     }

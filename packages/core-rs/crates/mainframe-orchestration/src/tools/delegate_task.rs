@@ -117,8 +117,14 @@ impl Validate for Input {
         check_length(self.effort.as_deref())?;
         check_opt_id("clientRequestId", self.client_request_id.as_deref())?;
         check_timeout("timeoutMs", self.timeout_ms)?;
-        if self.role == Some(TaskRole::Computer) {
-            return Err(ToolError::invalid("role computer is only for computer_run"));
+        match self.role {
+            Some(TaskRole::Computer) => {
+                return Err(ToolError::invalid("role computer is only for computer_run"));
+            }
+            Some(TaskRole::Session) => {
+                return Err(ToolError::invalid("role session is not a task's role"));
+            }
+            _ => {}
         }
         if let Some(workspace) = &self.workspace {
             workspace.validate()?;

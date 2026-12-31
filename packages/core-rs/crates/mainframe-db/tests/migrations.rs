@@ -274,6 +274,9 @@ fn upgraded_tasks_keep_their_meaning_and_every_row_gains_empty_columns() {
     assert_eq!(strings(&db, chat), [r#"["c1",null,null]"#]);
 }
 
+#[path = "migrations_reports.rs"]
+mod reports;
+
 #[path = "migrations_settings.rs"]
 mod settings;
 

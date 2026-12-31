@@ -99,6 +99,7 @@ impl OrchestrationService {
                 return Flush::default();
             }
         };
+        self.drop_closed_reports(chat_id).await;
         // A steer that settles here is not sent again below.
         let idle = !chat.as_ref().is_some_and(|chat| chat.working);
         self.settle_steers(chat_id, idle).await;
@@ -116,7 +117,7 @@ impl OrchestrationService {
                 Flush::default()
             }
             (None, _) | (_, Some(ChatState::Ended | ChatState::Archived)) if !results_only => {
-                self.drop_held_messages(chat_id).await;
+                self.drop_held_messages(chat_id, |_| true).await;
                 Flush::default()
             }
             _ => Flush::default(),
@@ -207,10 +208,14 @@ impl OrchestrationService {
         self.outbox.restore(entries);
     }
 
-    /// Drops everything held for `chat_id` and records it on the task results
-    /// among them: one left owed would be queued again by the next daemon.
-    pub(crate) async fn drop_held_messages(&self, chat_id: &str) -> usize {
-        let dropped = self.outbox.take_for(chat_id);
+    /// Drops what `matches` of the messages held for `chat_id` and records it on the task
+    /// results among them: one left owed would be queued again by the next daemon.
+    pub(crate) async fn drop_held_messages(
+        &self,
+        chat_id: &str,
+        matches: impl Fn(&OutboxEntry) -> bool,
+    ) -> usize {
+        let dropped = self.outbox.take_matching(chat_id, matches);
         self.set_delivery(&dropped, TaskDelivery::Dropped).await;
         dropped.len()
     }
@@ -219,7 +224,8 @@ impl OrchestrationService {
 /// How many of `entries` go out as one message. A notice goes alone: the
 /// transcript shows a message as one notice.
 fn batch_len(entries: &[OutboxEntry]) -> usize {
-    let notice = |entry: &OutboxEntry| entry.kind == OutboxKind::Notice;
+    let notice =
+        |entry: &OutboxEntry| matches!(entry.kind, OutboxKind::Notice | OutboxKind::Waiting { .. });
     entries
         .iter()
         .position(notice)

@@ -7,9 +7,9 @@ use mainframe_chat::chat_manager::{ChatManager, SendError};
 use mainframe_orchestration::errors::{ErrorCode, PortError, ToolError};
 use mainframe_orchestration::ports::{
     AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
-    OrchestrationPort, PendingPermissionView, SteerOutcome, SteerReceipt,
+    OrchestrationPort, PendingPermissionView, ProjectView, SteerOutcome, SteerReceipt,
 };
-use mainframe_types::chat::{Chat, ChatMessage, ChatStatus, NO_PROJECT_ID};
+use mainframe_types::chat::{Chat, ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::model_choice::CliDefaults;
 use mainframe_types::orchestration::QueuedTaskResult;
@@ -17,6 +17,8 @@ use tokio::sync::broadcast;
 
 use crate::db::Db;
 
+#[path = "chat_port_projects.rs"]
+mod projects;
 #[path = "chat_port_steer.rs"]
 mod steer;
 #[path = "chat_port_view.rs"]
@@ -74,6 +76,7 @@ impl DaemonOrchestrationPort {
         let mut view = chat_view(chat, pending, queued);
         view.awaits_key = self.chats.awaits_env_key(&view.id);
         view.background_work |= provider_busy;
+        view.cut_short = self.chats.was_cut_short(&view.id);
         view.effort = session.and_then(|session| session.effort().applied);
         view
     }
@@ -82,12 +85,17 @@ impl DaemonOrchestrationPort {
 impl OrchestrationPort for DaemonOrchestrationPort {
     fn chat<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<Option<ChatView>, PortError>> {
         Box::pin(async move {
+            // Before the chat: once this is false again, the chat shows how the close ended.
+            let closing = self.chats.is_closing(chat_id);
             let chat = self
                 .chats
                 .try_get_chat(chat_id)
                 .map_err(|error| PortError::Internal(error.to_string()))?;
             Ok(match chat {
-                Some(chat) => Some(self.view(chat).await),
+                Some(chat) => Some(ChatView {
+                    closing,
+                    ..self.view(chat).await
+                }),
                 None => None,
             })
         })
@@ -118,19 +126,11 @@ impl OrchestrationPort for DaemonOrchestrationPort {
     }
 
     fn project_exists<'a>(&'a self, project_id: &'a str) -> BoxFuture<'a, bool> {
-        Box::pin(async move {
-            if project_id == NO_PROJECT_ID {
-                return true;
-            }
-            let id = project_id.to_string();
-            match self.db.call(move |d| d.projects.get(&id)).await {
-                Ok(project) => project.is_some(),
-                Err(err) => {
-                    tracing::warn!(project_id, error = %err, "failed to read project");
-                    false
-                }
-            }
-        })
+        Box::pin(projects::exists(&self.db, project_id))
+    }
+
+    fn projects(&self) -> BoxFuture<'_, Result<Vec<ProjectView>, PortError>> {
+        Box::pin(projects::list(&self.db))
     }
 
     fn messages<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Vec<ChatMessage>> {

@@ -11,12 +11,16 @@ use crate::steer_delivery::task_ids;
 /// A provider input id no other message shares: what the provider's receipt,
 /// replay or transcript entry names.
 pub(crate) fn new_input_id(body: &str) -> String {
+    let id = random_id();
+    format!("mf-steer-v2-{id}-{}", fingerprint(&id, body))
+}
+
+pub(crate) fn random_id() -> String {
     use base64::Engine as _;
     use rand::Rng as _;
     let mut bytes = [0u8; 16];
     rand::rng().fill_bytes(&mut bytes);
-    let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
-    format!("mf-steer-v2-{id}-{}", fingerprint(&id, body))
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
 
 // An acknowledgement can remove a sibling before a text-only provider confirms the batch.

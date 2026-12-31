@@ -176,13 +176,7 @@ impl AdapterSession for StubSession {
         })
     }
     fn kill(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
-        self.kills.fetch_add(1, Ordering::SeqCst);
-        if let Some(live) = &self.live
-            && live.refuse_kill.load(Ordering::SeqCst)
-        {
-            return Box::pin(async { Err(AdapterError::Timeout("the stub never stops")) });
-        }
-        ok()
+        Box::pin(stop::kill(self))
     }
     fn get_process_info(&self) -> Option<AdapterProcess> {
         None

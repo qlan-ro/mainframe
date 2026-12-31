@@ -67,6 +67,7 @@ pub(crate) fn stored_orchestration(
         asked_child_ids: split_ids(asked_child_ids),
         has_running_delegated_task,
         owed_result,
+        awaits_report: false,
     }
 }
 

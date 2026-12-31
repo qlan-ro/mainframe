@@ -12,7 +12,7 @@ use tokio::sync::broadcast;
 use crate::errors::PortError;
 use crate::ports::{
     AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
-    OrchestrationPort, SteerOutcome, SteerReceipt,
+    OrchestrationPort, ProjectView, SteerOutcome, SteerReceipt,
 };
 pub use crate::test_port_state::FakeState;
 use crate::test_port_state::check_workspace;
@@ -97,20 +97,20 @@ impl OrchestrationPort for FakePort {
         project_id: &'a str,
         _archived: bool,
     ) -> BoxFuture<'a, Result<Vec<ChatView>, PortError>> {
-        Box::pin(async move {
-            let mut chats: Vec<_> = self.lock().chats.values().cloned().collect();
-            chats.retain(|c| c.project_id == project_id);
-            Ok(chats)
-        })
+        Box::pin(async move { Ok(self.lock().chats_in(project_id)) })
     }
 
     fn project_exists<'a>(&'a self, project_id: &'a str) -> BoxFuture<'a, bool> {
         Box::pin(async move { self.lock().projects.contains(project_id) })
     }
 
+    fn projects(&self) -> BoxFuture<'_, Result<Vec<ProjectView>, PortError>> {
+        Box::pin(async move { Ok(self.lock().project_views()) })
+    }
+
     fn messages<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Vec<ChatMessage>> {
-        let messages = self.lock().messages.get(chat_id).cloned();
-        Box::pin(std::future::ready(messages.unwrap_or_default()))
+        let messages = self.lock().messages_of(chat_id);
+        Box::pin(std::future::ready(messages))
     }
 
     fn adapters(&self) -> BoxFuture<'_, Vec<AdapterView>> {

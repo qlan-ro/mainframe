@@ -45,6 +45,12 @@ pub struct PendingPermissionView {
     pub summary: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ProjectView {
+    pub id: String,
+    pub name: String,
+}
+
 /// The adapter-neutral facts the tools need about one chat.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChatView {
@@ -66,6 +72,10 @@ pub struct ChatView {
     pub queued_only: bool,
     /// A program's key the person has not given yet, or not told the agent of.
     pub awaits_key: bool,
+    /// An archive, a delete or a project removal is under way. It can still fail.
+    pub closing: bool,
+    /// The daemon stopped the CLI mid-turn, so an idle chat did not finish.
+    pub cut_short: bool,
     pub pending_permission: Option<PendingPermissionView>,
     pub temporary: bool,
     /// Created by an automation run; such chats are not agent-addressable.
@@ -107,7 +117,8 @@ impl ChatView {
     }
 }
 
-/// Persistence for `delegated_tasks`. Every failure is internal: the tools
+/// Persistence for `delegated_tasks`. Only `awaited` and the reads by id or
+/// delivery see started chats' reports (`reports.rs`). Every failure is internal: the tools
 /// never expose storage errors to the model. A failed read is an error, never
 /// "nothing there": read as empty it would finish a task that still has open
 /// subtasks, lift the task limits, or start a retried task twice.
@@ -134,9 +145,15 @@ pub trait TaskStore: Send + Sync {
         limit: u32,
     ) -> BoxFuture<'a, Result<Vec<DelegatedTask>, PortError>>;
     fn nonterminal(&self) -> BoxFuture<'_, Result<Vec<DelegatedTask>, PortError>>;
+    /// The tasks and started chats' reports the parent still waits for, oldest
+    /// first: unfinished, or finished and not yet with it.
+    fn awaited<'a>(
+        &'a self,
+        parent_chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<DelegatedTask>, PortError>>;
     fn owed(&self) -> BoxFuture<'_, Result<Vec<DelegatedTask>, PortError>>;
     /// Boot: marks every unfinished task interrupted (its CLI died with the
-    /// previous daemon). Returns how many.
+    /// previous daemon), and a started chat's report owed. Returns how many.
     fn interrupt_unfinished(&self) -> BoxFuture<'_, Result<usize, PortError>>;
     /// Records (or with `None` clears) the provider input a steer of these
     /// tasks' results went out as, before the steer is sent. Writing a
@@ -184,6 +201,7 @@ pub trait OrchestrationPort: Send + Sync {
         include_archived: bool,
     ) -> BoxFuture<'a, Result<Vec<ChatView>, PortError>>;
     fn project_exists<'a>(&'a self, project_id: &'a str) -> BoxFuture<'a, bool>;
+    fn projects(&self) -> BoxFuture<'_, Result<Vec<ProjectView>, PortError>>;
     /// The chat's cached transcript. May load history from disk; never spawns
     /// the chat's CLI.
     fn messages<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Vec<ChatMessage>>;
