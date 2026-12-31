@@ -23,9 +23,8 @@ export function useChatStanding(chat: Chat | undefined) {
   const [standing, setStanding] = useState(NONE);
   const [resumed, resume] = useState(0);
   const connected = useServersStore((s) => s.activeId !== null && s.status[s.activeId] === 'connected');
-  const { id, projectId } = chat ?? {};
-  const inProject = chat !== undefined && !chat.noProject && !chat.temporary;
-  const ready = connected && inProject && chat.displayStatus !== 'working';
+  const { id, projectId, noProject } = chat ?? {};
+  const ready = connected && chat !== undefined && !chat.temporary && chat.displayStatus !== 'working';
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => state === 'active' && resume((n) => n + 1));
     return () => subscription.remove();
@@ -36,7 +35,7 @@ export function useChatStanding(chat: Chat | undefined) {
     readChatStanding({ id, projectId }, setStanding, controller.signal);
     return () => controller.abort();
   }, [id, projectId, ready, resumed]);
-  const offer = useChatOffer(ready ? id : undefined, resumed);
+  const offer = useChatOffer(ready && !noProject ? id : undefined, resumed);
   return {
     readOnly: standing.readOnly ?? (offer?.resting ? offer.note : undefined) ?? (chat && missingFolder(chat)),
     shared: !!standing.readers,

@@ -123,8 +123,7 @@ pub(crate) fn relative_within(base: &str, path: &str) -> Option<String> {
 
 /// Lexical path resolution of `requested` against `base` (no filesystem
 /// access): an absolute `requested` replaces `base`; otherwise they are joined;
-/// then `.`/`..` segments are collapsed. Used only as the best-effort fallback
-/// in `paths/resolve` when `realpath` fails.
+/// then `.`/`..` segments are collapsed.
 pub(crate) fn path_resolve(base: &str, requested: &str) -> String {
     let joined = if Path::new(requested).is_absolute() {
         PathBuf::from(requested)

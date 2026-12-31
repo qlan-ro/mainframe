@@ -33,6 +33,7 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
     hasPending: displayStatus === 'waiting',
     detectedPrs: chat.detectedPrs ?? [],
     worktreePath: chat.worktreePath,
+    scratchPath: chat.scratchPath,
     boundProjectPath: chat.boundProjectPath,
     worktreeMissing: chat.worktreeMissing ?? false,
     transcriptMissing: chat.transcriptMissing ?? false,

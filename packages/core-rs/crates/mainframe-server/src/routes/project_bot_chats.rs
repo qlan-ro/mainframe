@@ -1,4 +1,4 @@
-//! A bot's chats: the one direct conversation it keeps per project, and the
+//! A bot's chats: the one direct conversation it keeps, and the
 //! separate chat each consult request runs in.
 
 use std::sync::Arc;
@@ -6,13 +6,13 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::response::Response;
-use axum::routing::{get, post};
+use axum::routing::post;
 use serde::Deserialize;
 
 use mainframe_types::chat::{Chat, NO_PROJECT_ID, NewChat};
 use mainframe_types::project_bots::ProjectBot;
 
-use super::project_bots::{adapter_or_default, require_bot};
+use super::project_bots::{adapter_or_default, require_bot, scratch_folder};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
@@ -42,13 +42,24 @@ pub(super) async fn provider(
     ))
 }
 
-fn in_project(project_id: &str, (adapter_id, model): (String, Option<String>)) -> NewChat {
+/// A chat where `bot` belongs. Every chat of a bot without a project works in the bot's one folder.
+fn new_chat(
+    ctx: &AppCtx,
+    bot: &ProjectBot,
+    (adapter_id, model): (String, Option<String>),
+) -> NewChat {
+    let own_folder = works_in_own_folder(bot).then(|| scratch_folder(ctx, &bot.id));
     NewChat {
-        project_id: project_id.to_owned(),
+        project_id: bot.project_id.clone(),
         adapter_id,
         model,
+        scratch_path: own_folder,
         ..NewChat::default()
     }
+}
+
+fn works_in_own_folder(bot: &ProjectBot) -> bool {
+    bot.project_id == NO_PROJECT_ID && !bot.coordinator
 }
 
 /// `new_chat` under the provider's defaults, titled `title`.
@@ -80,34 +91,7 @@ async fn conversation(
     let body = body.0?;
     let _opening = lock_conversation(&ctx, &bot_id).await;
     let bot = require_bot(&ctx, &project_id, &bot_id).await?;
-    let chat = open_conversation(&ctx, &project_id, &bot, body.adapter_id, body.model).await?;
-    Ok(ok(chat))
-}
-
-async fn assistant_directory(State(ctx): State<Arc<AppCtx>>) -> Result<Response, ApiError> {
-    let directory = ctx
-        .core
-        .db
-        .call(|db| db.project_bots.directory(NO_PROJECT_ID))
-        .await?;
-    Ok(ok(directory))
-}
-
-async fn assistant_conversation(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-    body: RequestJson<ConversationBody>,
-) -> Result<Response, ApiError> {
-    let body = body.0?;
-    let _opening = lock_conversation(&ctx, &id).await;
-    let bot = ctx
-        .core
-        .db
-        .call(move |db| db.project_bots.get(NO_PROJECT_ID, &id))
-        .await?
-        .filter(|bot| bot.coordinator)
-        .ok_or_else(|| ApiError::NotFound("Assistant not found".into()))?;
-    let chat = open_conversation(&ctx, NO_PROJECT_ID, &bot, body.adapter_id, body.model).await?;
+    let chat = open_conversation(&ctx, &bot, body.adapter_id, body.model).await?;
     Ok(ok(chat))
 }
 
@@ -123,7 +107,6 @@ pub(super) async fn lock_conversation(
 /// [`lock_conversation`].
 pub(super) async fn open_conversation(
     ctx: &AppCtx,
-    project_id: &str,
     bot: &ProjectBot,
     adapter_id: Option<String>,
     model: Option<String>,
@@ -138,7 +121,7 @@ pub(super) async fn open_conversation(
         return current(ctx, &chat_id);
     }
     let provider = provider(ctx, bot, adapter_id, model).await?;
-    let chat = create_chat(ctx, in_project(project_id, provider), &bot.name).await?;
+    let chat = create_chat(ctx, new_chat(ctx, bot, provider), &bot.name).await?;
     let (id, chat_id) = (bot.id.clone(), chat.id.clone());
     let bound = ctx
         .core
@@ -154,11 +137,6 @@ pub(super) async fn open_conversation(
 
 pub(super) fn router() -> Router<Arc<AppCtx>> {
     Router::new()
-        .route("/api/my-work", get(assistant_directory))
-        .route(
-            "/api/my-work/{id}/conversation",
-            post(assistant_conversation),
-        )
         .route(
             "/api/projects/{project_id}/bots/{bot_id}/conversation",
             post(conversation),

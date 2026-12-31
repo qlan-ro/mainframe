@@ -114,6 +114,16 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+it('opens a file of a chat without a project from that chat’s folder, whichever session is on screen', () => {
+  const paths: string[] = [];
+  const stop = onSurfaceIntent((intent) => intent.type === 'open-file' && paths.push(intent.path));
+  list({ projectId: 'mainframe-no-project', noProject: true, scratchPath: '/data/scratch/kid' });
+  render(body());
+  fireEvent.click(screen.getByTestId('thread'));
+  stop();
+  expect(paths).toEqual(['/data/scratch/kid/src/a.ts']);
+});
+
 it('is the whole chat of a fork: its actions, its own draft and files, and a way to the column', async () => {
   const paths: string[] = [];
   const stop = onSurfaceIntent((intent) => intent.type === 'open-file' && paths.push(intent.path));

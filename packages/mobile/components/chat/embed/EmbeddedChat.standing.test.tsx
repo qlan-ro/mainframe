@@ -141,6 +141,14 @@ it('keeps a removed bot’s chat readable, with its queue and an unsent message 
   expect(page.request).toHaveBeenCalledWith('c1', { type: 'remove-queued', chatId: 'c1', messageId: 'q1' });
 });
 
+it('takes no message in the chat of a removed bot without a project', async () => {
+  api.getProjectBots.mockResolvedValue({ bots: [], removed: [{ name: 'Finch', chatId: 'c1' }] });
+  await open({ projectId: 'mainframe-no-project', noProject: true });
+  expect(screen.getByText('Finch was removed. You can still read this chat.')).toBeVisible();
+  expect(screen.queryByLabelText('Reply')).toBeNull();
+  expect(api.getChatShare).not.toHaveBeenCalled();
+});
+
 it('notices a move made elsewhere when the phone comes back, and keeps it when the worker drops off', async () => {
   await open();
   expect(screen.getByLabelText('Reply')).toBeVisible();

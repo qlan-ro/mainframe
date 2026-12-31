@@ -271,9 +271,13 @@ fn auto_mode_passes_permission_mode_auto() {
 }
 
 #[test]
-fn omits_append_system_prompt_by_default() {
+fn tells_a_session_without_tools_or_settings_only_how_to_link_files() {
     let (args, _) = build_args(&spawn_opts(None), &crate::fork::ResumeTarget::Fresh, false);
-    assert!(!args.iter().any(|a| a == "--append-system-prompt"));
+    let i = args
+        .iter()
+        .position(|a| a == "--append-system-prompt")
+        .unwrap();
+    assert_eq!(args[i + 1], FILE_LINKS_PROMPT);
 }
 
 #[test]
@@ -285,5 +289,5 @@ fn includes_append_system_prompt_when_enabled() {
         .iter()
         .position(|a| a == "--append-system-prompt")
         .unwrap();
-    assert_eq!(args[i + 1], MAINFRAME_SYSTEM_PROMPT_APPEND);
+    assert!(args[i + 1].starts_with(MAINFRAME_SYSTEM_PROMPT_APPEND));
 }

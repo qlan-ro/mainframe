@@ -24,7 +24,7 @@ The [journey audit](JOURNEYS.md#evidence-and-limits) covers revision `135069c72`
 
 **Project Home (D34, confirmed).** Each project starts with one coordinator template. Each member gets a private coordinator from it, with their own provider, model, memory and Home conversation. The coordinator is an ordinary bot with coordination instructions. The personal assistant is a private bot scoped to a person across projects.
 
-**Longer work (default).** The coordinator and the personal assistant answer short questions, plan and track. Anything that takes more than a few minutes becomes a separate session, which they start with a full brief and name to the member. The session reports back to the conversation that started it, and the assistant checks the result before passing it on. These are the default instructions. A member who edited them keeps their own text.
+**Longer work (default).** The coordinator and the personal assistant answer short questions, plan and track. Anything that takes more than a few minutes becomes a separate session, which they start with a full brief and name to the member. The session reports back to the conversation that started it, and the assistant checks the result before passing it on. The assistant shows the result in the form that fits: before and after pictures for a visible change, one ranked table for a review, a chart for numbers over time, and plain text for a short answer. These are the default instructions. A member who edited them keeps their own text.
 
 **Coordinator changes (D14, under review in R14).** Editing or replacing the coordinator template starts a fresh Home conversation for every member. Only the old conversation is archived. The project overview stays in place. A branch is a separate session started from a reply. It stays in the sidebar. See [J05 and J08](JOURNEYS.md#local-projects-sessions-and-bots).
 
@@ -38,7 +38,7 @@ The [journey audit](JOURNEYS.md#evidence-and-limits) covers revision `135069c72`
 
 ### Specialists
 
-**Private specialists (confirmed).** A personal specialist works across its owner's projects. A private project specialist belongs to one member in one project. Sharing a reviewed template derived from either leaves the original bot private. Only project owners edit shared settings.
+**Private specialists (confirmed).** A specialist without a project exists once and answers from any of its owner's chats, in its own folder. A private project specialist belongs to one member in one project. Sharing a reviewed template derived from either leaves the original bot private. Only project owners edit shared settings.
 
 **Shared specialists (D35, confirmed).** A shared bot uses its project worker's provider account. Show who started each session. Other authorized members can read the whole session and follow it live. They select the bot to ask a question in their own ongoing conversation. They can still follow a teammate's session under **Sessions**. They cannot steer, approve or stop someone else's run by default. A sleeping worker makes its bot and history unavailable. Opening a client never starts a substitute bot.
 
@@ -56,7 +56,7 @@ In every mode, members can open a direct conversation with any specialist availa
 
 **Mentioning a coordinator from Home (confirmed).** In Home, a member mentions a project's coordinator by project and name. The message and everything attached to it go to that coordinator's own conversation, as if typed there. Home keeps a line that opens it and shows when the answer is there. Nothing asks the member how to send it. The rest of the personal conversation stays private.
 
-**Schedules (default).** Bots run no schedules or watches at first. A later watch needs an owner, an expiry and a limit.
+**Schedules.** A coordinator, for its own project, and a personal assistant, for any project, can propose an automation: one question that an agent answers on a schedule. They can also propose to change one, turn it on or off, or delete it. Each proposal is a card in the conversation, and nothing happens until the member confirms it there (confirmed). Every result comes back to that conversation, and the assistant presents it. When nothing is new, it says so in one short sentence (confirmed). A run can't propose anything itself. Other bots have no schedules. A watch that reacts to events needs an owner, an expiry and a limit first.
 
 ## Bots working with bots
 
@@ -102,7 +102,7 @@ This is the working design. It follows the rules above and reuses Mainframe's ex
 
 The existing proposal contains preset examples. Test these routes in the full prototype.
 
-1. Under each project in the sidebar, put **Bots** above **Sessions** (D41). List the member's available bots for that project. Include eligible personal bots. Show the worker, visibility and availability when the member opens a bot. Members find shared templates in **Project settings → Bots → Project templates**. Open a template and choose **Create bot** to choose a personal worker for the new bot.
+1. Under each project in the sidebar, put **Bots** above **Sessions** (D41). List the member's available bots for that project. Bots without a project have their own **No project** group. Show the worker, visibility and availability when the member opens a bot. Members find shared templates in **Project settings → Bots → Project templates**. Open a template and choose **Create bot** to choose a personal worker for the new bot.
 2. In New bot, start from a template or enter instructions. Choose Private or Shared with project and an eligible home worker. Preselect the default personal worker for a private bot. If the project has no worker, offer Add project worker. Saving a template alone needs no worker.
 3. Choose a project or **No project** from **New session**, then use **Run on** for ordinary sessions. Select **Projects → Northwind → Bots → Finch** to talk to Finch. Open a specific past transcript under **Northwind → Sessions**. A specialist opens your existing conversation or an empty composer on first use. Omit the **New chat** button. Selecting the coordinator opens Home. Show its fixed worker and audience. A disconnected bot stays unavailable. Preserve the unsent message.
 4. In Home, address a private specialist as in [J03](JOURNEYS.md#j03--mention-a-specialist-in-the-coordinator-conversation). Show outgoing context, Open and Stop. Check the separate approval for a coordinator suggestion in J09. Test the separate shared request in [J45](JOURNEYS.md#templates-and-shared-bots).

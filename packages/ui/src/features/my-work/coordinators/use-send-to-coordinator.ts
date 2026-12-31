@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { ConsultRefused, type BotMentionProviderProps } from '@/features/chat/composer/bot-mentions';
 import { failureMessage } from '@/features/chat/composer/use-submit-bot-mention';
 import { sendFromElsewhere, type MessageFromElsewhere } from '@/features/chat/controller/send-from-elsewhere';
@@ -67,7 +67,7 @@ export function useSendToCoordinator(
 ): Pick<BotMentionProviderProps, 'onConsult' | 'onEmptied'> {
   const port = useDaemonPort();
   const worker = getActiveDaemon();
-  const home = { workerId: worker.id, projectId: MY_WORK, chatId: conversation };
+  const home = { workerId: worker.id, projectId: NO_PROJECT, chatId: conversation };
   const conversationOf = useCoordinatorConversation();
   const threads = useThreadItems();
   const failed = useToastOnceGone();

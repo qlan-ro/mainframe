@@ -15,7 +15,9 @@ use mainframe_types::project_bots::{
 
 use super::project_bot_chats::{lock_conversation, open_conversation, provider};
 use super::project_bot_skills::{normalize, require_available};
-use super::project_bots::{check_name, check_text, name_taken, require_adapter, require_bot};
+use super::project_bots::{
+    check_name, check_text, name_taken, require_adapter, require_bot, require_place,
+};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
@@ -63,7 +65,7 @@ async fn edit(
     body: RequestJson<BotEditUpdate>,
 ) -> Result<Response, ApiError> {
     let mut update = body.0?;
-    let project = ctx.require_project(&project_id).await?;
+    let project = require_place(&ctx, &project_id).await?;
     let bot = require_bot(&ctx, &project.id, &bot_id).await?;
     if !bot.coordinator {
         update.next.name = check_name(&update.next.name)?;
@@ -84,22 +86,22 @@ async fn edit(
         .call(move |db| db.project_bots.save_bot_edit(&id, &bot_id, &update))
         .await?;
     if name != bot.name && matches!(outcome, BotSettingsSave::Saved(_)) {
-        rename_conversations(&ctx, bot, &name).await?;
+        rename_conversation(&ctx, bot, &name).await?;
     }
     saved(outcome)
 }
 
 /// A conversation follows its bot's name until the person names it.
-async fn rename_conversations(ctx: &AppCtx, bot: ProjectBot, name: &str) -> Result<(), ApiError> {
-    let chats = ctx
+async fn rename_conversation(ctx: &AppCtx, bot: ProjectBot, name: &str) -> Result<(), ApiError> {
+    let chat = ctx
         .core
         .db
-        .call(move |db| db.project_bots.conversations_named(&bot.id, &bot.name))
+        .call(move |db| db.project_bots.conversation_named(&bot.id, &bot.name))
         .await?;
-    for chat_id in chats {
-        if let Err(error) = ctx.chat.chat_manager.rename_chat(&chat_id, name) {
-            tracing::warn!(chat_id, %error, "renaming a bot chat failed");
-        }
+    if let Some(chat_id) = chat
+        && let Err(error) = ctx.chat.chat_manager.rename_chat(&chat_id, name)
+    {
+        tracing::warn!(chat_id, %error, "renaming a bot chat failed");
     }
     Ok(())
 }
@@ -108,7 +110,7 @@ async fn remove(
     State(ctx): State<Arc<AppCtx>>,
     Path((project_id, bot_id)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
-    let id = ctx.require_project(&project_id).await?.id;
+    let id = require_place(&ctx, &project_id).await?.id;
     let _opening = lock_conversation(&ctx, &bot_id).await;
     let (removal, settled) = ctx
         .core
@@ -206,7 +208,7 @@ async fn replace_coordinator(
             .map_err(|error| ApiError::from_domain(&error))?;
     }
     if coordinator.chat_id.is_none() {
-        let chat = open_conversation(&ctx, &id, &coordinator, None, None).await?;
+        let chat = open_conversation(&ctx, &coordinator, None, None).await?;
         coordinator.chat_id = Some(chat.id);
     }
     Ok(ok(coordinator))

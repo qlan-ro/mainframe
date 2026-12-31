@@ -42,6 +42,8 @@ On desktop, show the restored chat with the normal transcript renderer from its 
 
 On desktop, link absolute paths, local file URLs and paths under a known daemon home. Link relative paths only in inline code when they have a slash and a filename extension. Shorten paths inside the project to their relative names. A path is set in mono, in the one link style. Hover shows its full path with Copy, as a web link shows its address. A click opens it at the given line and column, and dragging selects text. Make mentions in sent messages clickable. In tool output link only file names with a line number, never an address and its port. On the phone only HTML pages and images are links. A tap opens the file over the whole transcript, with its name and Close on top.
 
+In a chat without a project, resolve paths against the chat's own folder. Tool rows and links show names relative to it, and previews, Copy path and the opened tab use the full path.
+
 With "Show files in the chat" on (a preview setting, off by default, kept per device), the last three HTML pages and images a finished reply mentions show under it. Each has its name and Open in a header. Pages get a 420 px frame, images their own size up to 400 px. A file that can't be read shows nothing.
 
 A page an agent shows in the chat has a … button at its top right, there while the pointer or the keyboard is on it. On a Mac, Copy file puts it on the clipboard as one HTML file under the page's title, to paste into a mail or a chat. Save to Downloads writes the same file there. An existing file is never replaced: the next one gets a number.
@@ -200,6 +202,8 @@ On desktop a chat with a bot shows questions and answers only (`messages/bot/`).
 - A session the bot starts is a card with its name and state. Files, artifacts, saved drafts, errors and a stopped turn stay in sight.
 - A permission, question or plan is a card at the end of the chat, shown whole. An answered permission leaves one line until the window closes. While the card is out of view, the jump button says “Waiting for you” and leads to it. Its Allow answers stay locked until the chat has shown the end of everything they allow.
 - Find and Activity jumps change the chat to its steps when what they look for only shows there.
+- What the person asks a bot stands in the asking session, under the message it was sent after, also in a session without a project. In Home, a message to a coordinator leaves one line in that place instead.
+- The chat a bot answers in names the session that asked and leads back to it, whichever project that session is in.
 
 The phone keeps the full transcript until its own version is built. In a session that asks a bot, show who answered, with a link to the request. Offer Fork on a coordinator reply. Ask for the session name first and keep a link on the original reply. Mark captured artifacts as private drafts and open them on their own worker.
 

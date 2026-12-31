@@ -8,7 +8,7 @@ import { confirmWorkerBinding } from '@/features/sessions/run-on/worker-bindings
 import { answerWorkerProject, useProjectQuestion } from '../choose-project';
 import { createOnWorker, openHome, openRemoteBot, type HomeArgs } from '../open-placed';
 import { coordinatorSlot, readPlacement, recordOpened, setDefaultWorker, usePlacement } from '../placement-store';
-import { linkedPersonalBots } from '../personal-bots';
+import { readProjectless, useProjectless } from '../projectless-bots';
 import { WorkerUnavailable } from '../worker-client';
 
 vi.mock('@/lib/host', () => ({
@@ -42,19 +42,17 @@ function reply(data: unknown, status = 200) {
 }
 
 function route(method: string, path: string, body?: string): Response {
-  if (path === '/api/projects/other/bots')
+  if (path === '/api/projects/mainframe-no-project/bots')
     return reply({
       bots: [
         {
           ...coordinator,
           coordinator: false,
-          personal: true,
           name: 'Finch',
           id: 'other-finch',
           instructions: 'private',
         },
-        { ...coordinator, coordinator: false, name: 'Project only', id: 'other-reviewer' },
-        { ...coordinator, coordinator: false, name: 'Shared', id: 'other-shared', shared: true, personal: true },
+        { ...coordinator, id: 'assistant', name: 'Personal assistant' },
       ],
     });
   if (path === '/api/projects') return reply(worker.projects);
@@ -62,6 +60,9 @@ function route(method: string, path: string, body?: string): Response {
   if (path === '/api/projects/sp/bots' && method === 'POST')
     return reply({ ...coordinator, id: 'finch', coordinator: false, name: JSON.parse(body ?? '{}').name });
   if (path === '/api/projects/sp/bots/coordinator/conversation') return reply({ id: 'c-studio' });
+  if (path === '/api/projects/mainframe-no-project/bots/other-finch/conversation') return reply({ id: 'c-finch' });
+  if (path === '/api/chats/c-finch')
+    return reply({ id: 'c-finch', projectId: 'mainframe-no-project', noProject: true });
   if (path === '/api/chats/c-studio')
     return reply({
       id: 'c-studio',
@@ -174,20 +175,16 @@ it('creates a specialist on another worker and keeps only its reference on this 
   expect(getActiveDaemon().id).toBe('local');
 });
 
-it('uses the project-specific identity of a personal specialist only through a confirmed link', async () => {
-  const origin = { workerId: 'local', projectId: 'second' };
-  expect(await linkedPersonalBots(origin, 'studio')).toEqual([]);
-  confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'second', workerId: 'studio' }, 'other');
-  expect(await linkedPersonalBots(origin, 'studio')).toEqual([
-    { workerId: 'studio', projectId: 'other', botId: 'other-finch', name: 'Finch', personal: true },
-  ]);
-  const workspace = { workerId: 'workspace:private', projectId: 'second' };
-  confirmWorkerBinding({ originWorkerId: workspace.workerId, originProjectId: 'second', workerId: 'studio' }, 'other');
-  expect(await linkedPersonalBots(workspace, 'studio')).toEqual([]);
+it('opens a bot without a project on another worker without a project link', async () => {
+  await readProjectless('studio');
+  const finch = { workerId: 'studio', projectId: 'mainframe-no-project', botId: 'other-finch', name: 'Finch' };
+  expect(useProjectless.getState().studio).toEqual([finch]);
+  const opened = openRemoteBot(finch, { workerId: 'local', projectId: 'second' }, home().switchToWorker);
+  await expect(opened).resolves.toMatchObject({ projectId: 'mainframe-no-project', chatId: 'c-finch' });
 });
 
 it('does not open a stale row after the worker project changed', async () => {
-  const prior = { workerId: 'studio', projectId: 'sp', botId: 'coordinator', name: 'Coordinator', personal: true };
+  const prior = { workerId: 'studio', projectId: 'sp', botId: 'coordinator', name: 'Coordinator' };
   confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p', workerId: 'studio' }, 'other');
   await expect(openRemoteBot(prior, { workerId: 'local', projectId: 'p' }, home().switchToWorker)).rejects.toThrow(
     'link changed',

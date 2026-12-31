@@ -7,10 +7,12 @@ import {
   argText,
   createsFile,
   runsInBackground,
+  shownResult,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { record } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/values';
+import { ShownResult } from '../../results/ShownResult';
 import { CodeBody } from './CodeBody';
 import { DiffBody } from './DiffBody';
 import { ResultBlock, ResultText } from './ResultText';
@@ -211,6 +213,7 @@ function MainBody({ part, status }: ToolBodyProps) {
   const { text, truncated } = resolveResultText(part.result);
   const kind = toolKind(part.toolName);
   if (kind === 'shell') return <ShellBody part={part} status={status} />;
+  if (kind === 'shown-result' && shownResult(part)) return <ShownResult part={part} />;
   if (kind === 'mcp' || kind === 'unknown') return <CallBody part={part} status={status} />;
   if (kind === 'edit' || kind === 'write') return <EditBody part={part} status={status} />;
   if (status === 'failed' && text) return <ResultBlock part={part} failed testId="chat-tool-error" />;

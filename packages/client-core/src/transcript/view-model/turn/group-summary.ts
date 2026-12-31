@@ -50,6 +50,7 @@ function classify(part: ToolPart): { key: Category | `mcp:${string}`; target?: s
     case 'artifact':
     case 'html-preview':
     case 'artifact-draft':
+    case 'shown-result':
       return undefined;
     case 'edit':
     case 'write':

@@ -5,6 +5,9 @@ use super::*;
 use crate::routes::expo_test_support::Expo;
 use mainframe_types::adapter::SessionResult;
 
+#[path = "assistant_automations_tests.rs"]
+mod automations;
+
 /// The bots of a daemon with one paired phone.
 async fn with_phone() -> (Bots, Expo) {
     let expo = Expo::start().await;
@@ -206,12 +209,7 @@ async fn requests_turned_off_in_the_notification_settings_stay_silent() {
 async fn a_notice_calls_a_bots_chat_by_its_project_and_name() {
     let (bots, mut expo) = with_phone().await;
     bots.client.ctx.services.push.set_previews("phone", true);
-    let assistant = bots.client.data("GET /api/my-work", "").await["bots"][0]["id"].take();
-    let route = format!(
-        "POST /api/my-work/{}/conversation",
-        assistant.as_str().unwrap()
-    );
-    let assistant = bots.client.data(&route, json!({})).await["id"].take();
+    let assistant = bots.assistant_home().await;
     let session = bots.session().await;
     let manager = &bots.client.ctx.chat.chat_manager;
     manager.rename_chat(&session, "Fix the parser").unwrap();
@@ -219,7 +217,7 @@ async fn a_notice_calls_a_bots_chat_by_its_project_and_name() {
     for (chat, called) in [
         (bots.home().await, "mf-route-project-waiting / Coordinator"),
         (bots.open(&finch).await, "mf-route-project-waiting / Finch"),
-        (assistant.as_str().unwrap().into(), "Personal assistant"),
+        (assistant, "Personal assistant"),
         (session, "Fix the parser"),
     ] {
         manager.send_message(&chat, "Go", None, None).await.unwrap();

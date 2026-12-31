@@ -20,7 +20,7 @@ pub(crate) struct PromptSnapshot {
 }
 
 impl PromptSnapshot {
-    pub(crate) fn prepare(&self, resume: Option<&ResumeTarget>, addition: Option<&str>) -> bool {
+    pub(crate) fn prepare(&self, resume: Option<&ResumeTarget>, addition: &str) -> bool {
         let mut hash = DefaultHasher::new();
         addition.hash(&mut hash);
         let fingerprint = hash.finish();

@@ -107,7 +107,7 @@ Reuse the inline mention picker for bots. Show a people icon and Shared on a sha
 
 In Home, the @ list starts with the coordinator of each project, once each, as its project and its name, such as “northwind Coordinator”. Either name finds it, and its chat is not listed again as a session. A message to a coordinator may be only files or quotes. Everything in the message box goes along. While it is on its way the box keeps it and says “Sending your message…”.
 
-A private bot on this worker works in the session’s folder. One line above the buttons names the folder and its changed files, and says that the bot asks before it changes anything. What the message box holds goes along: quotes, notes, files and references. There is no control to attach something to a bot. A shared bot or one on another worker gets only the question, so the box refuses to send anything else to it.
+A project’s private bot on this worker works in the session’s folder. One line above the buttons names the folder and its changed files, and says that the bot asks before it changes anything. A bot without a project works in its own folder, and the line says so. What the message box holds goes along: quotes, notes, files and references. There is no control to attach something to a bot. A shared bot or one on another worker gets only the question, so the box refuses to send anything else to it.
 
 A bot’s permission request stands above the message box of the session that asked, with the bot’s name, like a delegated task’s. The exchange says “Waits for your answer below”. It counts once, for the session.
 

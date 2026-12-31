@@ -2,7 +2,7 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { BotDirectory } from '@qlan-ro/mainframe-types';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { resetBotDirectories } from '../../../projects/bot-directory';
 import { useDirectory } from '../../../projects/bot-listings';
 
@@ -27,7 +27,7 @@ it.each([
   chat.now = now;
   useDirectory.setState({
     entries: new Map([
-      [MY_WORK, listing({ id: 'b0', name: 'Personal assistant', coordinator: true, chatId: 'home' })],
+      [NO_PROJECT, listing({ id: 'b0', name: 'Personal assistant', coordinator: true, chatId: 'home' })],
       [
         'p1',
         listing(

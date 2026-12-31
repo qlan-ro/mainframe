@@ -1,7 +1,8 @@
 use crate::{AdapterError, Provider, Result, connection::Wire};
 use mainframe_types::{
     adapter::{
-        AdapterModel, EffortLevel, SessionOptions, SessionSpawnOptions, clamp_effort_to_supported,
+        AdapterModel, EffortLevel, FILE_LINKS_PROMPT, SessionOptions, SessionSpawnOptions,
+        clamp_effort_to_supported,
     },
     model_choice::{SessionEffort, inherits_model},
     settings::ExecutionMode,
@@ -60,6 +61,9 @@ impl Wire {
         history: bool,
     ) -> Result<Config> {
         let (caps, mut params) = self.initialize(target, spawn).await?;
+        if !history && caps["_meta"]["antigravity"]["systemPrompt"]["append"] == true {
+            params["_meta"] = json!({"antigravity":{"systemPrompt":{"append":FILE_LINKS_PROMPT}}});
+        }
         let method = if let Some(id) = &target.chat_id {
             params["sessionId"] = json!(id);
             if !history && caps["sessionCapabilities"]["resume"].is_object() {

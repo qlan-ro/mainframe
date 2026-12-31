@@ -41,7 +41,7 @@ export function useLocalConsult({ projectId, bots, conversation }: Source) {
     const bot = bots.find((b) => b.id === botId);
     if (!bot || bot.shared || worker !== getActiveDaemon() || (draft && draft.projectId !== projectId))
       throw new Error('Choose an available private bot and draft.');
-    const fresh = await projectBots.list(port, projectId);
+    const fresh = await projectBots.list(port, bot.projectId);
     const target = fresh.bots.find((b) => b.id === botId);
     if (worker !== getActiveDaemon() || !target || target.coordinator || target.shared || target.name !== bot.name)
       throw new Error('Choose the bot again.');

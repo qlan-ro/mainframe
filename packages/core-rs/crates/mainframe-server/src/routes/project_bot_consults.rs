@@ -15,11 +15,12 @@ use mainframe_types::turn_context::TurnContext;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{create_chat, current, in_project, provider, require_bot};
+use super::{create_chat, current, new_chat, provider, works_in_own_folder};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::attachments::{UploadAttachmentItem, check_files, save_files};
 use crate::routes::body::RequestJson;
+use crate::routes::project_bots::require_askable;
 
 const MAX_REQUEST_ID: usize = 200;
 
@@ -174,13 +175,21 @@ async fn draft_once(
     Ok(text.clone().unwrap_or_default())
 }
 
-/// A chat that works where `asker` works and asks before it changes anything there.
+/// A chat that works where `asker` works, or in the folder of a bot without a
+/// project, and asks before it changes anything there.
 fn beside(
     ctx: &AppCtx,
-    project: &str,
+    bot: &ProjectBot,
     provider: (String, Option<String>),
     asker: &str,
 ) -> Result<NewChat, ApiError> {
+    let chat = NewChat {
+        permission_mode: Some(ExecutionMode::Default.as_str().into()),
+        ..new_chat(ctx, bot, provider)
+    };
+    if works_in_own_folder(bot) {
+        return Ok(chat);
+    }
     let asker = current(ctx, asker)?;
     if asker.missing_directory_path.is_some() {
         return Err(ApiError::Conflict(
@@ -188,12 +197,11 @@ fn beside(
         ));
     }
     Ok(NewChat {
-        permission_mode: Some(ExecutionMode::Default.as_str().into()),
         bound_project_path: asker.bound_project_path,
         input_folders: asker.input_folders.unwrap_or_default(),
         worktree_path: asker.worktree_path,
         branch_name: asker.branch_name,
-        ..in_project(project, provider)
+        ..chat
     })
 }
 
@@ -209,15 +217,10 @@ async fn accept(ctx: &AppCtx, chat: &str) -> Result<(), ApiError> {
 }
 
 /// Makes the consult's own chat and binds it to the request.
-async fn open_chat(
-    ctx: &AppCtx,
-    project: &str,
-    bot: ProjectBot,
-    body: &ConsultBody,
-) -> Result<String, ApiError> {
+async fn open_chat(ctx: &AppCtx, bot: ProjectBot, body: &ConsultBody) -> Result<String, ApiError> {
     let provider = provider(ctx, &bot, None, None).await?;
     let title = format!("{} consult", bot.name);
-    let place = beside(ctx, project, provider, &body.home_chat_id)?;
+    let place = beside(ctx, &bot, provider, &body.home_chat_id)?;
     let chat_id = create_chat(ctx, place, &title).await?.id;
     let (bot, request, chat) = (bot.id, body.request_id.clone(), chat_id.clone());
     ctx.core
@@ -240,7 +243,7 @@ async fn start_consult(
 ) -> Result<String, ApiError> {
     let key = format!("consult:{bot_id}:{}", body.request_id);
     let _consulting = ctx.chat.bot_locks.acquire(&key).await;
-    let bot = require_bot(ctx, project, bot_id).await?;
+    let bot = require_askable(ctx, project, bot_id).await?;
     check_consult(body, &bot)?;
     let files = check_files(body.attachments.clone().unwrap_or_default())?;
     require_origin(ctx, project, &body.home_chat_id).await?;
@@ -261,7 +264,7 @@ async fn start_consult(
         ConsultReservation::Reserved { chat_id: Some(id) } => id,
         ConsultReservation::Reserved { chat_id: None } => {
             draft_once(&mut text, ctx, project, body).await?;
-            open_chat(ctx, project, bot, body).await?
+            open_chat(ctx, bot, body).await?
         }
     };
     require_origin(ctx, project, &body.home_chat_id).await?;

@@ -1,14 +1,16 @@
 import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { useProjectsStore } from '@/store/projects';
 import { SharedBotRows, useSharedBots } from '../shared-bots';
-import { useBotDirectory, useOpenBot } from './bot-directory';
+import { useBotDirectory, useOpenBot, useProjectlessBots } from './bot-directory';
 import { NewBotOnOpen } from './NewBotOnOpen';
-import { useRemoteBots } from './placement/mac-bots';
+import { useProjectBotsElsewhere } from './placement/mac-bots';
+import { useProjectlessElsewhere } from './placement/projectless-bots';
 import type { RemoteBot } from './placement/placement-store';
 import { RemoteBotRows } from './placement/RemoteBotRows';
 import { useActiveWorkerId } from './placement/worker-client';
@@ -24,7 +26,7 @@ function Heading({ children }: { children: string }) {
   );
 }
 
-function YourBots({ id, remote, close }: { id: string; remote: number; close: () => void }) {
+function OwnBots({ id, label, remote, close }: { id: string; label: string; remote: RemoteBot[]; close: () => void }) {
   const { data, error, reload } = useBotDirectory(id);
   const active = useAuiState((s) => s.threadListItem?.remoteId);
   const open = useOpenBot();
@@ -51,8 +53,8 @@ function YourBots({ id, remote, close }: { id: string; remote: number; close: ()
           <StateRow state="loading" message="Loading bots…" onRetry={reload} testId={`bots-loading-retry-${id}`} />
         </div>
       )}
-      {own.length + remote > 0 && (
-        <SidebarMenu aria-label="Your bots" className="gap-0 px-2">
+      {own.length + remote.length > 0 && (
+        <SidebarMenu aria-label={label} className="gap-0 px-2">
           {own.map((bot) => (
             <SidebarMenuItem key={bot.id}>
               <SidebarMenuButton
@@ -63,11 +65,10 @@ function YourBots({ id, remote, close }: { id: string; remote: number; close: ()
                 onClick={() => pick(bot)}
               >
                 <FadeLabel className="flex-1">{bot.name}</FadeLabel>
-                {bot.personal && <span className="shrink-0 text-meta text-muted-foreground">In all projects</span>}
               </SidebarMenuButton>
             </SidebarMenuItem>
           ))}
-          <RemoteBotRows projectId={id} open={pick} />
+          <RemoteBotRows projectId={id} bots={remote} open={pick} />
         </SidebarMenu>
       )}
     </>
@@ -125,7 +126,10 @@ function ActionRows({ id, create, close }: { id: string; create: () => void; clo
 
 export function BotList({ id, close }: { id: string; close: () => void }) {
   const known = useProjectsStore((s) => s.projects.some((p) => p.id === id));
-  const remote = useRemoteBots({ workerId: useActiveWorkerId(), projectId: id }).length;
+  const workerId = useActiveWorkerId();
+  const remote = useProjectBotsElsewhere({ workerId, projectId: id });
+  const projectless = useProjectlessElsewhere(workerId);
+  const hasProjectless = useProjectlessBots().length + projectless.length > 0;
   const shared = useSharedBots(id).length;
   const [creating, setCreating] = useState(false);
   if (!known) return null;
@@ -134,7 +138,13 @@ export function BotList({ id, close }: { id: string; close: () => void }) {
       {creating && <NewBotOnOpen id={id} close={() => setCreating(false)} />}
       <Heading>Your bots</Heading>
       <CoordinatorRow id={id} close={close} />
-      <YourBots id={id} remote={remote} close={close} />
+      <OwnBots id={id} label="Your bots" remote={remote} close={close} />
+      {hasProjectless && (
+        <>
+          <Heading>No project</Heading>
+          <OwnBots id={NO_PROJECT} label="No project" remote={projectless} close={close} />
+        </>
+      )}
       {shared > 0 && (
         <>
           <Heading>Shared bots</Heading>

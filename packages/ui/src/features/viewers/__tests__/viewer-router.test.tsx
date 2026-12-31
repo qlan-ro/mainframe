@@ -10,10 +10,11 @@ import { useActiveBasesStore } from '@/store/active-bases-store';
 import { shownToast } from '@/__tests__/shown-toast';
 
 const getFileForView = vi.fn();
-let projectId: string | null = null;
 vi.mock('@/lib/api/files', () => ({ getFileForView: (...args: unknown[]) => getFileForView(...args) }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 1 }));
-vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({ projectId, chatId: 'c1' }) }));
+vi.mock('@/features/sessions/use-active-identity', () => ({
+  useActiveIdentity: () => ({ projectId: 'p1', chatId: 'c1' }),
+}));
 vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftConfig: () => undefined }));
 vi.mock('@assistant-ui/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@assistant-ui/react')>()),
@@ -29,7 +30,6 @@ const open = (path: string, renderCode?: (path: string) => string) =>
   render(<ViewerRouter path={path} renderCode={renderCode} />, { wrapper: TooltipProvider });
 
 beforeEach(() => {
-  projectId = 'p1';
   getFileForView.mockReset();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:file');
@@ -101,7 +101,7 @@ it.each([
   },
 );
 
-it('says why a file cannot be shown, without reading anything when no project is active', async () => {
+it('says why a file cannot be shown', async () => {
   getFileForView.mockResolvedValueOnce({ content: null }).mockRejectedValueOnce(new Error('daemon says no'));
   render(<Toaster />);
   expect(await within(open('gone.png').container).findByText(/File not found or unreadable/)).toBeVisible();
@@ -109,8 +109,4 @@ it('says why a file cannot be shown, without reading anything when no project is
   expect(screen.getByTestId('toast-description')).toHaveTextContent('File not found or unreadable');
   expect(await within(open('denied.png').container).findByText(/daemon says no/)).toBeVisible();
   await shownToast(/denied\.png/);
-  getFileForView.mockClear();
-  projectId = null;
-  expect(await within(open('/abs/photo.png').container).findByText(/No project context for this file/)).toBeVisible();
-  expect(getFileForView).not.toHaveBeenCalled();
 });

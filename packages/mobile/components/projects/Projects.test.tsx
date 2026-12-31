@@ -60,6 +60,25 @@ it('joins one project across workers: coordinator, bots, then sessions by recenc
   expect(screen.queryByText('Rename')).toBeNull();
 });
 
+it('lists a bot without a project once per worker, beside the assistant, and opens its chat', async () => {
+  world.offline = 'south';
+  world.projectless = [{ id: 'finch', name: 'Finch', coordinator: false, shared: false, chatId: 'finch-chat' }];
+  world.sessions = [
+    session('finch-chat', 'Finch', 0, { projectId: 'mainframe-no-project', noProject: true, displayStatus: 'waiting' }),
+  ];
+  const view = render(<ProjectsScreen />);
+  expect(await screen.findByTestId('waiting-north-finch-chat')).toHaveTextContent('FinchBot');
+  expect(rowsIn('project-summary-personal').map((label) => label?.split(',')[1]?.trim())).toEqual([
+    'Personal assistant',
+    'Finch',
+  ]);
+  expect(screen.queryByText('Other sessions')).toBeNull();
+  fireEvent.click(screen.getByTestId('conversation-north-finch-chat'));
+  view.rerender(<ConversationScreen />);
+  await status('north', 'connected');
+  expect(await screen.findByText('Transcript finch-chat')).toBeVisible();
+});
+
 it('keeps a rename through a connection drop and saves it to the opened session', async () => {
   const view = render(<ProjectsScreen />);
   fireEvent.click(await screen.findByText('Garden south'));
