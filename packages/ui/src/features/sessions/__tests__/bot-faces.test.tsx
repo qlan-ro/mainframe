@@ -218,6 +218,18 @@ it.each([
   expect(screen.getByRole('radio', { name: place })).toBeChecked();
 });
 
+it('keeps a new bot’s form open when a first bot turns up on another worker', async () => {
+  local.botsIn = { web: [lead], [NO_PROJECT]: [] };
+  studio.botsIn = { [NO_PROJECT]: [bot('Wren')] };
+  const release = studio.hold(`/api/projects/${NO_PROJECT}/bots`);
+  show();
+  fireEvent.click(await screen.findByTestId('sidebar-new-bot'));
+  fireEvent.change(await screen.findByTestId('bot-name'), { target: { value: 'Robin' } });
+  release();
+  await waitFor(() => expect(screen.getByTestId(/^bot-face-studio/)).toBeInTheDocument());
+  expect(screen.getByTestId('bot-name')).toHaveValue('Robin');
+});
+
 /** What the chat's header and search offer. */
 function BotControls() {
   const bot = useDirectBot(useAuiState((s) => s.threadListItem?.remoteId));
