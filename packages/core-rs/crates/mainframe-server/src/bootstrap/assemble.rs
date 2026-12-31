@@ -1,7 +1,7 @@
 use super::*;
 use crate::automations_deps::ChatManagerPort;
 use crate::credentials::CredentialService;
-use crate::orchestration_deps::OrchestrationParts;
+use crate::orchestration_deps::{EngineAutomations, OrchestrationParts};
 use crate::own_files::OwnFiles;
 use mainframe_automations::AutomationsEngine;
 use mainframe_automations::credentials::build_credential_store;
@@ -27,6 +27,13 @@ pub(super) async fn assemble(
     let orchestration = orchestration(&bound, &resources, &chats, &credentials);
     let orchestration_events = orchestration.spawn_event_loop();
     let automations = automations(&bound, &resources, &chats, &credentials).await;
+    if let Some(engine) = &automations {
+        orchestration.attach_automations(Arc::new(EngineAutomations::new(
+            engine.clone(),
+            chats.clone(),
+            bound.db.clone(),
+        )));
+    }
     let plugins = plugins(&bound, &resources, &automations).await;
     let builder = context_builder(&bound, &resources)
         .ws_clients(ws_clients)

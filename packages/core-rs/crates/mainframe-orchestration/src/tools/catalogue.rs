@@ -5,9 +5,9 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::{
-    ToolDef, artifact_create, artifact_read, artifact_update, capabilities, chat_interrupt,
-    chat_launch, chat_list, chat_move_propose, chat_read, chat_send, chat_wait, computer,
-    computer_run, computer_use, credential_list, credential_request, delegate_task,
+    ToolDef, artifact_create, artifact_read, artifact_update, automation, capabilities,
+    chat_interrupt, chat_launch, chat_list, chat_move_propose, chat_read, chat_send, chat_wait,
+    computer, computer_run, computer_use, credential_list, credential_request, delegate_task,
     env_key_request, handoff_propose, html_render, result_show, task_status,
 };
 use crate::calls::CallCtx;
@@ -35,6 +35,8 @@ pub(crate) enum Tool {
     ArtifactRead,
     ArtifactUpdate,
     HandoffPropose,
+    AutomationList,
+    AutomationPropose,
     ChatMovePropose,
     ComputerStatus,
     ComputerRequestApp,
@@ -48,7 +50,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ALL: [Self; 26] = [
+    pub(crate) const ALL: [Self; 28] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -65,6 +67,8 @@ impl Tool {
         Self::ArtifactRead,
         Self::ArtifactUpdate,
         Self::HandoffPropose,
+        Self::AutomationList,
+        Self::AutomationPropose,
         Self::ChatMovePropose,
         Self::ComputerStatus,
         Self::ComputerRequestApp,
@@ -95,6 +99,8 @@ impl Tool {
             Self::ArtifactRead => "artifact_read",
             Self::ArtifactUpdate => "artifact_update",
             Self::HandoffPropose => "handoff_propose",
+            Self::AutomationList => "automation_list",
+            Self::AutomationPropose => "automation_propose",
             Self::ChatMovePropose => "chat_move_propose",
             Self::ComputerStatus => "computer_status",
             Self::ComputerRequestApp => "computer_request_app",
@@ -117,6 +123,14 @@ impl Tool {
                 | Self::ArtifactCreate
                 | Self::ArtifactRead
                 | Self::ArtifactUpdate
+        )
+    }
+
+    /// For a project's coordinator and the personal assistant alone.
+    fn is_for_assistants(self) -> bool {
+        matches!(
+            self,
+            Self::HandoffPropose | Self::AutomationList | Self::AutomationPropose
         )
     }
 
@@ -170,6 +184,8 @@ impl Tool {
             Self::ArtifactRead => artifact_read::definition(),
             Self::ArtifactUpdate => artifact_update::definition(),
             Self::HandoffPropose => handoff_propose::definition(),
+            Self::AutomationList => automation::list_definition(),
+            Self::AutomationPropose => automation::propose_definition(),
             Self::ChatMovePropose => chat_move_propose::definition(),
             Self::ComputerStatus => computer::status_definition(),
             Self::ComputerRequestApp => computer::request_definition(),
@@ -206,6 +222,8 @@ impl Tool {
             Self::ArtifactRead => artifact_read::run(svc, ctx, args).await,
             Self::ArtifactUpdate => artifact_update::run(svc, ctx, args).await,
             Self::HandoffPropose => handoff_propose::run(svc, ctx, args).await,
+            Self::AutomationList => automation::run_list(svc, ctx, args).await,
+            Self::AutomationPropose => automation::run_propose(svc, ctx, args).await,
             Self::ChatMovePropose => chat_move_propose::run(svc, ctx, args).await,
             Self::ComputerStatus => computer::run_status(svc, ctx, args).await,
             Self::ComputerRequestApp => computer::run_request(svc, ctx, args).await,
@@ -220,7 +238,7 @@ impl Tool {
     }
 }
 
-/// The catalogue a caller sees: `handoff_propose` only in a project's Home,
+/// The catalogue a caller sees: `handoff_propose` and the automation tools only in a Home,
 /// `result_show` only for an assistant, `chat_move_propose` anywhere but a
 /// bot's conversation, of the computer tools those of `computer`, and in a
 /// shared bot's only what [`Tool::open_to_shared_bots`] allows.
@@ -228,7 +246,7 @@ impl Tool {
 pub(crate) fn list(home: bool, bot: Option<BotKind>, computer: ComputerTools) -> Vec<Value> {
     Tool::ALL
         .into_iter()
-        .filter(|tool| home || *tool != Tool::HandoffPropose)
+        .filter(|tool| home || !tool.is_for_assistants())
         .filter(|tool| bot == Some(BotKind::Assistant) || *tool != Tool::ResultShow)
         .filter(|tool| bot.is_none() || *tool != Tool::ChatMovePropose)
         .filter(|tool| tool.shown_with(computer))
@@ -238,52 +256,5 @@ pub(crate) fn list(home: bool, bot: Option<BotKind>, computer: ComputerTools) ->
 }
 
 #[cfg(test)]
-mod tests {
-    use std::collections::HashSet;
-
-    use super::*;
-
-    #[test]
-    fn every_name_resolves_to_its_own_tool() {
-        for tool in Tool::ALL {
-            assert_eq!(Tool::from_name(tool.name()), Some(tool));
-        }
-        assert_eq!(Tool::from_name("chat_delete"), None);
-    }
-
-    #[test]
-    fn every_tool_is_listed_once_with_closed_schemas_and_annotations() {
-        let mut tools = list(true, None, ComputerTools::Own);
-        tools.push(Tool::ResultShow.definition().to_json(Tool::ResultShow));
-        tools.push(Tool::ComputerRun.definition().to_json(Tool::ComputerRun));
-        let names: HashSet<_> = tools.iter().map(|t| t["name"].as_str()).collect();
-        assert_eq!(names.len(), tools.len());
-        for tool in &tools {
-            assert_eq!(tool["inputSchema"]["type"], "object");
-            assert_eq!(tool["inputSchema"]["additionalProperties"], false);
-            let leaves = tool["name"] == "credential_request";
-            assert_eq!(tool["annotations"]["openWorldHint"], leaves);
-            assert!(tool.get("outputSchema").is_none());
-            assert!(tool["description"].as_str().is_some_and(|d| !d.is_empty()));
-        }
-    }
-
-    #[test]
-    fn read_tools_are_marked_read_only() {
-        for tool in Tool::ALL {
-            let read = matches!(
-                tool,
-                Tool::Capabilities
-                    | Tool::ChatList
-                    | Tool::ChatRead
-                    | Tool::ChatWait
-                    | Tool::TaskStatus
-                    | Tool::ArtifactRead
-                    | Tool::ComputerStatus
-                    | Tool::ComputerObserve
-                    | Tool::CredentialList
-            );
-            assert_eq!(tool.definition().read_only, read, "{}", tool.name());
-        }
-    }
-}
+#[path = "catalogue_tests.rs"]
+mod tests;

@@ -26,7 +26,7 @@ import { useTurnActions, useTurnSelector } from '../turn/turn-context';
 import { useAnsweredRequests, type AnsweredRequest } from './answered-requests';
 import { BotFooter, TurnEnd, useHeldAnswer } from './BotFooter';
 import { belowAnswer, botTurns, readsAsAnswer, standsOut, unitsOf, workingTurn } from './bot-turns';
-import { SessionCard } from './SessionCard';
+import { WorkCard } from './SessionCard';
 import { ShownResult } from '../../results/ShownResult';
 
 const NONE: readonly AnsweredRequest[] = [];
@@ -58,7 +58,7 @@ function Answered({ request }: { request: AnsweredRequest }) {
   );
 }
 
-/** What a finished turn shows and the sessions it started stand under its answer. */
+/** What a finished turn shows and what it set going stand under its answer. */
 function useBelow(slice: MessageSlice, running: boolean): readonly TurnUnit[] {
   const { model } = useTurnActions();
   const below = (turns: TurnModel) => {
@@ -82,7 +82,7 @@ function Below({ unit }: { unit: TurnUnit }) {
   const { part } = unit;
   if (part.type !== 'tool-call') return null;
   if (standsOut(unit) === 'shown') return <ShownResult part={part} />;
-  return <SessionCard unit={unit} part={part} />;
+  return <WorkCard unit={unit} part={part} />;
 }
 
 interface Shown {
@@ -103,7 +103,7 @@ function entryOf(unit: TurnUnit, { running, answers, asking, turnKey }: Shown): 
   if (kind === 'picture') return <TextUnit key={key} unit={unit} />;
   if (part.type !== 'tool-call') return null;
   if (kind === 'event') return <EventMarker key={key} unit={unit} part={part} />;
-  if (kind === 'session' || kind === 'shown') return running && <Below key={key} unit={unit} />;
+  if (kind === 'card' || kind === 'shown') return running && <Below key={key} unit={unit} />;
   if (kind === 'result') return <StepEntry key={key} step={{ type: 'single', key, unit }} turnKey={turnKey} />;
   return null;
 }

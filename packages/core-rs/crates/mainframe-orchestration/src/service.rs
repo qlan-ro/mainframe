@@ -15,9 +15,9 @@ use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outbox::Outbox;
 use crate::policy::{CreationLimiter, MAX_DEPTH, SystemClock};
 use crate::ports::{
-    ChatView, CredentialUse, DraftCapture, HandoffProposals, MoveRequests, NoCredentials,
-    NoHandoffs, NoMoveRequests, NoSessionFiles, OrchestrationPort, PreviewStore, SessionFiles,
-    TaskStore,
+    AssistantAutomations, ChatView, CredentialUse, DraftCapture, HandoffProposals, MoveRequests,
+    NoCredentials, NoHandoffs, NoMoveRequests, NoSessionFiles, OrchestrationPort, PreviewStore,
+    SessionFiles, TaskStore,
 };
 use crate::state::{ChatState, derive_state};
 use crate::tracking::TrackedTask;
@@ -63,6 +63,7 @@ pub struct OrchestrationService {
     /// Steers whose provider transcript failed to read, and when to retry.
     pub(crate) steer_backoff: crate::steer_backoff::SteerBackoff,
     pub(crate) computer: OnceLock<Arc<ComputerUse>>,
+    pub(crate) automations: OnceLock<Arc<dyn AssistantAutomations>>,
     /// Chats that heard why the chosen Computer Use model can't run.
     pub(crate) told_fallbacks: Mutex<HashSet<(String, ComputerModel)>>,
     version: String,
@@ -105,6 +106,7 @@ impl OrchestrationService {
             delivering: Mutex::new(None),
             steer_backoff: crate::steer_backoff::SteerBackoff::default(),
             computer: OnceLock::new(),
+            automations: OnceLock::new(),
             told_fallbacks: Mutex::default(),
             version: version.to_string(),
             // The daemon binds 127.0.0.1 only, so loopback is always right.

@@ -1,6 +1,7 @@
 /** Which row, marker or card a tool call is drawn as (T1a, T1g). */
 import {
   ARTIFACT_CREATE_TOOL,
+  AUTOMATION_PROPOSE_TOOL,
   CHAT_MOVE_PROPOSE_TOOL,
   COMPUTER_RUN_TOOL,
   HTML_RENDER_TOOL,
@@ -27,6 +28,7 @@ export type ToolKind =
   | 'artifact-draft'
   | 'shown-result'
   | 'move-request'
+  | 'automation-proposal'
   | 'computer'
   | 'imported'
   | 'mcp'
@@ -53,6 +55,7 @@ const kinds = new Map<string, ToolKind>([
   [ARTIFACT_CREATE_TOOL, 'artifact-draft'],
   [RESULT_SHOW_TOOL, 'shown-result'],
   [CHAT_MOVE_PROPOSE_TOOL, 'move-request'],
+  [AUTOMATION_PROPOSE_TOOL, 'automation-proposal'],
   ...COMPUTER_TOOLS.map((name) => [name, 'computer'] as const),
   [IMPORTED_STEP_TOOL, 'imported'],
 ]);
@@ -69,8 +72,9 @@ const markers: ReadonlySet<string> = new Set([
   'EnterWorktree',
   'ExitWorktree',
   'PushNotification',
-  // It asks the viewer something, so it can't fold away with the work.
+  // They ask the viewer something, so they can't fold away with the work.
   CHAT_MOVE_PROPOSE_TOOL,
+  AUTOMATION_PROPOSE_TOOL,
 ]);
 
 export function toolKind(name: string): ToolKind {

@@ -22,6 +22,7 @@ import {
   createLucideIcon,
   type LucideIcon,
 } from 'lucide-react';
+import { BoltIcon } from '@/components/ui/glyphs';
 import { BotFilled } from '@/lib/icons/bot-filled';
 import type { ToolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import type { ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
@@ -71,6 +72,7 @@ export const KIND_ICONS: Record<ToolKind, RowIcon> = {
   'artifact-draft': Lock,
   'shown-result': ChartColumn,
   'move-request': ArrowRightLeft,
+  'automation-proposal': BoltIcon,
   computer: MousePointerClick,
   imported: Wrench,
   mcp: Plug,

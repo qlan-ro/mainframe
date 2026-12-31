@@ -12,6 +12,7 @@ mod v113_started_chats;
 mod v114_assistant_instructions;
 mod v115_coordinator_name;
 mod v116_assistant_results;
+mod v117_assistant_automations;
 pub(crate) mod v31_segments;
 mod v33_idle_compaction;
 mod v34_external_mcp;

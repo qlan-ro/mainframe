@@ -7,6 +7,7 @@ import {
 import { emitUserSent } from '@/features/chat/controller/user-sent';
 import { BotExchangesProvider } from '@/features/chat/messages/BotExchanges';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useAssistantAutomations } from '@/features/assistant-automations/proposals';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { homeKey, type HomeRef } from '../placement/consult-links';
 import { isMacBuild } from '../placement/mac-build';
@@ -60,6 +61,8 @@ export function ConsultScope({ conversation, children }: { conversation: string;
   const off = !projectId || (!isHome && mentions.length === 0);
   const consults = useConsults(port, home, { off: off || draft, isHome });
   const { ask, show, showRow, started } = useAsk(home, session, consults.add);
+  // The personal assistant's conversation is in no project.
+  useAssistantAutomations(conversation, !draft && (isHome || !projectId));
   const local = useLocalConsult({ projectId, bots: all, conversation });
   const build = useMacBuild(threadId);
 

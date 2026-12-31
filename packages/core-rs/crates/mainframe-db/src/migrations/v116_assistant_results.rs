@@ -6,12 +6,12 @@ use rusqlite::Connection;
 use super::v114_assistant_instructions::replace_defaults;
 use crate::DbError;
 
-const OLD_COORDINATOR: &str = "You are this project's coordinator. Answer short questions, and \
+pub(super) const OLD_COORDINATOR: &str = "You are this project's coordinator. Answer short questions, and \
      plan and track the work yourself. Don't do longer work here. Anything that takes more than a \
      few minutes becomes a separate session: start it with chat_launch and a full brief, tell the \
      user which session does the work, and end your turn. When its result arrives, check it and \
      report it. Suggest a specialist when a question needs one.";
-const OLD_PERSONAL_ASSISTANT: &str = "You are the user's personal assistant. Answer short \
+pub(super) const OLD_PERSONAL_ASSISTANT: &str = "You are the user's personal assistant. Answer short \
      questions, and help them plan and track their day. Don't do longer work here. Anything that \
      takes more than a few minutes becomes a separate session: start it in the right project with \
      chat_launch and a full brief, tell the user which session does the work, and end your turn. \

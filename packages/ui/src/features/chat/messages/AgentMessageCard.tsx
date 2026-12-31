@@ -45,9 +45,9 @@ function TaskResultLine({ result }: { result: TaskResultMarker }) {
       rowKey={`task-result:${result.taskId}`}
       testId={`chat-task-result-${result.taskId}`}
       icon={ListChecks}
-      label="Sub-agent’s result"
-      target={title ?? result.chatId}
-      mono={title === undefined}
+      label={result.automation ? 'Automation’s result' : 'Sub-agent’s result'}
+      target={result.automation ?? title ?? result.chatId}
+      mono={!result.automation && title === undefined}
       receipt={status}
       state={result.status === 'failed' ? 'failed' : 'done'}
     >

@@ -9,6 +9,7 @@ use crate::state::ChatState;
 mod artifact_create;
 mod artifact_read;
 mod artifact_update;
+mod automation;
 mod capabilities;
 mod catalogue;
 mod chat_interrupt;

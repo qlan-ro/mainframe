@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use super::OrchestrationService;
-use crate::ports::{CredentialUse, HandoffProposals, MoveRequests, SessionFiles};
+use crate::ports::{
+    AssistantAutomations, CredentialUse, HandoffProposals, MoveRequests, SessionFiles,
+};
 
 impl OrchestrationService {
     /// Lets a project's Home propose handoffs through `handoffs`.
@@ -32,5 +34,12 @@ impl OrchestrationService {
     pub fn with_stored_credentials(mut self, stored: Arc<dyn CredentialUse>) -> Self {
         self.stored_credentials = stored;
         self
+    }
+
+    /// Lets assistants work with automations, whose engine starts after this service.
+    pub fn attach_automations(&self, automations: Arc<dyn AssistantAutomations>) {
+        if self.automations.set(automations).is_err() {
+            tracing::error!("automations were attached twice");
+        }
     }
 }
