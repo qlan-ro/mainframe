@@ -1,9 +1,11 @@
 /** The findings of a review or an audit as one table, worst first. */
 import { useMemo, useState } from 'react';
 import type { Finding, ShownFindings } from '@qlan-ro/mainframe-types';
+import { cn } from '@/lib/utils';
 import { FileRefLink } from '../parts/FileRefLink';
 import { MarkdownTable, MarkdownTd, MarkdownTh, MarkdownThead, MarkdownTr } from '../parts/markdown-table';
 import { ChatFileBasesContext } from '../tools/chat-file-bases';
+import { isTouchTranscript } from '../transcript-density';
 import { FLUSH_TABLE } from './flush-table';
 
 const SHOWN_FIRST = 5;
@@ -71,7 +73,11 @@ export function FindingsResult({ shown: { findings, folder }, id }: { shown: Sho
             type="button"
             data-testid={`shown-findings-all-${id}`}
             onClick={() => setAll(true)}
-            className="w-full border-t border-border py-[7px] pl-4.5 text-left text-sm/5 text-muted-foreground hover:text-foreground focus-visible:focus-line-inset"
+            className={cn(
+              'w-full pl-4.5 text-left text-sm/5 text-muted-foreground hover:text-foreground focus-visible:focus-line-inset',
+              // The phone's table has a frame of its own.
+              isTouchTranscript() ? 'min-h-11' : 'border-t border-border py-[7px]',
+            )}
           >
             Show all {ranked.length}
           </button>
