@@ -19,6 +19,8 @@ mod codex_history;
 mod gate_support;
 #[path = "../src/test_support/git_fixture.rs"]
 mod git_fixture;
+#[path = "support/long_turn.rs"]
+mod long_turn_support;
 #[expect(
     dead_code,
     reason = "This target uses a subset of the fixture's helpers"
@@ -141,6 +143,8 @@ mod launch_detected;
 mod launch_port_in_use;
 #[path = "live_vs_cold_reload_golden.rs"]
 mod live_vs_cold_reload_golden;
+#[path = "long_turn_streaming.rs"]
+mod long_turn_streaming;
 #[path = "presentation_hidden_boundary.rs"]
 mod presentation_hidden_boundary;
 #[path = "removed_project_launch.rs"]

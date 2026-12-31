@@ -55,6 +55,7 @@ pub(crate) struct ChatTeardown {
 
 impl ChatTeardown {
     pub fn clear(&self, chat_id: &str, mode: TeardownMode) {
+        self.event_handler.flush_display(chat_id);
         self.active_chats.remove(chat_id);
         {
             let mut messages = self.messages.lock_recover();

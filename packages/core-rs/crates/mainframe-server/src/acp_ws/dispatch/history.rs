@@ -157,9 +157,9 @@ fn reply<T: serde::Serialize>(
 /// onto before the page lands (`FacadeHub::finish_history_page`).
 type Computed = (PreparedPage, Option<Vec<Vec<mainframe_acp::EncodedItem>>>);
 
-/// A bounded page borrows the list under the cache lock. A load-through page
-/// (`untilItemId`) or one that must seed the revision log first is unbounded,
-/// so it works on a copy off the lock.
+/// A bounded page borrows the list, which holds up the chat's display updates.
+/// A load-through page (`untilItemId`) or one that must seed the revision log
+/// first is unbounded, so it works on a copy.
 async fn compute_page(
     port: Arc<dyn ResumePort>,
     hub: Arc<crate::acp_ws::hub::FacadeHub>,

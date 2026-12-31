@@ -134,7 +134,7 @@ impl SessionSinkImpl {
 
     /// One message for every chat this limit stops. A failed step is told by its run.
     pub(super) fn notify_limit(&self, cell: &Mutex<ActiveChat>, in_step: bool) {
-        self.emit_display();
+        self.display.emit(&self.chat_id);
         let chat = cell.lock_recover().chat.clone();
         let resets_at = chat.stopped_by.as_ref().and_then(StoppedBy::resets_at);
         if in_step || chat.is_delegated() {

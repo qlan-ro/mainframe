@@ -370,6 +370,14 @@ ordinary streaming update's cost scales with the active turn, not with the
 chat's settled history length. Full history load, an explicit transcript
 replacement, or resume replay still produce (and consume) a full snapshot.
 
+An active turn of thousands of tool calls makes one update slow, so each chat
+paces its own (`event_handler/display_pace.rs`): after a costly update it rests
+for four times as long, one second at most, and what arrives meanwhile goes out
+in the next one. An event that must follow the transcript, such as the end of a
+turn, first sends what is held. A chat's updates run under that chat's own lock
+and no longer hold the message cache lock every chat shares. Chats on one
+connection still share its lock while an update is compared for it.
+
 ## Daemon ↔ client transport
 
 Both the desktop webview and the mobile app talk to the daemon over a single

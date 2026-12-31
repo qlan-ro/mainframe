@@ -7,13 +7,17 @@ pub fn handler(cache: Arc<Mutex<MessageCache>>, subagent: &str) -> EventHandler 
     mainframe_chat::test_support::presentation_handler(
         cache,
         || Box::new(mainframe_display::incremental::IncrementalProjector::new()),
-        Some(ToolCategories {
-            subagent: std::collections::HashSet::from([subagent.into()]),
-            hidden: Default::default(),
-            explore: Default::default(),
-            progress: Default::default(),
-        }),
+        Some(categories(subagent)),
     )
+}
+
+pub fn categories(subagent: &str) -> ToolCategories {
+    ToolCategories {
+        subagent: std::collections::HashSet::from([subagent.into()]),
+        hidden: Default::default(),
+        explore: Default::default(),
+        progress: Default::default(),
+    }
 }
 
 /// Records every `DisplayRevision`'s `(messages, streaming)` pair, in order.

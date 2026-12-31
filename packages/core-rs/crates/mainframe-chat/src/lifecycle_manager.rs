@@ -1,6 +1,6 @@
 use mainframe_types::sync::LockExt as _;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use mainframe_adapter_api::AdapterError;
@@ -16,7 +16,7 @@ use tracing::{debug, info, warn};
 
 use crate::chat_cwd::chat_cwd;
 use crate::chat_manager::ChatShared;
-use crate::chat_surface::{self, ChatSurface, ChatSurfaceEvent};
+use crate::chat_surface::ChatSurfaceEvent;
 use crate::event_handler::EventHandler;
 use crate::no_persistence;
 use crate::orchestration_hooks::OrchestrationSlot;
@@ -105,9 +105,6 @@ pub struct ChatLifecycleManager {
     worktree_offers: Arc<WorktreeOfferRegistry>,
     guards: Arc<Mutex<Guards>>,
     pub(crate) folder_locks: mainframe_runtime::sync::KeyedMutex,
-    /// Set post-construction via [`Self::set_chat_surface`], as in
-    /// `EventHandler`: a manager without a surface (most unit tests) is a no-op.
-    chat_surface: Arc<OnceLock<Arc<dyn ChatSurface>>>,
     titles: title_store::TitleRevisions,
     /// Why each chat's last start failed.
     start_failures: dashmap::DashMap<String, String>,
@@ -125,17 +122,9 @@ impl ChatLifecycleManager {
             worktree_offers,
             guards: Arc::new(Mutex::new(Guards::default())),
             folder_locks: Default::default(),
-            chat_surface: Arc::new(OnceLock::new()),
             titles: Default::default(),
             start_failures: Default::default(),
         }
-    }
-
-    /// First caller wins, matching `EventHandler::set_chat_surface` — a
-    /// second call (e.g. a stray double-attach) is a harmless no-op.
-    pub fn set_chat_surface(&self, surface: Arc<dyn ChatSurface>) {
-        /* expected */
-        let _ = self.chat_surface.set(surface); // First attachment wins.
     }
 
     /// The orchestration hooks every spawn and teardown path consults — the

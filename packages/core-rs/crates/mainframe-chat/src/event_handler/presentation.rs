@@ -97,7 +97,7 @@ impl SessionSinkImpl {
             return;
         }
         let content = self.clean_content(content);
-        self.partial_overlays.insert_with_presentation(
+        self.display.overlays.insert_with_presentation(
             &self.chat_id,
             self.session_key(),
             id,
@@ -118,7 +118,8 @@ impl SessionSinkImpl {
             .update_in_place(&self.chat_id, |message| {
                 update_message_presentation(message, &update)
             });
-        self.partial_overlays
+        self.display
+            .overlays
             .update_presentation(&self.chat_id, self.session_key(), &update);
         self.emit_display();
     }

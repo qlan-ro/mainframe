@@ -15,7 +15,7 @@ pub type SnapshotReader<'a> = Box<
         + 'a,
 >;
 
-/// Reads the display list in place, under the chat's cache lock.
+/// Reads the display list in place, between the chat's display updates.
 pub type MessageReader<'a> = Box<dyn FnOnce(&[DisplayMessage]) + Send + 'a>;
 
 pub trait ResumePort: Send + Sync {
@@ -80,10 +80,9 @@ pub trait ResumePort: Send + Sync {
 
 /// Run `read` over the chat's display list and return its result, or `None`
 /// if the port never ran it or `read` panicked. The closure runs while the
-/// list is borrowed, typically under the chat cache lock shared by every
-/// chat's live emissions, so keep it to a bounded page. A panic is contained
-/// here so it cannot unwind through the port while it holds that lock or a
-/// pending projection delta.
+/// list is borrowed, which holds up the chat's display updates, so keep it to
+/// a bounded page. A panic is contained here so it cannot unwind through the
+/// port while it holds a pending projection delta.
 pub async fn with_messages<T: Send>(
     port: &dyn ResumePort,
     session_id: &str,

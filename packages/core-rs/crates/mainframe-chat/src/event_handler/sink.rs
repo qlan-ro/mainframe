@@ -21,15 +21,7 @@ impl SessionSinkImpl {
     }
 
     pub(super) fn emit_display(&self) {
-        let categories = self.shared.deps.get_tool_categories(&self.chat_id);
-        emit_display_for(
-            &self.chat_id,
-            &self.messages,
-            &self.partial_overlays,
-            categories.as_ref(),
-            self.shared.deps.as_ref(),
-            self.chat_surface.get(),
-        );
+        self.display.emit_paced(&self.chat_id);
     }
 
     /// This sink's own key into [`PartialOverlays`] — `built_for_session_id`
@@ -38,17 +30,14 @@ impl SessionSinkImpl {
         self.built_for_session_id.as_deref().unwrap_or_default()
     }
 
-    /// Remove THIS session's overlay entry; reports whether one was present
-    /// so abort paths (retry, result, exit) only re-emit when content
-    /// vanishes. Never touches a different session's overlay for the same
-    /// chat.
-    pub(super) fn take_partial_overlay(&self) -> bool {
-        self.partial_overlays
-            .take(&self.chat_id, self.session_key())
+    /// A retry, result or exit ends what was streaming with no message to
+    /// replace it.
+    pub(super) fn end_partial_overlay(&self) {
+        self.display.end_overlay(&self.chat_id, self.session_key());
     }
 
     pub(super) fn notify_surface(&self, event: ChatSurfaceEvent) {
-        chat_surface::notify(self.chat_surface.get(), event);
+        self.display.notify(event);
     }
 
     pub(super) fn append_and_display(&self, message: ChatMessage) {

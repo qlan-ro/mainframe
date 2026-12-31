@@ -1,5 +1,5 @@
 //! The streaming determination shared by live `DisplayRevision`s
-//! (`event_handler.rs::emit_display_for`) and resume snapshots
+//! (`event_handler/display_emission.rs`) and resume snapshots
 //! (`EventHandler::display_snapshot`), so both read the exact same rule
 //! This module previously combined the overlay with
 //! raw history and ran `prepare` over the result; that step now lives inside

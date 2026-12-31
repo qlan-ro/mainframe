@@ -28,7 +28,7 @@ impl ChatManager {
     /// Keeps its `get_messages` load (so a cold chat's transcript is read
     /// exactly once), then reads `EventHandler::display_snapshot` instead of
     /// re-running `prepare`: that call brings the chat's projection current
-    /// under the cache lock, the same step a live emission uses, without
+    /// in the chat's own turn, the same step a live emission uses, without
     /// notifying — so a snapshot taken mid-stream matches a live
     /// `DisplayRevision` taken at the same moment, and any delta it produces
     /// carries forward to the next live emission rather than being lost.
@@ -49,10 +49,7 @@ impl ChatManager {
     /// Display ordinals a snapshot read projected ahead of the live revisions
     /// (`MessageCache::unemitted_ordinals`); the next emission delivers them.
     pub fn unemitted_display_ordinals(&self, chat_id: &str) -> Vec<usize> {
-        self.shared
-            .messages
-            .lock_recover()
-            .unemitted_ordinals(chat_id)
+        self.event_handler.unemitted_ordinals(chat_id)
     }
 
     pub async fn read_resume_snapshot<R>(

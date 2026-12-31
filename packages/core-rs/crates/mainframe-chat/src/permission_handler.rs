@@ -3,12 +3,11 @@
 //! owns the handler's state and the pending-gate lookups.
 
 use mainframe_types::sync::LockExt as _;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use mainframe_types::adapter::{ControlRequest, ControlResponse};
 
 use crate::chat_manager::ChatShared;
-use crate::chat_surface::{self, ChatSurface, ChatSurfaceEvent};
 use crate::event_handler::EventHandler;
 use crate::lifecycle_manager::ChatLifecycleManager;
 use crate::plan_mode_actions::ChatPlanModeCtx;
@@ -30,13 +29,6 @@ pub struct ChatPermissionHandler {
     lifecycle: Arc<ChatLifecycleManager>,
     /// Plan-mode delegation for `ExitPlanMode` approvals.
     plan_mode: Arc<PlanModeHandler<ChatPlanModeCtx>>,
-    /// The chat-surface observer: unlike `EventHandler`, this handler owns the
-    /// normal (non-cancelled) permission-answer path, so it needs its own
-    /// attach point to emit `GateResolved`/`GateRaised` there — mirrors
-    /// `chat_surface.rs`'s documented constructor-injection pattern (a handler
-    /// with none attached is a silent no-op, not a construction-time
-    /// obligation).
-    chat_surface: Arc<OnceLock<Arc<dyn ChatSurface>>>,
 }
 
 fn is_exit_plan_mode(response: &ControlResponse) -> bool {
@@ -56,19 +48,7 @@ impl ChatPermissionHandler {
             event_handler,
             lifecycle,
             plan_mode,
-            chat_surface: Arc::new(OnceLock::new()),
         }
-    }
-
-    /// Attach the chat-surface observer. Idempotent-once, matching
-    /// `EventHandler::set_chat_surface`.
-    pub fn set_chat_surface(&self, surface: Arc<dyn ChatSurface>) {
-        /* expected */
-        let _ = self.chat_surface.set(surface); // First attachment wins.
-    }
-
-    fn notify_surface(&self, event: ChatSurfaceEvent) {
-        chat_surface::notify(self.chat_surface.get(), event);
     }
 
     fn has_pending(&self, chat_id: &str) -> bool {
