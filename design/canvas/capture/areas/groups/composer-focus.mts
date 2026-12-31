@@ -2,7 +2,7 @@ import { daemonFetch } from '../../../../../packages/e2e/fixtures/daemon.js';
 import { sendMessage } from '../../../../../packages/e2e/helpers/tauri/wait.js';
 import { escape, parkPointer } from '../../seed.mts';
 import type { CaptureGroup } from '../../types.mts';
-import { field, around, before, seed, turn } from './composer-fixtures.mts';
+import { field, around, before, seed, turn, unfoldAgents } from './composer-fixtures.mts';
 
 export const groups: CaptureGroup[] = [
   {
@@ -89,6 +89,7 @@ export const groups: CaptureGroup[] = [
         crop: around(40),
         setup: async ({ page }) => {
           await page.getByTestId('chat-permission-gate').waitFor();
+          await unfoldAgents(page);
           await parkPointer(page);
         },
         wait: 800,

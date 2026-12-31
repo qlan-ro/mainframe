@@ -6,10 +6,14 @@ Use the relevant section when changing code, running checks, or preparing a PR. 
 
 Run pnpm commands from the repository root unless a directory is specified. The workspace provides TypeScript 7 as `tsc`. ESLint and the UI tooling that loads TypeScript config files use the TypeScript 6 JavaScript API.
 
-Run daemon Cargo commands inside `packages/core-rs` so rustup selects its pinned toolchain. `--manifest-path` alone does not select it. Before building, apply the [local Cargo limits](agent-rules.md#disk-and-machine-load).
+Run daemon Cargo commands inside `packages/core-rs` so rustup selects its pinned toolchain. `--manifest-path` alone does not select it. Agents put `pnpm heavy` before every build, typecheck and test command: [machine load](agent-rules.md#disk-and-machine-load).
 
 | Task | Command |
 |---|---|
+| Check a PR before pushing it | `pnpm pr:check` |
+| Run one heavy job at a time on this machine | `pnpm heavy <command>` |
+| Capture the desktop boards on GitHub and commit them | `pnpm design:refresh` |
+| Report how often PRs pass CI on the first attempt | `pnpm ci:first-attempt --days 14` |
 | Install JS dependencies | `pnpm install` |
 | Build JS packages | `pnpm build` |
 | Rebuild shared types after edits | `pnpm --filter @qlan-ro/mainframe-types build` |
@@ -39,6 +43,21 @@ Typecheck affected TypeScript packages after code changes. Prefer focused test f
 New routes, database operations, and core behavior need behavior-focused tests. Preserve coverage thresholds. Report which checks ran and any failures; successful compilation does not establish runtime behavior.
 
 For live branch testing, use the project's [test environment script](../../.agents/test-env.sh). Consult [Rust builds](rust-builds.md) when changing Cargo configuration or managing build artifacts.
+
+## Checking a PR
+
+`pnpm pr:check` compares the committed branch with where it left its base, `origin/main` unless `--base` or an open PR says otherwise. The areas come from `.github/scripts/ci-areas.mjs`, which GitHub uses too. `scripts/pr-check/checks.mjs` lists what runs per area.
+
+1. The quick checks run first: changeset, lockfile, Prettier, daemon format and gate, workflow and design tests, and the design check. Stale desktop boards do not fail it. A quick check that takes ten minutes is stopped and fails.
+2. Typechecks, ESLint on changed files and Clippy follow.
+3. Affected tests come next. For TypeScript these are the tests that import a changed file, at most the 120 closest per package, and every test of the package that reads files from disk. For Rust these are the changed crates and their direct users. The server and daemon crates run only when they change themselves, and a crate with more than five direct users runs alone. The end of the output names the affected crates and counts the affected test files that did not run.
+4. When all of that passed and desktop boards are stale, GitHub captures them. The check commits them and runs the design tests and the design check again.
+
+A stage reports all its failures, and the next one starts only when it passed. The second and third stage each wait once for their turn on the machine and then hold it. Passes are kept in `pr-check.json` in the shared Git directory. A check runs again when a file of its areas changes, so rewording a commit or refreshing boards repeats only the design tests and the design check. Logs are in `pr-check/` in the worktree's Git directory.
+
+Pass `--no-visible-change` for a UI change nobody can see. An open PR's `design: none` label does the same. The PR needs the label either way, because GitHub reads only that.
+
+`pnpm ci:first-attempt` counts the PR heads that passed the required checks without a rerun and ranks what broke the others. A workflow writes the same report to its summary every Monday.
 
 ## Backend boundaries
 

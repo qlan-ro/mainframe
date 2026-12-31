@@ -74,7 +74,8 @@ export function addHistoryBoard(area: CaptureArea) {
       const other = body.data.find((chat: { projectId: string }) => chat.projectId === vars.ledger);
       while (other && body.data.length < 100) {
         const n = body.data.length;
-        body.data.push({ ...other, id: 'report-' + n, title: 'Reconcile invoice ' + n });
+        const updatedAt = new Date(Date.parse(other.updatedAt) - n * 1_000).toISOString();
+        body.data.push({ ...other, id: 'report-' + n, title: 'Reconcile invoice ' + n, updatedAt });
       }
       await route.fulfill({ response, json: body });
     });

@@ -10,6 +10,8 @@ const read = (file) => readFileSync(file, 'utf8');
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 const receipt = 'design/canvas/desktop-capture.json';
 
+export const ADVICE = 'Run pnpm design:refresh, which captures the boards on GitHub. Forks belong on Proposals.';
+
 export function isDesktopInput(file) {
   if (/\/(?:__tests__|test-utils|__mocks__)\/|\.(?:test|stories|spec|d)\.tsx?$/.test(file)) return false;
   if (file === 'pnpm-lock.yaml' || file === 'tsconfig.base.json') return true;
@@ -80,6 +82,7 @@ function checkTokens(root, body) {
   return body.endsWith('\n<!-- mainframe-tokens ' + digest(tokens + '\0' + prefix) + ' -->\n');
 }
 
+/** `stale` is what a new desktop capture settles, `problems` what it cannot. */
 export function checkInstances(root) {
   const directory = join(root, 'design/canvas/project');
   const { boards } = JSON.parse(read(join(directory, 'canvas.json')));
@@ -88,7 +91,8 @@ export function checkInstances(root) {
   const path = join(root, receipt);
   const previous = existsSync(path) ? JSON.parse(read(path)) : { sources: {}, boards: {} };
   const problems = [];
-  if (digest(JSON.stringify(previous.sources)) !== sourceDigest(root)) problems.push('Desktop capture inputs changed.');
+  const stale = [];
+  if (digest(JSON.stringify(previous.sources)) !== sourceDigest(root)) stale.push('Desktop capture inputs changed.');
   for (const [name, board] of Object.entries(boards)) {
     if (board.page === proposalsPage && name.startsWith(proposalBoardPrefix)) continue;
     const file = join(directory, name);
@@ -103,16 +107,16 @@ export function checkInstances(root) {
       if (digest(body) !== references[stem])
         problems.push(name + ' changed. Migrate the reference to an app capture first.');
     } else if (previous.boards[stem] !== digest(stem + '\0' + body)) {
-      problems.push(name + ' differs from the last desktop capture.');
+      stale.push(name + ' differs from the last desktop capture.');
     }
   }
-  for (const stem of [...Object.keys(references), ...Object.keys(previous.boards)])
-    if (!boards[stem + '.dc.html']) problems.push(stem + ' has no board on the canvas.');
-  if (problems.some((p) => p.includes('desktop capture') || p.includes('inputs changed')))
-    problems.push(
-      'Run bash design/canvas/capture/run.sh all or request a desktop-refresh artifact from Design drift. Forks belong on Proposals.',
-    );
-  return problems;
+  const missing = (stems) =>
+    Object.keys(stems)
+      .filter((stem) => !boards[stem + '.dc.html'])
+      .map((stem) => stem + ' has no board on the canvas.');
+  problems.push(...missing(references));
+  stale.push(...missing(previous.boards));
+  return { stale, problems };
 }
 
 if (process.argv[1] === ownFile) {
