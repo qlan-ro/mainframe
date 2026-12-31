@@ -264,15 +264,6 @@ it.each([
     },
     'Open its chat there',
   ],
-  [
-    'the project’s folder is missing',
-    () => {
-      fake.bound.mockReturnValue(false);
-      vi.mocked(getChat).mockResolvedValue(makeChat({ id: CHAT, directoryMissing: true }));
-      start();
-    },
-    'folder is missing',
-  ],
 ])('sends nothing and keeps the message when %s', async (_, arrange, says) => {
   fake.bound.mockReturnValue(true);
   arrange();
@@ -281,4 +272,18 @@ it.each([
   expect(await screen.findByRole('alert')).toHaveTextContent(says);
   expect(fieldText(field)).toContain('Is this the right logo?');
   expect(rig.acpClient.promptCalls).toEqual([]);
+});
+
+it('sends nothing while the project’s folder is gone, and the same message once it is back', async () => {
+  await rig.ctrl.load();
+  vi.mocked(getChat).mockResolvedValue(makeChat({ id: CHAT, directoryMissing: true }));
+  await write();
+  send();
+  expect(await screen.findByRole('alert')).toHaveTextContent('folder is missing');
+  expect(rig.acpClient.promptCalls).toEqual([]);
+  // The worker tells every loaded chat.
+  await act(() => rig.ctrl.refresh());
+  vi.mocked(getChat).mockResolvedValue(makeChat({ id: CHAT }));
+  send();
+  expect((await sent()).text).toContain('Is this the right logo?');
 });
