@@ -213,7 +213,7 @@ async fn create(
         .call(move |db| db.project_bots.create(&id, &bot))
         .await?;
     match created {
-        BotCreate::Created(bot) => Ok(ok(bot)),
+        BotCreate::Created(bot) => Ok(ok(*bot)),
         BotCreate::NameTaken(holder) => Err(name_taken(&name, holder)),
     }
 }

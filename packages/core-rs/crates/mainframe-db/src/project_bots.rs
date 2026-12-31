@@ -27,7 +27,7 @@ pub enum InstructionsSave {
 
 /// The result of creating a bot whose name may already be in use.
 pub enum BotCreate {
-    Created(ProjectBot),
+    Created(Box<ProjectBot>),
     NameTaken(NameHolder),
 }
 
@@ -136,7 +136,7 @@ impl ProjectBotsRepository {
         )?;
         tx.commit()?;
         self.get(project_id, &id)?
-            .map(BotCreate::Created)
+            .map(|bot| BotCreate::Created(Box::new(bot)))
             .ok_or_else(|| DbError::NotFound { entity: "Bot", id })
     }
 
