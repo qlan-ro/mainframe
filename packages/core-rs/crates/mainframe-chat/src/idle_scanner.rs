@@ -1,5 +1,6 @@
-//! Scans for idle chats: whole-chat offload after two hours (`idle_offload.rs`),
-//! and the display release after the user's idle setting (`idle_release.rs`).
+//! Scans for idle chats: whole-chat offload (`idle_offload.rs`) after two hours,
+//! or on the next scan for a finished session an agent started, and the display
+//! release after the user's idle setting (`idle_release.rs`).
 
 use mainframe_types::sync::LockExt as _;
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use std::sync::Mutex;
 use dashmap::DashMap;
 use mainframe_adapter_api::{AdapterSession, BoxFuture};
 use tokio::task::JoinHandle;
-use tracing::info;
+use tracing::debug;
 
 #[cfg(test)]
 use crate::types::ActiveChat;
@@ -20,7 +21,7 @@ pub const IDLE_THRESHOLD_MS: i64 = 2 * 60 * 60 * 1000;
 /// 1 minute: the display release's setting is counted in minutes.
 pub const IDLE_SCAN_INTERVAL_MS: u64 = 60 * 1000;
 
-use crate::chat_manager::Registry;
+use crate::chat_manager::{Registry, is_agents_own, shared::is_working};
 pub use crate::idle_release::DisplayReleaser;
 use crate::idle_release::{SeenViewed, release_registry};
 
@@ -33,10 +34,10 @@ pub trait IdleOffloader: Send + Sync {
     fn offload<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()>;
 }
 
-/// Periodically offloads chats idle longer than the threshold, removing their
-/// CLI process, daemon cache, and registry cell as one unit. The chat record
-/// and `claudeSessionId` are untouched, so the next user message re-spawns via
-/// `--resume`.
+/// Periodically offloads chats idle longer than the threshold, and an agent's
+/// finished sessions without that wait, removing their CLI process, daemon
+/// cache, and registry cell as one unit. The chat record and `claudeSessionId`
+/// are untouched, so the next user message re-spawns via `--resume`.
 pub struct IdleSessionScanner {
     active_chats: Registry,
     offloader: Arc<dyn IdleOffloader>,
@@ -157,6 +158,11 @@ impl ScanPass {
     }
 }
 
+/// Whether the chat still has a process to release, a departing one included.
+pub(crate) fn holds_process(session: Option<&Arc<dyn AdapterSession>>) -> bool {
+    session.is_some_and(|session| session.is_spawned() || session.is_closing())
+}
+
 /// The single idle-eligibility rule, shared by
 /// `select_idle_candidates` and `ChatOffload::recheck`: a spawned session's
 /// idle clock (also for a closing session) is `session.last_activity_at()` alone (unchanged —
@@ -168,9 +174,7 @@ impl ScanPass {
 /// Returns `None` only when the chat must never be considered idle (a
 /// spawned session with no activity tracking).
 pub fn idle_since(session: Option<&Arc<dyn AdapterSession>>, last_used_at: i64) -> Option<i64> {
-    if let Some(session) = session
-        && (session.is_spawned() || session.is_closing())
-    {
+    if let Some(session) = session.filter(|_| holds_process(session)) {
         return session.last_activity_at();
     }
     let session_activity = session.and_then(|s| s.last_activity_at());
@@ -183,18 +187,23 @@ pub fn idle_since(session: Option<&Arc<dyn AdapterSession>>, last_used_at: i64) 
 /// Candidate selection is a pure read of the registry, with no I/O
 /// and no chat-state mutation. A chat qualifies when `idle_since` (which
 /// covers both a spawned session and a session-less/unspawned cell) reports
-/// an idle clock past `threshold_ms`. Every other check (pending permission,
-/// in-flight activity, a Working process) belongs to the offload's own
+/// an idle clock past `threshold_ms`, or at once when it is an agent's own
+/// session at rest with a process. Every other check (an undelivered result, a
+/// pending permission, in-flight activity) belongs to the offload's own
 /// re-check, so a race between this read and that re-check (AC4) always
 /// resolves in favor of NOT offloading a chat that woke up.
 pub fn select_idle_candidates(active_chats: &Registry, now: i64, threshold_ms: i64) -> Vec<String> {
     active_chats
         .iter()
         .filter_map(|entry| {
-            let (session, last_used_at) = {
+            let (session, last_used_at, agents_own) = {
                 let guard = entry.value().lock_recover();
-                (guard.session.clone(), guard.last_used_at)
+                let agents_own = is_agents_own(&guard.chat) && !is_working(&guard.chat);
+                (guard.session.clone(), guard.last_used_at, agents_own)
             };
+            if agents_own && holds_process(session.as_ref()) {
+                return Some(entry.key().clone());
+            }
             let last = idle_since(session.as_ref(), last_used_at)?;
             if now - last <= threshold_ms {
                 return None;
@@ -212,7 +221,7 @@ async fn scan_registry(
 ) {
     let candidates = select_idle_candidates(active_chats, now(), threshold_ms);
     for chat_id in candidates {
-        info!(chat_id, "offload candidate");
+        debug!(chat_id, "offload candidate");
         offloader.offload(&chat_id).await;
     }
 }

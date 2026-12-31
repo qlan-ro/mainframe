@@ -3,13 +3,41 @@ use super::*;
 use mainframe_adapter_api::adapter::InputQuiescence;
 use mainframe_types::seam_error::SeamError;
 use mainframe_types::sync::LockExt as _;
+use mainframe_types::time::now_ms;
 
 fn delegates(chat: &Chat) -> bool {
     let orchestration = &chat.orchestration;
     orchestration.has_running_delegated_task || !orchestration.active_child_ids.is_empty()
 }
 
+/// Whether an agent started the chat and the person never wrote in it.
+pub(crate) fn is_agents_own(chat: &Chat) -> bool {
+    chat.orchestration.created_by_chat_id.is_some()
+        && chat.last_written_at.is_none()
+        && !chat.temporary
+}
+
 impl ChatShared {
+    /// Whether a session an agent started is over for everyone: its result is
+    /// out, nothing runs or waits in it, and the person neither wrote in it nor
+    /// has it open. Read from the store, since a report never reaches the live cell.
+    pub(crate) fn is_agents_finished(&self, chat_id: &str) -> Result<bool, SeamError> {
+        let Some(chat) = self.deps.chats_get(chat_id)?.filter(is_agents_own) else {
+            return Ok(false);
+        };
+        Ok(!chat.orchestration.owes_result
+            && !self.is_viewed(chat_id)
+            && !self.has_timers(chat_id)
+            && self.open_work(&chat)?.is_none())
+    }
+
+    /// Whether the chat's agent set a timer, which ends with its process.
+    pub(super) fn has_timers(&self, chat_id: &str) -> bool {
+        let shown = self.messages.lock_recover().shared(chat_id);
+        shown
+            .is_some_and(|messages| !crate::scheduled_work::pending(&messages, now_ms()).is_empty())
+    }
+
     /// What a chat's row shows as working, side chat or not.
     pub(super) fn shows_work(&self, chat: &Chat) -> bool {
         let live = self.deps.tracker_list_live(&chat.id);

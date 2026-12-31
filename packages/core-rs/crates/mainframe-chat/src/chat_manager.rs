@@ -100,6 +100,7 @@ mod maintenance_queue_write;
 mod move_requests;
 pub(crate) mod notifications;
 mod open_work;
+pub(crate) use open_work::is_agents_own;
 mod outside_turns;
 mod plan_host;
 mod prompt_submit;

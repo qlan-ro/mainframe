@@ -140,6 +140,22 @@ differs from a task as follows:
 - A chat that waits for a report is not idle: it can't move to another worker, and archiving idle
   sessions skips it.
 
+### Finished sessions
+
+A session an agent started, as a task or with `chat_launch`, gives up its process once it is finished
+(todo #680). The idle scan runs every minute and takes the same steps as the two-hour offload. The next
+message, from the user or from `chat_send`, starts the session again with its history.
+
+The session keeps its process while one of these holds, and the scan looks again a minute later:
+
+- Its result has not reached the chat that waits for it.
+- It works, waits for the user, or has a queued message, a background command, a timer or unfinished
+  sessions of its own.
+- The user, or a waiting agent, has it open.
+
+A session the user wrote in counts as theirs. It keeps its process for two hours after its last activity,
+like a session the user started. So does a session in which a project bot answers a question.
+
 ### Stop cascade
 
 A Stop on a chat stops its delegated work depth-first. That covers the user's Stop button,
