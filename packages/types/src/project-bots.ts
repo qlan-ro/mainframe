@@ -6,12 +6,17 @@ import type { FileReference, TurnContext } from './acp/extensions-prompt.js';
  */
 export type ProjectContext = Pick<TurnContext, 'projectInstructions' | 'projectKnowledge'>;
 
+/** Which of the five drawings stands for a bot. The names are never shown. */
+export type BotFace = 'pip' | 'nova' | 'milo' | 'dash' | 'sunny';
+
 export interface ProjectBot {
   id: string;
   /** Its project, or `mainframe-no-project` for a bot without one. */
   projectId: string;
   name: string;
   coordinator: boolean;
+  /** Given when the bot is made. Only its person changes it. */
+  face: BotFace;
   instructions: string;
   skills: string[];
   /** The coordinator's value is the project's one delegation setting. */

@@ -37,6 +37,7 @@ describe('cloud-templates API', () => {
       projectId: 'p',
       name: '  Designer  ',
       coordinator: false,
+      face: 'pip',
       instructions: 'Review layout hierarchy.',
       skills: ['design-critique', ' accessibility ', 'design-critique', ''],
       delegation: 'ask',
