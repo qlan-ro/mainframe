@@ -154,8 +154,12 @@ the waiting one, and at most four wait in a chat.
 
 An automation made this way keeps its assistant in `automations.reports_to`. When a run ends, the daemon records the
 result as an already finished `delegated_tasks` row of role `session`, with the id `report_run_<runId>`, so it uses the
-delivery, outbox and restart recovery of a [started chat](#started-chats). The run's agent sees its last answer with news
-and answers "Nothing new." when nothing has changed. That run is only recorded in `automation_reports`, and starts no turn.
+delivery, outbox and restart recovery of a [started chat](#started-chats). Without an open chat, the result is told to
+nobody and stays in Home's Activity.
+
+Every result starts a turn, also when nothing is new: the assistant then says so in one short sentence. The run's agent
+sees the last answer that was told to the same question, with its date, so it can say what is new since then.
+`automation_reports` keeps which runs were handled and in which chat each was told.
 
 ### Stop cascade
 
