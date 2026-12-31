@@ -13,7 +13,7 @@ import { ConsultRefused, useBotMentions } from './bot-mentions';
 import { watchBox } from '@/features/sessions/new-thread/draft-place';
 import { chatIdOf } from '@/features/sessions/new-thread/unsent-in-chat';
 import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
-import { readDraft } from '../runtime/take-drafts';
+import { isBoxEmpty, readDraft } from '../runtime/take-drafts';
 import { bringAside } from '../outbox/aside';
 import { clearOpen } from '../outbox/open-composers';
 import { composerOnly, isEmptyDraft, takeStash } from '../runtime/draft-stash';
@@ -226,14 +226,14 @@ function useAskBot(bridge: LexicalComposerBridge | null, reject: Reject, clear: 
   return { ask, pending, busy };
 }
 
-/** Not on mount: a draft that waited off screen comes back only after that. */
+/** Not on mount: a draft that waited off screen comes back only after that. A switch also shows an empty box for a moment. */
 function useEmptied(threadId: string | undefined) {
   const mentions = useBotMentions();
   const filled = useHasDraft();
   const filledThread = useRef<string>(undefined);
   const emptied = useEffectEvent(() => mentions?.onEmptied?.());
   useEffect(() => {
-    if (!filled && threadId && filledThread.current === threadId) emptied();
+    if (!filled && threadId && filledThread.current === threadId && isBoxEmpty(threadId)) emptied();
     filledThread.current = filled ? threadId : undefined;
   }, [filled, threadId]);
 }

@@ -12,6 +12,7 @@ import { useSettingsStore } from '@/store/settings';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { delegatedStopKey, resetStops, useStop } from '@/features/session-panel/use-stop';
 import { useRequestToastPreferences as preferences } from '@/features/request-toasts/request-toast-preferences';
+import { shownToast } from '@/__tests__/shown-toast';
 import { TaskResultToasts } from '../TaskResultToasts';
 
 const f = vi.hoisted(() => ({ requestEmpty: vi.fn(), loading: false, items: [] as SessionItem[] }));
@@ -228,8 +229,7 @@ it('offers to retry a stalled result, and once dismissed stays quiet until it st
   view.rerender(app());
   list('completed', [stalled]);
   view.rerender(app());
-  const first = await screen.findByText('Done · Delivery stalled');
-  expect(first).toBeVisible();
+  const first = await shownToast('Done · Delivery stalled');
   f.requestEmpty.mockRejectedValueOnce(new ApiRequestError('Still queued', [], 409));
   await userEvent.click(screen.getByRole('button', { name: 'Retry delivery' }));
   await waitFor(() => expect(screen.getByText('The sub-agent’s result is still queued')).toBeVisible());
