@@ -157,23 +157,3 @@ export interface HandoffElsewhere {
   /** The Home there that the approval named. */
   homeChatId?: string;
 }
-
-/** How My Work hands its text to a project coordinator. */
-export type HandoffMode = 'ask' | 'continue' | 'delegate';
-
-export interface HandoffRequest extends ProjectContext {
-  requestId: string;
-  homeChatId: string;
-  projectId: string;
-  mode: HandoffMode;
-  text: string;
-}
-
-export interface AssistantHandoff {
-  projectId: string;
-  projectName: string;
-  botName: string;
-  chatId: string;
-  mode: HandoffMode;
-  text: string;
-}

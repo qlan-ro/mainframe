@@ -25,19 +25,15 @@ function useFirstTurn(chatId: string, state: ChatThreadState, running: boolean) 
   }, [messages, running, chatId]);
 }
 
-function resultOf(
-  state: ChatThreadState,
-  { answer, ended }: ReturnType<typeof useFirstTurn>,
-  running: boolean,
-  waits: string,
-) {
+function resultOf(state: ChatThreadState, { answer, ended }: ReturnType<typeof useFirstTurn>, running: boolean) {
   const say = (status: string, more: Partial<ConsultResult> = {}): ConsultResult => ({
     answer,
     status,
     settled: false,
     ...more,
   });
-  if (Object.keys(state.interactions.permissions).length) return say(waits, { tone: 'warning' });
+  if (Object.keys(state.interactions.permissions).length)
+    return say('Waits for your answer below', { tone: 'warning' });
   if (state.loadState.type === 'error') return say('Couldn’t load the answer', { tone: 'fail' });
   if (ended === 'stopped') return say('Stopped', { tone: 'warning', settled: true });
   if (ended === 'error') return say('Failed', { tone: 'fail', settled: true });
@@ -48,11 +44,11 @@ function resultOf(
 }
 
 /** The answer of a consult on this worker, attached to its session only until it settles. */
-export function useLocalResult(chatId: string, waits = 'Waits for your answer') {
+export function useLocalResult(chatId: string) {
   const controller: AcpChatController = useChatController(chatId, useDaemonPort());
   const state = useControllerState(controller);
   const running = isRunningFromState(state);
-  const result = resultOf(state, useFirstTurn(chatId, state, running), running, waits);
+  const result = resultOf(state, useFirstTurn(chatId, state, running), running);
   const { settled } = result;
   useEffect(() => {
     if (settled) return;

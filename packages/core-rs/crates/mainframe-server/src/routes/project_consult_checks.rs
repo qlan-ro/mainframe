@@ -49,7 +49,7 @@ pub(super) fn check_consult(body: &ConsultBody, bot: &ProjectBot) -> Result<(), 
 }
 
 /// The project text a question may carry: each part and all of it together.
-pub(in super::super) fn check_project(context: &TurnContext) -> Result<(), ApiError> {
+pub(super) fn check_project(context: &TurnContext) -> Result<(), ApiError> {
     let instructions = context.project_instructions.as_deref();
     check_text(instructions.unwrap_or_default(), "projectInstructions")?;
     if context.is_too_large() {

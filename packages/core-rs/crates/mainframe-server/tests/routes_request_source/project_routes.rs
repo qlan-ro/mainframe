@@ -7,9 +7,8 @@ use reqwest::{Client, StatusCode};
 use serde_json::json;
 
 /// A route of each area that projects and teams use. The server has none of these projects.
-const PROJECT_ROUTES: [&str; 22] = [
+const PROJECT_ROUTES: [&str; 21] = [
     "GET /api/my-work",
-    "POST /api/my-work/handoffs",
     "GET /api/projects/p1/bots",
     "GET /api/projects/p1/bots/consults",
     "GET /api/projects/p1/bots/handoffs",

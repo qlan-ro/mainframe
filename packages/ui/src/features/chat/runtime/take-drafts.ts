@@ -11,7 +11,15 @@ import { useDraftContent } from '../composer/draft-content/draft-content-store';
 import { writtenNow, type Written } from '../outbox/open-composers';
 import { addAttachments, restoreDraft, type DraftComposer } from '../outbox/restore-draft';
 
-import { isEmptyDraft, joinDrafts, peekStash, stashedChats, takeStash, type DraftStash } from './draft-stash';
+import {
+  composerOnly,
+  isEmptyDraft,
+  joinDrafts,
+  peekStash,
+  stashedChats,
+  takeStash,
+  type DraftStash,
+} from './draft-stash';
 
 export function stashOf({ text, attachments }: Written): DraftStash {
   const files = attachments.map(fileOf).filter((file): file is File => file != null);
@@ -47,6 +55,22 @@ export function readDraft(
     rest,
     setup: getDraftConfig(id),
   });
+}
+
+/** Whether the message box has something to send, in `composers` or waiting for one. */
+export function holdsDraft(id: string, composers: Written[]): boolean {
+  const draft = composerOnly(readDraft(id, composers));
+  // Deleting the last mention leaves its lookup entry behind.
+  return !isEmptyDraft({
+    ...draft,
+    rest: draft.rest && { ...draft.rest, bound: { ...draft.rest.bound, references: {} } },
+  });
+}
+
+/** False unless the thread's own composer is mounted to say so: elsewhere its message is on its way or on another worker. */
+export function isBoxEmpty(id: string): boolean {
+  const own = writtenNow().filter(({ threadId }) => threadId === id);
+  return own.length > 0 && !holdsDraft(id, own);
 }
 
 export function takeDrafts(): Map<string, DraftStash> {

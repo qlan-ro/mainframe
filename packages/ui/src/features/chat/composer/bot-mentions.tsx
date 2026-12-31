@@ -12,6 +12,8 @@ export interface BotMention {
   worker?: string;
   /** Replaces the picker's default audience line. */
   description?: string;
+  /** Its own conversation, which the picker then doesn't offer again as a session. */
+  conversation?: string;
 }
 
 /** A consult kept unsent, with the reason the person can act on. */
@@ -38,6 +40,8 @@ export interface BotMentionProviderProps {
   ) => Promise<void>;
   /** Whether `onConsult` takes what else the message box holds to a private bot on this worker. */
   takesContent?: boolean;
+  /** Whether a file or a quote may go without words, as in a message to a session. */
+  textOptional?: boolean;
   loadDrafts?: () => Promise<ConsultDraftChoice[]>;
   /** Shown under a single private mention, before Send. */
   choice?: ReactNode;
@@ -49,6 +53,8 @@ export interface BotMentionProviderProps {
   off?: boolean;
   sending?: string;
   cancelReview?: () => void;
+  /** The message box was emptied: what is written next is another message, also in the same words. */
+  onEmptied?: () => void;
   children: ReactNode;
 }
 
