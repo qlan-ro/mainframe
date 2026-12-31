@@ -12,18 +12,30 @@ The developer's installed Mainframe (`/Applications/Mainframe.app` on macOS, dae
 - Read the installed app's databases with `sqlite3 -readonly`. Change todos only through the operations in the [issue tracker guide](issue-tracker.md).
 - If a check needs real data, copy only `mainframe.db` into your isolated data directory. Never copy `config.json`: a daemon started with it joins the production tunnel. Check that no `cloudflared` child started, then stop your instance and delete its data directory when you finish.
 
+## Before a PR
+
+Run `pnpm pr:check` on the committed branch before you open or update a PR, and again after every fix, until it says "Ready to push".
+
+- It runs what GitHub would run for the changed areas, limited to affected tests, and lists what only GitHub runs. For a stacked PR, name the base: `pnpm pr:check --base origin/<branch>`. The [development reference](development.md#checking-a-pr) describes the checks.
+- Give it the longest timeout your tool has. If it is cut off or says another job holds the machine, run it again. It remembers what passed.
+- Never open or update a PR with a known failure. A test that passes on a second try is reported as flaky and is still a failure.
+- If `main` fails the same way, fix that first in its own PR or report it to the coordinator. Do not push past it.
+- The push hook refuses a commit without a recorded pass. `git push --no-verify` is for the owner only.
+- When only the desktop boards are out of date, the check captures them on GitHub and commits them to your branch. Do not capture them locally.
+- The owner merges. Agents never merge a PR or turn on auto-merge.
+
 ## End-to-end tests run on GitHub
 
 - Do not run the Playwright suite locally (`pnpm test:e2e`, `playwright test`). It builds the app and launches it many times, and agents running it side by side have exhausted the machine's memory.
 - Feature PRs do not wait on it. CI skips the suite on feature PRs and runs it nightly on `main` and on the release PR.
 - Run it only when your brief asks, once, after the whole series of changes is pushed: `gh workflow run e2e-mock.yml --ref <branch>`. Do not add the `run-e2e` label on your own.
 - You may edit specs and recordings your change breaks, such as a renamed `data-testid`, without running them.
-- The board capture tool (`design/canvas/capture/run.sh`) starts the same harness. Run it only when your brief allows a local capture. See the [design workflow](../../design/README.md).
+- The board capture tool (`design/canvas/capture/run.sh`) starts the same harness. Use `pnpm design:refresh`, which runs it on GitHub. Run it locally only when your brief allows it. See the [design workflow](../../design/README.md).
 
 ## Test scope
 
 - For wording-only changes to docs or agent instructions, verify the affected links, commands and examples. Skip application tests. If the files drive a build, tool or runtime behaviour, run the affected checks.
-- For code changes, run the affected tests while iterating and the affected crate or package before opening the PR. Use the [development reference](development.md). Leave full repository suites to CI.
+- For code changes, run the affected tests while iterating. `pnpm pr:check` runs the rest before the PR. Leave full repository suites to CI.
 - For a regression, reuse a test that catches the failure. If none does, extend existing coverage or add a focused case. Run the main regression case once without the fix and again with it. Skip mutation passes.
 - A review reads the diff (`gh pr diff`, `git diff`) and runs only the touched tests. Do not create a worktree, install dependencies or rebuild to read a diff. If touched tests must run, use the PR's existing worktree read-only.
 - Do not wait on CI unless your brief asks. No `gh pr checks --watch` and no polling loops.
@@ -42,9 +54,10 @@ Opening a file can take milliseconds on a Mac with endpoint security, so a comma
 
 Other agents build on the same machine, and each worktree's `packages/core-rs/target` takes 0.5 to 11 GB.
 
+- Run every Cargo, Vitest, `tsc`, ESLint and build command as `pnpm heavy <command>`, for example `pnpm heavy pnpm --filter @qlan-ro/mainframe-ui exec vitest run <file>`. One heavy job runs at a time across all worktrees, at low priority. It says which branch it waits for. After nine minutes it stops with exit code 75, and you run it again. Do not use it for a server or a watcher, which would hold the lock.
 - Build only what the task needs. A UI-only change builds no Rust.
 - Never set `CARGO_TARGET_DIR`. See [Rust build constraints](rust-builds.md).
-- Cap Cargo at four jobs (`CARGO_BUILD_JOBS=4`) and build with `CARGO_INCREMENTAL=0`. `.claude/settings.json` sets both for Claude Code. In any other agent set them yourself, also when a brief gives you a bare `cargo` command.
+- `pnpm heavy` caps Cargo at four jobs, tests at three or four workers, and builds without incremental files or debug information. It also gives the command an empty `MAINFRAME_DATA_DIR`. Values you set yourself win.
 - If you need a daemon and your change has no Rust, run an existing daemon binary as a separate process on its own port and data directory. Do not build one.
 - Check free space (`df -h`) before a Rust build. If it is short, stop and report.
 - Work in the one worktree you were given. Make no extra worktrees or copies.

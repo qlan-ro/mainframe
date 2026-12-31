@@ -10,6 +10,8 @@ const read = (file) => readFileSync(file, 'utf8');
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 const receipt = 'design/canvas/desktop-capture.json';
 
+export const ADVICE = 'Run pnpm design:refresh, which captures the boards on GitHub. Forks belong on Proposals.';
+
 export function isDesktopInput(file) {
   if (/\/(?:__tests__|test-utils|__mocks__)\/|\.(?:test|stories|spec|d)\.tsx?$/.test(file)) return false;
   if (file === 'pnpm-lock.yaml' || file === 'tsconfig.base.json') return true;
@@ -80,6 +82,9 @@ function checkTokens(root, body) {
   return body.endsWith('\n<!-- mainframe-tokens ' + digest(tokens + '\0' + prefix) + ' -->\n');
 }
 
+/** What a new desktop capture settles. */
+export const isStale = (problem) => /desktop capture\.$|capture inputs changed\.$|has no board on the canvas\.$/.test(problem);
+
 export function checkInstances(root) {
   const directory = join(root, 'design/canvas/project');
   const { boards } = JSON.parse(read(join(directory, 'canvas.json')));
@@ -108,10 +113,7 @@ export function checkInstances(root) {
   }
   for (const stem of [...Object.keys(references), ...Object.keys(previous.boards)])
     if (!boards[stem + '.dc.html']) problems.push(stem + ' has no board on the canvas.');
-  if (problems.some((p) => p.includes('desktop capture') || p.includes('inputs changed')))
-    problems.push(
-      'Run bash design/canvas/capture/run.sh all or request a desktop-refresh artifact from Design drift. Forks belong on Proposals.',
-    );
+  if (problems.some(isStale)) problems.push(ADVICE);
   return problems;
 }
 

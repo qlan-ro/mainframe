@@ -2,6 +2,8 @@
 
 Redraws an area's product boards from an app the tool starts itself: the real UI against the Rust daemon in mock mode, started by the e2e harness (`packages/e2e`). It never touches the installed Mainframe. Product boards are never drawn by hand.
 
+After a UI change, `pnpm design:refresh` runs this on GitHub and commits the boards. Locally:
+
 ```bash
 bash design/canvas/capture/run.sh all                   # refresh every desktop board after a UI change
 bash design/canvas/capture/run.sh shell                 # every board of the area
@@ -29,6 +31,8 @@ A run is isolated. It uses ports 31516 (daemon) and 4399 (UI) of its own, a fres
 | `capture.spec.mts` | Starts the app per group, walks the states, writes `.work/<area>.json`, and saves a screenshot of each state there for comparison. |
 | `cloud-seed.mts` | A signed-in person and one shared project, answered in the browser. `run.sh` builds the UI with a Cloud address nothing listens on. |
 | `isolation.mts` | The run's work dir, and the data dir and HOME a group's daemon gets. |
+| `settled.mts` | Waits until the window stops changing before a state is read. |
+| `daemon-at-capture-time.sh` | Starts the daemon at the capture's time instead of the real one. |
 | `serialise.mts` | Runs in the page: turns the window into static HTML. |
 | `build.py` | Lays the frames out, embeds the CSS, writes the board and `canvas.json`. |
 | `../lib/boards.py` | The page shape and board chrome, shared with `../foundations/`. |
@@ -80,7 +84,7 @@ node design/canvas/proposals/shot.cjs design/canvas/project/Shell-Window.dc.html
 
 This renders the board in the canvas runtime (`design/canvas/proposals/render/support.js`, see `design/README.md`). Compare it with `.work/<Board>.<state>.png`.
 
-The capture clock uses a fixed UTC instant. The page reports macOS, so shortcuts read the same from a Linux run. Browser-generated UUIDs use a per-group seed, project IDs derive from fixture paths, and seeded Git commits use fixed dates. Daemon turn timings and native content can still vary. See the [design drift check](../../README.md#checking-board-drift) for comparison commands and the list of excluded boards.
+The capture clock uses a fixed UTC instant. The page reports macOS, so shortcuts read the same from a Linux run. On Linux with `faketime` installed, as in the workflow, the daemon's clock starts five minutes earlier. Without it the daemon keeps the real time, and boards show it. Browser-generated UUIDs use a per-group seed, project IDs derive from fixture paths, and seeded Git commits use fixed dates. The serialiser drops the daemon's random ids. See the [design drift check](../../README.md#checking-board-drift) for comparison commands and the list of excluded boards.
 
 ## Known limits
 

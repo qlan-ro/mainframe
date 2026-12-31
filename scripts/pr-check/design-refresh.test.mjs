@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import { designRefresh } from './design-refresh.mjs';
+import { repository } from './repo.mjs';
+import { testRepo } from './test-repo.mjs';
+
+const BOARD = 'design/canvas/project/Board.dc.html';
+const REF = 'refs/heads/design-refresh/topic';
+
+/** A branch with a stale board, and a GitHub whose capture ends the way `outcome` says. */
+function setup(t, outcome = {}) {
+  const { cwd, git, write, commit } = testRepo(t);
+  commit({ [BOARD]: 'old\n', 'packages/ui/src/App.tsx': 'one\n' });
+  git('switch', '-qc', 'topic');
+  const head = commit({ 'packages/ui/src/App.tsx': 'two\n' });
+  write(outcome.file ?? BOARD, 'new\n');
+  const patch = `${git('diff')}\n`;
+  git('checkout', '-q', '--', '.');
+  const github = { runs: [], dispatched: 0 };
+  const end = { status: 'completed', conclusion: outcome.conclusion ?? 'success' };
+  const hub = {
+    runs: async () => github.runs.toReversed(),
+    run: async (id) => github.runs.find((run) => run.id === id),
+    async dispatch() {
+      github.runs.push({ id: ++github.dispatched, status: 'in_progress', conclusion: '', url: 'the run' });
+    },
+    progress: async () => 'capturing',
+    failedJobs: async () => 'capture (shell)',
+    cancel: async () => {},
+    async download(id, folder) {
+      writeFileSync(join(folder, 'desktop.patch'), patch);
+      writeFileSync(join(folder, 'revision.txt'), `${outcome.revision ?? head}\n`);
+    },
+  };
+  const call = async ({ cut = false } = {}) => {
+    if (!cut) for (const run of github.runs) Object.assign(run, end);
+    const refresh = designRefresh({
+      repo: repository(cwd),
+      hub,
+      say() {},
+      stillStale: () => [],
+      pause: 1,
+      expired: () => cut,
+    });
+    const run = await refresh.start();
+    if (!cut)
+      Object.assign(
+        github.runs.find(({ id }) => id === run.id),
+        end,
+      );
+    return refresh.finish(run);
+  };
+  return { git, head, github, call, onRemote: () => git('ls-remote', 'origin', REF) };
+}
+
+test('a call that was cut is continued by the next one, which commits the boards', async (t) => {
+  const { git, head, github, call, onRemote } = setup(t);
+  assert.equal(await call({ cut: true }), false);
+  assert.match(onRemote(), new RegExp(head));
+  assert.equal(await call(), true);
+  assert.equal(github.dispatched, 1);
+  assert.equal(git('show', `HEAD:${BOARD}`), 'new');
+  assert.equal(git('diff', '--name-only', head, 'HEAD'), BOARD);
+  assert.equal(onRemote(), '');
+});
+
+test('a failed capture is reported, leaves no branch behind, and the next call starts another', async (t) => {
+  const { git, head, github, call, onRemote } = setup(t, { conclusion: 'failure' });
+  await assert.rejects(call(), /failure: capture \(shell\)\nthe run/);
+  assert.equal(onRemote(), '');
+  assert.equal(git('rev-parse', 'HEAD'), head);
+  await assert.rejects(call());
+  assert.equal(github.dispatched, 2);
+});
+
+for (const [name, outcome, message] of [
+  ['of another commit', { revision: 'b'.repeat(40) }, /The capture is of bbbbbbbbb/],
+  ['that changes code', { file: 'packages/ui/src/App.tsx' }, /changed other files: packages\/ui\/src\/App\.tsx/],
+]) {
+  test(`refuses a capture ${name}`, async (t) => {
+    const { git, head, call, onRemote } = setup(t, outcome);
+    await assert.rejects(call(), message);
+    assert.equal(git('rev-parse', 'HEAD'), head);
+    assert.equal(git('status', '--porcelain'), '');
+    assert.equal(onRemote(), '');
+  });
+}

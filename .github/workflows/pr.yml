@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: 24
 
-      - run: node --test .github/scripts/*.test.mjs
+      - run: node --test .github/scripts/*.test.mjs scripts/pr-check/*.test.mjs
 
       - name: Select areas
         id: select

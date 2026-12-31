@@ -84,8 +84,8 @@ Run typecheck after any series of code changes, and prefer a single test file ov
 - Work on a feature or fix branch — never commit directly to `main`
 - Conventional commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
 - One logical change per commit; PR descriptions explain *why*, not just *what*
-- Run `pnpm changeset` before committing and pick the affected packages and bump type. For changes that don't need a changelog entry (CI, docs typos), run `pnpm changeset --empty`. The pre-push hook and CI reject PRs without one.
-- All PRs must pass `pnpm build` and the relevant package's tests
+- Run `pnpm changeset` before committing and pick the affected packages and bump type. For changes that don't need a changelog entry (CI, docs typos), run `pnpm changeset --empty`. `pnpm pr:check` and CI reject PRs without one.
+- Run `pnpm pr:check` before you push. It runs the checks your change affects, and the pre-push hook refuses a commit without a pass.
 
 ## Environment Variables
 
