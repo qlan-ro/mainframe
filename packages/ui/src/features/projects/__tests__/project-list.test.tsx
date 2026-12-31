@@ -87,6 +87,7 @@ it('goes Home from "No project" without folding or unfolding it', async () => {
   expect(openHome).toHaveBeenCalledExactlyOnceWith(NO_PROJECT);
   expect(prefs().folded).toEqual({ [NO_PROJECT]: true });
   expect(screen.queryByTestId(`project-bots-${NO_PROJECT}`)).toBeNull();
+  expect(screen.getAllByTestId('role-label')).toHaveLength(2);
 });
 
 it('keeps drafts out of the list and a project folded after its first message, with the open session shown', async () => {
@@ -124,7 +125,7 @@ it('offers bots, a new session and pinning on a folded project as on an open one
   fireEvent.click(await screen.findByTestId('project-pin-api'));
   const names = () => screen.getAllByTestId(/^project-home-/).map((el) => el.dataset.testid);
   await waitFor(() => expect(names()).toEqual(['project-home-api', 'project-home-web']));
-  expect(screen.getByRole('button', { name: 'Api, pinned' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Api, Coordinator, pinned' })).toBeInTheDocument();
 });
 
 it('says what waits in a folded project that lists nothing, and opens it', async () => {

@@ -28,6 +28,8 @@ export interface SessionTreeRow extends RowBase {
 export interface LinkedTreeRow extends RowBase {
   kind: 'linked';
   updatedAt: number;
+  /** It is a conversation with a bot, under the bot's name. */
+  bot?: boolean;
   /** Whose chat it is, unless it is the person's own. */
   person?: string;
   /** Set when it is the person's own session on a worker that isn't the active one. */

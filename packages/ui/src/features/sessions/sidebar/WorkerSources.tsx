@@ -35,6 +35,7 @@ function toRow(
       kind: 'linked',
       key: workerRowKey(workerId, item.id),
       title: bot?.name ?? item.title ?? 'Untitled session',
+      bot: !!bot,
       state,
       offline: !entry.online,
       updatedAt: item.custom.updatedAt,

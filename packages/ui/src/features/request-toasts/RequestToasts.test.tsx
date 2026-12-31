@@ -12,7 +12,9 @@ import { makeController } from '../chat/controller/__tests__/acp-test-kit';
 import { chatControllerRegistry } from '../sessions/runtime/chat-controller-registry';
 import { OffloadRelease } from '../sessions/runtime/offload-release';
 import { daemonWs } from '@/lib/daemon/ws-client';
-import type { DaemonEvent } from '@qlan-ro/mainframe-types';
+import { useDirectory } from '../projects/bot-listings';
+import { useProjectsStore } from '@/store/projects';
+import type { DaemonEvent, Project } from '@qlan-ro/mainframe-types';
 import { Toaster } from '@/components/ui/sonner';
 import { RequestToasts } from './RequestToasts';
 
@@ -260,6 +262,19 @@ describe('request toast sync', () => {
       </>,
     );
     await expectToasts(1);
+  });
+
+  it('names a bot with its project, as two projects can have a bot of the same name', async () => {
+    const bots = [{ id: 'lead', name: 'Atlas', coordinator: true, chatId: 'background' }];
+    useDirectory.setState({ entries: new Map([['p', { loading: false, data: { bots } as never }]]) });
+    useProjectsStore.setState({ projects: [{ id: 'p', name: 'Northwind' } as Project] });
+    const item = session('background');
+    source.items = [{ ...item, title: 'Atlas', custom: { ...item.custom, projectId: 'p' } }];
+    render(app());
+    await expectToasts(1);
+    expect(screen.getByText('Tool request · Northwind / Atlas')).toBeInTheDocument();
+    useDirectory.setState({ entries: new Map() });
+    useProjectsStore.setState({ projects: [] });
   });
 
   it('pauses between requests when the first is answered', async () => {

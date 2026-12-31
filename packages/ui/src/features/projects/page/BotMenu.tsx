@@ -109,12 +109,12 @@ export function BotMenu({ bot, projectId }: { bot: ProjectBot; projectId?: strin
               className="h-7 min-w-0 gap-1.5 px-1.5 text-body font-medium hover:bg-sidebar-accent"
             >
               <BotMark name={bot.name} />
-              <FadeLabel className="max-w-40 @max-[26rem]/trailing:hidden">{bot.name}</FadeLabel>
+              <FadeLabel className="max-w-40">{bot.name}</FadeLabel>
               <ChevronDown aria-hidden className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
         </PopoverAnchor>
-        <DropdownMenuContent align="end" className="w-68" onCloseAutoFocus={showChosen}>
+        <DropdownMenuContent align="start" className="w-68" onCloseAutoFocus={showChosen}>
           {menu && <ConfigItems menu={menu} locked={tuning.disabled} show={(panel) => (chosen.current = panel)} />}
           <DropdownMenuItem
             data-testid="bot-menu-memory"
@@ -131,7 +131,7 @@ export function BotMenu({ bot, projectId }: { bot: ProjectBot; projectId?: strin
       </DropdownMenu>
       <PickerPopover
         side="bottom"
-        align="end"
+        align="start"
         aria-label={panel === 'permissions' ? 'Permissions' : 'Model and effort'}
         data-testid={`bot-menu-${panel ?? 'closed'}-panel`}
         className={panel === 'permissions' ? 'w-80' : undefined}

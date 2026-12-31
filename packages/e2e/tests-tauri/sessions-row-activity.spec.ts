@@ -6,7 +6,7 @@ import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
 import { daemonFetch } from '../fixtures/daemon.js';
 
 // The running state can last just one frame before the permission request arrives.
-async function waitForRunningSpinner(page: Page, chatId: string, timeout = 10_000): Promise<void> {
+async function waitForRunning(page: Page, chatId: string, timeout = 10_000): Promise<void> {
   await page.waitForFunction(
     (id) => {
       const row = document.querySelector(`[data-testid="sessions-row"][data-chat-id="${id}"]`);
@@ -42,7 +42,7 @@ test.describe('§sessions-rows Running + needs-you during a gate-held run', () =
     await closeTauriApp(app);
   });
 
-  test('shows a spinner while the CLI processes, then "Permission" once the permission gate lands', async () => {
+  test('shows that it runs while the CLI processes, then "Permission" once the permission gate lands', async () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
     const status = row.getByTestId('sessions-row-status');
@@ -52,7 +52,7 @@ test.describe('§sessions-rows Running + needs-you during a gate-held run', () =
     await expect(status).toHaveAttribute('data-status', 'idle');
 
     await sendMessage(page, 'Create a file at /tmp/mf-e2e-test.txt with content "hello"');
-    await waitForRunningSpinner(page, chatId);
+    await waitForRunning(page, chatId);
 
     await page.locator('[data-testid="chat-permission-gate"]').waitFor({ timeout: 45_000 });
     await expect(status).toHaveAttribute('data-status', 'needs-you', { timeout: 5_000 });

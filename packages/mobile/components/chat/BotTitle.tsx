@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ChevronDown, Cpu, Search, Shield } from 'lucide-react-native';
+import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { FadingName } from '../ui/fading-name';
 import { Menu, type MenuRow } from '../ui/menu';
@@ -11,6 +12,7 @@ import { useComposerConfig } from './composer/useComposerConfig';
 
 interface Props {
   name: string;
+  project?: string;
   subtitle?: string;
   chat?: Chat;
   /** The chat takes no message, so its model and permissions can't change. */
@@ -19,7 +21,7 @@ interface Props {
 }
 
 /** A bot's picture and name over its chat, with what its message box leaves out behind them. */
-export function BotTitle({ name, subtitle, chat, readOnly, onSearch }: Props) {
+export function BotTitle({ name, project, subtitle, chat, readOnly, onSearch }: Props) {
   const [anchor, setAnchor] = useState<number>();
   const t = useHeaderTheme();
   const settings = chat && !readOnly ? chat : undefined;
@@ -28,7 +30,7 @@ export function BotTitle({ name, subtitle, chat, readOnly, onSearch }: Props) {
       <Pressable
         testID="chat-bot-name"
         accessibilityRole="button"
-        accessibilityLabel={`${name}, menu`}
+        accessibilityLabel={`${placedName(name, project)}, menu`}
         disabled={!settings && !onSearch}
         onPress={(e) => setAnchor(e.nativeEvent?.pageY ?? 60)}
         className="min-h-11 max-w-full flex-row items-center gap-2"
@@ -36,6 +38,12 @@ export function BotTitle({ name, subtitle, chat, readOnly, onSearch }: Props) {
         <BotPicture name={name} />
         <View className="min-w-0 shrink">
           <View className="flex-row items-center gap-1">
+            {project && (
+              <Text numberOfLines={1} className="shrink text-mv-17 text-mv-text-2">
+                {project}
+              </Text>
+            )}
+            {project && <Text className="text-mv-17 text-mv-text-2">/</Text>}
             <FadingName className="text-mv-17 font-semibold text-mv-text">{name}</FadingName>
             {(settings || onSearch) && <ChevronDown size={16} color={t.text3} />}
           </View>

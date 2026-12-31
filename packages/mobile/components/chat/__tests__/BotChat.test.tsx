@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { Chat, Project } from '@qlan-ro/mainframe-types';
+import { useProjectsStore } from '../../../store/projects';
+import { OpenedConversation } from '../../conversations/OpenedConversation';
 import { ChatBot } from '../chat-bot';
 import { ChatHeader } from '../ChatHeader';
 import { Composer } from '../Composer';
@@ -32,6 +34,22 @@ function BotChat({ readOnly = false }) {
     </ChatBot.Provider>
   );
 }
+
+it.each<[string, ReturnType<typeof BotChat>]>([
+  ['Sessions', <BotChat key="list" />],
+  [
+    'Projects',
+    <OpenedConversation.Provider key="opened" value={{ subtitle: 'Studio', project: 'Garden' }}>
+      <BotChat />
+    </OpenedConversation.Provider>,
+  ],
+])('says whose bot it is over its chat, opened from %s', (from, chat) => {
+  useProjectsStore.setState({ projects: [{ id: 'p1', name: 'Northwind' } as Project] });
+  render(chat);
+  const project = from === 'Sessions' ? 'Northwind' : 'Garden';
+  expect(screen.getByRole('button', { name: `${project} / Atlas, menu` })).toHaveTextContent(`${project}/Atlas`);
+  useProjectsStore.setState({ projects: [] });
+});
 
 it('keeps a bot’s model and permissions behind its name, and out of its message box', () => {
   render(<BotChat />);

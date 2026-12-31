@@ -12,8 +12,8 @@ interface ListRowProps {
   shortDetail?: string;
   /** What waits for the person, or keeps the row from opening, such as an offline worker. Leads the detail. */
   warning?: string;
-  /** The project, for a screen reader that reaches the row without its header. */
-  context: string;
+  /** The project, for a screen reader that reaches the row without its header. Left out where the title says it. */
+  context?: string;
   /** Set where projects and their rows share a card: the project leads, its rows stand under it. */
   level?: 'project' | 'under';
   onPress: () => void;

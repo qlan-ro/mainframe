@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { Chat, Project } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../lib/api', () => ({
   getCommands: vi.fn().mockResolvedValue([]),
@@ -11,7 +11,9 @@ vi.mock('../../lib/api', () => ({
 }));
 
 import { getAgents, getCommands, getSkills, resolveSessionTranscripts, searchFiles } from '../../lib/api';
+import { useBots } from '../../lib/bot-names';
 import { useChatsStore } from '../../store/chats';
+import { useProjectsStore } from '../../store/projects';
 import { clearSessionCommands, setSessionCommands } from '../../store/session-commands';
 import { useContextPicker, type PickerItem } from '../useContextPicker';
 
@@ -163,8 +165,27 @@ describe('chat mentions', () => {
     expect(resolveSessionTranscripts).toHaveBeenCalledWith(['a']);
     const chats = result.current.items.filter((i) => i.type === 'chat');
     expect(chats).toEqual([
-      { type: 'chat', name: 'Fix login bug', chatId: 'a', path: '/t/a.jsonl', description: 'Session · Claude' },
+      {
+        type: 'chat',
+        name: 'Fix login bug',
+        title: 'Fix login bug',
+        chatId: 'a',
+        path: '/t/a.jsonl',
+        description: 'Session · Claude',
+      },
     ]);
+  });
+
+  it('names a bot with its project, finds it by either and mentions it by both', async () => {
+    useBots.setState({ bots: new Map([['a', { name: 'Atlas', coordinator: true }]]) });
+    useProjectsStore.setState({ projects: [{ id: 'p1', name: 'Northwind' } as Project] });
+    vi.mocked(resolveSessionTranscripts).mockResolvedValue([{ chatId: 'a', state: 'resolved', path: '/t/a.jsonl' }]);
+    const { result } = setup('ask @north');
+    await waitFor(() => expect(result.current.items).toMatchObject([{ type: 'chat', title: 'Northwind / Atlas' }]));
+    const draft = result.current.selectItem(result.current.items[0]!);
+    expect(result.current.expandSessionReferences(draft.trim())).toContain('ask @session[Northwind Atlas]');
+    useBots.setState({ bots: new Map() });
+    useProjectsStore.setState({ projects: [] });
   });
 
   it('offers an orphaned task when its transcript resolves', async () => {

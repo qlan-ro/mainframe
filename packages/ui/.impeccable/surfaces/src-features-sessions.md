@@ -12,7 +12,7 @@ Keep the virtualised list scannable by project and status.
 - Start with 100 recent sessions plus pins, restored tabs, active tasks and their parents. Load older sessions extends the list by 100. Search and Archived sessions look beyond the loaded rows.
 - Keep each session on one line. Show Pin and Archive on hover or focus. Keep activity visible and show Failed until read. Lead the card with the request, or with one sentence on what came out, or the start of the last answer when there is none, including for sessions on other workers.
 - Tell project, session and fork apart by size: 14 px names, 13 px sessions, 12 px grey forks. A thin line runs along the sessions of an open project, and another joins a fork to its parent.
-- Colour marks only what wants the person: unread, needs you and failed. A working session has a small grey spinner. A session that holds an unsent message shows a pencil in place of the time.
+- Colour marks only what wants the person: unread, needs you and failed. The title of a working session shimmers, and nothing stands in its status place. With reduced motion a still grey ring stands there instead. A session that holds an unsent message shows a pencil in place of the time.
 - Nest a fork under its parent as soon as it appears, even when both chats are new. If a filter or pin separates them, keep the parent link in the fork's hover card.
 - Keep branch, PR, tags, provider, lineage and missing-checkout warnings in the hover card.
 - Keep permission and activity changes that arrive while the first page loads. Refresh after a disconnect to catch missed events.
@@ -34,14 +34,14 @@ Keep the virtualised list scannable by project and status.
 
 ## Projects
 
-Home, Tasks and New session come first, then Projects. Home shows how many things wait. Search is in the title row above.
+Home, Tasks and New session come first, then Projects. Home says “Personal assistant” in small grey letters after its name, and shows how many things wait. Search is in the title row above.
 
 - A project's name opens its page. Only its chevron folds it. A folded project shows the chevron beside its name, an open one on hover or focus. Mainframe never folds or unfolds a project by itself. Keep the open conversation visible even for a bot or a folded project.
 - A session rises when the person writes in it, on any of their devices. It keeps its place while agents work, finish or fail. The project with the highest session comes first, below the pinned ones. When the order changes, the keyboard stays on the control it was on.
 - Hover or focus reveals Bots, New session and More. The arrow of a folded project and its status sign stay where they are, so a long name leaves room for the three buttons at rest. More and right-click open the same project menu. Show Reveal in Finder only for a local project.
-- A project without sessions is only its name, without a chevron. Its Bots button stays on hover and focus.
+- Every project says “Coordinator” in small grey letters after its name, written as on Home. No project doesn't. In a narrow sidebar the word gives way before the name does, and hover doesn't move or shorten it. A project without sessions is only this one row, without a chevron. Its Bots button stays on hover and focus.
 - Chats without a project stand under No project, which shows only while there are any.
-- View groups sessions by project by default. Status and Day combine projects and put a project mark on each row. Only Project offers activity in folded projects.
+- View groups sessions by project by default. Status and Day combine projects and put a project mark on each row. There a bot's row reads “Northwind / Finch”. Under its project it is only “Finch”. Only Project offers activity in folded projects.
 - Needs you, Unread and Running show counts. A session can match any selected state and must carry every selected tag. Clear the filters from the heading. The heading also counts visible projects when some are hidden.
 - With no projects, offer Create your first project once. Show View as soon as there is a project or a session, including archived sessions. View opens archived sessions and imports external sessions. An imported terminal session goes on in the worktree, on the branch and with the model it had. The import list includes sessions from worktrees outside the project’s folder. In the chat, “From your terminal, 2h ago” follows the last message from the terminal.
 - Pinned and hidden projects are kept on their workers, so every device shows the same ones. A choice made while a worker is away reaches it when it is back.

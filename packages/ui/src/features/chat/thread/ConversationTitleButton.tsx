@@ -1,10 +1,11 @@
-import { Bot, ChevronDown, House } from 'lucide-react';
+import { Bot, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { cn } from '@/lib/utils';
 import { useOverlaysStore } from '@/store/overlays';
 import type { ConversationTitle } from './use-conversation-title';
 
-const ICONS = { home: House, bot: Bot, project: null, session: null };
+const WIDE_ONLY = '@max-[26rem]/trailing:hidden';
 
 /** Names the open conversation, and opens search to switch to another. */
 export function ConversationTitleButton({
@@ -18,7 +19,6 @@ export function ConversationTitleButton({
   const open = useOverlaysStore((s) => s.paletteOpen);
   const setOpen = useOverlaysStore((s) => s.setPaletteOpen);
   const { kind, name, projectName } = title;
-  const Icon = ICONS[kind];
   if (nameElsewhere && !projectName) return null;
   return (
     <Button
@@ -32,15 +32,17 @@ export function ConversationTitleButton({
     >
       {projectName && (
         <>
-          <FadeLabel className="max-w-[25cqi] shrink-0 font-normal text-muted-foreground @max-[26rem]/trailing:hidden">
+          <FadeLabel
+            className={cn('max-w-[25cqi] shrink-0 font-normal text-muted-foreground', !nameElsewhere && WIDE_ONLY)}
+          >
             {projectName}
           </FadeLabel>
-          <span aria-hidden className="font-normal text-muted-foreground @max-[26rem]/trailing:hidden">
+          <span aria-hidden className={cn('font-normal text-muted-foreground', !nameElsewhere && WIDE_ONLY)}>
             /
           </span>
         </>
       )}
-      {!nameElsewhere && Icon && <Icon aria-hidden className="text-muted-foreground" />}
+      {!nameElsewhere && kind === 'bot' && <Bot aria-hidden className="text-muted-foreground" />}
       {!nameElsewhere && (
         <>
           <FadeLabel>{name}</FadeLabel>

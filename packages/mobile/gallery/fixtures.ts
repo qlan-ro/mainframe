@@ -122,13 +122,13 @@ const laptop: Worker = {
   origin: 'laptop',
   state: 'offline',
 };
-const galleryBot = (kind: 'assistant' | 'coordinator' | 'bot', name: string, title = name): Conversation => ({
+const galleryBot = (kind: 'assistant' | 'coordinator' | 'bot', name: string): Conversation => ({
   kind,
   chatId: `mv-${name}`,
   projectId: 'mv-project-0',
   botId: name,
   name,
-  title,
+  title: name,
   shared: false,
 });
 const gallerySession = (
@@ -165,7 +165,7 @@ export const MV_PROJECT_GROUPS: ProjectGroup[] = [
     usedAt: 0,
     hasOlder: false,
     rows: [
-      { worker: studio, conversation: galleryBot('coordinator', 'Atlas', 'Home · Atlas') },
+      { worker: studio, conversation: galleryBot('coordinator', 'Atlas') },
       { worker: laptop, conversation: galleryBot('bot', 'Iris') },
       { worker: studio, conversation: gallerySession('Review the release notes', 1, 'needs-you') },
       { worker: studio, conversation: gallerySession('Fix flaky retry test in daemon client', 4, 'running') },

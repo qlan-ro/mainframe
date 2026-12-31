@@ -195,3 +195,47 @@ it('names a server left running without calling its session at work', () => {
     ['Builds', true, undefined],
   ]);
 });
+
+it('names a bot with its project except in that project’s own group', () => {
+  const chats = [
+    chat('lead', { title: 'Atlas' }),
+    chat('qa', { title: 'Finch', projectId: 'nursery' }),
+    chat('asks', { title: 'Atlas', projectId: 'nursery', displayStatus: 'waiting' }),
+    chat('mine', { title: 'Atlas', noProject: true, projectId: 'home' }),
+    chat('plan', { title: 'Plan' }),
+  ];
+  const bot = (name: string, coordinator = true) => ({ name, coordinator });
+  const bots = new Map([
+    ['lead', bot('Atlas')],
+    ['qa', bot('Finch', false)],
+    ['asks', bot('Atlas')],
+    ['mine', bot('Atlas')],
+  ]);
+  const projects = [
+    { id: 'orchard', name: 'Orchard' },
+    { id: 'nursery', name: 'Nursery' },
+  ] as Project[];
+  const filters = {
+    filterProjectIds: new Set<string>(),
+    statusFilter: 'all' as const,
+    selectedTags: new Set<string>(),
+    selectedSynthetic: new Set<never>(),
+  };
+  const names = (sort: 'recent' | 'project') =>
+    Object.fromEntries(
+      mobileSessionGroups(listedMobileSessions(chats), projects, filters, sort, { now, bots })
+        .flatMap(({ rows }) => rows)
+        .map(({ id, title, project }) => [id, [title, project]]),
+    );
+  const anywhere = {
+    asks: ['Nursery / Atlas', 'Coordinator'],
+    mine: ['Atlas', 'No project'],
+    plan: ['Plan', 'Orchard'],
+  };
+  expect(names('recent')).toEqual({
+    ...anywhere,
+    lead: ['Orchard / Atlas', 'Coordinator'],
+    qa: ['Nursery / Finch', 'Bot'],
+  });
+  expect(names('project')).toEqual({ ...anywhere, lead: ['Atlas', 'Coordinator'], qa: ['Finch', 'Bot'] });
+});

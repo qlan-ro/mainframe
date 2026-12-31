@@ -39,7 +39,15 @@ interface ValueProps {
   /** Where the chat went, for an original that is still listed. */
   moved?: MovedTo;
   projectId?: string;
+  /** The title says that it runs, unless the person asked for less motion. */
+  runsInTitle?: boolean;
 }
+
+const RUNNING_TITLE = 'shimmer motion-reduce:shimmer-none';
+
+/** The shimmer of a running chat's title. A chat that moves or can't be reached has none. */
+export const runningTitle = ({ state, offline, move }: Pick<ValueProps, 'state' | 'offline' | 'move'>) =>
+  state === 'running' && !offline && !move ? RUNNING_TITLE : undefined;
 
 interface SessionRowTrailingProps extends ValueProps {
   rowKey: string;
@@ -49,18 +57,19 @@ interface SessionRowTrailingProps extends ValueProps {
 
 /** The actions take the time's place, and stand beside anything else. */
 export function SessionRowTrailing({ actions, ...props }: SessionRowTrailingProps) {
-  const { offline, state, move, moved, person, stoppedBy } = props;
+  const { offline, state, move, moved, person, stoppedBy, runsInTitle } = props;
+  const runs = runsInTitle && runningTitle(props);
   const time = !offline && state === 'idle' && !move && !moved && !person && stoppedBy?.by !== 'limit';
   if (time && actions) return <span className="-mr-1.25 flex min-w-8.25 shrink-0 justify-end">{actions}</span>;
   return (
     <>
       {actions}
-      <Trailing {...props} />
+      <Trailing {...props} aside={!!actions && !!runs} />
     </>
   );
 }
 
-function Trailing({ rowKey, ...given }: Omit<SessionRowTrailingProps, 'actions'>) {
+function Trailing({ rowKey, aside, ...given }: Omit<SessionRowTrailingProps, 'actions'> & { aside: boolean }) {
   const value: ValueProps = given.move === 'stopped' ? { ...given, state: 'needs-you' } : given;
   const hint = useRowHint(rowKey);
   if (hint != null) return <ShortcutIndexBadge index={hint} data-testid="sessions-row-hint" />;
@@ -72,6 +81,7 @@ function Trailing({ rowKey, ...given }: Omit<SessionRowTrailingProps, 'actions'>
         'flex h-4 max-w-[40%] min-w-7 shrink-0 items-center justify-end text-meta/[1.45] text-muted-foreground',
         'group-data-active/menu-item:text-sidebar-foreground/80',
         'group-data-in-workspace/menu-button:text-sidebar-foreground/80',
+        aside && 'motion-safe:sr-only',
       )}
     >
       <Value {...value} />
@@ -97,7 +107,10 @@ function Value(value: ValueProps) {
         <span className="sr-only">, offline</span>
       </>
     );
-  if (state === 'running') return <Glyph label="Running" icon={<Spinner aria-hidden className="mx-px size-3" />} />;
+  if (state === 'running') {
+    const ring = cn('mx-px size-3', value.runsInTitle && 'motion-safe:hidden');
+    return <Glyph label="Running" icon={<Spinner aria-hidden className={ring} />} />;
+  }
   if (state === 'needs-you') return <StateIcon state={waitingReason ?? 'needs-you'} />;
   if (limit) return <Limit word={limitWord(limit, now)} byItself={limit.byItself} />;
   if (failed && state === 'unread') return <StateIcon state="failed" />;
