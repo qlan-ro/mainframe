@@ -10,12 +10,15 @@ import { useColumnGuest } from '../sessions/new-thread/column-guest';
 import { runningTitle, SessionRowTrailing } from '../sessions/SessionRowStatus';
 import { WorkerSessionRow } from '../sessions/WorkerSessionRow';
 import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
-import { isPinned, type ChatRow, type LinkedTreeRow } from './project-tree';
+import { isPinned, type ChatRow, type ChatState, type LinkedTreeRow } from './project-tree';
 import type { ForkLine } from './session-sections';
+
+/** The label replaces what the row's mark says. */
+const STATES: Partial<Record<ChatState, string>> = { running: 'running', 'needs-you': 'needs you' };
 
 function LinkedRow({ row, title }: { row: LinkedTreeRow; title: string }) {
   const selected = useColumnGuest()?.row === row.key;
-  const says = [row.person, row.offline ? 'offline' : undefined].filter(Boolean).join(', ');
+  const says = row.offline ? 'offline' : STATES[row.state];
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -23,7 +26,7 @@ function LinkedRow({ row, title }: { row: LinkedTreeRow; title: string }) {
         isActive={selected}
         aria-current={selected || undefined}
         className="py-0 pr-2! pl-2 font-normal! hover:bg-sidebar-accent data-active:bg-chrome-selected data-active:hover:bg-chrome-selected"
-        aria-label={[title, says].filter(Boolean).join(', ')}
+        aria-label={[title, row.person, says].filter(Boolean).join(', ')}
         data-testid={`linked-chat-${row.key}`}
         onClick={row.open}
       >

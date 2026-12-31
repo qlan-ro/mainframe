@@ -32,9 +32,7 @@ export function ConversationTitleButton({
     >
       {projectName && (
         <>
-          <FadeLabel
-            className={cn('max-w-[25cqi] shrink-0 font-normal text-muted-foreground', !nameElsewhere && WIDE_ONLY)}
-          >
+          <FadeLabel className={cn('max-w-[25cqi] font-normal text-muted-foreground', !nameElsewhere && WIDE_ONLY)}>
             {projectName}
           </FadeLabel>
           <span aria-hidden className={cn('font-normal text-muted-foreground', !nameElsewhere && WIDE_ONLY)}>

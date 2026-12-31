@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type { Chat, Project } from '@qlan-ro/mainframe-types';
 
 vi.mock('../api', () => ({ getProjectBots: vi.fn() }));
@@ -8,7 +9,7 @@ import { getProjectBots } from '../api';
 import { useChatsStore } from '../../store/chats';
 import { useProjectsStore } from '../../store/projects';
 import { useServersStore } from '../../store/servers';
-import { useBots, useChatName, useLoadBots } from '../bot-names';
+import { RETRY_MS, useBots, useChatName, useLoadBots } from '../bot-names';
 
 const chat = (id: string, projectId: string, title = 'Atlas') => ({ id, projectId, title }) as Chat;
 const NAMES: Record<string, string> = { p: 'Northwind', q: 'Garden' };
@@ -52,7 +53,36 @@ it('keeps the titles when the worker doesn’t answer, and drops the names of th
   const { result } = show();
   await waitFor(() => expect(result.current[0]).toBe('Northwind / Atlas'));
   vi.mocked(getProjectBots).mockRejectedValue(new Error('Not found'));
-  act(() => useServersStore.setState({ activeId: 'v', status: { v: 'connected' } } as never));
+  await act(async () => useServersStore.setState({ activeId: 'v', status: { v: 'connected' } } as never));
   await waitFor(() => expect(getProjectBots).toHaveBeenCalledTimes(4));
   expect(result.current).toEqual(['Atlas', 'Atlas', 'Plan']);
+});
+
+it('keeps the names while the same worker is away', async () => {
+  const { result } = show();
+  await waitFor(() => expect(result.current[1]).toBe('Garden / Atlas'));
+  await act(async () => useServersStore.setState({ status: { w: 'disconnected' } } as never));
+  expect(result.current).toEqual(['Northwind / Atlas', 'Garden / Atlas', 'Plan']);
+});
+
+it.each([
+  ['asks again after a read that failed, though not at once', new Error('Network request failed'), 4],
+  ['asks a worker too old to have bots only once', new ApiRequestError('HTTP 404', [], 404), 2],
+])('%s', async (_, failure, reads) => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(getProjectBots).mockRejectedValueOnce(failure).mockRejectedValueOnce(failure);
+    const { result } = show();
+    const listChanges = () => act(() => useChatsStore.setState(({ chats }) => ({ chats: [...chats] })));
+    await act(() => vi.advanceTimersByTimeAsync(RETRY_MS - 1));
+    listChanges();
+    expect(getProjectBots).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    listChanges();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(getProjectBots).toHaveBeenCalledTimes(reads);
+    expect(result.current[0]).toBe(reads === 4 ? 'Northwind / Atlas' : 'Atlas');
+  } finally {
+    vi.useRealTimers();
+  }
 });

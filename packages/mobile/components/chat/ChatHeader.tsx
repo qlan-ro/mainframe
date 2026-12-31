@@ -13,6 +13,7 @@ import { Spin } from '../ui/spin';
 import { ChatWorktreeLine } from './ChatWorktreeLine';
 import { useChatsStore } from '../../store/chats';
 import { useProjectsStore } from '../../store/projects';
+import { useChatName } from '../../lib/bot-names';
 import { backHref } from '../../lib/delegation';
 
 interface ChatHeaderProps {
@@ -37,7 +38,10 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
   const project = opened ? opened.project : listed;
   const t = useHeaderTheme();
   const back = useChatsStore((s) => backHref(chat, s.chats));
-  const parent = useChatsStore((s) => chat?.delegation && s.chats.find((c) => c.id === chat.parentChatId)?.title);
+  const nameOf = useChatName();
+  const parentChat = useChatsStore((s) =>
+    chat?.delegation ? s.chats.find((c) => c.id === chat.parentChatId) : undefined,
+  );
   const session = !readOnly && !props.shared ? writableSession(opened, chat) : undefined;
   const menuChat = openedTask || (opened && !session) ? undefined : chat;
 
@@ -56,7 +60,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
       {bot ? (
         <BotTitle key={chat?.id} name={bot} subtitle={opened?.subtitle} {...{ project, chat, readOnly, onSearch }} />
       ) : (
-        headerTitle(props, parent, opened, session, t)
+        headerTitle(props, parentChat && nameOf(parentChat), opened, session, t)
       )}
     </HeaderFrame>
   );

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { Chat, Project } from '@qlan-ro/mainframe-types';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('react-native-safe-area-context', () => ({
@@ -17,6 +17,9 @@ vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 
 import { OpenedConversation } from '../../conversations/OpenedConversation';
 import { ChatHeader } from '../ChatHeader';
+import { useBots } from '../../../lib/bot-names';
+import { useChatsStore } from '../../../store/chats';
+import { useProjectsStore } from '../../../store/projects';
 
 const chat = { id: 'c1', title: 'can you audit my disk usage, i want to clean up', projectId: 'p1' } as unknown as Chat;
 
@@ -65,4 +68,14 @@ it.each([
   expect(screen.getByText('Find in chat')).toBeVisible();
   expect(screen.queryByText('Rename')).toBeNull();
   expect(screen.queryByText('Archive')).toBeNull();
+});
+
+it('names the coordinator a task belongs to with its project', () => {
+  const lead = { id: 'lead', title: 'Atlas', projectId: 'p1' } as Chat;
+  const task = { ...chat, parentChatId: 'lead', delegation: { taskId: 't1' } } as unknown as Chat;
+  useChatsStore.setState({ chats: [lead, task] });
+  useProjectsStore.setState({ projects: [{ id: 'p1', name: 'Northwind' } as Project] });
+  useBots.setState({ bots: new Map([['lead', { name: 'Atlas', coordinator: true }]]) });
+  render(<ChatHeader chat={task} isWorking={false} openedTask />);
+  expect(screen.getByTestId('chat-header-parent')).toHaveTextContent('in Northwind / Atlas');
 });

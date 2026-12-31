@@ -169,6 +169,18 @@ it('shows a teammate’s chat with its own title and their name, opened by its o
   expect(olivia.open).toHaveBeenCalledOnce();
 });
 
+it.each<[LinkedTreeRow['state'], boolean, string]>([
+  ['running', false, 'Designer, running'],
+  ['needs-you', false, 'Designer, needs you'],
+  ['running', true, 'Designer, offline'],
+  ['idle', false, 'Designer'],
+])('says what a shared bot’s chat is doing: %s, offline %s', async (state, offline, name) => {
+  useSidebarPrefs.setState({ folded: open });
+  const row = { kind: 'linked', key: 'shared:1', title: 'Designer', updatedAt: Date.now(), open: vi.fn() } as const;
+  await show({ chats: { alpha: WEB }, linked: [{ ...row, state, offline }] });
+  expect(await screen.findByRole('button', { name })).toBeVisible();
+});
+
 it('numbers the chats from top to bottom across projects for ⌘1 to ⌘9', async () => {
   useSidebarPrefs.setState({ folded: open });
   await show({ chats: { alpha: API, beta: WEB, gamma: WEB, delta: LOOSE } });

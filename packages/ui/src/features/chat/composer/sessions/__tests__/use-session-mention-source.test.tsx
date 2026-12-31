@@ -2,7 +2,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { openAfterFirstPaintForTests, resetAfterFirstPaint } from '@/lib/after-first-paint';
-import type { TranscriptResolution } from '@qlan-ro/mainframe-types';
+import type { Project, TranscriptResolution } from '@qlan-ro/mainframe-types';
 
 const { view, resolveTranscripts } = vi.hoisted(() => ({
   view: { threadItems: [] as unknown[] },
@@ -13,6 +13,8 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 vi.mock('@/lib/api/session-transcripts', () => ({ resolveSessionTranscripts: resolveTranscripts }));
 
+import { useDirectory } from '@/features/projects/bot-listings';
+import { useProjectsStore } from '@/store/projects';
 import { useSessionMentionSource } from '../use-session-mention-source';
 
 const thread = (remoteId: string, custom: Record<string, unknown> = {}) => ({
@@ -91,4 +93,14 @@ it('opens the session picker immediately during startup without asking twice at 
   } finally {
     openAfterFirstPaintForTests();
   }
+});
+
+it('writes a coordinator with its project, as the phone does', async () => {
+  useProjectsStore.setState({ projects: [{ id: 'proj-1', name: 'northwind' } as Project] });
+  const bots = [{ id: 'b', name: 'Atlas', coordinator: true, chatId: 'c1' }];
+  useDirectory.setState({ entries: new Map([['proj-1', { loading: false, data: { bots } as never }]]) });
+  resolveTranscripts.mockResolvedValue([resolved('c1')]);
+  const { result } = renderSource();
+  await waitFor(() => expect(result.current.items[0]?.label).toBe('northwind Atlas'));
+  useDirectory.setState({ entries: new Map() });
 });

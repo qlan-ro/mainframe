@@ -13,6 +13,9 @@ vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPor
 vi.mock('@/lib/api/chats', () => ({ cancelAgentOutboxEntry: f.cancel }));
 vi.mock('@/lib/toast', () => ({ mfToast: { warning: f.warning } }));
 
+import type { Project } from '@qlan-ro/mainframe-types';
+import { useDirectory } from '@/features/projects/bot-listings';
+import { useProjectsStore } from '@/store/projects';
 import { AgentOutboxChip } from '../AgentOutboxChip';
 
 const MESSAGE = { entryId: 'ob7', fromChatId: 'boss', preview: 'Please also run the linter' };
@@ -48,6 +51,15 @@ it.each([
   const chip = screen.getByTestId('chat-composer-agent-outbox-chip');
   expect(chip).toHaveTextContent(`1 message from ${name} after this turn`);
   expect(chip).toHaveTextContent(MESSAGE.preview);
+});
+
+it('names a coordinator that wrote with its project', () => {
+  useProjectsStore.setState({ projects: [{ id: 'p', name: 'Northwind' } as Project] });
+  const bots = [{ id: 'b', name: 'Atlas', coordinator: true, chatId: 'boss' }];
+  useDirectory.setState({ entries: new Map([['p', { loading: false, data: { bots } as never }]]) });
+  show([MESSAGE], [entry('boss', {}, 'Atlas')]);
+  expect(screen.getByTestId('chat-composer-agent-outbox-chip')).toHaveTextContent('from "Northwind / Atlas" after');
+  useDirectory.setState({ entries: new Map() });
 });
 
 it('cancels one held message through the daemon, and says so when it already went out', async () => {

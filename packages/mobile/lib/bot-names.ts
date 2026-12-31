@@ -1,11 +1,15 @@
 import { useEffect, useMemo } from 'react';
 import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
+import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { create } from 'zustand';
 import { useChatsStore } from '../store/chats';
 import { useProjectsStore } from '../store/projects';
 import { useServersStore } from '../store/servers';
 import { getProjectBots } from './api';
+
+/** After a failed read, the first change of the lists this much later asks again. */
+export const RETRY_MS = 10_000;
 
 export type ListedBot = { name: string; coordinator: boolean };
 export type Bots = ReadonlyMap<string, ListedBot>;
@@ -25,15 +29,14 @@ function readBots(projectId: string, isCurrent: () => boolean) {
 
 /** Reads a project's bots once per connection, and again when a chat of it is new or has a new name. */
 export function useLoadBots() {
-  const server = useServersStore(({ activeId, status }) =>
-    activeId && status[activeId] === 'connected' ? activeId : '',
-  );
+  const activeId = useServersStore((s) => s.activeId);
+  const server = useServersStore(({ status }) => (activeId && status[activeId] === 'connected' ? activeId : ''));
   const chats = useChatsStore((s) => s.chats);
   const projects = useProjectsStore((s) => s.projects);
   const connection = useMemo(() => ({ server, asked: new Set<string>(), open: true }), [server]);
+  useEffect(() => useBots.setState({ bots: new Map() }), [activeId]);
   useEffect(() => {
     connection.open = true;
-    useBots.setState({ bots: new Map() });
     return () => void (connection.open = false);
   }, [connection]);
   useEffect(() => {
@@ -42,8 +45,11 @@ export function useLoadBots() {
       const keys = chats.filter((chat) => chat.projectId === id && !chat.noProject).map((c) => `${c.id}:${c.title}`);
       if (keys.every((key) => connection.asked.has(key))) continue;
       keys.forEach((key) => connection.asked.add(key));
-      // A worker too old to have bots, or one that didn't answer: the chats keep their own titles.
-      readBots(id, () => connection.open).catch(() => undefined);
+      readBots(id, () => connection.open).catch((error: unknown) => {
+        // A worker too old to have bots: the chats keep their own titles.
+        if (error instanceof ApiRequestError && error.status === 404) return;
+        setTimeout(() => keys.forEach((key) => connection.asked.delete(key)), RETRY_MS);
+      });
     }
   }, [connection, chats, projects]);
 }

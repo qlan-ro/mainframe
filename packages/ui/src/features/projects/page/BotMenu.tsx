@@ -106,7 +106,7 @@ export function BotMenu({ bot, projectId }: { bot: ProjectBot; projectId?: strin
               variant="ghost"
               data-testid="chat-header-bot"
               aria-label={bot.name}
-              className="h-7 min-w-0 gap-1.5 px-1.5 text-body font-medium hover:bg-sidebar-accent"
+              className="h-7 min-w-0 shrink gap-1.5 px-1.5 text-body font-medium hover:bg-sidebar-accent"
             >
               <BotMark name={bot.name} />
               <FadeLabel className="max-w-40">{bot.name}</FadeLabel>

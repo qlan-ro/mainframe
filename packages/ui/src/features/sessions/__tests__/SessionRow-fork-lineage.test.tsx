@@ -9,7 +9,10 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const getChat = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/chats', () => ({ getChat }));
 
+import type { Project } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
+import { useDirectory } from '@/features/projects/bot-listings';
+import { useProjectsStore } from '@/store/projects';
 import { useForkLineageRow } from '../sidebar/use-fork-lineage-row';
 import { SessionLineageProvider, useSessionLineageValue } from '../SessionLineageContext';
 import { SessionRow } from '../SessionRow';
@@ -181,4 +184,25 @@ it('stays closed while the name is being edited, and leaves Tab to the input', a
 
   await user.tab();
   expect(screen.queryByTestId('sessions-rename-input')).toBeNull();
+});
+
+it('names the coordinator that started a session with its project', async () => {
+  useProjectsStore.setState({ projects: [{ id: 'proj-a', name: 'Northwind' } as Project] });
+  const bots = [{ id: 'b', name: 'Atlas', coordinator: true, chatId: 'alpha' }];
+  useDirectory.setState({ entries: new Map([['proj-a', { loading: false, data: { bots } as never }]]) });
+  const started = rowItem('beta', { createdByChatId: 'alpha' });
+  const items = [parent, started];
+  function Sidebar() {
+    const lineage = useSessionLineageValue(items, []);
+    return (
+      <SessionLineageProvider value={lineage}>
+        <SessionRow item={started} />
+      </SessionLineageProvider>
+    );
+  }
+  render(<Sidebar />, { wrapper: SessionRowProviders });
+  await screen.findByText('beta');
+  await userEvent.tab();
+  expect(await screen.findByTestId('sessions-meta-card-started-by')).toHaveTextContent('Started byNorthwind / Atlas');
+  useDirectory.setState({ entries: new Map() });
 });
