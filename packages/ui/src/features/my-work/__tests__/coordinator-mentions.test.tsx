@@ -18,7 +18,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import { expect, it, vi } from 'vitest';
 import { PROMPT_REFUSED, type MainframeCapabilities, type QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
-import { fieldText, pressKey, typeInto } from '../../chat/composer/__tests__/composer-field-driver';
+import { fieldText, pressKey, replaceText, typeInto } from '../../chat/composer/__tests__/composer-field-driver';
 import { useDraftContent } from '../../chat/composer/draft-content/draft-content-store';
 import { makeChat } from '../../chat/controller/__tests__/acp-test-kit';
 import { keyedMessageId } from '../../chat/controller/keyed-message-id';
@@ -29,6 +29,7 @@ import { usePlacement } from '../../projects/placement/placement-store';
 import { takeTurn } from '../../sessions/navigation-turn';
 import { getChat } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
+import { forgetWorkers } from '@/lib/unsent-shelf';
 import { useAdaptersStore } from '@/store/adapters';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useUnreadStore } from '@/store/unread-store';
@@ -95,6 +96,59 @@ it.each([
   expect(second.request.idempotencyKey).toBe(first.request.idempotencyKey);
   await act(async () => second.insert('m1'));
   await waitFor(() => expect(fieldText(field)).toBe(''));
+});
+
+it.each<[string, (field: HTMLElement) => HTMLElement | Promise<HTMLElement>]>([
+  [
+    'Home’s box was emptied',
+    (field) => {
+      replaceText(field, '');
+      return field;
+    },
+  ],
+  [
+    'the worker was removed',
+    () => {
+      cleanup();
+      forgetWorkers(() => true);
+      return openHome();
+    },
+  ],
+])('takes the same words as another message once %s after a failure', async (_, meanwhile) => {
+  let field = await openHome();
+  const ask = async () => {
+    await mention(field);
+    typeInto(field, 'Yes');
+    send();
+  };
+  await ask();
+  const first = await sent();
+  await act(async () => first.refuse(new PromptConnectionLost()));
+  await screen.findByRole('alert');
+  field = await meanwhile(field);
+  await ask();
+  const second = await sent(2);
+  expect(second.text).toBe(first.text);
+  expect(second.request.idempotencyKey).not.toBe(first.request.idempotencyKey);
+  await act(async () => second.insert('m1'));
+});
+
+it.each([
+  ['name', new File(['pixels'], 'mark.png', { type: 'image/png' })],
+  ['size', new File(['more pixels'], 'logo.png', { type: 'image/png' })],
+])('keeps a picture that was swapped during the send for one with another %s', async (_, picture) => {
+  const field = await write();
+  send();
+  const prompt = await sent();
+  const { composer } = runtime.thread;
+  await act(async () => {
+    await composer.clearAttachments();
+    await composer.addAttachment(picture);
+  });
+  await act(async () => prompt.insert('m1'));
+  expect(await line()).toBeVisible();
+  expect(composer.getState().attachments.map(({ file }) => file)).toEqual([picture]);
+  expect(fieldText(field)).toContain('Is this the right logo?');
 });
 
 const STEERS = { id: 'claude', capabilities: { steer: true } };

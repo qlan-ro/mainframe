@@ -55,7 +55,7 @@ export function CoordinatorMentions({ conversation, children }: { conversation: 
       })),
     [coordinators],
   );
-  const send = useSendToCoordinator(conversation, (projectId) => {
+  const sending = useSendToCoordinator(conversation, (projectId) => {
     const found = coordinators.find(({ project }) => project.id === projectId);
     return found ? placedName(found.bot.name, found.project.name) : 'the coordinator';
   });
@@ -64,7 +64,7 @@ export function CoordinatorMentions({ conversation, children }: { conversation: 
     <BotMentionProvider
       bots={bots}
       scope={{ workerId: getActiveDaemon().id, projectId: MY_WORK }}
-      onConsult={send}
+      {...sending}
       takesContent
       textOptional
       sending="Sending your message…"

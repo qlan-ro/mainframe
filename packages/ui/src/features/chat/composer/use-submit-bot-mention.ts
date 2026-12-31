@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ConsultDraftChoice, FileReference } from '@qlan-ro/mainframe-types';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
@@ -10,13 +10,13 @@ import { emitUserSent } from '../controller/user-sent';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { forgetBot, recallBot } from './bot-mention-memory';
 import { ConsultRefused, useBotMentions } from './bot-mentions';
-import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { watchBox } from '@/features/sessions/new-thread/draft-place';
+import { chatIdOf } from '@/features/sessions/new-thread/unsent-in-chat';
 import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { readDraft } from '../runtime/take-drafts';
 import { bringAside } from '../outbox/aside';
 import { clearOpen } from '../outbox/open-composers';
-import { composerOnly, isEmptyDraft } from '../runtime/draft-stash';
+import { composerOnly, isEmptyDraft, takeStash } from '../runtime/draft-stash';
 import type { UploadAttachmentItem } from '@/lib/api/attachments';
 import { isAttachmentUnready, toCompleteAttachment, toUploadItems } from './attachment-adapter';
 import { composeDraft, referenceId, taskId } from './draft-content/compose-message';
@@ -28,7 +28,7 @@ import type { LexicalComposerBridge } from './lexical/lexical-bridge';
 import { readLiveComposerState } from './read-live-composer-state';
 import { chosenFileFor, useFileReferences } from '../file-reference/file-reference-store';
 import { referenceRefusal } from '../file-reference/submit-guard';
-import { useCheckedNotes, type SubmitComposition } from './send/use-submit-composition';
+import { useCheckedNotes, useHasDraft, type SubmitComposition } from './send/use-submit-composition';
 
 type LiveAttachments = readonly Attachment[];
 
@@ -74,7 +74,8 @@ function hasExtraContent(threadId: string) {
 /** What the thread's own message box holds, also while another one is on screen. */
 function boxNow(threadId: string) {
   const { text, attachments, rest } = readDraft(threadId);
-  return JSON.stringify([text, recallBot(threadId, text), attachments.length, itemsOf(rest)]);
+  const files = attachments.map(({ name, size }) => [name, size]);
+  return JSON.stringify([text, recallBot(threadId, text), files, itemsOf(rest)]);
 }
 
 function hasReferences(draft: BotMentionDraft) {
@@ -206,9 +207,13 @@ function useAskBot(bridge: LexicalComposerBridge | null, reject: Reject, clear: 
       emitUserSent([threadId]);
       if (chosen) useFileReferences.getState().clear(threadId, chosen);
       if (boxNow(threadId) !== sent) return;
-      const chat = chatControllerRegistry.get(threadId)?.getDaemonId() ?? threadId;
+      const chat = chatIdOf(threadId) ?? threadId;
+      const reset = () => {
+        takeStash(threadId);
+        clearOpen(threadId);
+      };
       forgetBot(threadId);
-      emptyComposer(threadId, { reset: () => clearOpen(threadId) }, { chosen }, chat);
+      emptyComposer(threadId, { reset }, { chosen }, chat);
       bringAside(chat);
     };
     run(
@@ -221,6 +226,18 @@ function useAskBot(bridge: LexicalComposerBridge | null, reject: Reject, clear: 
   return { ask, pending, busy };
 }
 
+/** Not on mount: a draft that waited off screen comes back only after that. */
+function useEmptied(threadId: string | undefined) {
+  const mentions = useBotMentions();
+  const filled = useHasDraft();
+  const filledThread = useRef<string>(undefined);
+  const emptied = useEffectEvent(() => mentions?.onEmptied?.());
+  useEffect(() => {
+    if (!filled && threadId && filledThread.current === threadId) emptied();
+    filledThread.current = filled ? threadId : undefined;
+  }, [filled, threadId]);
+}
+
 export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: SubmitComposition) {
   const choice = useBotMentions()?.selection?.choice;
   const { composer } = useAui();
@@ -229,6 +246,7 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
   const text = useAuiState((s) => s.composer.text);
   const reject: Reject = (draft, message) => setFailure({ draft, choice, message, text });
   const { ask, pending, busy } = useAskBot(bridge, reject, () => setFailure(null));
+  useEmptied(threadId);
 
   const submit: SubmitComposition = (mode) => {
     if (busy()) return;

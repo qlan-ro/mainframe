@@ -5,11 +5,12 @@ import { failureMessage } from '@/features/chat/composer/use-submit-bot-mention'
 import { sendFromElsewhere, type MessageFromElsewhere } from '@/features/chat/controller/send-from-elsewhere';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
+import { createShelf } from '@/lib/unsent-shelf';
 import { hasLocalBinding, projectAccess } from '../../cloud/workspace';
 import { useCoordinatorConversation } from '../../projects/bot-directory';
 import { recordAnchor } from '../../projects/consults/exchange-anchors';
 import { lastMessageId } from '../../projects/consults/use-asking-session';
-import { homeKey } from '../../projects/placement/consult-links';
+import type { HomeRef } from '../../projects/placement/consult-links';
 import { WorkerUnavailable } from '../../projects/placement/worker-client';
 import { chatControllerRegistry } from '../../sessions/runtime/chat-controller-registry';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
@@ -30,16 +31,20 @@ interface Attempt {
 }
 
 /** What each Home last tried to send. It outlives Home's page, so a message keeps its key and never goes out twice. */
-const attempts = new Map<string, Attempt>();
+const attempts = createShelf<Attempt>();
 
-function sendOnce(home: string, content: string, send: (key: string) => Promise<void>): Promise<void> {
-  const last = attempts.get(home);
+function sendOnce({ workerId, chatId }: HomeRef, content: string, send: (key: string) => Promise<void>): Promise<void> {
+  const last = attempts.peek(workerId, chatId);
   const attempt: Attempt = last?.content === content ? last : { key: crypto.randomUUID(), content };
-  attempts.set(home, attempt);
+  attempts.keep(workerId, chatId, attempt);
   attempt.running ??= send(attempt.key)
-    .then(() => void (attempts.get(home) === attempt && attempts.delete(home)))
+    .then(() => void (attempts.peek(workerId, chatId) === attempt && attempts.take(workerId, chatId)))
     .finally(() => (attempt.running = undefined));
   return attempt.running;
+}
+
+function forgetFailed({ workerId, chatId }: HomeRef) {
+  if (!attempts.peek(workerId, chatId)?.running) attempts.take(workerId, chatId);
 }
 
 /** Home shows why a message failed. Once the person left it, a toast does. */
@@ -59,7 +64,7 @@ function useToastOnceGone() {
 export function useSendToCoordinator(
   conversation: string,
   nameOf: (projectId: string) => string,
-): BotMentionProviderProps['onConsult'] {
+): Pick<BotMentionProviderProps, 'onConsult' | 'onEmptied'> {
   const port = useDaemonPort();
   const worker = getActiveDaemon();
   const home = { workerId: worker.id, projectId: MY_WORK, chatId: conversation };
@@ -75,7 +80,7 @@ export function useSendToCoordinator(
       throw error instanceof WorkerUnavailable ? new ConsultRefused(error.message) : error;
     });
     if (!chatId) throw new ConsultRefused('This coordinator is unavailable. Nothing was sent.');
-    await sendOnce(homeKey(home), JSON.stringify([chatId, message]), async (key) => {
+    await sendOnce(home, JSON.stringify([chatId, message]), async (key) => {
       const after = lastMessageId(chatControllerRegistry.get(conversation)?.getState().messages);
       const unreadAt = threads.find((item) => (item.remoteId ?? item.id) === chatId)?.custom?.unreadAt;
       await sendFromElsewhere(chatId, port, { ...message, key });
@@ -83,5 +88,9 @@ export function useSendToCoordinator(
       recordAnchor(home, key, after, to);
     });
   }
-  return (projectId, text, _draft, file, attachments) => send(projectId, { text, file, attachments }).catch(failed);
+  return {
+    onConsult: (projectId, text, _draft, file, attachments) =>
+      send(projectId, { text, file, attachments }).catch(failed),
+    onEmptied: () => forgetFailed(home),
+  };
 }

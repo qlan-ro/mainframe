@@ -79,16 +79,19 @@ export function watchPlace(thread: string, knownSession?: string) {
   };
 }
 
-/** Like `watchPlace`, but a draft that became a session meanwhile is still the same message box. */
+/** Like `watchPlace`, but still the same message box once the draft became a session or the session was unloaded. */
 export function watchBox(thread: string) {
   const before = draftPlace(thread);
   const here = watchPlace(thread);
   return () => {
     if (here()) return true;
     const after = draftPlace(thread);
-    const started = !before.session && !!after.session && !getDraftConfig(thread);
+    const { session } = before;
+    const started = !session && !!after.session;
+    const unloaded = !!session && (after.session ?? session) === session && after.project === undefined;
     return (
-      started &&
+      (started || unloaded) &&
+      !getDraftConfig(thread) &&
       belongs(before, after) &&
       before.generation === after.generation &&
       (after.project === undefined || before.project === after.project)
