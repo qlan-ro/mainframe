@@ -1,4 +1,5 @@
 import { openViewMenu } from '../../../../../packages/e2e/helpers/tauri/projects.js';
+import { settled } from '../../settled.mts';
 import type { Page } from '../../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 import { escape, parkPointer, stubUsage } from '../../seed.mts';
 import type { CaptureGroup, CaptureState, Crop } from '../../types.mts';
@@ -104,6 +105,7 @@ export const rows: CaptureGroup = {
         await escape(page);
         await page.locator('[data-project-head]').first().hover();
         await page.locator('[data-testid^="project-session-"]').first().click();
+        await settled(page);
         await page.getByTestId('chat-composer-input').fill('Move the export to the queue');
         await page.getByTestId('sessions-draft-row').waitFor();
         await parkPointer(page);

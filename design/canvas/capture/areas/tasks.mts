@@ -1,6 +1,7 @@
 import { openView } from '../../../../packages/e2e/helpers/tauri/navigation.js';
 import { addTasks, reopen } from './groups/tasks.mts';
 import { escape, fail, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
+import { settled } from '../settled.mts';
 import type { CaptureArea } from '../types.mts';
 
 const area: CaptureArea = {
@@ -31,6 +32,7 @@ const area: CaptureArea = {
           setup: async ({ page }) => {
             await page.getByTestId('tasks-sidebar-new').click();
             await page.getByTestId('tasks-edit-title').fill('Fix the login redirect');
+            await settled(page);
             await page.getByTestId('tasks-label-input').click();
           },
           wait: 800,

@@ -1,6 +1,7 @@
 import { daemonFetch } from '../../../../../packages/e2e/fixtures/daemon.js';
 import { sendMessage } from '../../../../../packages/e2e/helpers/tauri/wait.js';
 import { escape, parkPointer } from '../../seed.mts';
+import { settled } from '../../settled.mts';
 import type { CaptureGroup } from '../../types.mts';
 import { field, around, before, seed, turn } from './composer-fixtures.mts';
 
@@ -89,6 +90,11 @@ export const groups: CaptureGroup[] = [
         crop: around(40),
         setup: async ({ page }) => {
           await page.getByTestId('chat-permission-gate').waitFor();
+          // The turn folds its work away when it ends, unless the task asked first.
+          await settled(page);
+          const work = page.getByRole('button', { name: /^Worked for .*2 agents/ });
+          if ((await work.getAttribute('aria-expanded')) === 'false') await work.click();
+          await page.getByText('Started 2 agents').waitFor();
           await parkPointer(page);
         },
         wait: 800,

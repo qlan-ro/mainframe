@@ -161,6 +161,14 @@ export async function serialise(input: {
   for (const el of clone.querySelectorAll<HTMLElement>('*')) {
     // Only the open and close animations read it, and a frame has none.
     el.style?.removeProperty('--radix-collapsible-measured-height');
+    // CodeMirror measures its lines in fractions that differ from run to run.
+    if (el.closest('.cm-editor') && el.getAttribute('style')) {
+      if (el.matches('.cm-gutters')) el.style.minHeight = '';
+      el.setAttribute(
+        'style',
+        el.style.cssText.replace(/\d+\.\d+px/g, (length) => `${Math.round(parseFloat(length))}px`),
+      );
+    }
     sortAttributes(el);
   }
 
@@ -175,7 +183,10 @@ export async function serialise(input: {
     ...document.adoptedStyleSheets,
   ];
   return {
-    html: aliases.reduce((html, [from, to]) => html.replaceAll(from, to), clone.innerHTML.replace(/_r_[0-9a-z]+_/g, stableId)),
+    html: aliases.reduce(
+      (html, [from, to]) => html.replaceAll(from, to),
+      clone.innerHTML.replace(/_r_[0-9a-z]+_/g, stableId),
+    ),
     runtimeCss: runtime.map((sheet) => [...sheet.cssRules].map((rule) => rule.cssText).join('\n')).filter(Boolean),
   };
 }

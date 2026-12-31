@@ -57,8 +57,14 @@ async function captureFrame(
   }, state.graphiteBacking);
 
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: state.theme ?? 'light' });
+  const parked = await page.evaluate(() => document.activeElement === document.body);
   await page.waitForTimeout(state.wait ?? 400);
   await settled(page);
+  // A closing menu or a composer may take the focus back after the recipe parked it.
+  if (parked && (await page.evaluate(() => document.activeElement !== document.body))) {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await settled(page);
+  }
   // Beside the boards' input, what the app itself drew: compare with a shot.cjs render of the board.
   await page.screenshot({ path: path.join(WORK_DIR, `${board}.${state.id}.png`) });
   const crop = await cropOf(page, state, viewport);

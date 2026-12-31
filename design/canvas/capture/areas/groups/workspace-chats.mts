@@ -2,6 +2,7 @@ import { sendMessage, waitForIdle } from '../../../../../packages/e2e/helpers/ta
 import { openRow, openWork } from '../../../../../packages/e2e/helpers/tauri/transcript.js';
 import { createCaptureChat, parkPointer, renameChat, seedWorkbench, stubUsage, WORKSPACE_FILES } from '../../seed.mts';
 import { talkedSession } from './workspace-seed.mts';
+import { settled } from '../../settled.mts';
 import type { CaptureArea, CaptureContext } from '../../types.mts';
 
 async function hoverAction(page: CaptureContext['page'], prefix: string) {
@@ -153,6 +154,7 @@ export const groups: CaptureArea['groups'] = [
         caption: 'Point at the agent’s row to open its work beside the chat.',
         setup: async ({ page }) => {
           await openWork(page, 0);
+          await settled(page);
           await hoverAction(page, 'chat-task-open-');
         },
       },
