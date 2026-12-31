@@ -147,7 +147,8 @@ export function addBots(area: CaptureArea) {
   area.boards.push({
     file: 'Projects-Bots',
     title: 'Bots',
-    subtitle: 'From the project’s menu to a new bot, its face in the sidebar, its chat, and the coordinator’s settings.',
+    subtitle:
+      'From the project’s menu to a new bot, its face in the sidebar, its chat, and the coordinator’s settings.',
     width: 3072,
   });
   area.groups.push({

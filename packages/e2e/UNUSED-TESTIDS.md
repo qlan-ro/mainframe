@@ -1,7 +1,7 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e references
-(612). Unused: 1785._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (2398) minus e2e references
+(612). Unused: 1786._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -788,7 +788,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e ref
 - `tasks-sidebar-row-project-${…}`
 - `tasks-sidebar-start-${…}`
 
-## bot (65)
+## bot (66)
 
 - `bot-faces-more`
 - `bot-answer`
@@ -806,6 +806,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2397) minus e2e ref
 - `bot-exchange-${…}`
 - `bot-mention-note`
 - `bot-menu-${…}`
+- `bot-menu-archive`
 - `bot-menu-find`
 - `bot-menu-memory`
 - `bot-menu-model`
