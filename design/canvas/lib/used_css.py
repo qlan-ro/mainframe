@@ -69,7 +69,7 @@ def required(selector):
 def parse(css):
     """A tree to filter once per board: (prelude, body or children, required classes or None)."""
     tree = []
-    for prelude, body in rules(css):
+    for prelude, body in rules(SKIP.sub(lambda skip: "" if skip[0].startswith("/*") else skip[0], css)):
         if body is not None and GROUPS.match(prelude):
             tree.append((prelude, parse(body), None))
         else:

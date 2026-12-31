@@ -164,6 +164,8 @@ export async function serialise(input: {
     // CodeMirror measures its lines in fractions that differ from run to run.
     if (el.closest('.cm-editor') && el.getAttribute('style')) {
       if (el.matches('.cm-gutters')) el.style.minHeight = '';
+      if (el.matches('.cm-content')) el.style.flexBasis = '';
+      if (el.style.transform === 'scale(1, 1)') el.style.transform = '';
       el.setAttribute(
         'style',
         el.style.cssText.replace(/\d+\.\d+px/g, (length) => `${Math.round(parseFloat(length))}px`),

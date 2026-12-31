@@ -155,7 +155,14 @@ export async function fail(page: Page, url: string | RegExp, error: string, meth
 /** Parks the pointer where it hovers nothing, so no hover leaks into the next state. */
 export async function parkPointer(page: Page): Promise<void> {
   await page.mouse.move(1, 1);
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    document.documentElement.toggleAttribute('data-capture-parked', true);
+    for (const used of ['pointerdown', 'keydown', 'input']) {
+      const leave = () => document.documentElement.removeAttribute('data-capture-parked');
+      window.addEventListener(used, leave, { capture: true, once: true });
+    }
+  });
 }
 
 /** Opens a session from the sidebar. */

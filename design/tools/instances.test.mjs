@@ -190,3 +190,31 @@ test('desktop captures follow transitive versions and ignore mobile-only lockfil
   assert.equal(put('1', '2'), initial);
   assert.notEqual(put('2', '2'), initial);
 });
+
+test('a board keeps the CSS its markup can use, and a rule for a class it lacks changes nothing', () => {
+  const keep = (css, markup) => {
+    const script = 'import json, sys; from used_css import parse, used_css; css, markup = json.load(sys.stdin); print(used_css(parse(css), markup))';
+    const cwd = new URL('../canvas/lib/', import.meta.url);
+    const input = JSON.stringify([css, markup]);
+    return execFileSync('python3', ['-c', script], { cwd, encoding: 'utf8', input }).trim().split('\n');
+  };
+  const markup = '<p class="flex hover:bg-a w-1/2 [&>a]:x">text</p>';
+  const used = [
+    '@layer theme,utilities;',
+    ':root{--a:url(data:x;y}z)}',
+    '@layer utilities{',
+    '.flex{display:flex}',
+    '.hover\\:bg-a:hover{content:"}.gone{"}',
+    '@media (width>=1px){',
+    '.w-1\\/2,.gone{width:50%}',
+    '}',
+    '.\\[\\&\\>a\\]\\:x>a:not(.gone){color:red}',
+    '}',
+    '.dark .flex{color:#fff}',
+    '@keyframes spin{to{rotate:1turn}}',
+  ];
+  const css = used.join('').replace('.flex{', '/*! v4.3.com */.flex{');
+  assert.deepEqual(keep(css, markup), used);
+  const grown = css.replace('.flex{', '.gone{top:0}.flex .gone{top:0}@media print{.gone{top:0}}.flex{');
+  assert.deepEqual(keep(grown, markup), used);
+});
