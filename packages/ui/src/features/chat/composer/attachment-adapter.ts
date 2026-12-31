@@ -64,6 +64,20 @@ export function toUploadItems(attachments: AppendMessage['attachments']): Upload
   return items;
 }
 
+/** The reverse of `toUploadItems`, for a message that no composer holds. */
+export function toAttachment({ name, mediaType, data }: UploadAttachmentItem, index: number): CompleteAttachment {
+  const url = `data:${mediaType};base64,${data}`;
+  const isImage = mediaType.startsWith('image/');
+  return {
+    id: String(index),
+    type: isImage ? 'image' : 'document',
+    name,
+    contentType: mediaType,
+    content: [isImage ? { type: 'image', image: url } : { type: 'text', text: url }],
+    status: { type: 'complete' },
+  };
+}
+
 const ids = new WeakMap<File, string>();
 const carried = new Set<string>();
 /** The id its card keeps when it is added again, by which its note finds it. */

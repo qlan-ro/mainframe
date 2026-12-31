@@ -1,4 +1,4 @@
-//! The one message that starts a consult or a handoff chat.
+//! The one message that starts a consult.
 
 use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
 use mainframe_types::content::LeafContent;
@@ -8,18 +8,8 @@ use crate::ctx::AppCtx;
 use crate::respond::ApiError;
 
 /// Sends `prompt` as the chat's message keyed by `key` unless it already went.
-/// `turn_context` reaches the provider on that turn only.
-pub(in super::super) async fn ask_once(
-    ctx: &AppCtx,
-    chat_id: &str,
-    key: &str,
-    prompt: String,
-    turn_context: TurnContext,
-) -> Result<(), ApiError> {
-    ask_with_files(ctx, chat_id, key, prompt, turn_context, Vec::new()).await
-}
-
-/// [`ask_once`], with files already stored for the chat.
+/// `turn_context` reaches the provider on that turn only. `files` are already
+/// stored for the chat.
 pub(super) async fn ask_with_files(
     ctx: &AppCtx,
     chat_id: &str,

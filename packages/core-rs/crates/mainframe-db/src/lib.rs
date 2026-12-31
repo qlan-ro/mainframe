@@ -23,7 +23,6 @@ pub mod actor;
 pub mod artifact_drafts;
 pub mod artifact_previews;
 pub mod assistant_automations;
-mod assistant_handoffs;
 pub mod idle_compaction;
 pub mod idle_compaction_queue;
 pub mod sql_types;
@@ -75,7 +74,6 @@ mod tags;
 pub mod turn_bookmarks;
 mod validate_tag_name;
 
-pub use assistant_handoffs::{AssistantHandoff, HandoffMode};
 pub use chat_handoffs::HandoffsRepository;
 pub use chat_segments::{RecordOutcome, SegmentResultDelta, SegmentsRepository};
 pub use chat_tags::ChatTagsRepository;

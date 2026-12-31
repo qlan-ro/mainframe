@@ -16,6 +16,7 @@ import { useDirectory } from '../projects/bot-listings';
 import { useProjectsStore } from '@/store/projects';
 import type { DaemonEvent, Project } from '@qlan-ro/mainframe-types';
 import { Toaster } from '@/components/ui/sonner';
+import { shownToast } from '@/__tests__/shown-toast';
 import { RequestToasts } from './RequestToasts';
 
 // A component wrapper would memoise the children and skip rerenders.
@@ -57,10 +58,8 @@ describe('request toast sync', () => {
     source.items = [session('background')];
     controller('background', request('tool'));
   });
-  afterEach(async () => {
+  afterEach(() => {
     cleanup();
-    // Let Sonner’s exit timer finish before teardown.
-    await new Promise((resolve) => setTimeout(resolve, 250));
     vi.restoreAllMocks();
     source.controllers.clear();
     forgetFailures();
@@ -210,7 +209,7 @@ describe('request toast sync', () => {
     act(() => holdFailure({ chatId: 'broken', session: 'Export statements' }));
     expect(screen.queryByText('Export statements')).toBeNull();
     act(endWriting);
-    expect(await screen.findByText('Export statements')).toBeVisible();
+    await shownToast('Export statements');
   });
 
   it('shows only the oldest request, lets me pick another and put it aside without answering', async () => {
@@ -238,7 +237,7 @@ describe('request toast sync', () => {
     await screen.findByText('Tool request · background');
     act(() => publish(request('old', 1)));
     await screen.findByText('1 more waiting');
-    expect(screen.getByText('Tool request · background')).toBeVisible();
+    await shownToast('Tool request · background');
   });
 
   it('does not defer a second request on a double Later or a release from another toast', async () => {

@@ -24,14 +24,12 @@ beforeEach(() => {
   useProjectSettings.setState({ tab: 'general' });
   render(<Toaster />);
 });
-afterEach(async () => {
+afterEach(() => {
   switchTo('local');
   act(() => void toast.dismiss());
   act(signOut);
   cleanup();
   vi.unstubAllGlobals();
-  // Let Sonner’s exit timer finish before teardown.
-  await new Promise((resolve) => setTimeout(resolve, 250));
 });
 
 const switchTo = (id: string) => act(() => setActiveDaemon({ ...getActiveDaemon(), id }));

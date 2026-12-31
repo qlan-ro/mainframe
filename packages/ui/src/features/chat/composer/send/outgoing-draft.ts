@@ -54,7 +54,7 @@ export const userMessage = ({ body, attachments, runConfig }: Outgoing, metadata
 
 export function emptyComposer(
   threadId: string,
-  composer: Composer,
+  composer: { reset: () => void },
   { chosen }: Pick<Outgoing, 'chosen'>,
   chat = threadId,
 ): void {

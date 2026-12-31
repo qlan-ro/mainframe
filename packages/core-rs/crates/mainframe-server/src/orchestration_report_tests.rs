@@ -170,8 +170,9 @@ async fn a_finished_session_an_agent_started_gives_its_process_up_and_takes_a_fo
         chats.scan_idle_sessions().await;
         assert!(chats.is_chat_running(&child), "{tool}: not delivered yet");
 
-        h.live().not_ready.store(false, Ordering::SeqCst);
+        // Opened after the turn ends: a running turn that takes input can get the result steered in.
         h.end_turn(&h.parent);
+        h.live().not_ready.store(false, Ordering::SeqCst);
         h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
             .await;
         until(|| h.live().turn_running(&h.parent)).await;

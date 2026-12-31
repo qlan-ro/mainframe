@@ -233,7 +233,8 @@ impl ProjectBotsRepository {
     }
 
     /// What a turn of `chat_id` is told, when it is a bot's direct
-    /// conversation, one of its consults or a handoff to its coordinator.
+    /// conversation, one of its consults, or a chat an older version started
+    /// for a handoff from Home.
     pub fn turn_instructions(&self, chat_id: &str) -> Result<Option<TurnInstructions>, DbError> {
         let turn = self
             .db

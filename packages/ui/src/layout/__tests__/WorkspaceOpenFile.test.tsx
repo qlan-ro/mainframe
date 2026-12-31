@@ -23,6 +23,7 @@ import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import { useRightColumn } from '@/store/right-column';
+import { shownToast } from '@/__tests__/shown-toast';
 
 it('hides browsing in a No project chat', () => {
   useActiveBasesStore.getState().setActiveBases({}, null);
@@ -155,7 +156,7 @@ it.each(['Access denied', 'File not found'])('shows %s for the chosen file and r
   else disk.delete(notes);
   await act(async () => click('directory-picker-confirm'));
   expect(await screen.findByText('· ' + reason)).toBeVisible();
-  expect(await screen.findByText(reason + ' ' + notes)).toBeVisible();
+  await shownToast(reason + ' ' + notes);
   const id = first().active;
   denied.clear();
   disk.set(notes, 'Recovered');
