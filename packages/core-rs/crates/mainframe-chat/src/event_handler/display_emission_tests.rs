@@ -1,7 +1,7 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use super::display_pace::SHORT_HISTORY;
+use super::display_pace::Lane;
 use super::tests::{Harness, cell, result};
 use super::*;
 use crate::chat_manager::construct::Collaborators;
@@ -9,10 +9,11 @@ use crate::test_support::{FakeDeps, FakeSession, test_chat};
 use mainframe_display::incremental::IncrementalProjector;
 use mainframe_types::adapter::{ControlBehavior, ControlResponse};
 
-/// Writes down what clients were told, in order. Slow enough that every
-/// update earns a rest.
+/// Writes down what clients were told, in order. After each event other than
+/// an update, the chat rests.
 struct Ledger {
     deps: Arc<FakeDeps>,
+    lane: Arc<Mutex<Lane>>,
     entries: Mutex<Vec<String>>,
 }
 
@@ -27,16 +28,23 @@ impl ChatSurface for Ledger {
     fn on_chat_surface_event(&self, event: ChatSurfaceEvent) {
         let entry = match event {
             ChatSurfaceEvent::DisplayRevision { delta, .. } => {
-                std::thread::sleep(Duration::from_millis(20));
                 format!("{:?}", delta.snapshot.materialize())
             }
-            other => format!("{other:?}"),
+            other => {
+                rest(&self.lane);
+                format!("{other:?}")
+            }
         };
         let mut entries = self.entries.lock_recover();
         entries.extend(self.deps.events().iter().map(|event| format!("{event:?}")));
         self.deps.clear_events();
         entries.push(entry);
     }
+}
+
+fn rest(lane: &Mutex<Lane>) {
+    let cost = Duration::from_secs(60);
+    lane.lock_recover().sent(Instant::now(), cost, 7_000);
 }
 
 fn say(sink: &Arc<dyn SessionSink>, text: &str) {
@@ -91,20 +99,16 @@ async fn a_held_update_goes_out_before_the_event_that_follows_it() {
         ..FakeSession::default()
     }));
     shared.active_chats.insert("c1".into(), active);
+    let lane = chat.event_handler.display.lanes.of("c1");
     let ledger = Arc::new(Ledger {
         deps,
+        lane: lane.clone(),
         entries: Mutex::default(),
     });
     let sink = chat.event_handler.build_sink("c1", None);
-    for _ in 0..SHORT_HISTORY {
-        say(&sink, "before");
-    }
     chat.event_handler.set_chat_surface(ledger.clone());
-    let lane = chat.event_handler.display.lanes.of("c1");
     let say_held = |text: &str| {
-        let cost = Duration::from_secs(60);
-        lane.lock_recover()
-            .sent(Instant::now(), cost, SHORT_HISTORY);
+        rest(&lane);
         say(&sink, text);
         assert_eq!(ledger.position(text), None, "{text} was not held");
     };

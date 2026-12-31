@@ -16,7 +16,7 @@ const LONGEST_REST: Duration = Duration::from_secs(1);
 const CHEAP: Duration = Duration::from_millis(5);
 /// Tests with a few messages expect each update at once, and on a busy machine
 /// even theirs can take longer than [`CHEAP`].
-pub(super) const SHORT_HISTORY: usize = 200;
+const SHORT_HISTORY: usize = 200;
 
 /// One chat's place in line: held for the length of an update, so its updates
 /// and events reach the surface in order while other chats go on.
