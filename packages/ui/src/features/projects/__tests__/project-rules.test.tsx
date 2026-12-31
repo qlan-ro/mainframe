@@ -119,15 +119,9 @@ it.each([
     fake.decideHandoff,
     () => ({ ...proposal, status: 'approved', chatId: 'child' }),
   ],
-  ['a hand-off from Home', 'Ask Northwind', fake.personalHandoffs.send, started],
 ])('starts %s with the current shared rules, and not without them', async (_, button, sent, answer) => {
   share('local');
   fake.handoffs.mockResolvedValue([proposal]);
-  if (button === 'Ask Northwind') {
-    fake.chat = 'scratch-assistant';
-    const assistant = { ...bot, coordinator: true, chatId: fake.chat, name: 'Personal assistant' };
-    fake.list.mockResolvedValue({ ...directory, bots: [assistant] });
-  }
   sent.mockResolvedValue(answer());
   transport.mockRejectedValueOnce(new Error('offline'));
   render(app());

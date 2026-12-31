@@ -196,6 +196,19 @@ fn a_chat_is_its_bots_unless_somebody_delegated_it() {
 }
 
 #[test]
+fn a_chat_handed_over_from_home_by_an_older_version_is_still_the_coordinators() {
+    let (db, project) = memory_db();
+    let chats = bot_chats(&db, &project);
+    let handoff = "INSERT INTO assistant_handoffs (request_id, home_chat_id, project_id, mode,
+         text, bot_name, chat_id, created_at) VALUES ('r', 'home', ?, 'ask', 'Hi', 'A', ?, 'now')";
+    let row = [&project, &chats.plain];
+    db.connection().execute(handoff, row).unwrap();
+    assert_eq!(identity(&db, &chats.plain).bot_id, Some(chats.coordinator));
+    let turn = db.project_bots.turn_instructions(&chats.plain).unwrap();
+    assert_eq!(turn.unwrap().bot_name, "Coordinator");
+}
+
+#[test]
 fn a_bots_grant_reaches_its_own_chats_until_the_bot_is_removed() {
     let (db, project) = memory_db();
     let conn = db.connection();

@@ -146,7 +146,7 @@ function consultTarget(mentions: Mentions, draft: BotMentionDraft, threadId: str
   const hasMore = attachments.length > 0 || hasExtraContent(threadId) || hasReferences(draft);
   if (hasMore && !takesContent) return ONLY_A_QUESTION;
   if (attachments.some(isAttachmentUnready)) return 'Wait until the file is read, or remove it.';
-  if (!draft.question) return 'Add a question for the bot.';
+  if (!draft.question && !(mentions.textOptional && hasMore)) return 'Add a question for the bot.';
   const selected = mentions.selection;
   const sharedSend = bot.shared ? mentions.onSharedConsult : undefined;
   if (bot.shared && !sharedSend) return 'Choose one of your own bots to ask here.';

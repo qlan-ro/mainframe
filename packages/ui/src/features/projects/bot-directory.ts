@@ -12,7 +12,9 @@ import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { resolveDefaultAdapterId } from '../sessions/new-thread/default-adapter';
 import { endOpening, takeTurn } from '../sessions/navigation-turn';
 import { useSwitchToWorker } from '../daemon/use-switch-to-worker';
-import { openHome, openRemoteBot } from './placement/open-placed';
+import { workerInSentence } from '@/lib/daemon/local-target';
+import { coordinatorHome, openHome, openRemoteBot } from './placement/open-placed';
+import { WorkerUnavailable, workerLabel } from './placement/worker-client';
 import type { RemoteBot } from './placement/placement-store';
 import { useProjectSettings } from './project-settings-store';
 
@@ -105,10 +107,10 @@ export function refreshBots(port: number, id: string, personal?: boolean) {
   );
 }
 
-/** False when something else was picked before it was on screen. */
-async function openHere(port: number, id: string, bot: ProjectBot, adapterId: string, isCurrent: () => boolean) {
+/** The bot's conversation on this worker, started when it has none. Undefined once `isCurrent` is false. */
+async function conversationOf(port: number, id: string, bot: ProjectBot, adapterId: string, isCurrent: () => boolean) {
   const chat = await projectBots.open(port, id, bot.id, { adapterId: bot.adapterId ?? adapterId });
-  if (!isCurrent()) return false;
+  if (!isCurrent()) return;
   const current = useDirectory.getState().entries.get(id)?.data;
   const reading = pending.has(id);
   if (current)
@@ -118,7 +120,14 @@ async function openHere(port: number, id: string, bot: ProjectBot, adapterId: st
     });
   // The read under way carries a change made before, but may not know this chat yet.
   if (reading) void refreshBots(port, id);
-  if (await openSessionById(chat.id, isCurrent)) return true;
+  return chat.id;
+}
+
+/** False when something else was picked before it was on screen. */
+async function openHere(port: number, id: string, bot: ProjectBot, adapterId: string, isCurrent: () => boolean) {
+  const chatId = await conversationOf(port, id, bot, adapterId, isCurrent);
+  if (!chatId) return false;
+  if (await openSessionById(chatId, isCurrent)) return true;
   if (!isCurrent()) return false;
   throw new Error('Try opening the chat again.');
 }
@@ -142,6 +151,25 @@ export function useOpenProjectPage() {
     if (!isHere()) return false;
     if (!bot) throw new Error('This bot is unavailable.');
     return openHere(port, id, bot, adapterId, isHere);
+  };
+}
+
+/** Finds the conversation of a project's coordinator on this worker, to write to it from elsewhere. */
+export function useCoordinatorConversation() {
+  const port = useDaemonPort();
+  const adapterId = useDefaultAdapterId();
+  return async (id: string): Promise<string | undefined> => {
+    const version = generation;
+    const isHere = () => version === generation;
+    const bot = (await directory(port, id)).bots.find((b) => b.coordinator);
+    if (!bot || !isHere()) return;
+    const workerId = getActiveDaemon().id;
+    const home = await coordinatorHome({ workerId, projectId: id }, bot.chatId);
+    if (home !== workerId)
+      throw new WorkerUnavailable(
+        `This coordinator works on ${workerInSentence(workerLabel(home))}. Open its chat there to write to it.`,
+      );
+    return isHere() ? conversationOf(port, id, bot, adapterId, isHere) : undefined;
   };
 }
 

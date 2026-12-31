@@ -63,7 +63,7 @@ impl FromRow for GrantRow {
 }
 
 /// The chat's project and the bot it belongs to: its direct conversation, one
-/// of its consults, or a handoff to the coordinator.
+/// of its consults, or a chat an older version started for a handoff from Home.
 pub fn chat_identity(db: &Connection, chat_id: &str) -> Result<Option<ChatIdentity>, DbError> {
     Ok(db
         .query_row(
