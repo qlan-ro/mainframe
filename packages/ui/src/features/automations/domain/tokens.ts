@@ -14,4 +14,5 @@ export {
   stepLabel,
   stepProduces,
   scopeAt,
+  loopConditionScope,
 } from '@qlan-ro/mainframe-types';

@@ -1,6 +1,6 @@
 /** What decides a block, in a few words: its condition, its list or its limit. */
 import type { ActionCatalogEntry, AutomationStep } from '../contract';
-import { stepProduces, type TokenDescriptor } from '../domain/tokens';
+import { loopConditionScope, type TokenDescriptor } from '../domain/tokens';
 import { ConditionSummary, TokenRefChip, type LeafStep } from './StepSummary';
 
 export type BlockStep = Exclude<AutomationStep, LeafStep>;
@@ -25,14 +25,12 @@ export function BlockSummary({ step, tokens, catalog, oneLine, hideEmpty }: Bloc
       const limit = `at most ${times(step.maxIterations)}`;
       if (hideEmpty && step.conditions.length === 0)
         return <span className="text-xs text-muted-foreground">{limit}</span>;
-      // A loop's condition reads what the pass before it produced.
-      const own = step.steps.flatMap((inner) => stepProduces(inner, catalog));
       return (
         <ConditionSummary
           lead={step.mode}
           conditions={step.conditions}
           match={step.match}
-          tokens={[...tokens, ...own]}
+          tokens={loopConditionScope(step, tokens, catalog)}
           tail={limit}
           oneLine={oneLine}
         />

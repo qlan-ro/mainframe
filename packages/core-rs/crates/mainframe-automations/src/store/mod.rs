@@ -68,6 +68,9 @@ pub struct RunTriggerContext {
     pub payload: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub late: Option<AutomationLateStart>,
+    /// The automations whose completions led to this run, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chain: Vec<String>,
 }
 
 impl RunTriggerContext {
@@ -78,6 +81,7 @@ impl RunTriggerContext {
             scheduled_for: None,
             payload: None,
             late: None,
+            chain: Vec::new(),
         }
     }
 }

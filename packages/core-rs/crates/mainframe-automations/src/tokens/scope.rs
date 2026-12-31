@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use chrono::{SecondsFormat, Utc};
+use chrono::{FixedOffset, SecondsFormat, Utc};
 
 use crate::domain::{TOKEN_STEP_BUILTIN, TokenRef};
 use crate::ports::Clock;
@@ -82,7 +82,12 @@ impl Scope<'_> {
         }
     }
 
-    fn clock_now(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    /// The zone a date without an offset is read in.
+    pub(crate) fn local_offset(&self) -> Option<FixedOffset> {
+        Some(*self.clock_now()?.offset())
+    }
+
+    fn clock_now(&self) -> Option<chrono::DateTime<FixedOffset>> {
         match &self.clock {
             Some(clock) => Some(clock.now()),
             None => self.parent.and_then(|p| p.clock_now()),

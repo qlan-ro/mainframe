@@ -226,3 +226,31 @@ async fn cancelled_runs_emit_no_completion_event() {
 
     assert!(completed_events(&h.sink).is_empty());
 }
+
+/// Each run is a fresh dedup source, so only the chain stops two automations from firing each other
+/// for good.
+#[tokio::test]
+async fn automations_that_trigger_each_other_run_once_each() {
+    let h = harness(FakePorts::default(), None).await;
+    let any = |id| {
+        let finished = AutomationEventName::AutomationFinished;
+        vec![event_trigger(id, finished, None)]
+    };
+    let ping = create(&h, "ping", any("t1"), vec![]).await;
+    let pong = create(&h, "pong", any("t2"), vec![]).await;
+
+    let definition = h.automations.get(&ping).await.unwrap().unwrap().definition;
+    let run = h
+        .interpreter
+        .start_run(&ping, definition, RunTriggerContext::manual(), None)
+        .await
+        .unwrap();
+    h.interpreter.advance(&run.id).await.unwrap();
+
+    let ponged = h.runs.list_runs(&pong, 10).await.unwrap();
+    assert_eq!(ponged.len(), 1);
+    // Waits for the walk the trigger started, and for what its ending fires.
+    h.interpreter.advance(&ponged[0].id).await.unwrap();
+    assert_eq!(ponged[0].checkpoint.trigger.chain, [ping.as_str()]);
+    assert_eq!(h.runs.list_runs(&ping, 10).await.unwrap().len(), 1);
+}

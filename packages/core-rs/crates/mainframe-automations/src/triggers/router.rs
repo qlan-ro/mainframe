@@ -5,6 +5,7 @@
 //! a `CuratedEvent` directly, so the `EventSource` port stays app-events-only
 //! (`session.finished`).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -50,11 +51,8 @@ impl EventTriggerBinding {
             CuratedEvent::SessionFinished { project_id, .. } => {
                 self.automation_filter.is_none() && unset_or(&self.project_filter, project_id)
             }
-            // An automation matching its own completion would re-fire forever,
-            // each run with a fresh dedup source.
             CuratedEvent::AutomationCompleted { automation_id, .. } => {
-                self.automation_id != *automation_id
-                    && unset_or(&self.automation_filter, automation_id)
+                unset_or(&self.automation_filter, automation_id)
             }
         }
     }
@@ -68,6 +66,8 @@ pub struct EventTriggerMatch {
     /// The second half of the dedup key (`<triggerId>|<source>`): the chat
     /// id or the source run id — a re-emitted event never double-fires.
     pub dedup_source: String,
+    /// The automations that led here, frozen as the run's `trigger.chain`.
+    pub chain: Vec<String>,
 }
 
 pub(crate) fn event_bindings(automations: &[AutomationRecord]) -> Vec<EventTriggerBinding> {
@@ -90,13 +90,15 @@ pub(crate) fn event_bindings(automations: &[AutomationRecord]) -> Vec<EventTrigg
 
 /// Matches bindings against one event. The
 /// `automation.finished`/`automation.failed` selectors both filter the ONE
-/// `automation.completed` event by status.
+/// `automation.completed` event by status, and never fire an automation the
+/// chain has already been through: each run is a fresh dedup source, so a
+/// cycle would keep firing for good.
 pub(crate) fn match_event_triggers(
     bindings: &[EventTriggerBinding],
     event: &CuratedEvent,
     is_agent_owned: &dyn Fn(&str) -> bool,
 ) -> Vec<EventTriggerMatch> {
-    let (wanted, tokens, dedup_source) = match event {
+    let (wanted, tokens, dedup_source, chain) = match event {
         CuratedEvent::SessionFinished {
             chat_id, reason, ..
         } => {
@@ -107,30 +109,38 @@ pub(crate) fn match_event_triggers(
                 AutomationEventName::SessionFinished,
                 json!({"result": reason, "chatId": chat_id}),
                 chat_id.clone(),
+                Vec::new(),
             )
         }
         CuratedEvent::AutomationCompleted {
+            automation_id,
             run_id,
             status,
             result,
-            ..
+            chain,
         } => {
             let wanted = match status {
                 CompletedStatus::Succeeded => AutomationEventName::AutomationFinished,
                 CompletedStatus::Failed => AutomationEventName::AutomationFailed,
             };
-            (wanted, json!({"result": result}), run_id.clone())
+            let chain = [chain.as_slice(), std::slice::from_ref(automation_id)].concat();
+            (wanted, json!({"result": result}), run_id.clone(), chain)
         }
     };
 
+    let mut fired = HashSet::new();
     bindings
         .iter()
         .filter(|binding| binding.event == wanted && binding.accepts_source_of(event))
+        .filter(|binding| !chain.contains(&binding.automation_id))
+        // One event starts an automation once, however many of its triggers match.
+        .filter(|binding| fired.insert(binding.automation_id.as_str()))
         .map(|binding| EventTriggerMatch {
             automation_id: binding.automation_id.clone(),
             trigger_id: binding.trigger_id.clone(),
             tokens: tokens.clone(),
             dedup_source: dedup_source.clone(),
+            chain: chain.clone(),
         })
         .collect()
 }
@@ -171,11 +181,11 @@ impl TriggerRouter {
         };
         for matched in match_event_triggers(&bindings, event, &is_owned) {
             let context = RunTriggerContext {
-                late: None,
                 kind: RunTriggerKind::Event,
                 trigger_id: Some(matched.trigger_id.clone()),
-                scheduled_for: None,
                 payload: Some(matched.tokens),
+                chain: matched.chain,
+                ..RunTriggerContext::manual()
             };
             let dedup_key = format!("{}|{}", matched.trigger_id, matched.dedup_source);
             if let Err(err) = self

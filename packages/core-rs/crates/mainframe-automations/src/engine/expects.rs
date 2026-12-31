@@ -122,53 +122,21 @@ fn coerce_field(raw: &Value, field: &ExpectedOutput) -> Result<Value, ExpectedOu
     }
 }
 
-/// Scans left to right tracking brace depth (string-aware, so a `}` inside a
-/// quoted value never miscounts), collecting complete top-level `{...}`
-/// spans; candidates are tried from the end.
+/// Parses from every `{` that is not inside an object already taken, so a stray
+/// brace or quote in the prose around the answer cannot hide it.
 fn extract_last_json_object(text: &str) -> Option<Map<String, Value>> {
-    for candidate in collect_top_level_objects(text).iter().rev() {
-        if let Ok(Value::Object(object)) = serde_json::from_str::<Value>(candidate) {
-            return Some(object);
+    let mut last = None;
+    let mut from = 0;
+    while let Some(offset) = text[from..].find('{') {
+        let start = from + offset;
+        let mut objects = serde_json::Deserializer::from_str(&text[start..]).into_iter();
+        match objects.next() {
+            Some(Ok(object)) => {
+                last = Some(object);
+                from = start + objects.byte_offset();
+            }
+            _ => from = start + 1,
         }
     }
-    None
-}
-
-fn collect_top_level_objects(text: &str) -> Vec<&str> {
-    let mut candidates = Vec::new();
-    let mut depth = 0usize;
-    let mut start = None;
-    let mut in_string = false;
-    let mut escaped = false;
-    for (i, ch) in text.char_indices() {
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-        match ch {
-            '"' => in_string = true,
-            '{' => {
-                if depth == 0 {
-                    start = Some(i);
-                }
-                depth += 1;
-            }
-            '}' if depth > 0 => {
-                depth -= 1;
-                if depth == 0
-                    && let Some(s) = start.take()
-                {
-                    candidates.push(&text[s..=i]);
-                }
-            }
-            _ => {}
-        }
-    }
-    candidates
+    last
 }

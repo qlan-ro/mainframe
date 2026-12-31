@@ -9,7 +9,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 
 use crate::domain::AskMeStep;
-use crate::engine::{RunAdvancer, StepOutcome, VerbContext};
+use crate::engine::{Interpreter, StepOutcome, VerbContext};
 use crate::error::StoreError;
 use crate::ports::{
     AutomationEvent, EventSink, Notification, NotificationLinks, Notifier, to_interaction_summary,
@@ -189,19 +189,19 @@ impl AskMeVerb {
 
 pub(crate) struct InteractionService {
     interactions: InteractionStore,
-    advancer: Arc<dyn RunAdvancer>,
+    interpreter: Arc<Interpreter>,
     events: Arc<dyn EventSink>,
 }
 
 impl InteractionService {
     pub(crate) fn new(
         interactions: InteractionStore,
-        advancer: Arc<dyn RunAdvancer>,
+        interpreter: Arc<Interpreter>,
         events: Arc<dyn EventSink>,
     ) -> Self {
         Self {
             interactions,
-            advancer,
+            interpreter,
             events,
         }
     }
@@ -241,7 +241,7 @@ impl InteractionService {
             interaction_id: interaction.id.clone(),
             run_id: interaction.run_id.clone(),
         });
-        self.advancer.advance_run(&interaction.run_id).await?;
+        self.interpreter.spawn_advance(&interaction.run_id);
         Ok(())
     }
 }

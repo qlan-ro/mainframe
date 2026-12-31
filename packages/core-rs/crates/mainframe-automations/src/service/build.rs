@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex as StdMutex};
 
 use crate::actions::{ActionRegistry, register_all_actions};
-use crate::credentials::RefreshingCredentialStore;
+use crate::credentials::{CredentialStore, RefreshingCredentialStore};
 use crate::engine::{AgentVerb, Interpreter, InterpreterDeps, NotifyVerb, RunActionVerb};
 use crate::error::StoreError;
 use crate::interactions::{AskMeVerb, InteractionService};
@@ -27,11 +27,7 @@ pub(super) async fn build(
 
     let registry = action_registry(ports.registry.clone())?;
     let credentials = config.credentials;
-    // Only the execution path needs expiry-refresh — the admin/UI accessor
-    // (`AutomationsEngine::credentials()`) and webhook secrets keep reading
-    // `credentials` raw.
-    let clock = ports.clock.clone();
-    let refreshing = RefreshingCredentialStore::new(credentials.clone(), clock);
+    let refreshing = refreshing_store(&credentials, &ports);
 
     let (agent_verb, interpreter, completion) = build_interpreter(
         &ports,
@@ -39,7 +35,7 @@ pub(super) async fn build(
         &interactions,
         &automations,
         registry.clone(),
-        Arc::new(refreshing),
+        refreshing.clone(),
     );
 
     let (router, sweeper) = trigger_services(&automations, &interpreter, &agent_verb, &completion);
@@ -63,6 +59,8 @@ pub(super) async fn build(
         interpreter,
         registry,
         credentials,
+        refreshing,
+        arming: Default::default(),
         unsaved_sign_in: Default::default(),
         webhooks,
         webhook_deliveries,
@@ -74,6 +72,16 @@ pub(super) async fn build(
         tasks: StdMutex::new(Vec::new()),
         started: std::sync::atomic::AtomicBool::new(false),
     }))
+}
+
+/// Only a token that is about to be sent needs expiry-refresh; the admin
+/// routes and webhook secrets keep reading `credentials` raw.
+fn refreshing_store(
+    credentials: &Arc<dyn CredentialStore>,
+    ports: &AutomationsPorts,
+) -> Arc<RefreshingCredentialStore> {
+    let clock = ports.clock.clone();
+    Arc::new(RefreshingCredentialStore::new(credentials.clone(), clock))
 }
 
 fn build_interpreter(

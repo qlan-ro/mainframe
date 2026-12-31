@@ -38,7 +38,7 @@ impl RefreshingCredentialStore {
         Self::with_github(inner, clock, GithubDeviceFlow::new())
     }
 
-    pub(crate) fn with_github(
+    pub fn with_github(
         inner: Arc<dyn CredentialStore>,
         clock: Arc<dyn Clock>,
         github: Result<GithubDeviceFlow, DeviceFlowError>,
@@ -53,7 +53,10 @@ impl RefreshingCredentialStore {
 
     /// Refreshes and persists an expiring credential before returning it. A
     /// PAT (no `refresh_token`/`expires_at`) passes through unchanged.
-    pub async fn get(&self, label: &str) -> Result<Option<Credentials>, CredentialError> {
+    pub async fn get(
+        self: &Arc<Self>,
+        label: &str,
+    ) -> Result<Option<Credentials>, CredentialError> {
         let creds = self.fresh(label).await?;
         if creds.is_some() {
             self.inner.note_used(label).await;
@@ -70,7 +73,7 @@ impl RefreshingCredentialStore {
         Ok(all)
     }
 
-    async fn fresh(&self, label: &str) -> Result<Option<Credentials>, CredentialError> {
+    async fn fresh(self: &Arc<Self>, label: &str) -> Result<Option<Credentials>, CredentialError> {
         let Some(creds) = self.inner.get(label).await? else {
             return Ok(None);
         };
@@ -78,8 +81,19 @@ impl RefreshingCredentialStore {
             return Ok(Some(creds));
         }
 
-        let _guard = self.label_locks.acquire(label).await;
+        let guard = self.label_locks.acquire(label).await;
+        let (store, label) = (Arc::clone(self), label.to_string());
+        // Detached: GitHub kills the old token as it answers, so a cancelled step must not lose the
+        // new one.
+        let refresh = async move {
+            let _guard = guard;
+            store.refresh_stored(&label).await
+        };
+        tokio::spawn(refresh).await.map_err(std::io::Error::other)?
+    }
 
+    /// Call it under the label's lock.
+    async fn refresh_stored(&self, label: &str) -> Result<Option<Credentials>, CredentialError> {
         // Re-read under the lock: a concurrent waiter may already have
         // refreshed and persisted while this call queued behind it.
         let Some(creds) = self.inner.get(label).await? else {
