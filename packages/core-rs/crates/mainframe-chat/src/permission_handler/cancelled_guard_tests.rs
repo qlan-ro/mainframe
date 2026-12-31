@@ -3,6 +3,7 @@
 //! before it even looks for an active session.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use mainframe_types::adapter::ControlBehavior;
 
@@ -195,7 +196,7 @@ async fn a_cancel_landing_mid_response_shows_the_next_request_once() {
     )));
     h.shared.active_chats.insert("chat-1".to_string(), cell);
     let surface = Arc::new(GateCapture::default());
-    h.handler.set_chat_surface(surface.clone());
+    h.handler.event_handler.set_chat_surface(surface.clone());
 
     let result = h.handler.respond_to_permission("chat-1", allow("r1")).await;
 

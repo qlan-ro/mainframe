@@ -79,7 +79,7 @@ pub enum ToolCategory {
 }
 
 /// Which leaf kind the partial-message overlay currently backs. An in-process
-/// contract between `emit_display_for` and
+/// contract between `DisplayFeed` and
 /// `mainframe_acp::encoder::encode_revision` — never serialized, since the
 /// wire only ever sees the resulting `ItemMeta.streaming: bool`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

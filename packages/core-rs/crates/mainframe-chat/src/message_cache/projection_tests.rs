@@ -207,7 +207,8 @@ fn what_a_snapshot_read_ahead_goes_out_with_the_next_emission() {
     assert!(cache.unemitted_ordinals("c1").is_empty());
 
     cache.append_live("c1", "s1", msg("b"));
-    cache.read_cached_display_snapshot("c1", None, None, || unreachable!(), |_| ());
+    let raw = cache.shared("c1").unwrap();
+    cache.display_snapshot("c1", &raw, None, None, || unreachable!());
     let ahead = cache.unemitted_ordinals("c1");
     assert!(ahead.contains(&1));
     let delta = cache.project_display("c1", None, None, || unreachable!());

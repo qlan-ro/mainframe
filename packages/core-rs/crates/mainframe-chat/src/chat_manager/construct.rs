@@ -114,12 +114,8 @@ impl ChatManager {
     /// Attach the chat-surface observer (the ACP facade hub). A manager built
     /// with none attached (most tests) emits no surface events —
     /// `EventHandler::notify_chat_surface` is a no-op until this runs.
-    /// `permission_handler` gets the same surface: it owns the normal
-    /// permission-answer path, which `EventHandler` never sees.
     pub fn with_chat_surface(self, surface: Arc<dyn crate::chat_surface::ChatSurface>) -> Self {
-        self.event_handler.set_chat_surface(surface.clone());
-        self.permission_handler.set_chat_surface(surface.clone());
-        self.lifecycle.set_chat_surface(surface);
+        self.event_handler.set_chat_surface(surface);
         self
     }
 

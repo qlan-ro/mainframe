@@ -95,6 +95,7 @@ impl ChatLifecycleManager {
         };
         self.pause_interrupted_queue(chat_id, &chat.adapter_id);
         let settled = self.shared.permissions.lock_recover().end_session(chat_id);
+        self.event_handler.flush_display(chat_id);
         update.emit(chat, None);
         self.settle_gates(chat_id, settled);
         self.shared.clear_turn_running(chat_id);
