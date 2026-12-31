@@ -43,7 +43,8 @@ interface ValueProps {
   runsInTitle?: boolean;
 }
 
-const RUNNING_TITLE = 'shimmer motion-reduce:shimmer-none';
+// 12 steps a second: a smooth sweep repaints every running title on every frame.
+const RUNNING_TITLE = 'shimmer [animation-timing-function:steps(24)] motion-reduce:shimmer-none';
 
 /** The shimmer of a running chat's title. A chat that moves or can't be reached has none. */
 export const runningTitle = ({ state, offline, move }: Pick<ValueProps, 'state' | 'offline' | 'move'>) =>
