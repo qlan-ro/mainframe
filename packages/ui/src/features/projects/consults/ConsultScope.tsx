@@ -19,7 +19,7 @@ import { recordAnchor } from './exchange-anchors';
 import { HandoffProposals } from './HandoffProposals';
 import { Unavailable, useBots, useExchanges } from './session-exchanges';
 import { useAskingSession } from './use-asking-session';
-import { remoteMentionId, useConsults, useRemoteSpecialists } from './use-home-consults';
+import { remoteMentionId, useConsults, useRemoteSpecialists, withFaces } from './use-home-consults';
 import { useLocalConsult } from './use-local-consult';
 import { useSharedConsults } from './use-shared-consults';
 
@@ -94,7 +94,7 @@ export function ConsultScope({ conversation, children }: { conversation: string;
   );
   const transcript = useExchanges(
     home,
-    [...remote.withFaces(consults.history), ...shared.history],
+    [...withFaces(consults.history, all, remote.bots), ...shared.history],
     <>
       {proposals}
       <Unavailable failed={consults.failed} workers={consults.unavailable} retry={consults.retry} />

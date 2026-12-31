@@ -238,8 +238,9 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     clones: createSessionMovesApi(http, 0),
     createProject: (name, folders = []) => change(projects.createNamedProject(0, name, folders)),
     directory: async (projectId) => {
+      const note = noteRemoteBots({ workerId, projectId });
       const directory = await call(bots.list(0, projectId));
-      noteRemoteBots(workerId, directory.bots);
+      note(directory.bots);
       return directory;
     },
     create: (projectId, input) => call(bots.create(0, projectId, input)),

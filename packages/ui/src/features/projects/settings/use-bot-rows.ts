@@ -39,18 +39,23 @@ function useWorkerReads(remote: RemoteBot[]) {
   const round = useRef(0);
   const keys = JSON.stringify([...new Set(remote.map(placeKey))].sort());
   const bots = remote.map((b) => b.botId).join();
+  const listed = useRef({ keys, bots });
   const paired = useRemoteDaemons();
-  /** Resolves once the rows show what every worker answered. */
+  /** Resolves once the rows show what every worker answered. A save started before a move calls it after. */
   const reload = useCallback(async () => {
     const mine = ++round.current;
+    const { keys, bots } = listed.current;
     const readKey = async (key: string) => {
       const [workerId, projectId] = JSON.parse(key) as [string, string];
       const read = await readPlace({ workerId, projectId });
       if (round.current === mine) setReads((all) => ({ ...all, [key]: { ...read, bots } }));
     };
     await Promise.all((JSON.parse(keys) as string[]).map(readKey));
-  }, [keys, bots]);
-  useEffect(() => void reload(), [reload, paired]);
+  }, []);
+  useEffect(() => {
+    listed.current = { keys, bots };
+    void reload();
+  }, [keys, bots, reload, paired]);
   const current = Object.fromEntries(
     Object.entries(reads).map(([key, read]) => [key, { ...read, stale: read.bots !== bots }]),
   );

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { ApiRequestError } from '@/lib/api/http';
 import { projectBots } from '@/lib/api/project-bots';
@@ -103,8 +104,12 @@ export function useRemoteSpecialists(home: HomeRef) {
       })),
     [bots],
   );
-  /** A proposal for a bot on another worker doesn't say its face. */
-  const withFaces = (rows: ConsultRow[]) =>
-    rows.map((row) => (row.face ? row : { ...row, face: bots.find(({ botId }) => botId === row.botId)?.face }));
-  return { bots, mentions, withFaces };
+  return { bots, mentions };
 }
+
+/** The face each bot has now, over the one its answer was read with. */
+export const withFaces = (rows: ConsultRow[], here: ProjectBot[], elsewhere: RemoteBot[] = []) =>
+  rows.map((row) => {
+    const bot = elsewhere.find(({ botId }) => botId === row.botId) ?? here.find(({ id }) => id === row.botId);
+    return { ...row, face: bot?.face ?? row.face };
+  });

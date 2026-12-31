@@ -7,9 +7,16 @@ import { daemonTarget, useRemoteDaemons } from '@/features/daemon/use-daemon-reg
 import { confirmWorkerBinding } from '@/features/sessions/run-on/worker-bindings';
 import { answerWorkerProject, useProjectQuestion } from '../choose-project';
 import { createOnWorker, openHome, openRemoteBot, type HomeArgs } from '../open-placed';
-import { coordinatorSlot, readPlacement, recordOpened, setDefaultWorker, usePlacement } from '../placement-store';
+import {
+  addRemoteBot,
+  coordinatorSlot,
+  readPlacement,
+  recordOpened,
+  setDefaultWorker,
+  usePlacement,
+} from '../placement-store';
 import { readProjectless, useProjectless } from '../projectless-bots';
-import { WorkerUnavailable } from '../worker-client';
+import { WorkerUnavailable, workerApi } from '../worker-client';
 
 vi.mock('@/lib/host', () => ({
   getHost: () => ({
@@ -173,6 +180,26 @@ it('creates a specialist on another worker and keeps only its reference on this 
   ]);
   expect(localStorage.getItem('mf:bot-placement')).not.toContain('Private plan');
   expect(getActiveDaemon().id).toBe('local');
+});
+
+it('keeps the newest answer about a bot elsewhere, and writes nothing when a worker sends no face', async () => {
+  const bot = { workerId: 'studio', projectId: 'sp', botId: 'finch', name: 'Finch', face: 'dash' } as const;
+  addRemoteBot({ workerId: 'local', projectId: 'p' }, bot);
+  const answers: ((bot: object) => void)[] = [];
+  vi.stubGlobal('fetch', () => {
+    return new Promise((resolve) => answers.push((sent) => resolve(reply({ bots: [{ id: 'finch', ...sent }] }))));
+  });
+  const studio = await workerApi('studio');
+  const [older, newer, faceless] = [studio.directory('sp'), studio.directory('sp'), studio.directory('sp')];
+  answers[1]!({ name: 'Wren', face: 'nova' });
+  await newer;
+  answers[0]!({ name: 'Finch', face: 'dash' });
+  await older;
+  const kept = usePlacement.getState();
+  expect(Object.values(kept.remoteBots).flat()).toEqual([{ ...bot, name: 'Wren', face: 'nova' }]);
+  answers[2]!({ name: 'Wren' });
+  await faceless;
+  expect(usePlacement.getState()).toBe(kept);
 });
 
 it('opens a bot without a project on another worker without a project link', async () => {

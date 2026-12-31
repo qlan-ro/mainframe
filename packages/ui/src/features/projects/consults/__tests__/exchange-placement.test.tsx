@@ -114,10 +114,11 @@ it('keeps the place on this device for an answer whose worker doesn’t', async 
   await screen.findByText('Answer in c1');
   cleanup();
   await useExchangeAnchors.persist.rehydrate();
-  api.consults.mockResolvedValue([consult]);
+  api.consults.mockResolvedValue([{ ...consult, face: 'nova' }]);
   open(LATER);
   await screen.findByText('Answer in c1');
-  expect(shownFace()).toBeUndefined();
+  // The bot got another face since that answer was read.
+  await waitFor(() => expect(shownFace()).toBe('dash'));
   expect(answeredUnder()).toBe('a1');
 });
 

@@ -158,15 +158,26 @@ export function updateRemoteBots(workerId: string, bots: readonly Named[]): void
   }));
 }
 
-/** The same for a list that was only read, which mostly changes nothing. */
-export function noteRemoteBots(workerId: string, bots: readonly Named[]): void {
-  const placed = Object.values(usePlacement.getState().remoteBots).flat();
-  const changed = placed.some(
-    (bot) =>
-      bot.workerId === workerId &&
-      bots.some(({ id, name, face }) => id === bot.botId && (name !== bot.name || face !== bot.face)),
-  );
-  if (changed) updateRemoteBots(workerId, bots);
+let reads = 0;
+/** The latest read of each list that was answered. */
+const answered = new Map<string, number>();
+
+/** The same for a list that is only read, which mostly changes nothing. Call it before the read, and its result after. */
+export function noteRemoteBots(place: Origin) {
+  const { workerId } = place;
+  const key = originKey(place);
+  const read = ++reads;
+  return (bots: readonly Named[]): void => {
+    if (read < (answered.get(key) ?? 0)) return;
+    answered.set(key, read);
+    const placed = Object.values(usePlacement.getState().remoteBots).flat();
+    // An older worker sends no face.
+    const differs = (bot: RemoteBot, { name, face }: Named) => name !== bot.name || (!!face && face !== bot.face);
+    const changed = placed.some(
+      (bot) => bot.workerId === workerId && bots.some((now) => now.id === bot.botId && differs(bot, now)),
+    );
+    if (changed) updateRemoteBots(workerId, bots);
+  };
 }
 
 export function removeRemoteBot(origin: Origin, workerId: string, botId: string): void {

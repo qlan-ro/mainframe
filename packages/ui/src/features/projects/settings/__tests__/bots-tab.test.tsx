@@ -153,9 +153,10 @@ it('moves a bot with no conversation with the face picked since its settings ope
       net.bots.local = listing(coordinator, { ...iris, ...(body as Pick<typeof iris, 'face'>) });
       return Response.json({ success: true, data: net.bots.local.bots[1] });
     }
-    return method === 'POST' && path.endsWith('/bots')
-      ? Response.json({ success: true, data: { ...iris, ...(body as object), id: 'iris-2', projectId: 'sp' } })
-      : undefined;
+    if (method !== 'POST' || !path.endsWith('/bots')) return;
+    const made = { ...iris, ...(body as object), id: 'iris-2', projectId: 'sp' };
+    net.bots.studio = listing(made);
+    return Response.json({ success: true, data: made });
   };
   await openIris();
   fireEvent.change(screen.getByLabelText('Instructions'), { target: { value: 'Check the type.' } });
@@ -178,6 +179,7 @@ it('moves a bot with no conversation with the face picked since its settings ope
   expect(Object.values(usePlacement.getState().remoteBots).flat()).toMatchObject([
     { botId: 'iris-2', name: 'Iris', face: 'nova' },
   ]);
+  await waitFor(async () => expect(await row('iris-2')).toHaveTextContent('IrisCheck the type.On Studio'));
 });
 
 it('says that both copies exist when the first one couldn’t be removed after a move', async () => {

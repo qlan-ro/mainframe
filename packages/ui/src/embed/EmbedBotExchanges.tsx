@@ -10,7 +10,7 @@ import { recordAnchor } from '@/features/projects/consults/exchange-anchors';
 import { HandoffProposals } from '@/features/projects/consults/HandoffProposals';
 import { Unavailable, useBots, useExchanges } from '@/features/projects/consults/session-exchanges';
 import { lastMessageId } from '@/features/projects/consults/use-asking-session';
-import { useConsults } from '@/features/projects/consults/use-home-consults';
+import { useConsults, withFaces } from '@/features/projects/consults/use-home-consults';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 
@@ -29,7 +29,7 @@ export function EmbedBotExchanges({ controller, children }: { controller: Contro
   useEffect(() => {
     if (projectId) void refreshBots(port, projectId);
   }, [port, projectId, chatId]);
-  const { own, coordinator, isHome } = useBots(home);
+  const { all, own, coordinator, isHome } = useBots(home);
   const consults = useConsults(port, home, { off: !projectId || (!isHome && own.length === 0), isHome });
   // The personal assistant's conversation is in no project.
   useAssistantAutomations(chatId, isHome || !projectId);
@@ -41,7 +41,7 @@ export function EmbedBotExchanges({ controller, children }: { controller: Contro
   }
   const transcript = useExchanges(
     home,
-    consults.history,
+    withFaces(consults.history, all),
     <>
       {isHome && (
         <HandoffProposals
