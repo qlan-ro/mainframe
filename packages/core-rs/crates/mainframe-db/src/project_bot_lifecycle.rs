@@ -57,13 +57,14 @@ impl ProjectBotsRepository {
         };
         self.connection().execute(
             "INSERT OR IGNORE INTO project_bots (id, project_id, name, coordinator, instructions, \
-             created_at) VALUES (?, ?, ?, 1, ?, ?)",
+             created_at, face) VALUES (?, ?, ?, 1, ?, ?, ?)",
             params![
                 nanoid::nanoid!(),
                 project_id,
                 name,
                 instructions,
-                now_iso8601()
+                now_iso8601(),
+                self.new_face(project_id, true)?.as_str()
             ],
         )?;
         Ok(())
@@ -175,7 +176,7 @@ impl ProjectBotsRepository {
         )?;
         db.execute(
             "INSERT INTO project_bots (id, project_id, name, coordinator, instructions, \
-             delegation, adapter_id, model, created_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)",
+             delegation, adapter_id, model, created_at, face) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)",
             params![
                 nanoid::nanoid!(),
                 project_id,
@@ -184,7 +185,8 @@ impl ProjectBotsRepository {
                 current.delegation.as_str(),
                 next.adapter_id,
                 next.model,
-                now
+                now,
+                self.new_face(project_id, true)?.as_str()
             ],
         )?;
         Ok(())

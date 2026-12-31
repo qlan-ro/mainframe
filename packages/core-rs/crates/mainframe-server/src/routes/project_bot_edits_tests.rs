@@ -183,3 +183,29 @@ async fn a_worker_other_people_use_keeps_no_bot_memory() {
     let saved = client.data(&route, save("Review copy.", "")).await;
     assert_eq!(saved["instructions"], "Review copy.");
 }
+
+#[tokio::test]
+async fn a_picked_face_is_kept_and_a_removed_bot_keeps_its_own() {
+    let bots = Bots::start("bot-face").await;
+    let (finch, lead) = (bots.finch().await, bots.coordinator().await);
+    for (bot, face) in [(&lead, "dash"), (&finch, "dash")] {
+        let route = format!("PUT {}/{bot}/face", bots.base);
+        let saved = bots.client.data(&route, json!({ "face": face })).await;
+        assert_eq!(saved["face"], face);
+    }
+    let read = bots.directory().await;
+    let faces: Vec<_> = read["bots"].as_array().unwrap().iter().collect();
+    assert_eq!(
+        (&faces[0]["face"], &faces[1]["face"]),
+        (&json!("dash"), &json!("dash"))
+    );
+
+    let route = format!("PUT {}/{finch}/face", bots.base);
+    let (status, _) = bots.client.send(&route, json!({ "face": "rex" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let removal = format!("DELETE {}/{finch}", bots.base);
+    bots.client.data(&removal, "").await;
+    let (status, _) = bots.client.send(&route, json!({ "face": "pip" })).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(bots.directory().await["removed"][0]["face"], "dash");
+}

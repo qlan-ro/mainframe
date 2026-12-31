@@ -4,6 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::asked_from::AskedFrom;
+use crate::bot_face::BotFace;
+pub use crate::remote_specialist::RemoteSpecialist;
 
 pub const COORDINATOR_NAME: &str = "Coordinator";
 pub const COORDINATOR_INSTRUCTIONS: &str = "You are this project's coordinator. Answer short \
@@ -70,6 +72,7 @@ pub struct ProjectBot {
     pub id: String,
     pub name: String,
     pub coordinator: bool,
+    pub face: BotFace,
     pub instructions: String,
     pub skills: Vec<String>,
     /// The coordinator's value is the project's one delegation setting.
@@ -148,34 +151,6 @@ pub struct NewProjectBot {
     pub model: Option<String>,
     pub skills: Vec<String>,
     pub delegation: BotDelegation,
-}
-
-/// A private specialist on another of the person's workers. Only their app
-/// knows that worker, and names it by the app's own ID.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RemoteSpecialist {
-    pub worker_id: String,
-    pub worker_name: String,
-    pub project_id: String,
-    pub bot_id: String,
-    pub name: String,
-}
-
-impl RemoteSpecialist {
-    #[must_use]
-    pub fn is_valid(&self) -> bool {
-        let fields = [
-            &self.worker_id,
-            &self.worker_name,
-            &self.project_id,
-            &self.bot_id,
-            &self.name,
-        ];
-        fields
-            .iter()
-            .all(|text| !text.trim().is_empty() && text.len() <= 200 && !text.contains('\n'))
-    }
 }
 
 /// What one turn of a bot chat is told before the user's text.
