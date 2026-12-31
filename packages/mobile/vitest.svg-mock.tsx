@@ -29,4 +29,6 @@ export const Circle = ({ cx, cy, r, fill, stroke }: React.ComponentProps<'circle
   <circle cx={cx} cy={cy} r={r} fill={fill} stroke={stroke} />
 );
 
+export const SvgXml = ({ testID, width, height }: SvgProps) => <Svg testID={testID} width={width} height={height} />;
+
 export default Svg;

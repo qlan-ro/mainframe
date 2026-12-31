@@ -58,7 +58,13 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
       right={!bot && <SessionMenu key={chat?.id} chat={menuChat} onSearch={onSearch} />}
     >
       {bot ? (
-        <BotTitle key={chat?.id} name={bot} subtitle={opened?.subtitle} {...{ project, chat, readOnly, onSearch }} />
+        <BotTitle
+          key={chat?.id}
+          name={bot.name}
+          face={bot.face}
+          subtitle={opened?.subtitle}
+          {...{ project, chat, readOnly, onSearch }}
+        />
       ) : (
         headerTitle(props, parentChat && nameOf(parentChat), opened, session, t)
       )}

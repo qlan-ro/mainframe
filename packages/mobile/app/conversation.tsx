@@ -82,9 +82,7 @@ function Thread({
     .filter(Boolean)
     .join(' · ');
   return (
-    <OpenedConversation.Provider
-      value={{ name: bot?.name, project: place, title: bot && title, subtitle, reopen, session }}
-    >
+    <OpenedConversation.Provider value={{ bot, project: place, title: bot && title, subtitle, reopen, session }}>
       <EmbeddedChat chatId={chatId} readOnly={task} />
     </OpenedConversation.Provider>
   );

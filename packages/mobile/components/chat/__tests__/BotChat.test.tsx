@@ -28,7 +28,7 @@ const chat = { id: 'c1', projectId: 'p1', adapterId: 'claude', status: 'active',
 
 function BotChat({ readOnly = false }) {
   return (
-    <ChatBot.Provider value="Coordinator">
+    <ChatBot.Provider value={{ name: 'Coordinator', face: 'dash' }}>
       <ChatHeader chat={chat} isWorking={false} readOnly={readOnly} onSearch={() => undefined} />
       {!readOnly && <Composer shared chatId="c1" draftKey="w:c1" onSend={() => undefined} />}
     </ChatBot.Provider>
@@ -50,6 +50,7 @@ it.each<[string, ReturnType<typeof BotChat>]>([
   expect(screen.getByRole('button', { name: `${project} / Coordinator, menu` })).toHaveTextContent(
     `${project}/Coordinator`,
   );
+  expect(screen.getByTestId('bot-face-dash')).toBeVisible();
   useProjectsStore.setState({ projects: [] });
 });
 

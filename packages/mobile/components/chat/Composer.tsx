@@ -229,7 +229,7 @@ export const Composer = memo(function Composer({
                   text={unsent ? '' : text}
                   setText={write}
                   line={bot !== null}
-                  placeholder={quote ? 'Add a message…' : bot ? `Message ${bot}` : replyPlaceholder}
+                  placeholder={quote ? 'Add a message…' : bot ? `Message ${bot.name}` : replyPlaceholder}
                   onPaste={isEditing ? undefined : handlePaste}
                   onFocusChange={(on) => {
                     setFocused(on);

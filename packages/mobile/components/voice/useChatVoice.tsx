@@ -16,7 +16,7 @@ const ELSEWHERE = { panel: <VoiceElsewhere framed />, button: null, send: () => 
 export function useChatVoice(chat: Chat | undefined) {
   const opened = useContext(OpenedConversation);
   const server = useServersStore((s) => s.servers.find(({ id }) => id === s.activeId));
-  const bot = opened?.name;
+  const bot = opened?.bot?.name;
   const reopen = opened?.reopen;
   const nameOf = useChatName();
   const subject = useMemo(() => {
