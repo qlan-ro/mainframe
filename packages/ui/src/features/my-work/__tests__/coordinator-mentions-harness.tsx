@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react';
 import { beforeEach, expect, vi } from 'vitest';
 import type { AssistantRuntime } from '@assistant-ui/react';
-import type { BotDirectory } from '@qlan-ro/mainframe-types';
+import type { BotDirectory, BotFace } from '@qlan-ro/mainframe-types';
 import { findField, pressKey, setFieldMode, typeInto } from '../../chat/composer/__tests__/composer-field-driver';
 import { useDraftContent } from '../../chat/composer/draft-content/draft-content-store';
 import { makeController, makeChat, type ControllerRig } from '../../chat/controller/__tests__/acp-test-kit';
@@ -58,13 +58,14 @@ const projects = [
 ];
 vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects }) }));
 
-export const coordinator = (id: string, chatId: string | null) => ({
+export const coordinator = (id: string, chatId: string | null, face: BotFace = 'pip') => ({
   id,
   name: 'Coordinator',
   coordinator: true,
+  face,
   chatId,
 });
-const bots = { n: coordinator('n-lead', CHAT), l: coordinator('l-lead', null) };
+const bots = { n: coordinator('n-lead', CHAT), l: coordinator('l-lead', null, 'nova') };
 const listing = (bot: object) => ({ loading: false, data: { bots: [bot] } as unknown as BotDirectory });
 
 export let rig: ControllerRig;

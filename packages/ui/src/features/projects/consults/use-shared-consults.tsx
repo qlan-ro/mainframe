@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { faceFromId } from '@qlan-ro/mainframe-client-core/projects/bot-faces';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { ConsultRefused } from '../../chat/composer/bot-mentions';
 import { projectAccess } from '../../cloud/workspace';
@@ -55,6 +56,7 @@ export function useSharedConsults(home: HomeRef) {
             id: address(scope, bot),
             name: bot.name,
             shared: true,
+            face: faceFromId(bot.id),
             description: bot.purpose,
             worker: bot.workerName,
           }))

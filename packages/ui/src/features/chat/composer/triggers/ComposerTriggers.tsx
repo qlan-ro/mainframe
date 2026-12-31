@@ -37,7 +37,7 @@ import { recentSlash } from './recent-slash';
 import { buildSlashTriggerAdapter } from './slash-trigger-adapter';
 import { appCommands, isAppCommand, runAppCommand } from './app-commands';
 import { commandItemTestId } from './command-trigger-wiring';
-import { mentionItemTestId, useMentionItems } from './bot-mention-wiring';
+import { mentionItemTestId, useMentionGlyph, useMentionItems } from './bot-mention-wiring';
 import { createMentionCache } from './mention-adapter';
 import { useMentionTriggerAdapter } from './use-mention-trigger-adapter';
 import {
@@ -114,6 +114,7 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
   useEffect(() => mentionCache.request(''), [mentionCache]);
   const sessions = useSessionMentionSource({ port, projectId, activeChatId });
   const mentionItems = useMentionItems(sessions.items, lexical);
+  const mentionGlyph = useMentionGlyph();
   const openFiles = useOpenFiles(projectId, chatId, folder);
   const mentionAdapter = useMentionTriggerAdapter(mentionCache, agents, mentionItems, openFiles);
 
@@ -148,12 +149,13 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
         formatter: mentionDirectiveFormatter(insertion.resolveSessionLabel),
         itemTestIdPrefix: 'composer-file-item',
         itemTestId: mentionItemTestId,
+        itemGlyph: mentionGlyph,
         inlineDetails: true,
         onInserted: insertion.onInserted,
         closeOnInsert: shouldCloseTriggerOnInsert,
       },
     ],
-    [slashAdapter, mentionAdapter, insertion, recent, card],
+    [slashAdapter, mentionAdapter, mentionGlyph, insertion, recent, card],
   );
 
   return { triggers, refreshSessions: sessions.refresh };

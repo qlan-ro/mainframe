@@ -1,0 +1,25 @@
+import { FACE_SVG } from '@qlan-ro/mainframe-client-core/projects/bot-faces';
+import type { BotFace as Face } from '@qlan-ro/mainframe-types';
+import { cn } from '@/lib/utils';
+
+interface Props {
+  face: Face;
+  /** Its width and height in px at the normal text size. */
+  size: number;
+  className?: string;
+}
+
+/** A bot, beside its name or in a control that says which bot it is. */
+export function BotFace({ face, size, className }: Props) {
+  const side = `${size / 16}rem`;
+  return (
+    <img
+      alt=""
+      data-face={face}
+      draggable={false}
+      src={`data:image/svg+xml,${encodeURIComponent(FACE_SVG[face])}`}
+      style={{ width: side, height: side }}
+      className={cn('block shrink-0', className)}
+    />
+  );
+}

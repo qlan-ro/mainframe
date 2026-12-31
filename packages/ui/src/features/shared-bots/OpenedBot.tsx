@@ -1,3 +1,4 @@
+import { faceFromId } from '@qlan-ro/mainframe-client-core/projects/bot-faces';
 import { WithProjectSettings } from '../projects/settings/WithProjectSettings';
 import { useProjects } from '../sessions/use-projects';
 import { useEffect } from 'react';
@@ -18,7 +19,8 @@ export function OpenedBot({ open }: { open: OpenBot }) {
     closeSharedBot();
     mfToast.warning('You no longer have access to this shared bot.');
   }, [gone]);
-  if (!scope || !bot) return <GuestHeader kind="bot" projectId={open.localId} name="Shared bot" />;
+  if (!scope || !bot)
+    return <GuestHeader kind="bot" projectId={open.localId} name="Shared bot" face={faceFromId(open.botId)} />;
   const view = (
     <SharedBotView
       key={`${scope.project.membershipId}:${bot.id}:${open.sessionId ?? 'direct'}`}

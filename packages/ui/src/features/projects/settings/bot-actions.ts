@@ -1,5 +1,5 @@
 import { workerInSentence } from '@/lib/daemon/local-target';
-import type { BotEdit, NewProjectBot, ProjectBot } from '@qlan-ro/mainframe-types';
+import type { BotEdit, BotFace, NewProjectBot, ProjectBot } from '@qlan-ro/mainframe-types';
 import { addSpecialist } from '../bot-directory';
 import { createOnWorker } from '../placement/open-placed';
 import { removeRemoteBot, renameRemoteBot, type Origin } from '../placement/placement-store';
@@ -28,6 +28,12 @@ export async function saveBot(row: BotRow, origin: Origin, bot: ProjectBot, next
   if (row.remote && saved.name !== bot.name) renameRemoteBot(origin, workerId, bot.id, saved.name);
 }
 
+/** Kept at once, apart from the edits that wait for Save. */
+export async function pickFace(row: BotRow, face: BotFace): Promise<void> {
+  const { workerId, projectId } = row.place!;
+  await (await workerApi(workerId)).changes.setFace(projectId, row.id, face);
+}
+
 interface Move {
   port: number;
   origin: Origin;
@@ -54,12 +60,14 @@ function createThere({ port, origin, projectName, bot, adapterId, next, target }
 
 /** A bot with no conversation moves by starting over on `target`. False when no project was chosen there. */
 export async function moveBot(move: Move): Promise<boolean> {
-  const { origin, row, next, target } = move;
+  const { origin, row, bot, next, target } = move;
   const made = await createThere(move);
   if (!made) return false;
   try {
+    const { changes } = await workerApi(target);
+    await changes.setFace(made.projectId, made.id, bot.face);
     if (next.memory) {
-      await (await workerApi(target)).changes.edit(made.projectId, made.id, { previous: editOf(made), next });
+      await changes.edit(made.projectId, made.id, { previous: editOf(made), next });
     }
     await removeBot(row, origin);
   } catch (error) {

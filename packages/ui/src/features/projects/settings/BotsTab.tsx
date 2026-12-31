@@ -160,6 +160,7 @@ function Detail({ page, props, row }: { page: Page; props: BotProps; row: BotRow
       <BotHeading
         row={row}
         back={back}
+        changed={() => changed(row)}
         showGeneral={coordinator ? props.showGeneral : undefined}
         open={() => {
           useProjectSettings.getState().close();

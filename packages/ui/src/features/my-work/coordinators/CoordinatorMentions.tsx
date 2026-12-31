@@ -60,6 +60,7 @@ export function CoordinatorMentions({ conversation, children }: { conversation: 
         id: project.id,
         name: `${project.name} ${bot.name}`,
         shared: false,
+        face: bot.face,
         description: coordinatorRole(bot.name),
         conversation: bot.chatId ?? undefined,
       })),

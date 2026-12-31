@@ -7,7 +7,7 @@ import { BotMentionProvider, type BotMention, type BotScope } from '../bot-menti
 import { forgetBot } from '../bot-mention-memory';
 import { fieldText, findField, pressKey, replaceText, setFieldMode, typeInto } from './composer-field-driver';
 
-const FINCH: BotMention = { id: 'finch-id', name: 'Finch Design', shared: false };
+const FINCH: BotMention = { id: 'finch-id', name: 'Finch Design', shared: false, face: 'dash' };
 const SCOPE: BotScope = { workerId: 'local', projectId: 'p' };
 const QUESTION = 'Review the brief';
 

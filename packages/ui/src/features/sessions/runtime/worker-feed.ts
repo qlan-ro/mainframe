@@ -47,8 +47,8 @@ async function botsOf(api: WorkerApi, projectIds: string[]): Promise<Record<stri
   return Object.fromEntries(
     lists
       .flat()
-      .flatMap(({ chatId, removedAt, name, coordinator }) =>
-        chatId && !removedAt ? [[chatId, { name, coordinator }]] : [],
+      .flatMap(({ chatId, removedAt, name, coordinator, face }) =>
+        chatId && !removedAt ? [[chatId, { name, coordinator, face }]] : [],
       ),
   );
 }

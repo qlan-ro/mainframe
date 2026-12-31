@@ -1,7 +1,8 @@
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
-import { ArrowUpRight, Bot, Paperclip, Square, Users } from 'lucide-react';
+import { ArrowUpRight, Paperclip, Square } from 'lucide-react';
+import { BotFace } from '@/components/ui/bot-face';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -13,6 +14,7 @@ import { useControllerState } from '../../chat/runtime/use-chat-thread-runtime';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { useChatController } from '../../sessions/runtime/use-chat-controller';
 import type { ConsultLink } from '../placement/consult-links';
+import { useBotFace } from '../known-faces';
 import { useRemoteAnswer } from '../placement/remote-answer';
 import { workerLabel } from '../placement/worker-client';
 import { BuildRevision, creditOf, useOpenConsult, type ConsultRow } from './ConsultReceipt';
@@ -72,11 +74,11 @@ function SentFiles({ chatId }: { chatId: string }) {
 }
 
 function Credit({ consult, onOpen }: { consult: ConsultRow; onOpen: () => void }) {
-  const { name, link, shared } = consult;
-  const Icon = shared ? Users : Bot;
+  const { botId, name, link, shared } = consult;
+  const face = useBotFace(botId);
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-body">
-      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <BotFace face={face} size={20} />
       <FadeLabel className="font-medium">{name}</FadeLabel>
       {shared && <span className="shrink-0 text-meta text-muted-foreground">Shared</span>}
       {link && (

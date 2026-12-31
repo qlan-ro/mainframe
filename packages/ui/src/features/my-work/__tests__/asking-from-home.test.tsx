@@ -7,7 +7,7 @@ import { pressKey, typeInto } from '../../chat/composer/__tests__/composer-field
 import { BotMentionProvider } from '../../chat/composer/bot-mentions';
 import { BotExchangesProvider } from '../../chat/messages/BotExchanges';
 
-const FINCH = { id: 'finch', name: 'Finch', shared: false };
+const FINCH = { id: 'finch', name: 'Finch', shared: false, face: 'dash' } as const;
 const ANSWER = { id: 'a1', messageId: undefined, node: <p>Finch says yes</p> };
 
 async function mentionFinch() {

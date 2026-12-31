@@ -141,17 +141,19 @@ async function moveIris() {
   fireEvent.click(screen.getByTestId('bot-edit-save'));
 }
 
-it('moves a bot with no conversation by creating it on the other worker, then removing it here', async () => {
+it('moves a bot with no conversation by creating it on the other worker with its face, then removing it here', async () => {
   net.answer = ({ method, path }) =>
     method === 'POST' && path.endsWith('/bots')
-      ? Response.json({ success: true, data: { ...iris, id: 'iris-2' } })
+      ? Response.json({ success: true, data: { ...iris, id: 'iris-2', projectId: 'sp' } })
       : undefined;
   await moveIris();
   await waitFor(() => expect(screen.queryByTestId('bot-edit-save')).toBeNull());
   expect(writes().map((r) => [r.worker, r.method, r.path])).toEqual([
     ['studio', 'POST', '/api/projects/sp/bots'],
+    ['studio', 'PUT', '/api/projects/sp/bots/iris-2/face'],
     ['local', 'DELETE', '/api/projects/p/bots/iris'],
   ]);
+  expect(writes()[1]!.body).toEqual({ face: iris.face });
   expect(writes()[0]!.body).toMatchObject({ name: 'Iris', instructions: 'Check the palette.', model: 'opus' });
   expect(Object.values(usePlacement.getState().remoteBots).flat()).toMatchObject([{ botId: 'iris-2', name: 'Iris' }]);
 });

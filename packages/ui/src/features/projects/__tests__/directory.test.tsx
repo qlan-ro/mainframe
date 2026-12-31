@@ -24,6 +24,7 @@ const coordinator: ProjectBot = {
   chatId: null,
   name: 'Coordinator',
   coordinator: true,
+  face: 'pip',
   shared: false,
   instructions: '',
   adapterId: null,

@@ -36,6 +36,7 @@ it('changes a shared bot, and keeps everything the owner didn’t touch', async 
   expect(screen.getByTestId('shared-bot-edit-save')).toHaveAttribute('aria-disabled', 'true');
   await userEvent.type(instructions, ' Use sentence case.');
   expect(readers()).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Change the face of Designer' })).toBeNull();
   await userEvent.type(screen.getByLabelText('What it is for'), 'Review designs');
   await save();
   await waitFor(() => expect(screen.queryByTestId('shared-bot-edit-shared')).toBeNull());

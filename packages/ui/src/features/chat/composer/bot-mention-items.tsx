@@ -8,6 +8,10 @@ export const SHARED_BOT = 'shared-bot';
 export const isBotMentionType = (type: string) => type === PRIVATE_BOT || type === SHARED_BOT;
 export const botMentionId = (id: string) => (id.startsWith(BOT_ID_PREFIX) ? id.slice(BOT_ID_PREFIX.length) : null);
 
+/** The bot behind a picked or listed mention, while it can still be asked. */
+export const mentionedBot = (bots: readonly BotMention[] | undefined, itemId: string) =>
+  bots?.find(({ id }) => BOT_ID_PREFIX + id === itemId);
+
 export function botMentionItem(bot: BotMention): TriggerItem {
   return {
     id: BOT_ID_PREFIX + bot.id,

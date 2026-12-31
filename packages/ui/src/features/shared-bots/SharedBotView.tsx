@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { useProjectSettings } from '../projects/project-settings-store';
 import { Settings } from 'lucide-react';
 import { WifiOffIcon } from 'lucide-react';
+import { faceFromId } from '@qlan-ro/mainframe-client-core/projects/bot-faces';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { conversationProps } from '@/lib/conversation-focus';
@@ -72,7 +73,7 @@ export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) 
       {...conversationProps(`shared-bot:${sessionId ?? bot.id}`)}
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
-      <GuestHeader kind="bot" projectId={localId} name={bot.name} note="Shared">
+      <GuestHeader kind="bot" projectId={localId} name={bot.name} face={faceFromId(bot.id)} note="Shared">
         {!bot.removedAt && (
           <Hint label="Settings">
             <Button

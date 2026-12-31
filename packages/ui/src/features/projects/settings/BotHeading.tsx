@@ -3,18 +3,21 @@ import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { BackArrow } from './BackArrow';
 import type { BotRow } from './bot-rows';
+import { FacePicker } from './FacePicker';
 import { navigate } from './use-bot-navigation';
 
 export function BotHeading({
   row,
   back,
   open,
+  changed,
   children,
   showGeneral,
 }: {
   row: BotRow;
   back: () => void;
   open: () => void;
+  changed: () => void;
   children: ReactNode;
   /** A project's own bot leads to the instructions it follows. */
   showGeneral?: () => void;
@@ -23,6 +26,7 @@ export function BotHeading({
     <div className="group/row grid gap-2">
       <div className="flex items-center gap-2">
         <BackArrow to="Bots" testId="bots-back" className="-mr-1" onClick={() => navigate(back)} />
+        <FacePicker row={row} changed={changed} />
         <h2 className="min-w-0 flex-1 text-lg font-semibold">
           <FadeLabel>{row.name}</FadeLabel>
         </h2>

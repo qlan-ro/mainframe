@@ -41,7 +41,7 @@ const FIRST = [user('Draft the invite', 'q1'), assistant([text('Here is a draft'
 const LATER = [...FIRST, user('Shorten it', 'q2'), assistant([text('Shortened')], 'a2')];
 const bots = [
   { id: 'coordinator', name: 'Coordinator', chatId: 'home', coordinator: true, shared: false },
-  { id: 'finch', name: 'Finch', chatId: null, coordinator: false, shared: false },
+  { id: 'finch', name: 'Finch', chatId: null, coordinator: false, shared: false, face: 'dash' },
 ];
 const api = vi.mocked(projectBots);
 const consult: HomeConsult = { botId: 'finch', name: 'Finch', chatId: 'c1', question: 'Which date?' };
@@ -89,6 +89,7 @@ it('keeps an answer under the reply it was asked after, also once the app reopen
   const { show } = open(FIRST);
   fireEvent.click(await screen.findByText('Ask Finch'));
   expect(await screen.findByText('Answer in c1')).toBeVisible();
+  expect(screen.getByTestId('bot-exchange-c1').querySelector('img')).toHaveAttribute('data-face', 'dash');
   expect(api.consult.mock.calls[0]![3]).toMatchObject({ homeChatId: 'session', messageId: 'a1' });
   show(LATER);
   expect(answeredUnder()).toBe('a1');

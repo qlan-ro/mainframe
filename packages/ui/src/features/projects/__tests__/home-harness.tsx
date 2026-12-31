@@ -130,6 +130,7 @@ const bot: ProjectBot = {
   chatId: 'specialist',
   name: 'Finch',
   coordinator: false,
+  face: 'pip',
   instructions: '',
   adapterId: 'codex',
   model: null,

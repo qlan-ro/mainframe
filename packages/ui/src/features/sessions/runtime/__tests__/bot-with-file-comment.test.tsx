@@ -15,7 +15,7 @@ it('consults a bot while an unfinished comment stays in its editor', async () =>
   mount(
     <BotMentionProvider
       scope={{ workerId: 'local', projectId: 'p1' }}
-      bots={[{ id: 'bird', name: 'Finch', shared: false }]}
+      bots={[{ id: 'bird', name: 'Finch', shared: false, face: 'dash' }]}
       onConsult={consult}
     >
       <Editor />
@@ -40,7 +40,7 @@ it('brings back what was set aside once the question to a bot is sent', async ()
   mount(
     <BotMentionProvider
       scope={{ workerId: 'local', projectId: 'p1' }}
-      bots={[{ id: 'bird', name: 'Finch', shared: false }]}
+      bots={[{ id: 'bird', name: 'Finch', shared: false, face: 'dash' }]}
       onConsult={async () => {}}
     >
       <Composer />

@@ -2,12 +2,13 @@
 
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import type { UploadAttachmentItem } from '@/lib/api/attachments';
-import type { ConsultDraft, ConsultDraftChoice, FileReference } from '@qlan-ro/mainframe-types';
+import type { BotFace, ConsultDraft, ConsultDraftChoice, FileReference } from '@qlan-ro/mainframe-types';
 
 export interface BotMention {
   id: string;
   name: string;
   shared: boolean;
+  face: BotFace;
   /** The worker shown in the picker and shared audience notice. */
   worker?: string;
   /** Where a private bot on this worker belongs. */

@@ -13,10 +13,13 @@
  * Blue Ink for commands and paths, the directive hues for skills and sessions.
  * A long path truncates; its full text is the chip's title and accessible name.
  */
+import { BotFace } from '@/components/ui/bot-face';
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { DirectiveChipProps } from '@assistant-ui/react-lexical';
-import { Bot, Users, AtSignIcon, FileIcon, FolderIcon, KeyRound, MessageSquare, Wrench } from 'lucide-react';
-import { PRIVATE_BOT, SHARED_BOT } from '../bot-mention-items';
+import type { BotFace as Face } from '@qlan-ro/mainframe-types';
+import { AtSignIcon, FileIcon, FolderIcon, KeyRound, MessageSquare, Wrench } from 'lucide-react';
+import { mentionedBot, SHARED_BOT } from '../bot-mention-items';
+import { useBotMentions } from '../bot-mentions';
 import { nameInToken } from '@/features/credentials/key-token';
 import { cn } from '@/lib/utils';
 
@@ -28,8 +31,6 @@ const ICONS: Record<string, typeof FileIcon> = {
   directory: FolderIcon,
   session: MessageSquare,
   credential: KeyRound,
-  [PRIVATE_BOT]: Bot,
-  [SHARED_BOT]: Users,
 };
 
 const TINT: Record<string, string> = {
@@ -37,15 +38,17 @@ const TINT: Record<string, string> = {
   session: 'text-mf-directive-session',
 };
 
-export function ComposerChip({ directiveType, label }: DirectiveChipProps) {
-  return <ChipLabel directiveType={directiveType} label={label} />;
+export function ComposerChip({ directiveId, directiveType, label }: DirectiveChipProps) {
+  const bot = mentionedBot(useBotMentions()?.bots, directiveId);
+  return <ChipLabel directiveType={directiveType} label={label} face={bot?.face} />;
 }
 
 export function ChipLabel({
   directiveType,
   label,
+  face,
   mirror,
-}: Pick<DirectiveChipProps, 'directiveType' | 'label'> & { mirror?: boolean }) {
+}: Pick<DirectiveChipProps, 'directiveType' | 'label'> & { face?: Face; mirror?: boolean }) {
   const Icon = ICONS[directiveType] ?? AtSignIcon;
   return (
     <span
@@ -57,7 +60,7 @@ export function ChipLabel({
         TINT[directiveType] ?? 'text-accent-ink',
       )}
     >
-      <Icon size={12} className="shrink-0" aria-hidden />
+      {face ? <BotFace face={face} size={16} /> : <Icon size={12} className="shrink-0" aria-hidden />}
       <FadeLabel tabIndex={-1}>{directiveType === 'credential' ? nameInToken(label) : label}</FadeLabel>
       {directiveType === SHARED_BOT && <span className="shrink-0 text-muted-foreground">Shared</span>}
     </span>

@@ -56,8 +56,8 @@ function useRecordActive(workerId: string): void {
     const loaded = projects.every(({ id }) => directories.get(id)?.data);
     const bots: Record<string, WorkerBot> = loaded ? {} : { ...useWorkerSessions.getState().workers[workerId]?.bots };
     for (const { data } of directories.values())
-      for (const { chatId, removedAt, name, coordinator } of data?.bots ?? [])
-        if (chatId && !removedAt) bots[chatId] = { name, coordinator };
+      for (const { chatId, removedAt, name, coordinator, face } of data?.bots ?? [])
+        if (chatId && !removedAt) bots[chatId] = { name, coordinator, face };
     recordWorker(workerId, { items, projects: underOwnNames(projects), bots });
   }, [ready, connected, workerId, threads, projects, directories]);
   useEffect(() => {

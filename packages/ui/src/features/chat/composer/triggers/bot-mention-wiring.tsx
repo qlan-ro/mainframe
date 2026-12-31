@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
+import { BotFace } from '@/components/ui/bot-face';
 import type { TriggerItem } from '@/components/trigger-engine/types';
-import { botMentionId, botMentionItem, isBotMentionType } from '../bot-mention-items';
+import { botMentionId, botMentionItem, isBotMentionType, mentionedBot } from '../bot-mention-items';
 import { useBotMentions } from '../bot-mentions';
 import { useHasBotMention, type LexicalComposerBridge } from '../lexical/lexical-bridge';
 import { sessionItemTestId } from '../sessions/session-trigger-wiring';
@@ -14,6 +15,17 @@ export function useMentionItems(sessions: readonly TriggerItem[], lexical: Lexic
     const others = sessions.filter(({ id }) => !own.has(id));
     return hasSelection ? others : [...bots.map(botMentionItem), ...others];
   }, [bots, lexical, hasSelection, sessions]);
+}
+
+export function useMentionGlyph() {
+  const bots = useBotMentions()?.bots;
+  return useCallback(
+    (item: TriggerItem) => {
+      const bot = mentionedBot(bots, item.id);
+      return bot && <BotFace face={bot.face} size={20} />;
+    },
+    [bots],
+  );
 }
 
 export function mentionItemTestId(item: TriggerItem) {

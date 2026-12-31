@@ -34,18 +34,22 @@ import { useAdaptersStore } from '@/store/adapters';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useUnreadStore } from '@/store/unread-store';
 
-it('lists each coordinator once, as its project and its name, and finds it by either', async () => {
+it('lists each coordinator once, as its face, its project and its name, and finds it by either', async () => {
   const field = await openHome();
   typeInto(field, '@');
   await screen.findByTestId('composer-bot-item-n');
   const names = () => screen.getAllByRole('option').map((option) => option.textContent);
   expect(names()).toEqual(['northwind Coordinator', 'larder-web Coordinator']);
+  const faces = screen.getAllByRole('option').map((option) => option.querySelector('img')?.dataset.face);
+  expect(faces).toEqual(['pip', 'nova']);
   typeInto(field, 'coord');
   await waitFor(() => expect(names()).toHaveLength(2));
   pressKey(field, 'Escape');
   typeInto(field, ' ');
   await mention(field, '@wind');
-  expect(screen.getByTestId('composer-chip-private-bot')).toHaveTextContent('@northwind Coordinator');
+  const chip = screen.getByTestId('composer-chip-private-bot');
+  expect(chip).toHaveTextContent('@northwind Coordinator');
+  expect(chip.querySelector('img')).toHaveAttribute('data-face', 'pip');
 });
 
 it('puts the message with its picture and quote in the coordinator’s own chat and says so in Home', async () => {
