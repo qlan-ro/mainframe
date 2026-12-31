@@ -1,11 +1,11 @@
-/** What each assistant's chat has of its automations, as the active worker last listed it. */
+/** What each assistant proposed in its chat, as the active worker last listed it. */
 import { useCallback, useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import {
   createAssistantAutomationsApi,
   type ProposalDecision,
 } from '@qlan-ro/mainframe-client-core/api/assistant-automations';
-import type { AssistantAutomations, AutomationProposal, AutomationQuietRun } from '@qlan-ro/mainframe-types';
+import type { AutomationProposal } from '@qlan-ro/mainframe-types';
 import { apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useReread } from '@/features/projects/consults/use-reread';
@@ -14,8 +14,7 @@ import { useAutomationsNav } from '@/features/automations/data/use-automations-n
 import { isRunningFromState, useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 
 const api = createAssistantAutomationsApi({ apiBase, request });
-const useLists = create<Record<string, AssistantAutomations>>(() => ({}));
-const NONE: AutomationQuietRun[] = [];
+const useLists = create<Record<string, AutomationProposal[]>>(() => ({}));
 const keyOf = (chatId: string) => JSON.stringify([getActiveDaemon().id, chatId]);
 
 /** A list that is asked for later wins over one that answers later. */
@@ -33,20 +32,19 @@ export async function readAutomations(chatId: string): Promise<void> {
   }
 }
 
-/** Keeps an assistant's chat up to date: another device decides, and a run ends, without a turn here. */
-export function useAssistantAutomations(chatId: string, on: boolean): readonly AutomationQuietRun[] {
+/** Keeps an assistant's chat up to date: another device decides without a turn here. */
+export function useAssistantAutomations(chatId: string, on: boolean): void {
   const running = useChatExtrasSelector((extras) => extras !== undefined && isRunningFromState(extras.state));
   const matters = useCallback((chat: { id: string }) => on && !running && chat.id === chatId, [on, running, chatId]);
   const [changes] = useReread(matters);
   useEffect(() => {
     if (on && !running) void readAutomations(chatId);
   }, [on, chatId, running, changes]);
-  return useLists((lists) => (on ? lists[keyOf(chatId)]?.quietRuns : undefined)) ?? NONE;
 }
 
 /** The proposal as the worker has it. One made in the running turn is read at once. */
 export function useProposal(chatId: string | undefined, id: string | undefined): AutomationProposal | undefined {
-  const found = useLists((lists) => (chatId ? lists[keyOf(chatId)]?.proposals.find((p) => p.id === id) : undefined));
+  const found = useLists((lists) => (chatId ? lists[keyOf(chatId)]?.find((p) => p.id === id) : undefined));
   const unknown = !found;
   useEffect(() => {
     if (chatId && id && unknown) void readAutomations(chatId);
@@ -55,7 +53,9 @@ export function useProposal(chatId: string | undefined, id: string | undefined):
     s.libraries.all?.definitions.find((definition) => definition.id === found?.automationId),
   );
   return useMemo(() => {
-    if (!found?.automation || !known || known.updatedAt <= found.automation.updatedAt) return found;
+    // What waits is compared with what it was made for.
+    if (!found?.automation || found.status === 'pending' || !known || known.updatedAt <= found.automation.updatedAt)
+      return found;
     return { ...found, automation: known };
   }, [found, known]);
 }

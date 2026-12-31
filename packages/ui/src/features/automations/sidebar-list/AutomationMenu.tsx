@@ -8,6 +8,9 @@ import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
 import type { AutomationRowVm } from './automation-row-view';
 
+export const DELETE_WARNING =
+  'This stops active runs and deletes the automation, its history and all its run sessions. You can’t undo this.';
+
 interface Options {
   /** Whether it is on, where the library that knows it isn't loaded. */
   enabled?: boolean;
@@ -56,7 +59,7 @@ export function useAutomationActions(row: AutomationRowVm, { enabled: known, ope
       anchor: anchor ?? undefined,
       title: 'Delete this automation?',
       name: row.name,
-      body: 'This stops active runs and deletes the automation, its history and all its run sessions. You can’t undo this.',
+      body: DELETE_WARNING,
       destructive: true,
       confirmLabel: 'Delete automation',
       pendingLabel: 'Deleting…',

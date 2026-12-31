@@ -31,7 +31,7 @@ export function EmbedBotExchanges({ controller, children }: { controller: Contro
   const { own, coordinator, isHome } = useBots(home);
   const consults = useConsults(port, home, { off: !projectId || (!isHome && own.length === 0), isHome });
   // The personal assistant's conversation is in no project.
-  const quietRuns = useAssistantAutomations(chatId, isHome || !projectId);
+  useAssistantAutomations(chatId, isHome || !projectId);
   const lastMessage = () => lastMessageId(controller.getState().messages);
   function started(row: ConsultRow) {
     const messageId = row.messageId ?? lastMessage();
@@ -41,7 +41,6 @@ export function EmbedBotExchanges({ controller, children }: { controller: Contro
   const transcript = useExchanges(
     home,
     consults.history,
-    quietRuns,
     <>
       {isHome && (
         <HandoffProposals

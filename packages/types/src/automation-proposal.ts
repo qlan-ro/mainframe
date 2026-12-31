@@ -21,31 +21,14 @@ export interface AutomationProposal {
   name: string;
   /** What `create` and `change` save. */
   input?: AutomationCreateInput;
-  /** What `change` replaces. */
-  before?: AutomationCreateInput;
   status: AutomationProposalStatus;
   createdAt: string;
   /** It waits, but the automation has changed since or is gone. It can only be declined. */
   changed: boolean;
-  /** The automation as it is now. */
+  /** The automation as it is now: what a waiting `change` starts from. */
   automation?: AutomationSummary;
   /** The name of the project it runs in. */
   project?: string;
-}
-
-/** A run that found nothing new. It is one line in the assistant's chat, and no turn. */
-export interface AutomationQuietRun {
-  runId: string;
-  automationId: string;
-  name: string;
-  /** When it ended, in epoch milliseconds. */
-  at: number;
-}
-
-/** GET /api/chats/:id/automation-proposals. Both lists are oldest first. */
-export interface AssistantAutomations {
-  proposals: AutomationProposal[];
-  quietRuns: AutomationQuietRun[];
 }
 
 const ProposeResultSchema = z.object({ proposalId: z.string().min(1) });

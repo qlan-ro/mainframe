@@ -43,8 +43,8 @@ const AGENT_MESSAGE_RE =
 const TASK_PREFACE_RE =
   /^This is a task delegated by chat [A-Za-z0-9_-]{1,64} \("([\s\S]*?)"\)\. Your final reply is returned to it as the task result\.\s*/;
 
-/** What the daemon tells an assistant about a run of its automation. The line above the answer names it to the reader. */
-const RUN_PREFACE_RE = /^Your automation "([\s\S]*?)" (?:ran|failed)\. Tell the user what matters in it\.\s*/;
+/** The line the daemon puts above a run's answer, for the assistant alone. */
+const RUN_PREFACE_RE = /^Your automation "(.*?)" (?:ran|failed)\. .*\s*/;
 const RUN_REPORT = 'report_run_';
 
 const TASK_RESULT_OPEN_RE =

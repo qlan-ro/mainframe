@@ -62,7 +62,7 @@ export function ConsultScope({ conversation, children }: { conversation: string;
   const consults = useConsults(port, home, { off: off || draft, isHome });
   const { ask, show, showRow, started } = useAsk(home, session, consults.add);
   // The personal assistant's conversation is in no project.
-  const quietRuns = useAssistantAutomations(conversation, !draft && (isHome || !projectId));
+  useAssistantAutomations(conversation, !draft && (isHome || !projectId));
   const local = useLocalConsult({ projectId, bots: all, conversation });
   const build = useMacBuild(threadId);
 
@@ -95,7 +95,6 @@ export function ConsultScope({ conversation, children }: { conversation: string;
   const transcript = useExchanges(
     home,
     [...consults.history, ...shared.history],
-    quietRuns,
     <>
       {proposals}
       <Unavailable failed={consults.failed} workers={consults.unavailable} retry={consults.retry} />

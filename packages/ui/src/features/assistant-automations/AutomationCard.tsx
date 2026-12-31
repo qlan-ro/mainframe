@@ -21,7 +21,7 @@ import {
 } from '@/features/automations/sidebar-list/AutomationMenu';
 import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { useOwnChatState } from '@/features/chat/runtime/own-chat-state';
-import { CARD, ProposalCard } from './ProposalCard';
+import { ProposalCard } from './ProposalCard';
 import { readAutomations, useProposal } from './proposals';
 import { whenOf } from './words';
 
@@ -31,8 +31,7 @@ interface StandingProps {
 }
 
 function Standing({ automation: { name, enabled, definition }, project }: StandingProps) {
-  const when = whenOf(definition) || 'By hand';
-  const line = [enabled ? when : 'Off', project && `in ${project}`].filter(Boolean).join(' ');
+  const line = [enabled ? whenOf(definition) : 'Off', project && `in ${project}`].filter(Boolean).join(' ');
   return (
     <>
       <BoltIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -44,7 +43,8 @@ function Standing({ automation: { name, enabled, definition }, project }: Standi
   );
 }
 
-const ROW = cn(CARD, 'items-center gap-3 py-2 text-left');
+const ROW =
+  '-ml-(--mf-tr-outset) flex w-85 max-w-full min-w-0 items-center gap-3 rounded-[16px] border border-border bg-card px-3.5 py-2 text-left';
 
 function open(id: string) {
   const { openHost, openDetails } = useAutomationsNav.getState();

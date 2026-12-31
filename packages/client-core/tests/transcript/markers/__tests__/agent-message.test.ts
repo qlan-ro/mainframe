@@ -91,7 +91,7 @@ describe('parseTaskResults', () => {
       parseTaskResults(
         `<mainframe-task-result task="${task}" chat="c" status="failed">${body}</mainframe-task-result>`,
       )![0];
-    const said = 'Your automation "Say "hi"" failed. Tell the user what matters in it.\n\nNo network.';
+    const said = 'Your automation "Say "hi"" failed. Tell the user what went wrong.\n\nNo network.';
     expect(run('report_run_1', said)).toMatchObject({ automation: 'Say "hi"', body: 'No network.' });
     expect(run('task_1', said)).toEqual({ taskId: 'task_1', chatId: 'c', status: 'failed', body: said });
   });

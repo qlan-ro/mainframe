@@ -76,7 +76,8 @@ interface GateHeadProps {
   icon: ReactNode;
   eyebrow: string;
   eyebrowClassName?: string;
-  title: string;
+  /** Anything but text went through `visible-text` already. */
+  title: ReactNode;
   /** The title went through `visible-text` already. */
   titleSpelledOut?: boolean;
   /** Beside the title, such as how many lines change. */
@@ -102,7 +103,7 @@ export function GateHead({
   tileClassName,
   right,
 }: GateHeadProps) {
-  const shownTitle = titleSpelledOut ? title : visibleLine(title);
+  const shownTitle = titleSpelledOut || typeof title !== 'string' ? title : visibleLine(title);
   return (
     <ItemHeader data-gate-head className="justify-start gap-2.5 px-4 pt-3 pb-2">
       <ItemMedia

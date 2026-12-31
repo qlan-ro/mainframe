@@ -28,8 +28,8 @@ vi.mock('@/lib/api/http', async (original) => ({
   request: (...args: unknown[]) => http.request(...args) as unknown,
 }));
 
-const input = (over: { prompt?: string; schedule?: object; name?: string } = {}): AutomationCreateInput => ({
-  name: over.name ?? 'Check the open PRs',
+const input = (over: { prompt?: string; schedule?: object } = {}): AutomationCreateInput => ({
+  name: 'Check the open PRs',
   scope: 'project',
   projectId: 'p1',
   definition: {
@@ -78,13 +78,13 @@ beforeEach(() => {
   useUiPrefs.setState({ sidebarView: 'sessions' } as never);
   http.request.mockImplementation(async (method: string) => {
     if (method === 'POST') throw new Error('Not expected');
-    return { proposals: [stored], quietRuns: [] };
+    return [stored];
   });
 });
 
 const decides = (decided: Partial<AutomationProposal>) =>
   http.request.mockImplementation(async (method: string) => {
-    if (method === 'GET') return { proposals: [stored], quietRuns: [] };
+    if (method === 'GET') return [stored];
     stored = { ...stored, ...decided };
     return stored;
   });
@@ -153,17 +153,19 @@ it('leaves one line after Not now', async () => {
 });
 
 it('marks what a change takes out and puts in', async () => {
-  const before = input();
   const after = input({
     prompt: 'List the open PRs, oldest first. Skip drafts.',
     schedule: { type: 'weekdays', at: '09:00' },
   });
-  show({ ...waiting, action: 'change', before, input: after });
+  // The library may have read the saved change already.
+  const saved = automation({ ...after, updatedAt: 2 });
+  useAutomationsStore.setState({ libraries: { all: { definitions: [saved], runs: [] } } } as never);
+  show({ ...waiting, action: 'change', automation: automation(), input: after });
   const card = await screen.findByTestId('automation-proposal-p');
   const marked = (tag: string) => [...card.querySelectorAll(tag)].map((node) => node.textContent);
   expect(marked('del')).toEqual(['Every Mon']);
-  expect(marked('ins').map((words) => words?.trim())).toEqual(['Skip drafts.', 'Weekdays']);
-  expect(card).toHaveTextContent(/Every Mon Weekdays at 9:00/);
+  expect(marked('ins').map((words) => words?.trim())).toEqual(['Weekdays', 'Skip drafts.']);
+  expect(card).toHaveTextContent(/Every Mon Weekdays at 9:00( AM)? in larder-web/);
   expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
 });
 
@@ -174,6 +176,11 @@ it.each([
 ] as const)('asks before it does %s', async (action, words) => {
   show({ ...waiting, action, input: undefined, automation: automation() });
   expect(await screen.findByRole('button', { name: words })).toBeEnabled();
+  const card = screen.getByTestId('automation-proposal-p');
+  expect(card).toHaveTextContent('List the open PRs, oldest first.');
+  expect(card).toHaveTextContent(/Every Mon at 9:00( AM)? in larder-web/);
+  expect(card.querySelector('del, ins')).toBeNull();
+  expect(screen.queryAllByText(/deletes the automation, its history/)).toHaveLength(action === 'delete' ? 1 : 0);
 });
 
 it('can’t be confirmed once the automation has changed', async () => {
