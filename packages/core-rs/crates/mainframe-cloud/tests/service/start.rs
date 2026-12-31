@@ -24,7 +24,7 @@ fn a_bad_configuration_stops_the_start_and_names_the_variable() {
 
 #[tokio::test]
 async fn one_instance_owns_the_database_and_health_follows_it() {
-    let service = Service::new();
+    let mut service = Service::new();
     assert!(!service.output(&["health"]).0);
     let running = service.start().await;
     assert!(service.output(&["health"]).0);
@@ -56,7 +56,7 @@ async fn one_instance_owns_the_database_and_health_follows_it() {
 
 #[tokio::test]
 async fn request_logs_hold_only_the_route() {
-    let service = Service::new();
+    let mut service = Service::new();
     let token = service.session("James").await;
     let running = service.start().await;
     let project = json!({"id":"secret-id","name":"secret-name"});

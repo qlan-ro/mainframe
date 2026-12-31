@@ -28,6 +28,7 @@ async function show(browser, preview) {
     messages: () => page.evaluate(() => globalThis.messages),
     link: () => (preview.policy ? page.frameLocator('iframe') : page).frameLocator('iframe').locator('a'),
     source: () => page.frameLocator('iframe').locator('iframe').getAttribute('srcdoc'),
+    picture: () => page.screenshot(),
     async close() {
       await page.close();
       server.close();
@@ -42,6 +43,15 @@ async function said(browser, preview) {
   const messages = await shown.messages();
   await shown.close();
   return messages;
+}
+
+/** How a page looks in the chat once it has reported its height. */
+async function drawn(browser, html) {
+  const shown = await show(browser, hosts.chat(html));
+  await wait(500);
+  const picture = await shown.picture();
+  await shown.close();
+  return picture;
 }
 
 /** Opens every online page at once, each with listeners of its own. */
@@ -130,6 +140,13 @@ for (const engine of [chromium, webkit]) {
       const messages = await said(browser, artifact(page, {}, { saved: { n: '4' } }));
       const saved = messages.find(({ type }) => type === 'mainframe-preview-data');
       assert.deepEqual(saved, { type: 'mainframe-preview-data', data: { n: '41' } });
+    });
+
+    test('a dark page fills its frame in the chat', async () => {
+      const filled = await drawn(browser, '<style>html{background:#111}</style>');
+      const body = await drawn(browser, '<style>body{background:#111}</style>');
+      assert.ok(body.equals(filled));
+      assert.ok(!body.equals(await drawn(browser, '')));
     });
 
     for (const [kind, host] of Object.entries(hosts)) {

@@ -12,7 +12,14 @@ use std::{
     time::Duration,
 };
 use tempfile::TempDir;
-use tokio::{io::AsyncReadExt, process::Child, task::JoinHandle};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, BufReader},
+    process::Child,
+    task::JoinHandle,
+};
+
+/// Never given out as a free port, so nothing answers there.
+const NO_SERVER: u16 = 1;
 
 struct Service {
     dir: TempDir,
@@ -28,10 +35,9 @@ struct Running {
 
 impl Service {
     fn new() -> Self {
-        let free = TcpListener::bind("127.0.0.1:0").unwrap();
         Self {
             dir: tempfile::tempdir().unwrap(),
-            port: free.local_addr().unwrap().port(),
+            port: NO_SERVER,
         }
     }
 
@@ -73,32 +79,50 @@ impl Service {
         grant["accessToken"].as_str().unwrap().into()
     }
 
-    async fn start(&self) -> Running {
+    async fn start(&mut self) -> Running {
+        let started = async {
+            loop {
+                let free = TcpListener::bind("127.0.0.1:0").unwrap();
+                let port = free.local_addr().unwrap().port();
+                drop(free);
+                if let Some(running) = self.start_on(port).await {
+                    return running;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), started)
+            .await
+            .unwrap()
+    }
+
+    /// None when another process has the port. That one may answer too, so only the child's log tells.
+    async fn start_on(&mut self, port: u16) -> Option<Running> {
+        self.port = port;
         let mut child = tokio::process::Command::from(self.command(&[]))
             .kill_on_drop(true)
             .spawn()
             .unwrap();
-        let mut stdout = child.stdout.take().unwrap();
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        let mut log = String::new();
+        while !log.contains("mainframe-cloud ready") {
+            if stdout.read_line(&mut log).await.unwrap() == 0 {
+                assert!(log.contains("Address already in use"), "{log}");
+                return None;
+            }
+        }
         let log = tokio::spawn(async move {
-            let mut log = String::new();
             stdout.read_to_string(&mut log).await.unwrap();
             log
         });
         let running = Running {
             child,
             log,
-            base: format!("http://127.0.0.1:{}", self.port),
+            base: format!("http://127.0.0.1:{port}"),
             http: Client::new(),
         };
-        let ready = async {
-            while running.get("/healthz").send().await.is_err() {
-                tokio::task::yield_now().await;
-            }
-        };
-        tokio::time::timeout(Duration::from_secs(20), ready)
-            .await
-            .unwrap();
-        running
+        let health = running.get("/healthz").send().await.unwrap();
+        assert_eq!(health.status(), StatusCode::OK);
+        Some(running)
     }
 }
 

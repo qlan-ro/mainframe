@@ -82,7 +82,7 @@ async fn goodbye(socket: &mut Socket) {
 
 #[tokio::test]
 async fn a_stop_says_goodbye_on_relays_and_keeps_finished_writes() {
-    let service = Service::new();
+    let mut service = Service::new();
     let token = service.session("James").await;
     let running = service.start().await;
     let grants = running.grants(&token, 2).await;
@@ -120,7 +120,7 @@ async fn a_stop_says_goodbye_on_relays_and_keeps_finished_writes() {
 
 #[tokio::test]
 async fn every_write_confirmed_during_a_stop_is_in_the_database() {
-    let service = Service::new();
+    let mut service = Service::new();
     let token = service.session("James").await;
     let running = service.start().await;
     let project = json!({"id":"p","name":"Work"});

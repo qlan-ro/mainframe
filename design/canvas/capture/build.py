@@ -10,6 +10,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 from boards import CHROME_CSS, caption_lines, escape_holes, md_inline, page, place_board, write_board  # noqa: E402
+from used_css import parse, used_css  # noqa: E402
 
 REPO = os.path.join(HERE, "..", "..", "..")
 DIST = os.path.join(REPO, "packages", "ui", "dist", "assets")
@@ -58,7 +59,8 @@ def app_css(runtime):
     built = [open(f).read() for f in sorted(glob.glob(os.path.join(DIST, "*.css")))]
     if not built:
         sys.exit(f"no built CSS in {DIST}")
-    return "\n".join(frame_css(sheet) for sheet in [*built, *runtime])
+    # The approval window's build repeats the app's stylesheet.
+    return "\n".join(dict.fromkeys(frame_css(sheet) for sheet in [*built, *runtime]))
 
 
 def viewport_units(markup):
@@ -151,13 +153,13 @@ def main():
     exports = {}
     areas = json.load(open(os.path.join(REPO, "design", "areas.json")))["areas"]
     page_id = next(a["page"] for a in areas if a["id"] == area)
-    css = app_css(data["runtimeCss"]) + FRAME_CSS + CHROME_CSS
+    css = parse(app_css(data["runtimeCss"]) + FRAME_CSS + CHROME_CSS)
     for board in data["boards"]:
         frames = [f for f in data["frames"] if f["board"] == board["file"]]
         body, w, h = layout(board, frames)
         body = f'<div class="dcb-board" data-mode="{{{{mode}}}}" style="width:{w}px;height:{h}px">\n{body}\n</div>'
         states = [f["id"] for f in frames] if board.get("interactive") else None
-        text = page(board["title"], css, body, w, h, states=states)
+        text = page(board["title"], used_css(css, body), body, w, h, states=states)
         exports[board["file"]] = hashlib.sha256((board["file"] + "\0" + text).encode()).hexdigest()
         if len(sys.argv) > 2:
             write_board(board["file"], text, sys.argv[2])

@@ -48,7 +48,8 @@ const LIST: [title: string, project: 'atlas' | 'ledger', ago: number, over: Over
     },
   ],
   ['Review the statement totals', 'ledger', 4 * MINUTE, { displayStatus: 'working' }],
-  ['Where is greeting defined?', 'atlas', 2 * MINUTE, {}],
+  // The age of the daemon's own time, which replaces it once the session is open.
+  ['Where is greeting defined?', 'atlas', 4.9 * MINUTE, {}],
 ];
 export const FORK = ['Try the checkout fix without retries', 'Fix the flaky checkout test'] as const;
 
