@@ -226,6 +226,7 @@ mod tool_timing;
 mod history;
 
 mod projection;
+pub(crate) use projection::ProjectionRun;
 
 mod release;
 pub(crate) use release::ReleaseOutcome;

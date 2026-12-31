@@ -16,7 +16,7 @@ use mainframe_types::chat::{
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::content::LeafContent;
 use mainframe_types::context::SkillFileEntry;
-use mainframe_types::display::{DisplayMessage, StreamingLeafKind, ToolCategories};
+use mainframe_types::display::{DisplayMessage, StreamingLeafKind};
 use mainframe_types::events::{
     ChatNotificationKind, ChatNotificationLevel, ChatUpdatedReason, DaemonEvent,
 };
@@ -24,7 +24,7 @@ use mainframe_types::time::now_iso8601;
 use tracing::{debug, warn};
 
 use crate::attention_request::{AttentionDedupe, normalize_attention_body};
-use crate::chat_manager::{ChatManagerDeps, ChatShared};
+use crate::chat_manager::ChatShared;
 use crate::chat_surface::{self, ChatSurface, ChatSurfaceEvent, CompactionPhase, TurnStopReason};
 use crate::message_cache::MessageCache;
 use crate::permission_manager::{CancelOutcome, PermissionManager};
@@ -71,12 +71,12 @@ pub struct EventHandler {
     /// Survives a session resume because it is kept on the handler,
     /// not the per-session sink `build_sink` recreates.
     attention_dedupe: Arc<Mutex<AttentionDedupe>>,
-    /// The chat-surface observer, attached after construction via
-    /// [`EventHandler::set_chat_surface`] — mirrors
+    /// Display updates, and the chat-surface observer they go to, attached
+    /// after construction via [`EventHandler::set_chat_surface`] — mirrors
     /// `ChatManager::attach_self`'s `OnceLock` pattern so a handler built with
     /// no surface attached (most tests) is a silent no-op, not a construction
     /// error.
-    chat_surface: Arc<OnceLock<Arc<dyn ChatSurface>>>,
+    display: Arc<DisplayFeed>,
 }
 
 impl EventHandler {
@@ -84,14 +84,20 @@ impl EventHandler {
         shared: Arc<ChatShared>,
         worktree_offers: Arc<WorktreeOfferRegistry>,
     ) -> Self {
+        let partial_overlays = PartialOverlays::new();
         Self {
             messages: shared.messages.clone(),
             permissions: shared.permissions.clone(),
+            display: Arc::new(DisplayFeed {
+                shared: shared.clone(),
+                overlays: partial_overlays.clone(),
+                surface: OnceLock::new(),
+                lanes: Default::default(),
+            }),
             shared,
-            partial_overlays: PartialOverlays::new(),
+            partial_overlays,
             worktree_offers,
             attention_dedupe: Arc::new(Mutex::new(AttentionDedupe::default())),
-            chat_surface: Arc::new(OnceLock::new()),
         }
     }
 
@@ -100,7 +106,7 @@ impl EventHandler {
     /// `attach_self`'s convention elsewhere in this crate.
     pub fn set_chat_surface(&self, surface: Arc<dyn ChatSurface>) {
         /* expected */
-        let _ = self.chat_surface.set(surface); // First attachment wins.
+        let _ = self.display.surface.set(surface); // First attachment wins.
     }
 
     /// Notify the attached surface (a no-op when none is attached). Public so
@@ -118,7 +124,7 @@ impl EventHandler {
             }
             _ => {}
         }
-        chat_surface::notify(self.chat_surface.get(), event);
+        self.display.notify(event);
     }
 
     /// Build the session sink for `chat_id`. The sink never answers permissions
@@ -152,31 +158,30 @@ impl EventHandler {
             pending_worktree_triggers: Mutex::new(HashSet::new()),
             pending_transcript_moves: Mutex::new(HashSet::new()),
             attention_dedupe: self.attention_dedupe.clone(),
-            chat_surface: self.chat_surface.clone(),
+            display: self.display.clone(),
         }
     }
 
     /// Emit a display revision for a chat (code paths outside the session sink).
     pub(crate) fn emit_display(&self, chat_id: &str) {
-        let categories = self.shared.deps.get_tool_categories(chat_id);
-        emit_display_for(
-            chat_id,
-            &self.messages,
-            &self.partial_overlays,
-            categories.as_ref(),
-            self.shared.deps.as_ref(),
-            self.chat_surface.get(),
-        );
+        self.display.emit(chat_id);
     }
 
-    /// Remove the chat's partial-overlay entries, every session's (call on
-    /// chat end/archive) — nothing else clears this per-chat bookkeeping.
+    /// Send the chat's held display update, if any (call before its history
+    /// is dropped).
+    pub(crate) fn flush_display(&self, chat_id: &str) {
+        self.display.flush(chat_id);
+    }
+
+    /// Remove the chat's partial-overlay entries, every session's, and any
+    /// held update (call on chat end/archive) — nothing else clears this
+    /// per-chat bookkeeping.
     pub fn clear_display_state(&self, chat_id: &str) {
-        self.partial_overlays.remove_chat(chat_id);
+        self.display.forget(chat_id);
     }
 
     /// The chat's current in-flight overlay message, for `ChatManager`'s resume
-    /// snapshot — the same read `emit_display_for` uses for live revisions, so
+    /// snapshot — the same read `DisplayFeed` uses for live revisions, so
     /// a snapshot taken mid-stream can project it through the identical step.
     pub fn current_overlay_message(&self, chat_id: &str) -> Option<ChatMessage> {
         self.partial_overlays.message_for(chat_id)
@@ -200,7 +205,7 @@ struct SessionSinkImpl {
     pending_worktree_triggers: Mutex<HashSet<String>>,
     pending_transcript_moves: Mutex<HashSet<String>>,
     attention_dedupe: Arc<Mutex<AttentionDedupe>>,
-    chat_surface: Arc<OnceLock<Arc<dyn ChatSurface>>>,
+    display: Arc<DisplayFeed>,
 }
 
 use mainframe_types::time::now_ms;
@@ -210,6 +215,8 @@ mod attention_tests;
 
 #[cfg(test)]
 mod chat_surface_tests;
+#[cfg(test)]
+mod display_emission_tests;
 
 #[cfg(test)]
 mod partial_overlay_tests;
@@ -238,7 +245,8 @@ mod push;
 mod read_only_chat;
 pub use push::PushOut;
 mod display_emission;
-use display_emission::emit_display_for;
+mod display_pace;
+use display_emission::DisplayFeed;
 mod sink;
 mod sink_compaction;
 mod sink_exit;

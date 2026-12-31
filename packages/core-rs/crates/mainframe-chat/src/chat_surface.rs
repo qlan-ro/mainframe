@@ -80,7 +80,7 @@ pub enum ChatSurfaceEvent {
     /// revision — the canonical encoder reads only `delta.changes`; a consumer
     /// that has no baseline yet (unseeded) falls back to
     /// `delta.snapshot.materialize`. `streaming` names the leaf kind the
-    /// partial-message overlay currently backs, when `emit_display_for` finds
+    /// partial-message overlay currently backs, when `DisplayFeed` finds
     /// one still open on the last container; `None` outside a live partial,
     /// including every resume replay (no overlay in a snapshot).
     DisplayRevision {
@@ -179,6 +179,36 @@ pub enum ChatSurfaceEvent {
         chat_id: String,
         adapter_id: String,
     },
+}
+
+impl ChatSurfaceEvent {
+    /// The chat whose earlier display updates must reach the surface before
+    /// this event. `None` for one that says nothing about the transcript, and
+    /// for a display update itself.
+    pub(crate) fn follows_display(&self) -> Option<&str> {
+        match self {
+            Self::DisplayRevision { .. }
+            | Self::Usage { .. }
+            | Self::Notice { .. }
+            | Self::TodosChanged { .. }
+            | Self::TitleChanged { .. }
+            | Self::CommandsChanged { .. }
+            | Self::AdapterChanged { .. } => None,
+            Self::TurnAccepted { chat_id }
+            | Self::TurnStarted { chat_id, .. }
+            | Self::TurnFinished { chat_id, .. }
+            | Self::GateRaised { chat_id, .. }
+            | Self::GateResolved { chat_id, .. }
+            | Self::ForegroundResumed { chat_id }
+            | Self::Retry { chat_id, .. }
+            | Self::Compaction { chat_id, .. }
+            | Self::TranscriptCleared { chat_id }
+            | Self::Resync { chat_id }
+            | Self::QueueChanged { chat_id, .. }
+            | Self::ChatEnded { chat_id }
+            | Self::DisplayReleased { chat_id } => Some(chat_id),
+        }
+    }
 }
 
 /// The observer trait itself. `Send + Sync` so it can be stored behind an

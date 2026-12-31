@@ -133,12 +133,10 @@ impl ChatLifecycleManager {
         };
         let served = self.shared.history_cache.consume_served(chat_id) || window_held;
         if cache_reloaded && !(cold && served) {
-            chat_surface::notify(
-                self.chat_surface.get(),
-                ChatSurfaceEvent::Resync {
+            self.event_handler
+                .notify_chat_surface(ChatSurfaceEvent::Resync {
                     chat_id: chat_id.to_string(),
-                },
-            );
+                });
         }
         RestoredHistory {
             canonical: scan_history,
