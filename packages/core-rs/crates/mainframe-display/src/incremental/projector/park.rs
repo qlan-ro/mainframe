@@ -54,8 +54,7 @@ impl Drop for SettleOnUnwind<'_> {
 
 impl IncrementalProjector {
     /// Run one `project` call with the snapshot list, the store of settled
-    /// containers, borrowed for its whole length. Lock order is unchanged:
-    /// the caller's cache lock, then this one.
+    /// containers, borrowed for its whole length.
     pub(super) fn project_parked(
         &mut self,
         input: &mut ProjectionInput<'_>,

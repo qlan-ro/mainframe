@@ -4,16 +4,20 @@
 //! of each touched turn.
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use dashmap::DashMap;
 use mainframe_acp::encoder::EncodedItem;
 use mainframe_acp::encoder::turns::LiveTurns;
 use mainframe_display::DisplayDelta;
 use mainframe_types::display::StreamingLeafKind;
+use mainframe_types::sync::LockExt as _;
 
 #[derive(Debug, Default)]
 pub(super) struct LiveTurnsRegistry {
-    turns: DashMap<String, LiveTurns>,
+    /// Each behind its own lock: encoding a long turn holds it for a while,
+    /// and the map's locks cover other chats too.
+    turns: DashMap<String, Arc<Mutex<LiveTurns>>>,
     /// Per chat, the hub-wide sequence number of its last display revision:
     /// never reused, so a value read twice is unchanged exactly when no
     /// revision reached the hub in between (`FacadeHub::restamp_window`).
@@ -32,7 +36,16 @@ impl LiveTurnsRegistry {
         let live = delta
             .snapshot
             .read(|messages| LiveTurns::seeded(messages, containers));
-        self.turns.insert(chat_id.to_string(), live);
+        self.keep(chat_id, live);
+    }
+
+    fn keep(&self, chat_id: &str, live: LiveTurns) {
+        self.turns
+            .insert(chat_id.to_string(), Arc::new(Mutex::new(live)));
+    }
+
+    fn live(&self, chat_id: &str) -> Option<Arc<Mutex<LiveTurns>>> {
+        self.turns.get(chat_id).map(|live| Arc::clone(&live))
     }
 
     /// The containers an incremental `delta` sends. Unseeded (the first
@@ -47,7 +60,8 @@ impl LiveTurnsRegistry {
         full: impl FnOnce() -> Vec<Vec<EncodedItem>>,
     ) -> Vec<(usize, Vec<EncodedItem>)> {
         let ordinals = delta.changes.iter().map(|(ordinal, _)| *ordinal);
-        if let Some(mut live) = self.turns.get_mut(chat_id) {
+        if let Some(live) = self.live(chat_id) {
+            let mut live = live.lock_recover();
             return delta
                 .snapshot
                 .read(|messages| live.apply(messages, ordinals, streaming));
@@ -58,14 +72,15 @@ impl LiveTurnsRegistry {
             .snapshot
             .read(|messages| LiveTurns::seeded(messages, &containers));
         let touched = live.touched(&containers, ordinals);
-        self.turns.insert(chat_id.to_string(), live);
+        self.keep(chat_id, live);
         touched
     }
 
     /// The transcript's last turn once `delta` is applied (`encode`/`seed`
     /// ran for it).
     pub(super) fn last_turn(&self, chat_id: &str, delta: &DisplayDelta) -> Option<String> {
-        let live = self.turns.get(chat_id)?;
+        let live = self.live(chat_id)?;
+        let live = live.lock_recover();
         delta.snapshot.read(|messages| live.last_turn_id(messages))
     }
 

@@ -25,7 +25,7 @@ impl SessionSinkImpl {
     }
 
     pub(super) fn notify_turn_error(&self, in_automation: bool) {
-        self.emit_display();
+        self.display.emit(&self.chat_id);
         let shared = self.shared.clone();
         let chat_id = self.chat_id.clone();
         self.shared.when_notification_enabled(

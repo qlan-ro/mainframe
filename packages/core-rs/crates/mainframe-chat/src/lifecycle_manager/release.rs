@@ -9,11 +9,9 @@ impl ChatLifecycleManager {
     /// Tell the chat surface that the chat's derived display state is gone, so
     /// it drops what it derived for it (the facade hub's revision log).
     pub(crate) fn notify_display_released(&self, chat_id: &str) {
-        chat_surface::notify(
-            self.chat_surface.get(),
-            ChatSurfaceEvent::DisplayReleased {
+        self.event_handler
+            .notify_chat_surface(ChatSurfaceEvent::DisplayReleased {
                 chat_id: chat_id.to_string(),
-            },
-        );
+            });
     }
 }

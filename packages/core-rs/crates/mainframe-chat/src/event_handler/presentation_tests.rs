@@ -107,18 +107,18 @@ fn contextual_child_callbacks_cannot_replace_or_clear_the_parent_overlay() {
         None,
         context("a", PresentationState::Running),
     );
-    let before = handler.partial_overlays.message_for("c1").unwrap();
+    let before = handler.display.overlays.message_for("c1").unwrap();
     let mut child = context("child", PresentationState::Running);
     child.parent_tool_use_id = Some("tool".into());
     sink.on_message_partial_with_presentation("child", text("child partial"), None, child.clone());
     sink.on_message_with_presentation(text("child complete"), metadata("child"), child);
-    assert_eq!(handler.partial_overlays.message_for("c1").unwrap(), before);
+    assert_eq!(handler.display.overlays.message_for("c1").unwrap(), before);
     sink.on_message_with_presentation(
         text("🦀 committed"),
         metadata("parent"),
         context("a", PresentationState::Running),
     );
-    assert!(handler.partial_overlays.message_for("c1").is_none());
+    assert!(handler.display.overlays.message_for("c1").is_none());
     assert_eq!(stored(&handler, "parent").turn_id, "a");
 }
 
@@ -129,7 +129,7 @@ fn malformed_context_keeps_the_legacy_parent_partial_visible() {
     let mut invalid = context("a", PresentationState::Running);
     invalid.version = 9;
     sink.on_message_partial_with_presentation("id", text("Visible 🦀"), None, invalid);
-    let overlay = handler.partial_overlays.message_for("c1").unwrap();
+    let overlay = handler.display.overlays.message_for("c1").unwrap();
     assert_eq!(overlay.content, text("Visible 🦀"));
     assert!(overlay.metadata.is_none());
 }
@@ -139,13 +139,13 @@ fn attributed_child_without_context_preserves_parent_until_parent_completion() {
     let handler = handler();
     let sink = handler.build_sink("c1", Some("session".into()));
     sink.on_message_partial("parent", text("parent partial"));
-    let before = handler.partial_overlays.message_for("c1").unwrap();
+    let before = handler.display.overlays.message_for("c1").unwrap();
     let child = vec![MessageContent::Leaf(LeafContent::Text {
         text: "child complete".into(),
         parent_tool_use_id: Some("tool".into()),
     })];
     sink.on_message(child.clone(), metadata("child"));
-    assert_eq!(handler.partial_overlays.message_for("c1"), Some(before));
+    assert_eq!(handler.display.overlays.message_for("c1"), Some(before));
     {
         let cached = handler.messages.lock().unwrap();
         let message = cached
@@ -157,7 +157,7 @@ fn attributed_child_without_context_preserves_parent_until_parent_completion() {
         assert_eq!(message.content, child);
     }
     sink.on_message(text("parent complete"), metadata("parent"));
-    assert!(handler.partial_overlays.message_for("c1").is_none());
+    assert!(handler.display.overlays.message_for("c1").is_none());
 }
 
 #[test]

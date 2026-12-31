@@ -184,9 +184,11 @@ async fn serve(stream: UnixStream, inner: &Inner) -> Result<(), FrameError> {
         return Ok(());
     }
     let (reply, replies) = mpsc::unbounded_channel();
+    let mut reading = std::pin::pin!(receive(reader, inner, reply));
     tokio::select! {
-        end = receive(reader, inner, reply) => end,
-        end = transmit(writer, inner, replies, &mut push) => end,
+        end = &mut reading => end,
+        // The daemon hung up, but what it said before that is still unread.
+        _ = transmit(writer, inner, replies, &mut push) => reading.await,
     }
 }
 

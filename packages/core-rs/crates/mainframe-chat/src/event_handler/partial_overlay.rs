@@ -12,7 +12,7 @@
 
 use mainframe_types::sync::LockExt as _;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent};
 use mainframe_types::time::now_iso8601;
@@ -57,8 +57,8 @@ fn overlay_message(chat_id: &str, overlay: &PartialOverlay) -> ChatMessage {
     }
 }
 
-#[derive(Clone, Default)]
-pub struct PartialOverlays(Arc<Mutex<HashMap<(String, String), PartialOverlay>>>);
+#[derive(Default)]
+pub struct PartialOverlays(Mutex<HashMap<(String, String), PartialOverlay>>);
 
 impl PartialOverlays {
     #[cfg(test)]
@@ -66,10 +66,6 @@ impl PartialOverlays {
         for overlay in self.0.lock_recover().values_mut() {
             overlay.started_at = timestamp.to_string();
         }
-    }
-
-    pub fn new() -> Self {
-        Self::default()
     }
 
     /// Insert or extend `(chat_id, session_id)`'s overlay with `message_id`'s

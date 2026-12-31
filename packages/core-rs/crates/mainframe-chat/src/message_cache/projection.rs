@@ -6,18 +6,58 @@
 //! `Full` delta.
 
 use mainframe_display::{DisplayDelta, DisplayProjector, ProjectionInput, RawChange, RawChanges};
-use mainframe_types::display::{DisplayMessage, ToolCategories};
+#[cfg(any(test, feature = "test-support"))]
+use mainframe_types::display::DisplayMessage;
+use mainframe_types::display::ToolCategories;
 
 use super::*;
 
 pub(crate) struct ProjectionSlot {
-    projector: Box<dyn DisplayProjector>,
+    /// `None` while a [`ProjectionRun`] has it, and before the first one.
+    projector: Option<Box<dyn DisplayProjector>>,
     journal: RawChanges,
     /// A delta a resume snapshot produced but did not emit: the
     /// next live emission merges it in first, so a connection that never saw
     /// the snapshot's state still catches up. `None` once a live emission has
     /// consumed it.
     pending: Option<DisplayDelta>,
+}
+
+/// One step of a chat's projection, taken out of the cache so the fold runs
+/// without the lock every chat shares. The caller lets one chat have one run
+/// at a time (`event_handler/display_pace.rs`).
+pub(crate) struct ProjectionRun {
+    /// The chat's cached history as the journal left it.
+    pub(crate) history: SharedHistory,
+    projector: Option<Box<dyn DisplayProjector>>,
+    changes: RawChanges,
+    pending: Option<DisplayDelta>,
+}
+
+impl ProjectionRun {
+    /// Bring the projection current over `raw` plus `overlay` and return what
+    /// changed since the last emission, any pending delta included. A fresh
+    /// projector always answers with a `Full` delta.
+    pub(crate) fn project(
+        &mut self,
+        raw: &[ChatMessage],
+        overlay: Option<&ChatMessage>,
+        categories: Option<&ToolCategories>,
+        make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
+    ) -> DisplayDelta {
+        let projector = self.projector.get_or_insert_with(make_projector);
+        let delta = projector.project(ProjectionInput {
+            raw,
+            changes: std::mem::replace(&mut self.changes, RawChanges::new()),
+            overlay,
+            categories,
+        });
+        // The pending delta is older, so it is the base.
+        match self.pending.take() {
+            Some(pending) => pending.merge(delta),
+            None => delta,
+        }
+    }
 }
 
 impl MessageCache {
@@ -40,69 +80,36 @@ impl MessageCache {
         self.projections.remove(chat_id);
     }
 
-    /// Bring `chat_id`'s projection current: drain its journal, run the
-    /// projector over its raw history plus `overlay`, and return the
-    /// resulting delta. Creates a fresh slot via `make_projector` when none
-    /// exists yet (first call, or one dropped by a lifecycle mutation) — a
-    /// fresh projector always emits `Full` on its first `project` call.
-    ///
-    /// `raw_override`, when given, is used in place of the cache's own
-    /// `chat_id` entry: a cold resume snapshot's just-loaded history can be
-    /// evicted again before this call runs (an unpinned chat past
-    /// `MAX_CHATS`, `history_eviction.rs`'s "immediate eviction" cases) —
-    /// the snapshot must still project what it loaded, not an empty cache
-    /// entry. The live emission path (`project_display`) has no such gap
-    /// (every mutation it reacts to already landed in the cache), so it
-    /// passes `None` and reads the cache directly.
-    fn advance_projection(
-        &mut self,
-        chat_id: &str,
-        raw_override: Option<&[ChatMessage]>,
-        overlay: Option<&ChatMessage>,
-        categories: Option<&ToolCategories>,
-        make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
-    ) -> DisplayDelta {
-        let cached: &[ChatMessage] = self
-            .cache
-            .get(chat_id)
-            .map_or(&[], |messages| messages.as_slice());
-        let raw = raw_override.unwrap_or(cached);
+    /// Start a run of `chat_id`'s projection. Changes made while it runs go
+    /// into a fresh journal for the next one.
+    pub(crate) fn begin_projection(&mut self, chat_id: &str) -> ProjectionRun {
         let slot = self
             .projections
             .entry(chat_id.to_string())
             .or_insert_with(|| ProjectionSlot {
-                projector: make_projector(),
+                projector: None,
                 journal: RawChanges::new(),
                 pending: None,
             });
-        let changes = std::mem::replace(&mut slot.journal, RawChanges::new());
-        slot.projector.project(ProjectionInput {
-            raw,
-            changes,
-            overlay,
-            categories,
-        })
+        ProjectionRun {
+            projector: slot.projector.take(),
+            changes: std::mem::replace(&mut slot.journal, RawChanges::new()),
+            pending: slot.pending.take(),
+            history: self.shared(chat_id).unwrap_or_default(),
+        }
     }
 
-    /// The live-emission step (`emit_display_for`): advance the projection and
-    /// fold in any delta a resume snapshot stashed since the last emission —
-    /// the pending delta is older, so it merges as the base with this call's
-    /// delta on top.
-    pub fn project_display(
+    /// End a run. `pending` is what it projected but did not emit. A slot
+    /// dropped meanwhile stays dropped: its history was replaced.
+    pub(crate) fn end_projection(
         &mut self,
         chat_id: &str,
-        overlay: Option<&ChatMessage>,
-        categories: Option<&ToolCategories>,
-        make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
-    ) -> DisplayDelta {
-        let delta = self.advance_projection(chat_id, None, overlay, categories, make_projector);
-        let pending = self
-            .projections
-            .get_mut(chat_id)
-            .and_then(|slot| slot.pending.take());
-        match pending {
-            Some(pending) => pending.merge(delta),
-            None => delta,
+        run: ProjectionRun,
+        pending: Option<DisplayDelta>,
+    ) {
+        if let Some(slot) = self.projections.get_mut(chat_id) {
+            slot.projector = run.projector;
+            slot.pending = pending;
         }
     }
 
@@ -121,12 +128,25 @@ impl MessageCache {
             None => Vec::new(),
         }
     }
+}
 
-    /// The resume-snapshot step (`get_resume_snapshot`): advance the
-    /// projection the exact same way the live path does, but never notify.
-    /// Any non-empty delta this produces becomes (or extends) the slot's
-    /// pending delta, so the next live emission carries it forward; the
-    /// snapshot's materialized list is returned to the caller.
+/// A whole run under one borrow, for tests that own their cache.
+#[cfg(any(test, feature = "test-support"))]
+impl MessageCache {
+    pub fn project_display(
+        &mut self,
+        chat_id: &str,
+        overlay: Option<&ChatMessage>,
+        categories: Option<&ToolCategories>,
+        make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
+    ) -> DisplayDelta {
+        let mut run = self.begin_projection(chat_id);
+        let history = std::mem::take(&mut run.history);
+        let delta = run.project(&history, overlay, categories, make_projector);
+        self.end_projection(chat_id, run, None);
+        delta
+    }
+
     pub fn display_snapshot(
         &mut self,
         chat_id: &str,
@@ -135,64 +155,11 @@ impl MessageCache {
         categories: Option<&ToolCategories>,
         make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
     ) -> Vec<DisplayMessage> {
-        self.read_display_snapshot(
-            chat_id,
-            raw,
-            overlay,
-            categories,
-            make_projector,
-            |messages| messages.to_vec(),
-        )
-    }
-
-    pub fn read_display_snapshot<R>(
-        &mut self,
-        chat_id: &str,
-        raw: &[ChatMessage],
-        overlay: Option<&ChatMessage>,
-        categories: Option<&ToolCategories>,
-        make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
-        read: impl FnOnce(&[DisplayMessage]) -> R,
-    ) -> R {
-        self.read_projection_snapshot(
-            chat_id,
-            Some(raw),
-            overlay,
-            categories,
-            make_projector,
-            read,
-        )
-    }
-
-    pub(crate) fn read_cached_display_snapshot<R>(
-        &mut self,
-        chat_id: &str,
-        overlay: Option<&ChatMessage>,
-        categories: Option<&ToolCategories>,
-        make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
-        read: impl FnOnce(&[DisplayMessage]) -> R,
-    ) -> R {
-        self.read_projection_snapshot(chat_id, None, overlay, categories, make_projector, read)
-    }
-
-    fn read_projection_snapshot<R>(
-        &mut self,
-        chat_id: &str,
-        raw: Option<&[ChatMessage]>,
-        overlay: Option<&ChatMessage>,
-        categories: Option<&ToolCategories>,
-        make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
-        read: impl FnOnce(&[DisplayMessage]) -> R,
-    ) -> R {
-        let delta = self.advance_projection(chat_id, raw, overlay, categories, make_projector);
-        let result = delta.snapshot.read(read);
-        if let Some(slot) = self.projections.get_mut(chat_id) {
-            slot.pending = Some(match slot.pending.take() {
-                Some(pending) => pending.merge(delta),
-                None => delta,
-            });
-        }
-        result
+        let mut run = self.begin_projection(chat_id);
+        let delta = run.project(raw, overlay, categories, make_projector);
+        let messages = delta.snapshot.materialize();
+        self.end_projection(chat_id, run, Some(delta));
+        messages
     }
 }
 

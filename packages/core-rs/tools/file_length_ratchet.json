@@ -16,7 +16,7 @@
   "mainframe-automations/src/engine/test_support.rs": 359,
   "mainframe-automations/src/interactions_tests.rs": 444,
   "mainframe-chat/src/chat_manager/send.rs": 149,
-  "mainframe-chat/src/event_handler/partial_overlay_tests.rs": 370,
+  "mainframe-chat/src/event_handler/partial_overlay_tests.rs": 365,
   "mainframe-claude-workflows/tests/store_lifecycle.rs": 444,
   "mainframe-plugins/src/manager.rs": 300,
   "mainframe-server/src/acp_ws/hub/fanout.rs": 172,
