@@ -4,7 +4,7 @@ import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { BotThreadName } from '../chat/messages/bot-thread-context';
 import { HomeOverview } from '../my-work/HomeOverview';
-import { PersonalHandoffs } from '../my-work/handoffs/PersonalHandoffs';
+import { CoordinatorMentions } from '../my-work/coordinators/CoordinatorMentions';
 import { useProjects } from '../sessions/use-projects';
 import { useBotDirectory } from './bot-directory';
 import { ConsultReturn } from './consults/ConsultReturn';
@@ -33,13 +33,13 @@ function BotThread({ name, testId, children }: { name: string; testId?: string; 
 
 function Home({ name, conversation, children }: Props & { name: string }) {
   return (
-    <PersonalHandoffs key={JSON.stringify([getActiveDaemon().id, conversation])} conversation={conversation}>
+    <CoordinatorMentions key={JSON.stringify([getActiveDaemon().id, conversation])} conversation={conversation}>
       <BotThread name={name} testId="home">
         <PageFrame conversation={conversation} overview={<HomeOverview conversation={conversation} />}>
           {children}
         </PageFrame>
       </BotThread>
-    </PersonalHandoffs>
+    </CoordinatorMentions>
   );
 }
 

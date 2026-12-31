@@ -38,9 +38,7 @@ mod checks;
 mod handoffs;
 #[path = "project_bot_questions.rs"]
 mod questions;
-pub(super) use checks::check_project;
-use checks::{check_consult, check_message_id};
-pub(super) use questions::ask_once;
+use checks::{check_consult, check_message_id, check_project};
 use questions::{ask_with_files, was_asked};
 
 #[derive(Deserialize)]

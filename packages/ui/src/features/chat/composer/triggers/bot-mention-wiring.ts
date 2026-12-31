@@ -8,10 +8,12 @@ import { sessionItemTestId } from '../sessions/session-trigger-wiring';
 export function useMentionItems(sessions: readonly TriggerItem[], lexical: LexicalComposerBridge | null) {
   const bots = useBotMentions()?.bots;
   const hasSelection = useHasBotMention(lexical);
-  return useMemo(
-    () => (bots && lexical && !hasSelection ? [...bots.map(botMentionItem), ...sessions] : sessions),
-    [bots, lexical, hasSelection, sessions],
-  );
+  return useMemo(() => {
+    if (!bots || !lexical) return sessions;
+    const own = new Set(bots.map(({ conversation }) => conversation));
+    const others = sessions.filter(({ id }) => !own.has(id));
+    return hasSelection ? others : [...bots.map(botMentionItem), ...others];
+  }, [bots, lexical, hasSelection, sessions]);
 }
 
 export function mentionItemTestId(item: TriggerItem) {

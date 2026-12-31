@@ -1,0 +1,76 @@
+import { useMemo, type ReactNode } from 'react';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { coordinatorRole, placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
+import { BotMentionProvider, type BotMention } from '@/features/chat/composer/bot-mentions';
+import { BotExchangesProvider } from '@/features/chat/messages/BotExchanges';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useDirectoryEntries } from '../../projects/bot-directory';
+import { inOrder, useExchangeAnchors, type SentTo } from '../../projects/consults/exchange-anchors';
+import { homeKey } from '../../projects/placement/consult-links';
+import { useProjects } from '../../sessions/use-projects';
+import { SentLine, SentNotice } from './SentLine';
+import { useSendToCoordinator } from './use-send-to-coordinator';
+
+function useCoordinators() {
+  const { projects } = useProjects();
+  const entries = useDirectoryEntries();
+  return useMemo(
+    () =>
+      projects.flatMap((project) => {
+        const bot = entries.get(project.id)?.data?.bots.find((b) => b.coordinator);
+        return bot ? [{ project, bot }] : [];
+      }),
+    [projects, entries],
+  );
+}
+
+/** Where each message to a coordinator was sent from, as lines in Home's transcript. */
+function useSentLines(conversation: string) {
+  const key = homeKey({ workerId: getActiveDaemon().id, projectId: MY_WORK, chatId: conversation });
+  const anchors = useExchangeAnchors((s) => s.bySession[key]);
+  return useMemo(() => {
+    const sent = Object.entries(anchors ?? {}).flatMap(([id, { to }]) => (to ? [{ id, to }] : []));
+    const rows = inOrder<{ id: string; to: SentTo; messageId?: string }>(sent, anchors, ({ id }) => id);
+    const last = new Map(rows.map(({ id, to }) => [to.chatId, id]));
+    const exchanges = rows.map(({ id, to, messageId }) => ({
+      id,
+      messageId,
+      node: <SentLine to={to} latest={last.get(to.chatId) === id} />,
+    }));
+    return { exchanges, last: rows[rows.length - 1] };
+  }, [anchors]);
+}
+
+/** In Home: a message that mentions a project's coordinator goes to that coordinator's own conversation. */
+export function CoordinatorMentions({ conversation, children }: { conversation: string; children: ReactNode }) {
+  const coordinators = useCoordinators();
+  const bots = useMemo<BotMention[]>(
+    () =>
+      coordinators.map(({ project, bot }) => ({
+        id: project.id,
+        name: `${project.name} ${bot.name}`,
+        shared: false,
+        description: coordinatorRole(bot.name),
+        conversation: bot.chatId ?? undefined,
+      })),
+    [coordinators],
+  );
+  const sending = useSendToCoordinator(conversation, (projectId) => {
+    const found = coordinators.find(({ project }) => project.id === projectId);
+    return found ? placedName(found.bot.name, found.project.name) : 'the coordinator';
+  });
+  const sent = useSentLines(conversation);
+  return (
+    <BotMentionProvider
+      bots={bots}
+      scope={{ workerId: getActiveDaemon().id, projectId: MY_WORK }}
+      {...sending}
+      takesContent
+      textOptional
+      sending="Sending your message…"
+    >
+      <SentNotice last={sent.last} />
+      <BotExchangesProvider value={sent}>{children}</BotExchangesProvider>
+    </BotMentionProvider>
+  );
+}

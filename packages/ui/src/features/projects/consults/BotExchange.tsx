@@ -122,7 +122,7 @@ function Answer({ result, stop, stopId }: { result: ConsultResult; stop?: () => 
 }
 
 function LocalAnswer({ chatId }: { chatId: string }) {
-  const { result, running, stop } = useLocalResult(chatId, 'Waits for your answer below');
+  const { result, running, stop } = useLocalResult(chatId);
   return <Answer result={result} stop={running ? stop : undefined} stopId={chatId} />;
 }
 
