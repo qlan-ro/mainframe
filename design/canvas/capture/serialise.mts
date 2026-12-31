@@ -158,6 +158,8 @@ export async function serialise(input: {
   walk(document.body, clone);
   for (const node of doomed) node.remove();
   await Promise.all(jobs);
+  const codeLine = document.querySelector('.cm-line');
+  const lineHeight = codeLine ? parseFloat(getComputedStyle(codeLine).lineHeight) : 1;
   for (const el of clone.querySelectorAll<HTMLElement>('*')) {
     // Only the open and close animations read it, and a frame has none.
     el.style?.removeProperty('--radix-collapsible-measured-height');
@@ -165,6 +167,9 @@ export async function serialise(input: {
     if (el.closest('.cm-editor') && el.getAttribute('style')) {
       if (el.matches('.cm-gutters')) el.style.minHeight = '';
       if (el.matches('.cm-content')) el.style.flexBasis = '';
+      if (el.matches('.cm-mergeSpacer')) {
+        el.style.height = `${Math.round(parseFloat(el.style.height || '0') / lineHeight) * lineHeight}px`;
+      }
       if (el.style.transform === 'scale(1, 1)') el.style.transform = '';
       el.setAttribute(
         'style',

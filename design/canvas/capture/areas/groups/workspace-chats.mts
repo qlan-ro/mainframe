@@ -1,6 +1,14 @@
 import { sendMessage, waitForIdle } from '../../../../../packages/e2e/helpers/tauri/wait.js';
 import { openRow, openWork } from '../../../../../packages/e2e/helpers/tauri/transcript.js';
-import { createCaptureChat, parkPointer, renameChat, seedWorkbench, stubUsage, WORKSPACE_FILES } from '../../seed.mts';
+import {
+  createCaptureChat,
+  drawAs,
+  parkPointer,
+  renameChat,
+  seedWorkbench,
+  stubUsage,
+  WORKSPACE_FILES,
+} from '../../seed.mts';
 import { talkedSession } from './workspace-seed.mts';
 import { settled } from '../../settled.mts';
 import type { CaptureArea, CaptureContext } from '../../types.mts';
@@ -203,9 +211,10 @@ export const groups: CaptureArea['groups'] = [
         crop: [860, 0, 580, 320],
         setup: async ({ page }) => {
           await page.locator('[data-testid^="workspace-chat-stop-"]').click();
-          await page
-            .locator('[data-testid^="workspace-chat-status-"][data-status="stopped"]')
-            .waitFor({ timeout: 15_000 });
+          const status = page.locator('[data-testid^="workspace-chat-status-"][data-status="stopped"]');
+          await status.waitFor({ timeout: 15_000 });
+          // How long it ran depends on how fast the capture was.
+          drawAs(await status.innerText(), 'stopped · 0.5s');
           await parkPointer(page);
         },
         wait: 900,

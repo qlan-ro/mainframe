@@ -30,6 +30,11 @@ export function captureAliases(): [string, string][] {
   return [...fixture().aliases];
 }
 
+/** Draws `text` as `stable` in the group's frames. */
+export function drawAs(text: string, stable: string): void {
+  fixture().aliases.set(text, stable);
+}
+
 const PROJECTS_DIR = path.join(WORK_DIR, 'projects');
 
 /** What the run's own paths are drawn as on the boards, longest first. */

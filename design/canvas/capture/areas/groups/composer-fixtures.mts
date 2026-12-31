@@ -4,6 +4,7 @@ import type { Page } from '../../../../../packages/e2e/node_modules/@playwright/
 import { daemonFetch, fetchRoute } from '../../../../../packages/e2e/fixtures/daemon.js';
 import { sendMessage, waitForIdle } from '../../../../../packages/e2e/helpers/tauri/wait.js';
 import { escape, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
+import { settled } from '../../settled.mts';
 import type { CaptureContext, CaptureState, Crop } from '../../types.mts';
 
 export const field = (page: Page) => page.getByTestId('chat-composer-input');
@@ -132,3 +133,11 @@ export const narrow = (width: number, caption: string, id = `width-${width}`): C
     await parkPointer(page);
   },
 });
+
+/** The turn folds its work away when it ends, unless the task asked first: show it either way. */
+export async function unfoldAgents(page: Page): Promise<void> {
+  await settled(page);
+  const work = page.getByRole('button', { name: /^Worked for .*2 agents/ });
+  if ((await work.getAttribute('aria-expanded')) === 'false') await work.click();
+  await page.getByText('Started 2 agents').waitFor();
+}
