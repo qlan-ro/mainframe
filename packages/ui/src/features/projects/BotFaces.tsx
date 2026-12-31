@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { botLabel, botSays, mostUrgent, type SidebarBot } from './sidebar-bots';
 
@@ -52,16 +53,22 @@ function Dot({ state }: { state?: SidebarBot['state'] }) {
   );
 }
 
-/** The sweep of a running session's title, over the face's own shape. */
+/** The sweep of a running session's title, over the face's own shape. With less motion it is the row's still ring. */
 function Working({ face }: Pick<SidebarBot, 'face'>) {
   const mask = `url("${faceUrl(face)}") center / contain no-repeat`;
   return (
-    <span
-      aria-hidden
-      data-working=""
-      className="absolute inset-0 shimmer bg-clip-border! text-transparent shimmer-spread-3 shimmer-color-white/60 [animation-timing-function:steps(24)]"
-      style={{ mask }}
-    />
+    <>
+      <span
+        aria-hidden
+        data-working=""
+        className="absolute inset-0 shimmer bg-clip-border! text-transparent shimmer-spread-3 shimmer-color-white/60 [animation-timing-function:steps(24)] motion-reduce:hidden"
+        style={{ mask }}
+      />
+      <Spinner
+        aria-hidden
+        className="absolute right-0 bottom-0 size-3 rounded-full bg-sidebar text-muted-foreground in-data-[slot=dropdown-menu-item]:bg-popover motion-safe:hidden"
+      />
+    </>
   );
 }
 
