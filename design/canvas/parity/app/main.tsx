@@ -11,8 +11,6 @@ import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { HostProvider, setHostForTesting } from '@/lib/host';
 import { applyStoredTheme } from '@/store/theme';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { createHttpGateway } from '@/features/automations/data/http-gateway';
-import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { App } from '@/app/App';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useActiveBasesStore } from '@/store/active-bases-store';
@@ -46,7 +44,6 @@ Object.assign(window, {
   },
 });
 applyStoredTheme();
-useAutomationsStore.getState().setGateway(createHttpGateway());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

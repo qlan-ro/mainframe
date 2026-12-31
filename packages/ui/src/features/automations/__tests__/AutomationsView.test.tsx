@@ -45,7 +45,11 @@ beforeEach(() => {
     detailsAutomationId: null,
     selectedRunId: null,
   });
-  useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, definitions: [DEFINITION] } }, catalog: [] });
+  useAutomationsStore.setState({
+    gateway: createFakeGateway(),
+    libraries: { all: { ...EMPTY_LIBRARY, definitions: [DEFINITION] } },
+    catalog: [],
+  });
 });
 
 it('opens the form on the first visit, and Cancel leads to a page that offers it again', async () => {
