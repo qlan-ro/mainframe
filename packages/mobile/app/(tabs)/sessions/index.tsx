@@ -23,6 +23,7 @@ import { RepairSheet } from '../../../components/daemon/RepairSheet';
 import { confirmRemoveServer } from '../../../components/daemon/RemoveConfirm';
 import { useServersStore, type Server } from '../../../store/servers';
 import { listedMobileSessions, mobileSessionGroups } from '../../../lib/session-list';
+import { useBots } from '../../../lib/bot-names';
 import { useUnsentMessages } from '../../../lib/unsent-message';
 import { useSharedDirectory } from '../../../lib/shared-bots/directory';
 import type { StatusFilter } from '@qlan-ro/mainframe-client-core/sessions/filter/apply-session-filters';
@@ -119,12 +120,13 @@ export default function SessionsScreen() {
   const shared = useSharedDirectory((s) => s.projects);
   const members = useMemo(() => shared.flatMap((entry) => entry.members), [shared]);
   const unsent = useUnsentMessages(serverId);
+  const bots = useBots((s) => s.bots);
   const now = useNow(60_000);
   const filters = useMemo(
     () => ({ filterProjectIds: scope, statusFilter: status, selectedTags: tags, selectedSynthetic: synthetic }),
     [scope, status, tags, synthetic],
   );
-  const state = useMemo(() => ({ members, now, unsent }), [members, now, unsent]);
+  const state = useMemo(() => ({ members, now, unsent, bots }), [members, now, unsent, bots]);
   const groups = useMemo(
     () => mobileSessionGroups(items, sortedProjects, filters, sort, state),
     [items, sortedProjects, filters, sort, state],

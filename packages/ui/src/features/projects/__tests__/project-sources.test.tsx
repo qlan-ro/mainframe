@@ -39,7 +39,7 @@ beforeEach(() => {
 afterEach(() => openAfterFirstPaintForTests());
 
 it('loads a project with a known bot chat at once and the others after the first paint', () => {
-  lastSeen([item('atlas', 'b'), item('work', 'a')], 'atlas');
+  lastSeen([item('coordinator', 'b'), item('work', 'a')], 'coordinator');
   show();
   expect(asked()).toEqual(['b']);
   act(openAfterFirstPaintForTests);
@@ -47,7 +47,7 @@ it('loads a project with a known bot chat at once and the others after the first
 });
 
 it('holds nothing back when a known bot chat has no known project, or nothing is known', () => {
-  lastSeen([item('work', 'a')], 'atlas');
+  lastSeen([item('work', 'a')], 'coordinator');
   show().unmount();
   expect(asked()).toEqual(['a', 'b', 'c']);
   vi.mocked(projectBots.list).mockClear();

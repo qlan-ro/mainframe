@@ -102,23 +102,16 @@ impl Bots {
 }
 
 #[tokio::test]
-async fn the_directory_lists_atlas_and_starts_nothing() {
+async fn the_directory_lists_the_coordinator_and_starts_nothing() {
     let bots = Bots::start("bots-directory").await;
     let directory = bots.directory().await;
     assert_eq!(bots.directory().await, directory);
     assert_eq!(directory["revision"], 0);
-    let [atlas] = directory["bots"].as_array().unwrap().as_slice() else {
+    let [lead] = directory["bots"].as_array().unwrap().as_slice() else {
         panic!("{directory}")
     };
-    assert_eq!(
-        (
-            &atlas["name"],
-            &atlas["coordinator"],
-            &atlas["chatId"],
-            &atlas["shared"]
-        ),
-        (&json!("Atlas"), &json!(true), &Value::Null, &json!(false))
-    );
+    let shown = ["name", "coordinator", "chatId", "shared"].map(|key| &lead[key]);
+    assert_eq!(json!(shown), json!(["Coordinator", true, null, false]));
     assert_eq!((bots.chat_count().await, bots.live.sent().len()), (0, 0));
     bots.client
         .assert_refused(
@@ -179,8 +172,8 @@ async fn concurrent_opens_share_one_conversation_whose_turns_read_the_instructio
         "{shown}"
     );
 
-    let atlas = listed["bots"][0]["id"].as_str().unwrap().to_owned();
-    let home = bots.open(&atlas).await;
+    let lead = listed["bots"][0]["id"].as_str().unwrap().to_owned();
+    let home = bots.open(&lead).await;
     manager
         .send_message(&home, "Plan the week", None, None)
         .await
@@ -234,12 +227,12 @@ async fn a_consult_runs_once_per_request_in_its_own_chat() {
     assert_eq!(bots.sent_to(&chat).len(), 1);
     assert_eq!(bots.directory().await["bots"][1]["chatId"], Value::Null);
 
-    let atlas = bots.directory().await["bots"][0]["id"]
+    let lead = bots.directory().await["bots"][0]["id"]
         .as_str()
         .unwrap()
         .to_owned();
     let consult = format!("POST {}/{finch}/consult", bots.base);
-    let atlas_consult = format!("POST {}/{atlas}/consult", bots.base);
+    let lead_consult = format!("POST {}/{lead}/consult", bots.base);
     bots.client
         .assert_refused(
             409,
@@ -252,7 +245,7 @@ async fn a_consult_runs_once_per_request_in_its_own_chat() {
         .assert_refused(
             400,
             &format!(
-                "{atlas_consult} | {{\"homeChatId\":\"{home}\",\"requestId\":\"r2\",\"question\":\"Q?\"}} | Only a specialist can be consulted
+                "{lead_consult} | {{\"homeChatId\":\"{home}\",\"requestId\":\"r2\",\"question\":\"Q?\"}} | Only a specialist can be consulted
                  {consult} | {{\"homeChatId\":\"{home}\",\"requestId\":\"r2\",\"question\":\" \"}} | A consult needs a question"
             ),
         )

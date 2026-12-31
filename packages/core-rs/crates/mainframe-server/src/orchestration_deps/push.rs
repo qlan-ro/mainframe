@@ -4,6 +4,7 @@
 //! names both chats and opens the top-level chat that lists the task (spec:
 //! "Permission prompts in children").
 
+use mainframe_db::DbError;
 use mainframe_types::chat::Chat;
 
 use crate::db::Db;
@@ -42,7 +43,11 @@ pub(crate) async fn delegated_permission_push(
                 return Ok(None);
             };
             let parent = d.chats.get(&parent_id)?;
-            let parent_title = parent.as_ref().and_then(|p| p.title.clone());
+            let name = |id: &str, chat: Option<&Chat>| -> Result<String, DbError> {
+                let bot = d.project_bots.placed_name(id)?;
+                Ok(bot.unwrap_or_else(|| title(chat)))
+            };
+            let names = (name(&id, Some(&child))?, name(&parent_id, parent.as_ref())?);
             let mut open_chat_id = parent_id;
             let mut cursor = parent;
             for _ in 0..MAX_ANCESTORS {
@@ -53,7 +58,7 @@ pub(crate) async fn delegated_permission_push(
                 open_chat_id = next;
             }
             Ok(Some(DelegatedPush {
-                body: body(&child, parent_title.as_deref(), needs),
+                body: body(&child, &names, needs),
                 open_chat_id,
             }))
         })
@@ -78,23 +83,17 @@ fn shown_on(chat: &Chat) -> Option<String> {
     task_parent(chat).or_else(|| chat.orchestration.asked_by_chat_id.clone())
 }
 
-fn body(child: &Chat, parent: Option<&str>, needs: &str) -> String {
-    let name = |title: Option<&str>| {
-        title
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
-            .unwrap_or(UNTITLED)
-            .to_string()
-    };
+fn title(chat: Option<&Chat>) -> String {
+    let title = chat.and_then(|chat| chat.title.as_deref()).map(str::trim);
+    title.filter(|t| !t.is_empty()).unwrap_or(UNTITLED).into()
+}
+
+fn body(child: &Chat, (name, parent): &(String, String), needs: &str) -> String {
     let how = match child.orchestration.delegation {
         Some(_) => "sub-agent of",
         None => "asked in",
     };
-    format!(
-        "\"{}\" ({how} \"{}\") {needs}",
-        name(child.title.as_deref()),
-        name(parent)
-    )
+    format!("\"{name}\" ({how} \"{parent}\") {needs}")
 }
 
 #[cfg(test)]
@@ -102,18 +101,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn body_names_both_chats_and_falls_back_for_blank_titles() {
-        let chat = Chat {
-            title: Some("Review the diff".into()),
+    fn a_blank_title_reads_as_an_untitled_session() {
+        let chat = |title: Option<&str>| Chat {
+            title: title.map(str::to_owned),
             ..Chat::default()
         };
-        assert_eq!(
-            body(&chat, Some("Ship v2"), "needs permission"),
-            "\"Review the diff\" (asked in \"Ship v2\") needs permission"
-        );
-        assert_eq!(
-            body(&Chat::default(), Some("  "), "needs permission"),
-            "\"Untitled session\" (asked in \"Untitled session\") needs permission"
-        );
+        assert_eq!(title(Some(&chat(Some(" Ship v2 ")))), "Ship v2");
+        for blank in [None, Some(chat(None)), Some(chat(Some("  ")))] {
+            assert_eq!(title(blank.as_ref()), UNTITLED);
+        }
     }
 }

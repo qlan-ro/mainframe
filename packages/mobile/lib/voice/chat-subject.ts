@@ -18,11 +18,17 @@ export async function openChat(server: Server, chatId: string): Promise<void> {
 }
 
 /** A session, a private bot, a coordinator or the assistant, on the worker this phone is connected to. */
-export function chatSubject(chat: Chat, bot: string | undefined, server: Server, open: () => void): VoiceSubject {
+export function chatSubject(
+  chat: Chat,
+  bot: string | undefined,
+  server: Server,
+  open: () => void,
+  name = bot ?? chat.title,
+): VoiceSubject {
   return {
     id: chat.id,
-    name: bot ?? chat.title ?? 'New session',
-    ...(bot ? {} : { speaker: 'the agent' }),
+    name: name ?? 'New session',
+    speaker: bot ?? 'the agent',
     workerId: server.id,
     workerName: server.label,
     shared: false,

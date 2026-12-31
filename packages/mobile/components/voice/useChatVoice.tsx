@@ -1,5 +1,6 @@
 import { useContext, useMemo } from 'react';
 import type { Chat } from '@qlan-ro/mainframe-types';
+import { useChatName } from '../../lib/bot-names';
 import { chatSubject, openChat } from '../../lib/voice/chat-subject';
 import { expectAnswer, sendAloud } from '../../lib/voice/voice-session';
 import { useServersStore } from '../../store/servers';
@@ -17,11 +18,13 @@ export function useChatVoice(chat: Chat | undefined) {
   const server = useServersStore((s) => s.servers.find(({ id }) => id === s.activeId));
   const bot = opened?.name;
   const reopen = opened?.reopen;
+  const nameOf = useChatName();
   const subject = useMemo(() => {
     if (!chat || !server) return undefined;
     const open = async () => (reopen ? reopen() : openChat(server, chat.id));
-    return chatSubject(chat, bot, server, () => void open().catch(() => undefined));
-  }, [chat, server, bot, reopen]);
+    const name = opened?.title ?? nameOf(chat);
+    return chatSubject(chat, bot, server, () => void open().catch(() => undefined), name);
+  }, [chat, server, bot, reopen, nameOf, opened?.title]);
   if (!subject) return ELSEWHERE;
   return {
     panel: <VoiceSlot framed subject={subject} />,

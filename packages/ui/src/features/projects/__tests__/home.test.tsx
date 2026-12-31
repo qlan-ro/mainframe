@@ -61,10 +61,17 @@ it('hands only the typed text to the chosen project once and reopens the result 
   expect(fake.personalHandoffs.send.mock.calls[1]).toEqual(fake.personalHandoffs.send.mock.calls[0]);
   unmount();
   fake.personalHandoffs.list.mockResolvedValue([
-    { projectId: 'p', projectName: 'Northwind', botName: 'Atlas', chatId: 'child', mode: 'ask', text: 'Which date?' },
+    {
+      projectId: 'p',
+      projectName: 'Northwind',
+      botName: 'Coordinator',
+      chatId: 'child',
+      mode: 'ask',
+      text: 'Which date?',
+    },
   ]);
   openMyWork();
-  expect(await screen.findByLabelText('Reply from Atlas in Northwind')).toHaveTextContent('Answer in child');
+  expect(await screen.findByLabelText('Reply from Coordinator in Northwind')).toHaveTextContent('Answer in child');
   expect(fake.personalHandoffs.list).toHaveBeenLastCalledWith(42231, 'scratch-assistant');
 });
 
@@ -81,7 +88,7 @@ it.each([
 });
 
 it('distinguishes handoff modes with the same project and message after reopening Home', async () => {
-  const request = { projectId: 'p', projectName: 'Northwind', botName: 'Atlas', text: 'Which date?' };
+  const request = { projectId: 'p', projectName: 'Northwind', botName: 'Coordinator', text: 'Which date?' };
   fake.personalHandoffs.list.mockResolvedValue(
     ['ask', 'continue', 'delegate'].map((mode) => ({
       ...request,
@@ -91,8 +98,8 @@ it('distinguishes handoff modes with the same project and message after reopenin
   );
   openMyWork();
   fireEvent.keyDown(await screen.findByText('3 requests'), { key: 'Enter' });
-  fireEvent.click(await screen.findByRole('menuitem', { name: /Delegate · Atlas in Northwind · Which date/ }));
-  expect(await screen.findByLabelText('Reply from Atlas in Northwind')).toHaveTextContent('Answer in delegate');
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Delegate · Coordinator in Northwind · Which date/ }));
+  expect(await screen.findByLabelText('Reply from Coordinator in Northwind')).toHaveTextContent('Answer in delegate');
 });
 
 it('shows a worker-captured draft when the Home turn finishes without reopening the project', async () => {

@@ -109,7 +109,7 @@ it.each([
   ['nothing asks', 'other', 'Nothing needs you right now.'],
 ])('says what is left when %s', async (_when, id, line) => {
   const asks = id === 'home' && { hasPending: true, waitingReason: 'permission' };
-  fake.threads = [thread(id, 'Atlas', { ...asks })];
+  fake.threads = [thread(id, 'Coordinator', { ...asks })];
   show();
   expect(await screen.findByTestId('needs-you')).toHaveTextContent(line);
 });

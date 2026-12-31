@@ -119,11 +119,8 @@ fn record(bots: &ProjectBotsRepository, request: &HandoffRequest) -> Result<Outc
             "Only the coordinator in a project's Home can propose a handoff.".into(),
         ));
     };
-    let listed = bots.directory(&project)?.bots;
-    let coordinator = listed.iter().find(|b| b.coordinator);
-    let coordinator = coordinator.map(|b| b.name.clone()).unwrap_or_default();
     let target = match pick(
-        listed,
+        bots.directory(&project)?.bots,
         bots.remote_specialists(home)?,
         &request.specialist,
         request.worker.as_deref(),
@@ -153,6 +150,7 @@ fn record(bots: &ProjectBotsRepository, request: &HandoffRequest) -> Result<Outc
     let place = worker
         .as_ref()
         .map_or_else(String::new, |w| format!(" on {w}"));
+    let coordinator = bots.placed_name(home)?.unwrap_or_default();
     let ask = is_new.then(|| format!("{coordinator} proposes asking {}{place}", proposal.name));
     let proposed = ProposedHandoff {
         id: proposal.id,

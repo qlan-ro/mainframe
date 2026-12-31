@@ -14,6 +14,7 @@ function toRow(localId: string, entry: BotSessionEntry, audience: Audience, mine
     kind: 'linked',
     key: `shared:${entry.bot.id}:${entry.id}`,
     title: botChatTitle(entry, own),
+    bot: own && (entry.kind === 'direct' || !entry.title),
     state: own && entry.waiting ? 'needs-you' : own && entry.running ? 'running' : 'idle',
     offline: entry.offline,
     updatedAt: Date.parse(entry.updatedAt),

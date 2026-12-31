@@ -13,6 +13,8 @@ import { formatRelativeTime } from '@qlan-ro/mainframe-client-core/sessions/view
 import { sessionStatus } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-status';
 import { listedThreadItemsToSessionItems } from '@qlan-ro/mainframe-client-core/sessions/view-model/task-chats';
 import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
+import { coordinatorRole, placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
+import type { Bots } from './bot-names';
 import type { SessionRowVM } from '../components/SessionRow';
 import { isNew } from '../store/read-marks';
 import { unsentWord, type UnsentMessage } from './unsent-message';
@@ -71,6 +73,9 @@ function whereItWent({ to }: MovedTo, members: readonly CloudMember[]): string {
 }
 
 export interface ListState {
+  bots?: Bots;
+  /** The list stands under the project's name. */
+  underProject?: boolean;
   /** Everyone in the person's shared projects. */
   members?: readonly CloudMember[];
   now?: number;
@@ -83,15 +88,18 @@ export type ListedSession = ReturnType<typeof listedMobileSessions>[number];
 export function sessionRow(
   { id, title, custom }: ListedSession,
   project: string | undefined,
-  { members = [], now = Date.now(), unsent }: ListState,
+  { members = [], now = Date.now(), unsent, bots, underProject }: ListState,
 ): SessionRowVM {
   const status = sessionStatus(custom);
   const limit = limitStop(custom.stoppedBy, now);
   const waits = unsent?.get(id);
+  const bot = bots?.get(id);
+  const place = custom.noProject ? undefined : project;
   return {
     id,
-    title: title ?? 'Untitled session',
-    project: custom.noProject ? 'No project' : project,
+    title: bot ? placedName(bot.name, underProject ? undefined : place) : (title ?? 'Untitled session'),
+    project:
+      bot && place ? (bot.coordinator ? coordinatorRole(bot.name) : 'Bot') : custom.noProject ? 'No project' : project,
     pinned: custom.pinned,
     failed: status === 'idle' && (limit ? !limit.byItself : 'unseenFailure' in custom && custom.unseenFailure === true),
     failureReason: custom.failureReason,
@@ -130,12 +138,15 @@ export function mobileSessionGroups(
   const waiting = visible.filter(needsAttention).sort((a, b) => b.custom.updatedAt - a.custom.updatedAt);
   const rest = visible.filter((item) => !needsAttention(item));
   const groups = arrangeSessions(rest, sort, state.now ?? Date.now(), projects);
-  if (waiting.length) groups.unshift({ label: 'Needs you', items: waiting, depths: {} });
-  return groups.map(({ label, items, depths }) => ({
-    label,
-    rows: items.map((item) => ({
-      ...sessionRow(item, names.get(item.custom.projectId), state),
+  const rowsOf = ({ items, depths }: (typeof groups)[number], own: ListState) =>
+    items.map((item) => ({
+      ...sessionRow(item, names.get(item.custom.projectId), own),
       depth: depths[item.id] ?? 0,
-    })),
+    }));
+  const listed = groups.map((group) => ({
+    label: group.label,
+    rows: rowsOf(group, { ...state, underProject: sort === 'project' }),
   }));
+  if (!waiting.length) return listed;
+  return [{ label: 'Needs you', rows: rowsOf({ label: '', items: waiting, depths: {} }, state) }, ...listed];
 }

@@ -40,7 +40,7 @@ vi.mock('../../placement/remote-answer', () => ({
 const FIRST = [user('Draft the invite', 'q1'), assistant([text('Here is a draft')], 'a1')];
 const LATER = [...FIRST, user('Shorten it', 'q2'), assistant([text('Shortened')], 'a2')];
 const bots = [
-  { id: 'atlas', name: 'Atlas', chatId: 'home', coordinator: true, shared: false },
+  { id: 'coordinator', name: 'Coordinator', chatId: 'home', coordinator: true, shared: false },
   { id: 'finch', name: 'Finch', chatId: null, coordinator: false, shared: false },
 ];
 const api = vi.mocked(projectBots);

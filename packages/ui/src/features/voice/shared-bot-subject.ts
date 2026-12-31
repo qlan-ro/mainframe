@@ -1,4 +1,5 @@
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import { sharedBotVoiceSource } from '@qlan-ro/mainframe-client-core/voice/shared-bot-source';
 import { SharedBotVoiceTarget } from '@qlan-ro/mainframe-client-core/voice/shared-bot-target';
 import { openDirectConversation } from '@/features/shared-bots/api';
@@ -17,7 +18,7 @@ export function sharedBotSubject({ account, project }: Scope, localId: string, b
   const draft = draftKey(account.profile.id, project.id, project.membershipId, bot.id);
   return {
     key: draft,
-    name: bot.name,
+    name: placedName(bot.name, project.name),
     shared: true,
     target: () =>
       new SharedBotVoiceTarget(

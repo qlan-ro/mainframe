@@ -14,6 +14,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { setupNotificationHandlers } from '../lib/notifications';
 import { useAppInit } from '../hooks/useAppInit';
+import { useLoadBots } from '../lib/bot-names';
 import { ScannedWorker } from '../components/daemon/ScannedWorker';
 import { usePairLink } from '../lib/pair-link';
 import { ConnectionOverlay } from '../components/ConnectionOverlay';
@@ -35,6 +36,11 @@ export default function RootLayout() {
     );
   }
   return <ConnectedLayout />;
+}
+
+function BotNames() {
+  useLoadBots();
+  return null;
 }
 
 function ConnectedLayout() {
@@ -80,6 +86,7 @@ function ConnectedLayout() {
       */}
       <BottomSheetModalProvider>
         <ThemedStatusBar />
+        <BotNames />
         <TranscriptContainer>
           <RootStack />
         </TranscriptContainer>

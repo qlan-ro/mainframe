@@ -18,10 +18,10 @@ function delayDirectory() {
   });
   return { promise, resolve };
 }
-const atlas: ProjectBot = {
-  id: 'atlas',
+const coordinator: ProjectBot = {
+  id: 'coordinator',
   chatId: null,
-  name: 'Atlas',
+  name: 'Coordinator',
   coordinator: true,
   shared: false,
   personal: false,
@@ -37,7 +37,7 @@ const data: BotDirectory = {
   revision: 1,
   projectInstructions: '',
   myInstructions: '',
-  bots: [atlas],
+  bots: [coordinator],
   removed: [],
   coordinatorRevision: 0,
 };
@@ -55,7 +55,7 @@ it('does not open a stale conversation if the user picks a different project whi
   slow.resolve(data);
   await first;
   expect(openSessionById).toHaveBeenCalledExactlyOnceWith('selected', expect.any(Function));
-  expect(projectBots.open).toHaveBeenCalledExactlyOnceWith(42000, 'next', 'atlas', { adapterId: 'codex' });
+  expect(projectBots.open).toHaveBeenCalledExactlyOnceWith(42000, 'next', 'coordinator', { adapterId: 'codex' });
 });
 it('discards a late answer from the previous worker, even with the same project ID', async () => {
   const slow = delayDirectory();
@@ -65,12 +65,12 @@ it('discards a late answer from the previous worker, even with the same project 
   act(resetBotDirectories);
   const { result } = renderHook(() => ({ directory: useBotDirectory('project'), leaked: useDirectBot('foreign') }));
   await waitFor(() => expect(result.current.directory.data).toEqual(data));
-  await act(async () => slow.resolve({ ...data, bots: [{ ...atlas, chatId: 'foreign' }] }));
+  await act(async () => slow.resolve({ ...data, bots: [{ ...coordinator, chatId: 'foreign' }] }));
   expect(result.current.leaked).toBeUndefined();
   expect(result.current.directory.data).toEqual(data);
 });
 it('shows a change whose read was under way when a bot was opened', async () => {
-  const changed: BotDirectory = { ...data, bots: [{ ...atlas, chatId: 'opened', delegation: 'manual' }] };
+  const changed: BotDirectory = { ...data, bots: [{ ...coordinator, chatId: 'opened', delegation: 'manual' }] };
   const slow = delayDirectory();
   vi.mocked(projectBots.list).mockResolvedValueOnce(data).mockReturnValueOnce(slow.promise).mockResolvedValue(changed);
   let opened!: (chat: Chat) => void;

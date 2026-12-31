@@ -9,7 +9,7 @@ import { useWorkerSessions } from '../../sessions/runtime/worker-sessions';
 import { useCoordinatorSync, useHoldCoordinator } from '../coordinator-sync';
 import { coordinatorSlot, pinConversation, usePlacement } from '../placement/placement-store';
 import { cloud, signIn, signOut } from '../settings/__tests__/cloud-net';
-import { atlas, listing } from '../settings/__tests__/fixtures';
+import { coordinator, listing } from '../settings/__tests__/fixtures';
 import { net, refuse, resetNet, writes, type Sent } from '../settings/__tests__/worker-net';
 
 vi.mock('@/lib/host', () => ({
@@ -23,7 +23,7 @@ vi.mock('@/lib/host', () => ({
 
 const REVISION = 4;
 const origin = { workerId: 'local', projectId: 'p' };
-const at = (coordinatorRevision: number) => ({ ...listing(atlas), coordinatorRevision });
+const at = (coordinatorRevision: number) => ({ ...listing(coordinator), coordinatorRevision });
 const linkStudio = () =>
   localStorage.setItem('mf:project-link:' + JSON.stringify(['studio', 'u2', 'north', 'mem-olivia']), 'sp');
 const studioIs = (online: boolean) =>
@@ -33,16 +33,18 @@ const studioIs = (online: boolean) =>
 function applying({ worker, path, body }: Sent) {
   if (!path.endsWith('/coordinator')) return undefined;
   const { cloudRevision, name } = body as { cloudRevision: number; name: string };
-  net.bots[worker] = { ...listing({ ...atlas, id: 'nova', name }), coordinatorRevision: cloudRevision };
+  net.bots[worker] = { ...listing({ ...coordinator, id: 'nova', name }), coordinatorRevision: cloudRevision };
   return undefined;
 }
 
 const reads = () => net.sent.filter((r) => r.path.endsWith('/bots')).length;
 const wrapper = ({ children }: { children: ReactNode }) => <DaemonPortProvider port={1}>{children}</DaemonPortProvider>;
 
-async function start({ replacing, live = REVISION }: { replacing?: string; live?: number } = {}) {
+type Start = { replacing?: string; live?: number; name?: string };
+
+async function start({ replacing, live = REVISION, name = 'Nova' }: Start = {}) {
   await signIn('member');
-  cloud.coordinator = { name: 'Nova', revision: live };
+  cloud.coordinator = { name, revision: live };
   renderHook(
     () => {
       useHoldCoordinator(replacing);
@@ -71,7 +73,7 @@ it('replaces the coordinator once on every linked worker, and on one that was of
   linkStudio();
   studioIs(false);
   await start();
-  const replacement = { previousId: 'atlas', name: 'Nova', adapterId: 'claude', cloudRevision: REVISION };
+  const replacement = { previousId: 'coordinator', name: 'Nova', adapterId: 'claude', cloudRevision: REVISION };
   const here = { worker: 'local', method: 'POST', path: '/api/projects/p/bots/coordinator', body: replacement };
   await waitFor(() => expect(writes()).toEqual([here]));
   studioIs(true);
@@ -84,7 +86,16 @@ it('replaces the coordinator once on every linked worker, and on one that was of
   expect(writes()).toHaveLength(2);
 });
 
-it.each<[string, number, Parameters<typeof start>[0], number]>([
+it('says once that a new coordinator is called Coordinator', async () => {
+  await start({ name: 'Coordinator' });
+  await waitFor(() =>
+    expect(mfToast.info).toHaveBeenCalledWith('Northwind has a new coordinator', {
+      description: 'The project owner replaced the old one. Your chats with it are in the archive.',
+    }),
+  );
+});
+
+it.each<[string, number, Start, number]>([
   ['the worker already has this revision', REVISION, {}, 1],
   ['the worker is ahead of an old Cloud answer', 5, { live: 5 }, 1],
   ['the owner’s dialog is replacing it', 3, { replacing: 'north' }, 0],

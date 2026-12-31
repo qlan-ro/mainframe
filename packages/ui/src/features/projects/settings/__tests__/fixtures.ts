@@ -17,7 +17,7 @@ export function makeBot(over: Partial<ProjectBot> & { id: string; name: string }
   };
 }
 
-export const atlas = makeBot({ id: 'atlas', name: 'Atlas', coordinator: true, chatId: 'home' });
+export const coordinator = makeBot({ id: 'coordinator', name: 'Coordinator', coordinator: true, chatId: 'home' });
 export const iris = makeBot({ id: 'iris', name: 'Iris', instructions: 'Check the palette.', model: 'opus' });
 export const finch = makeBot({
   id: 'finch',

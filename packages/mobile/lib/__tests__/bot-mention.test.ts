@@ -4,7 +4,7 @@ import { botMentionNote, mentionableBots } from '../bot-mention';
 
 const directory = {
   bots: [
-    { name: 'Atlas', chatId: 'home', removedAt: null },
+    { name: 'Coordinator', chatId: 'home', removedAt: null },
     { name: 'Iris', chatId: 'ideas', removedAt: null },
     { name: 'Finch (docs)', chatId: null, removedAt: null },
     { name: 'Old', chatId: 'old', removedAt: '2026-12-01T00:00:00Z' },
@@ -19,6 +19,9 @@ it('says that a mentioned bot gets nothing, and where to ask it', () => {
   );
 });
 
-it.each(['Mail me@iris.example', '@irises', 'Iris', '@Atlas hello', '@Old hello'])('stays quiet for %s', (text) => {
-  expect(note(text)).toBeUndefined();
-});
+it.each(['Mail me@iris.example', '@irises', 'Iris', '@Coordinator hello', '@Old hello'])(
+  'stays quiet for %s',
+  (text) => {
+    expect(note(text)).toBeUndefined();
+  },
+);

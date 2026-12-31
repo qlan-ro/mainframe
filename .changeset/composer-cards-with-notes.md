@@ -8,4 +8,4 @@ What you pick in a workspace tab with Comment or Capture gets one small note box
 
 A question from the agent is plainer: one thin outline, rows without frames, and plain words for Back and Skip. Permission and plan cards start everything under their title, show the command larger, and say once where Always allow saves its rules. A long list of rules scrolls by itself, so the command and the buttons stay in view.
 
-“Private to you” under Atlas’s message box shows only in a project you share. In your own project the line is gone, or names the computer when Atlas runs on another one.
+“Private to you” under the coordinator’s message box shows only in a project you share. In your own project the line is gone, or names the computer when the coordinator runs on another one.

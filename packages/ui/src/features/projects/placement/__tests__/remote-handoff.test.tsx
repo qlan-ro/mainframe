@@ -44,7 +44,7 @@ const studio = {
   online: true,
   home: 'home-there',
   bots: [
-    { id: 'atlas', name: 'Atlas', coordinator: true, shared: false },
+    { id: 'coordinator', name: 'Coordinator', coordinator: true, shared: false },
     { id: 'finch', name: 'Finch', coordinator: false, shared: false },
   ],
   runs: new Map<string, { homeChatId: string }>(),
@@ -77,7 +77,7 @@ function onMac(path: string, body: Record<string, string & boolean>): Response {
 function onStudio(path: string, body: Record<string, string>): Response {
   if (path === '/api/projects') return reply([{ id: 'sp', name: 'Storefront', available: true }]);
   if (path === '/api/projects/sp/bots') return reply({ bots: studio.bots });
-  if (path.endsWith('/atlas/conversation')) return reply({ id: studio.home });
+  if (path.endsWith('/coordinator/conversation')) return reply({ id: studio.home });
   if (path.endsWith('/consults'))
     return reply([...studio.runs.keys()].map((requestId) => ({ botId: 'finch', requestId, chatId: 'run-1' })));
   if (!path.endsWith('/finch/consult')) return refuse(404, 'Not found');
@@ -115,7 +115,9 @@ const row = (): RemoteProposal => {
 };
 const started = vi.fn();
 const show = () =>
-  render(<HandoffProposals port={1} home={HOME} coordinator="Atlas" started={started} lastMessageId={() => 'm4'} />);
+  render(
+    <HandoffProposals port={1} home={HOME} coordinator="Coordinator" started={started} lastMessageId={() => 'm4'} />,
+  );
 
 it('asks the bot on its own worker once the person approves, with the project’s rules and no memory', async () => {
   localStorage.setItem('mf:local-knowledge:[null,"local","p"]', '["Launch is on 14 March"]');
@@ -212,7 +214,7 @@ it('declines an approved question only when its worker never got it', async () =
 });
 
 it('tells a coordinator whom it can propose elsewhere, once each linked worker answered', async () => {
-  const bots = [{ id: 'atlas', name: 'Atlas', coordinator: true, chatId: 'home-here' }];
+  const bots = [{ id: 'coordinator', name: 'Coordinator', coordinator: true, chatId: 'home-here' }];
   useDirectory.setState({ entries: new Map([['p', { data: { bots } as never, loading: false }]]) });
   addRemoteBot(HOME, { workerId: 'studio', projectId: 'sp', botId: 'finch', name: 'Finch' });
   addRemoteBot(HOME, { workerId: 'unpaired', projectId: 'x', botId: 'gone', name: 'Gone' });

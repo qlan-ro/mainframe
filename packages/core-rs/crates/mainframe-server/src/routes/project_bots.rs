@@ -147,7 +147,7 @@ pub(super) fn name_taken(name: &str, holder: NameHolder) -> ApiError {
             )
         }
         NameHolder::Coordinator => {
-            format!("{name} is every project's coordinator. Choose another name.")
+            format!("Every project already has a {name}. Choose another name.")
         }
     })
 }

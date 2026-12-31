@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const COORDINATOR_NAME: &str = "Atlas";
+pub const COORDINATOR_NAME: &str = "Coordinator";
 pub const COORDINATOR_INSTRUCTIONS: &str = "You are this project's coordinator. Answer short \
      questions, and plan and track the work yourself. Don't do longer work here. Anything that takes \
      more than a few minutes becomes a separate session: start it with chat_launch and a full brief, \

@@ -7,7 +7,7 @@ related_targets: ['src/features/chat/gates', 'src/features/chat/commands']
 
 # Composer & gates
 
-Keep project and activity above the input, delivery controls on the card and the environment below. The thread footer owns the bottom strip even without a composer. Under a bot's conversation the strip says “Private to you” only where teammates could think otherwise, and names Atlas's computer only when it is another one.
+Keep project and activity above the input, delivery controls on the card and the environment below. The thread footer owns the bottom strip even without a composer. Under a bot's conversation the strip says “Private to you” only where teammates could think otherwise, and names the coordinator's computer only when it is another one.
 
 ## Draft and delivery
 

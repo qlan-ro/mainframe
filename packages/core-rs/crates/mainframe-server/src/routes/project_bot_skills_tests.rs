@@ -59,8 +59,8 @@ async fn a_specialist_keeps_listed_skills_and_each_turn_names_only_them() {
         .send_message(&home, "Plan", None, None)
         .await
         .unwrap();
-    let [atlas] = bots.sent_to(&home).try_into().unwrap();
-    assert!(!atlas.contains("Skills to use"), "{atlas}");
+    let [coordinator] = bots.sent_to(&home).try_into().unwrap();
+    assert!(!coordinator.contains("Skills to use"), "{coordinator}");
 }
 
 #[tokio::test]

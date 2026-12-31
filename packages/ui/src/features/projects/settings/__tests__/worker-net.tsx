@@ -10,7 +10,7 @@ import { resetBotDirectories } from '../../bot-directory';
 import { readPlacement, usePlacement } from '../../placement/placement-store';
 import { useProjectSettings } from '../../project-settings-store';
 import { ProjectSettingsPage } from '../ProjectSettingsPage';
-import { atlas, claude, finch, iris, listing } from './fixtures';
+import { coordinator, claude, finch, iris, listing } from './fixtures';
 
 export interface Sent {
   worker: 'local' | 'studio';
@@ -53,7 +53,7 @@ export function resetNet() {
   setActiveDaemon({ id: 'local', kind: 'local', label: 'This Mac', baseUrl: 'http://127.0.0.1:1', token: null });
   Object.assign(net, {
     sent: [],
-    bots: { local: listing(atlas, iris), studio: listing(finch) },
+    bots: { local: listing(coordinator, iris), studio: listing(finch) },
     offline: false,
     started: false,
     answer: () => undefined,

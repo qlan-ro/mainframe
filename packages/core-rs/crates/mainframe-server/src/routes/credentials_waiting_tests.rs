@@ -221,7 +221,7 @@ async fn a_grant_ends_the_requests_it_covers_and_no_others() {
     let other = desk.world.credential("Other").await;
     let (second, plain) = (desk.another_chat().await, desk.world.chat.clone());
     let (finch, direct) = (bot(&desk.world.finch.0), desk.world.finch.1.clone());
-    let (atlas, home) = (bot(&desk.world.atlas.0), project(&desk.world.project));
+    let (coordinator, home) = (bot(&desk.world.coordinator.0), project(&desk.world.project));
     let always = |credential, grantee, access| grant(credential, grantee, access, Always, None);
     let finchs = |access, duration| grant(&example, &finch, access, duration, Some(&direct));
     let homes = |access, chat| grant(&example, &home, access, Chat, Some(chat));
@@ -234,7 +234,7 @@ async fn a_grant_ends_the_requests_it_covers_and_no_others() {
     for (asked, granted) in [
         (&finchs(ReadWrite, Chat), always(&example, &finch, Read)),
         (&reads, finchs(ReadWrite, Once)),
-        (&reads, always(&example, &atlas, ReadWrite)),
+        (&reads, always(&example, &coordinator, ReadWrite)),
         (&reads, always(&other, &finch, ReadWrite)),
         (&homes(Read, &plain), homes(ReadWrite, &second)),
     ] {
@@ -263,7 +263,7 @@ async fn a_new_request_is_announced_once_and_names_the_mac() {
 #[tokio::test]
 async fn a_delegated_chat_waits_on_its_parent_and_its_push_names_both() {
     let mut desk = Desk::new().await;
-    let (parent, child) = (desk.world.atlas.1.clone(), desk.world.chat.clone());
+    let (parent, child) = (desk.world.coordinator.1.clone(), desk.world.chat.clone());
     desk.world.delegate(parent.clone(), child.clone()).await;
     let (above, below) = (parent.clone(), child.clone());
     let nested = desk

@@ -109,7 +109,8 @@ impl OrchestrationPort for FakePort {
     }
 
     fn messages<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Vec<ChatMessage>> {
-        Box::pin(async move { self.lock().messages_of(chat_id) })
+        let messages = self.lock().messages_of(chat_id);
+        Box::pin(std::future::ready(messages))
     }
 
     fn adapters(&self) -> BoxFuture<'_, Vec<AdapterView>> {
@@ -117,10 +118,8 @@ impl OrchestrationPort for FakePort {
     }
 
     fn launch_defaults<'a>(&'a self, adapter_id: &'a str) -> BoxFuture<'a, LaunchDefaults> {
-        Box::pin(async move {
-            let state = self.lock();
-            state.defaults.get(adapter_id).cloned().unwrap_or_default()
-        })
+        let defaults = self.lock().defaults.get(adapter_id).cloned();
+        Box::pin(std::future::ready(defaults.unwrap_or_default()))
     }
 
     fn cli_defaults<'a>(
@@ -280,6 +279,10 @@ impl OrchestrationPort for FakePort {
 
     fn notice(&self, chat_id: &str, text: &str) {
         self.lock().notices.push((chat_id.into(), text.into()));
+    }
+
+    fn session_name(&self, chat_id: &str) -> String {
+        self.lock().session_name(chat_id)
     }
 
     fn emit(&self, event: DaemonEvent) {

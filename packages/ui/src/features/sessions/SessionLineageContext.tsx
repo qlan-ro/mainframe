@@ -7,6 +7,7 @@
  * parent against.
  */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { useNamedSessions } from '@/features/projects/placed-name';
 import { useStableList } from '@/lib/use-stable-list';
 import type { SessionItem } from './view-model/chat-to-thread-custom';
 import { loadedChatIds } from './view-model/task-chats';
@@ -64,7 +65,7 @@ export function useSessionLineageValue(
   allItems: SessionItem[],
   listed: readonly { items: readonly SessionItem[] }[],
 ): SessionLineageContextValue {
-  const lineageItems = useStableList(allItems, sameLineage);
+  const lineageItems = useStableList(useNamedSessions(allItems), sameLineage);
   const unfilteredIds = useMemo(() => loadedChatIds(lineageItems), [lineageItems]);
   // Keyed on the sorted ids: a re-sort or an item's own update rebuilds the
   // groups without changing which ids are listed.
