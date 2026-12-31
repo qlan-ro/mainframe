@@ -19,6 +19,7 @@ mod handoffs;
 mod launch;
 mod move_requests;
 mod previews;
+mod session_files;
 
 pub use catalog::{AdapterView, LaunchDefaults};
 pub(crate) use credentials::NoCredentials;
@@ -37,6 +38,8 @@ pub use mainframe_types::BoxFuture;
 pub(crate) use move_requests::NoMoveRequests;
 pub use move_requests::{BotKind, MoveRequests};
 pub use previews::{PreviewPublish, PreviewStore};
+pub(crate) use session_files::NoSessionFiles;
+pub use session_files::{PictureRequest, SessionFiles};
 
 /// A pending permission or question gate, as `chat_wait` reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]

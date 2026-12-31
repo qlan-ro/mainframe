@@ -5,6 +5,7 @@ import {
   COMPUTER_RUN_TOOL,
   HTML_RENDER_TOOL,
   IMPORTED_STEP_TOOL,
+  RESULT_SHOW_TOOL,
 } from '@qlan-ro/mainframe-types';
 import { COMPUTER_TOOLS } from './computer-row';
 
@@ -24,6 +25,7 @@ export type ToolKind =
   | 'artifact'
   | 'html-preview'
   | 'artifact-draft'
+  | 'shown-result'
   | 'move-request'
   | 'computer'
   | 'imported'
@@ -49,6 +51,7 @@ const kinds = new Map<string, ToolKind>([
   ['Artifact', 'artifact'],
   [HTML_RENDER_TOOL, 'html-preview'],
   [ARTIFACT_CREATE_TOOL, 'artifact-draft'],
+  [RESULT_SHOW_TOOL, 'shown-result'],
   [CHAT_MOVE_PROPOSE_TOOL, 'move-request'],
   ...COMPUTER_TOOLS.map((name) => [name, 'computer'] as const),
   [IMPORTED_STEP_TOOL, 'imported'],

@@ -1,6 +1,7 @@
 /** What a bot's chat shows of each turn, read once per model. */
 import type { TurnModel, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { shownResult } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 
 export const LAUNCH_TOOL = 'mcp__mainframe__chat_launch';
 const RESULT_KINDS = new Set(['html-preview', 'artifact', 'artifact-draft']);
@@ -16,13 +17,21 @@ export const startsSession = (unit: TurnUnit) =>
 const isResult = (unit: TurnUnit) => RESULT_KINDS.has(toolKind(toolName(unit)));
 const asksPerson = (unit: TurnUnit) => ASKING_TOOLS.has(toolName(unit)) || toolKind(toolName(unit)) === 'move-request';
 
+/** A result the bot shows in a form of its own. One that failed is a step: the bot tries again or says so. */
+const showsResult = ({ part }: TurnUnit) =>
+  part.type === 'tool-call' && toolKind(part.toolName) === 'shown-result' && shownResult(part) !== null;
+
 /** How a step shows beside the answers. Every other step only shows in the steps view. */
-export function standsOut(unit: TurnUnit): 'picture' | 'event' | 'session' | 'result' | undefined {
+export function standsOut(unit: TurnUnit): 'picture' | 'event' | 'session' | 'shown' | 'result' | undefined {
   if (unit.part.type === 'image') return 'picture';
   if (asksPerson(unit)) return 'event';
   if (startsSession(unit)) return 'session';
+  if (showsResult(unit)) return 'shown';
   return isResult(unit) ? 'result' : undefined;
 }
+
+/** What stands under a finished turn's answer: what it shows, then the sessions it started. */
+export const belowAnswer = ({ shown, sessions }: BotTurn): readonly TurnUnit[] => [...shown, ...sessions];
 
 interface Sought {
   toolCallId?: string;
@@ -51,6 +60,7 @@ export interface BotTurn {
   answered: boolean;
   steps: number;
   sessions: TurnUnit[];
+  shown: TurnUnit[];
   first?: TurnUnit;
   /** The newest thing the bot did or said. */
   last?: TurnUnit;
@@ -65,7 +75,7 @@ export function botTurns(model: TurnModel): ReadonlyMap<string, BotTurn> {
   if (known) return known;
   const turns = new Map<string, BotTurn>();
   for (const slice of model.slices.values()) {
-    const turn = turns.get(slice.turnKey) ?? { answered: false, steps: 0, sessions: [], lastMessageId: '' };
+    const turn = turns.get(slice.turnKey) ?? { answered: false, steps: 0, sessions: [], shown: [], lastMessageId: '' };
     turns.set(slice.turnKey, turn);
     turn.lastMessageId = slice.messageId;
     if (slice.answer.length) turn.answered = true;
@@ -76,6 +86,9 @@ export function botTurns(model: TurnModel): ReadonlyMap<string, BotTurn> {
       turn.steps++;
       turn.first ??= unit;
       if (startsSession(unit)) turn.sessions.push(unit);
+      if (!showsResult(unit)) continue;
+      turn.answered = true;
+      turn.shown.push(unit);
     }
   }
   cache.set(model, turns);

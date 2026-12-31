@@ -4,6 +4,7 @@ export * from './artifact.js';
 export * from './artifact-draft-tool.js';
 export * from './artifact-preview.js';
 export * from './html-preview.js';
+export * from './result-show.js';
 export * from './cli-update.js';
 export * from './computer.js';
 export * from './unattended.js';

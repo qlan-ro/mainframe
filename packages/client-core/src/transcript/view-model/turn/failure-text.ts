@@ -25,6 +25,7 @@ const NOUNS: Record<ToolKind, readonly [string, string]> = {
   artifact: ['artifact', 'artifacts'],
   'html-preview': ['tool call', 'tool calls'],
   'artifact-draft': ['draft', 'drafts'],
+  'shown-result': ['result', 'results'],
   'move-request': ['hand-off', 'hand-offs'],
 };
 
