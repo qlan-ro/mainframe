@@ -19,8 +19,6 @@ use crate::routes::body::RequestJson;
 
 #[path = "project_bot_consults.rs"]
 mod consults;
-#[path = "assistant_handoffs.rs"]
-mod handoffs;
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -166,5 +164,4 @@ pub(super) fn router() -> Router<Arc<AppCtx>> {
             post(conversation),
         )
         .merge(consults::router())
-        .merge(handoffs::router())
 }

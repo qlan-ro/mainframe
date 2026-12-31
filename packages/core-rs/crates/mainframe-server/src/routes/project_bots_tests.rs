@@ -279,8 +279,6 @@ mod beside;
 mod consults;
 #[path = "project_bot_edits_tests.rs"]
 mod edits;
-#[path = "assistant_handoffs_tests.rs"]
-mod handoffs;
 #[path = "project_bot_lifecycle_tests.rs"]
 mod lifecycle;
 #[path = "project_bots_personal_tests.rs"]

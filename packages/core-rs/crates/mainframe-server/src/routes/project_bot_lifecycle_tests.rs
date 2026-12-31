@@ -6,6 +6,7 @@ use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
 use mainframe_types::content::LeafContent;
 
 use super::*;
+use crate::external_mcp::test_support::Refresh;
 
 impl Bots {
     /// Lets the provider read `asked` back once its chat is archived.
@@ -216,4 +217,16 @@ async fn a_replacement_applies_each_cloud_revision_once_and_refuses_a_stale_one(
         .assert_refused(400, &format!("{route} | {blank} | {nameless}"))
         .await;
     assert_eq!(bots.directory().await["coordinatorRevision"], 2);
+}
+
+#[tokio::test]
+async fn a_bot_without_a_provider_answers_on_the_first_installed_one() {
+    let bots = Bots::with_adapter("bot-installed", StubAdapter::live("codex")).await;
+    let registry = &bots.client.ctx.core.adapter_registry;
+    registry.configure_refresh(Arc::new(Refresh));
+    registry.seed_static_snapshots();
+    registry.allow_refresh();
+    registry.refresh_all().await;
+    let chat = format!("GET /api/chats/{}", bots.home().await);
+    assert_eq!(bots.client.data(&chat, "").await["adapterId"], "codex");
 }

@@ -8,6 +8,3 @@ export interface ConsultResult {
   /** Nothing more will come: no need to keep listening. */
   settled: boolean;
 }
-
-/** The one line a receipt has room for. */
-export const receiptLine = ({ answer, status = '', tone }: ConsultResult) => (tone ? status : answer || status);

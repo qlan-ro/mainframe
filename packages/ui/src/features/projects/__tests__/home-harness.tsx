@@ -33,7 +33,6 @@ const fake = vi.hoisted(() => ({
   cancel: vi.fn(),
   running: new Set<string>(),
   brokeOff: new Set<string>(),
-  personalHandoffs: { list: vi.fn(), send: vi.fn() },
   bound: vi.fn(),
   access: vi.fn(),
 }));
@@ -41,7 +40,6 @@ vi.mock('@/features/chat/composer/config-toolbar/use-config-menu', () => ({
   useConfigMenu: () => ({ menu: null, tuning: {}, mode: 'default', unattended: {} }),
 }));
 vi.mock('@/lib/api/project-bots', () => ({ projectBots: fake }));
-vi.mock('@/lib/api/assistant-handoffs', () => ({ assistantHandoffs: fake.personalHandoffs }));
 vi.mock('../../cloud/workspace', async (original) => ({
   ...(await original<typeof import('../../cloud/workspace')>()),
   hasLocalBinding: fake.bound,
@@ -151,11 +149,10 @@ const directory: BotDirectory = {
 };
 function Child() {
   const context = useBotMentions();
-  const target = context?.bots[0]?.id === 'p' ? 'p' : 'finch';
   return context ? (
     <>
       {context.choice}
-      <button onClick={() => void context.onConsult(target, 'Which date?').catch(() => undefined)}>
+      <button onClick={() => void context.onConsult('finch', 'Which date?').catch(() => undefined)}>
         Ask {context.bots.map((b) => b.name).join(',')}
       </button>
     </>
@@ -197,7 +194,6 @@ beforeEach(() => {
   fake.handoffs.mockResolvedValue([]);
   fake.list.mockResolvedValue(directory);
   fake.folders.mockResolvedValue([]);
-  fake.personalHandoffs.list.mockResolvedValue([]);
 });
 afterEach(() => {
   vi.resetAllMocks();
