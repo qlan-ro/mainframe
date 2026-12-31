@@ -1,6 +1,7 @@
 /** The sidebar's project list as data: which projects show, in what order, and which chats each one lists. */
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
+import type { SidebarBot } from './sidebar-bots';
 import type { SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import type { SessionGroupResult } from '../sessions/view-model/group-sessions';
@@ -8,19 +9,20 @@ import { sessionStatus } from '../sessions/view-model/session-status';
 
 export type ChatState = 'needs-you' | 'running' | 'unread' | 'idle';
 
-interface RowBase {
+export interface RowBase {
   key: string;
   title: string;
   state: ChatState;
   /** Its worker can't be reached. */
   offline: boolean;
 }
+export type ListedBot = Pick<ProjectBot, 'name' | 'coordinator' | 'chatId'> & Partial<Pick<ProjectBot, 'removedAt'>>;
 export interface SessionTreeRow extends RowBase {
   kind: 'session';
   item: SessionItem;
   depth: 0 | 1 | 2;
   /** Set when the chat is one of the person's own bots. */
-  bot?: ProjectBot;
+  bot?: ListedBot;
 }
 /** A chat that isn't in the active worker's session list. It brings its own way to open. */
 export interface LinkedTreeRow extends RowBase {
@@ -28,6 +30,8 @@ export interface LinkedTreeRow extends RowBase {
   updatedAt: number;
   /** It is a conversation with a bot, under the bot's name. */
   bot?: boolean;
+  /** That bot has a face under the project's name, which stands for this row there. */
+  face?: boolean;
   /** Whose chat it is, unless it is the person's own. */
   person?: string;
   /** Set when it is the person's own session on a worker that isn't the active one. */
@@ -39,7 +43,7 @@ export type ChatRow = SessionTreeRow | LinkedTreeRow;
 export interface ProjectSummary {
   state: Exclude<ChatState, 'idle'>;
   count: number;
-  first: ChatRow;
+  first: ChatRow | SidebarBot;
 }
 
 export interface ProjectGroup {
@@ -51,6 +55,8 @@ export interface ProjectGroup {
   /** Its own page is open. */
   open: boolean;
   summary?: ProjectSummary;
+  /** Its own bots, as far as they show. */
+  bots: readonly SidebarBot[];
   rows: ChatRow[];
   empty: boolean;
 }
@@ -66,7 +72,9 @@ export interface TreeInput {
   projects: readonly SidebarProject[];
   groups: readonly SessionGroupResult[];
   /** Each project's bots, as far as they are loaded. */
-  bots: ReadonlyMap<string, readonly ProjectBot[]>;
+  bots: ReadonlyMap<string, readonly ListedBot[]>;
+  /** The faces under each project's name. Without them, a bot has a row while something goes on in its chat. */
+  faces?: ReadonlyMap<string, readonly SidebarBot[]>;
   /** Chats from anywhere but the active worker, by project. */
   linked: ReadonlyMap<string, readonly LinkedTreeRow[]>;
   prefs: TreePrefs;
@@ -146,7 +154,7 @@ function blockPlace(rows: readonly ChatRow[], start: number, placeOf: PlaceOf): 
 
 const URGENCY = ['needs-you', 'unread', 'running'] as const;
 
-function summarize(rows: readonly ChatRow[]): ProjectSummary | undefined {
+function summarize(rows: readonly (ChatRow | SidebarBot)[]): ProjectSummary | undefined {
   for (const state of URGENCY) {
     const waiting = rows.filter((row) => !row.offline && row.state === state);
     if (waiting[0]) return { state, count: waiting.length, first: waiting[0] };
@@ -161,7 +169,7 @@ interface Members {
 
 function collect(input: TreeInput): Map<string, Members> {
   const known = new Set(input.projects.map((project) => project.id));
-  const direct = new Map<string, ProjectBot>();
+  const direct = new Map<string, ListedBot>();
   for (const bots of input.bots.values())
     for (const bot of bots) if (bot.chatId && !bot.removedAt) direct.set(bot.chatId, bot);
   const members = new Map<string, Members>();
@@ -169,8 +177,8 @@ function collect(input: TreeInput): Map<string, Members> {
     for (const item of items) {
       const bot = direct.get(chatIdOf(item));
       const loose = item.custom.noProject || !known.has(item.custom.projectId);
-      // Home has its own entry above the projects.
-      if (bot?.coordinator && loose) continue;
+      // Home and the bots without a project stand above the projects.
+      if (bot && loose) continue;
       const id = loose ? NO_PROJECT : item.custom.projectId;
       const row: SessionTreeRow = {
         kind: 'session',
@@ -184,8 +192,7 @@ function collect(input: TreeInput): Map<string, Members> {
       };
       const group = members.get(id) ?? { sessions: [], bots: [] };
       members.set(id, group);
-      // This list is the only place in the sidebar for a bot without a project.
-      if (!bot || loose) group.sessions.push(row);
+      if (!bot) group.sessions.push(row);
       else if (bot.coordinator) group.home = row;
       else group.bots.push(row);
     }
@@ -206,12 +213,14 @@ function buildGroup(
       ? input.isFailed?.(row.item)
       : row.session && input.isFailed?.(row.session.item, row.session.workerId));
   const sessions = nest(members?.sessions ?? []);
-  const bots = (members?.bots ?? []).filter(
+  const faces = input.faces?.get(id) ?? [];
+  const linked = (input.linked.get(id) ?? []).filter((row) => !input.faces || !row.face);
+  const bots = (input.faces ? [] : (members?.bots ?? [])).filter(
     (row) => isActive(row, active) || failed(row) || (prefs.activityInFolded && row.state !== 'idle'),
   );
   const pinned = sessions.reduce((end, row, i) => (isPinned(row) || (row.depth > 0 && end === i) ? i + 1 : end), 0);
   const own = [...sessions.slice(0, pinned), ...bots, ...sessions.slice(pinned)];
-  const all = withLinked(own, input.linked.get(id) ?? [], input.placeOf ?? timeOf);
+  const all = withLinked(own, linked, input.placeOf ?? timeOf);
   const folded = isFolded(prefs.folded, id);
   const current = all.find((row) => isActive(row, active))?.key;
   const rows = !folded
@@ -219,10 +228,14 @@ function buildGroup(
     : prefs.activityInFolded
       ? preview(all, [current, held, input.guest])
       : all.filter((row) => row.key === current || row.key === input.guest || failed(row));
+  const shown = faces.filter((bot) => !folded || bot.selected || (prefs.activityInFolded && bot.state !== 'idle'));
   const home = members?.home;
   const hidden =
     folded && !prefs.activityInFolded
-      ? [...sessions, ...(members?.bots ?? []), ...(input.linked.get(id) ?? [])].filter((row) => !rows.includes(row))
+      ? [
+          ...[...sessions, ...linked].filter((row) => !rows.includes(row)),
+          ...faces.filter((bot) => !shown.includes(bot)),
+        ]
       : [];
   return {
     id,
@@ -231,8 +244,9 @@ function buildGroup(
     folded,
     open: !!home && isActive(home, active),
     summary: summarize(home ? [home, ...hidden] : hidden),
+    bots: shown,
     rows,
-    empty: all.length === 0,
+    empty: !all.length && !faces.length,
   };
 }
 

@@ -81,10 +81,7 @@ it('lists one project under one name, with every worker’s sessions in order of
   expect(titles()).toEqual(['Seed list', 'Studio landing page', 'Own work', 'Den research', 'Studio budget']);
 });
 
-it.each<['project' | 'status', string]>([
-  ['project', 'Finch'],
-  ['status', 'Northwind / Finch'],
-])('names a working specialist on any worker in a list grouped by %s', async (groupBy, name) => {
+it('names a working specialist on any worker after its project in a list grouped by status', async () => {
   const finch = (projectId: string) =>
     chat('finch', 'Finch', projectId, 1, { displayStatus: 'working', isRunning: true });
   for (const [worker, id] of [
@@ -95,12 +92,11 @@ it.each<['project' | 'status', string]>([
     worker.bots = [{ id: `bot-${id}`, name: 'Finch', chatId: 'finch' } as ProjectBot];
   }
   useDirectory.setState({ entries: new Map([['p-local', { loading: false, data: { bots: local.bots } as never }]]) });
-  useSessionFilters.setState({ groupBy });
+  useSessionFilters.setState({ groupBy: 'status' });
   show();
   const own = () => screen.getAllByTestId('sessions-row').find((row) => row.dataset.chatId === 'finch')!;
-  await waitFor(() => expect(within(own()).getByTestId('sessions-row-title')).toHaveTextContent(name));
-  await waitFor(async () => expect((await rowOf('studio', 'finch')).textContent).toContain(name));
-  expect(screen.queryAllByText('Northwind / Finch')).toHaveLength(groupBy === 'status' ? 2 : 0);
+  await waitFor(() => expect(within(own()).getByTestId('sessions-row-title')).toHaveTextContent('Northwind / Finch'));
+  await waitFor(async () => expect((await rowOf('studio', 'finch')).textContent).toContain('Northwind / Finch'));
 });
 
 it('follows a change on another worker from its event stream', async () => {

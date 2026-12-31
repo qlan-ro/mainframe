@@ -62,11 +62,13 @@ interface Props {
   id: string;
   /** What the form starts with. */
   template?: CloudBotTemplate;
+  /** Starts with No project. */
+  projectless?: boolean;
   close: () => void;
 }
 
-export function NewBotDialog({ id, template, close }: Props) {
-  const bot = useNewBot(id, template, close);
+export function NewBotDialog({ id, template, projectless, close }: Props) {
+  const bot = useNewBot(id, template, projectless, close);
   const { busy, audience } = bot;
   const { leave, keepOpen, shown } = useUnsavedForm({
     changed: bot.text.changed,

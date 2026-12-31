@@ -100,7 +100,7 @@ function useText(template?: CloudBotTemplate) {
   return { name, setName, instructions, setInstructions, purpose, setPurpose, changed: changed || !!purpose.trim() };
 }
 
-/** Creates a private bot on its worker. One without a project shows up in no list beside the form, so a toast says it worked. */
+/** Creates a private bot on its worker. One without a project shows up only in the sidebar, which can be hidden, so a toast says it worked. */
 async function createPrivate(port: number, { id, name, worker, here }: Place, input: NewProjectBot) {
   const made =
     worker === here
@@ -111,11 +111,11 @@ async function createPrivate(port: number, { id, name, worker, here }: Place, in
 }
 
 /** Everything the New bot form holds, and how it becomes a private or a shared bot. */
-export function useNewBot(id: string, template: CloudBotTemplate | undefined, close: () => void) {
+export function useNewBot(id: string, template: CloudBotTemplate | undefined, startsLoose = false, close: () => void) {
   const port = useDaemonPort();
   const projectName = useProjectsStore((s) => s.projects.find((p) => p.id === id)?.name ?? 'this project');
   const text = useText(template);
-  const [projectless, setProjectless] = useState(false);
+  const [projectless, setProjectless] = useState(startsLoose);
   const [forAll, setForAll] = useState(false);
   const provider = useProvider(template?.adapterId);
   const runsOn = useRunsOn(useCreationWorker(close));
@@ -148,7 +148,8 @@ export function useNewBot(id: string, template: CloudBotTemplate | undefined, cl
     if (skills.selected.length) skills.available.reload();
   });
   const audience = shared && { shared, forAll, change: setForAll };
-  const scope = canReuse ? { projectless, change: setProjectless } : undefined;
+  const inProject = id !== NO_PROJECT;
+  const scope = canReuse ? { projectless: projectless || !inProject, inProject, change: setProjectless } : undefined;
   return { text, provider, runsOn, audience, everyone, scope, skills, busy, error, ready, submit };
 }
 export type NewBot = ReturnType<typeof useNewBot>;

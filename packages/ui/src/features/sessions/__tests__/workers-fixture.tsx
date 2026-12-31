@@ -205,6 +205,7 @@ export async function installWorkers() {
       projects: [],
       chats: [],
       bots: [],
+      botsIn: {},
       general: GENERAL_DEFAULTS,
       changes: [],
       reads: 0,

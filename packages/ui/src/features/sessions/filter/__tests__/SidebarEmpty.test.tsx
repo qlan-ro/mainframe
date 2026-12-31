@@ -20,6 +20,7 @@ function show(ids: string[]) {
     <SessionRowProviders>
       <SessionsSection
         projects={projects}
+        bots={new Map()}
         groups={[{ label: '', items, depths: {} }]}
         tags={{ registry: {} as TagRegistry, names: [], synthetic: [] }}
       />

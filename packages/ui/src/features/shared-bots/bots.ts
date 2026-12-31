@@ -82,6 +82,9 @@ export function refreshSharedBots(localId: string) {
   return key ? watchers.get(localId + '\n' + key)?.refresh() : undefined;
 }
 
+/** Of every shared project whose list is read now, by local project. */
+export const useAllSharedBots = () => useLists();
+
 export function useSharedBotList(localId: string) {
   const work = useSharedWork(localId);
   const account = work?.account;

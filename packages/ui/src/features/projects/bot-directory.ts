@@ -184,7 +184,7 @@ export function useOpenBot() {
   const port = useDaemonPort();
   const adapterId = useDefaultAdapterId();
   const switchToWorker = useSwitchToWorker();
-  return async (id: string, selected?: ProjectBot | RemoteBot) => {
+  return async (id: string, selected?: Pick<ProjectBot, 'id'> | RemoteBot) => {
     const isCurrent = takeTurn();
     const version = generation;
     const isHere = () => isCurrent() && version === generation;

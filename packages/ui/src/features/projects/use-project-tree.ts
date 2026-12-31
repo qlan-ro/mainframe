@@ -12,18 +12,51 @@ import type { SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import { linkedByProject, useLinkedChats } from '../sessions/sidebar/linked-chats';
 import type { SessionGroupResult } from '../sessions/view-model/group-sessions';
 import { isSessionUnread } from '../sessions/view-model/session-unread';
+import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
 import { useDirectoryEntries } from './bot-directory';
 import { placeIn, placeNew, useSessionPlaces, type Placed } from '@/store/session-places';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import type { SidebarBot } from './sidebar-bots';
 import { isActive, projectTree, type LinkedTreeRow, type PlaceOf, type ProjectGroup } from './project-tree';
 
-import { matchingWorkers } from '../sessions/filter/sidebar-filters';
+import { matching, matchingWorkers } from '../sessions/filter/sidebar-filters';
 import { useAppliedFilters } from '../sessions/filter/use-applied-filters';
+
+type Faces = ReadonlyMap<string, readonly SidebarBot[]>;
+
+/** The active worker's bots, by project. What is kept of it stands in for a list that isn't read yet. */
+function useOwnBots() {
+  const entries = useDirectoryEntries();
+  const kept = useWorkerSessions((s) => s.workers[getActiveDaemon().id]?.bots);
+  return useMemo(() => {
+    const read = [...entries].flatMap(([id, { data }]) => (data ? [[id, data.bots] as const] : []));
+    const others = Object.values(kept ?? {}).filter(({ projectId }) => !entries.get(projectId)?.data);
+    return new Map([...read, ['kept', others] as const]);
+  }, [entries, kept]);
+}
+
+function matchingFaces(faces: Faces, filters: ReturnType<typeof useAppliedFilters>): Faces {
+  const matches = (bots: readonly SidebarBot[]) =>
+    matching(
+      bots.filter((bot) => bot.session),
+      filters,
+      (bot) => bot.session!.item,
+      (bot) => bot.state,
+      (bot) => bot.session!.workerId,
+    );
+  return new Map([...faces].map(([id, bots]) => [id, matches(bots)]));
+}
+
 const allOpen = (projects: readonly SidebarProject[]) =>
   Object.fromEntries([...projects.map((p) => p.id), NO_PROJECT].map((id) => [id, false]));
 
 /** Keeps the row of the open chat in its folded project, also once the chat is read. Only the person unfolds a project. */
-function useHoldOpenChat(groups: readonly ProjectGroup[], active: string | undefined, hold: (key?: string) => void) {
+function useHoldOpenChat(
+  groups: readonly ProjectGroup[],
+  active: string | undefined,
+  isBot: boolean,
+  hold: (key?: string) => void,
+) {
   const settled = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (active === settled.current) return;
@@ -33,10 +66,10 @@ function useHoldOpenChat(groups: readonly ProjectGroup[], active: string | undef
       return;
     }
     const group = groups.find((g) => g.open || g.rows.some((row) => isActive(row, active)));
-    if (!group) return;
+    if (!group && !isBot) return;
     settled.current = active;
-    hold(group.folded ? group.rows.find((row) => isActive(row, active))?.key : undefined);
-  }, [groups, active, hold]);
+    hold(group?.folded ? group.rows.find((row) => isActive(row, active))?.key : undefined);
+  }, [groups, active, isBot, hold]);
 }
 
 /** A teammate's chat keeps the place it was first seen at. */
@@ -64,9 +97,13 @@ function usePlaceOf(linked: ReadonlyMap<string, readonly LinkedTreeRow[]>): Plac
   );
 }
 
-export function useProjectTree(projects: readonly SidebarProject[], groups: SessionGroupResult[], filtered: boolean) {
+export function useProjectTree(
+  projects: readonly SidebarProject[],
+  groups: SessionGroupResult[],
+  filtered: boolean,
+  faces: Faces,
+) {
   const filters = useAppliedFilters();
-  const entries = useDirectoryEntries();
   const sources = useLinkedChats((s) => s.sources);
   const marks = useReadMarks();
   const unread = useUnreadStore((s) => s.unread);
@@ -82,12 +119,15 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
   const [held, setHeld] = useState<string>();
   const linked = useMemo(() => linkedByProject(sources), [sources]);
   const placeOf = usePlaceOf(linked);
-  const bots = useMemo(() => new Map([...entries].map(([id, entry]) => [id, entry.data?.bots ?? []])), [entries]);
+  const bots = useOwnBots();
+  const botOpen = useMemo(() => [...faces.values()].flat().some((bot) => bot.selected), [faces]);
   const { tree, hidden } = useMemo(() => {
     const tree = projectTree({
       projects,
       groups,
       bots,
+      // Only a project's name has room for faces under it.
+      faces: filters.groupBy !== 'project' ? undefined : filtered ? matchingFaces(faces, filters) : faces,
       linked: filtered ? matchingWorkers(linked, filters) : linked,
       prefs: {
         folded: filtered || filters.groupBy !== 'project' ? allOpen(projects) : folded,
@@ -111,6 +151,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
     projects,
     groups,
     bots,
+    faces,
     linked,
     folded,
     pinnedProjects,
@@ -127,6 +168,6 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
     filtered,
     placeOf,
   ]);
-  useHoldOpenChat(tree, active, setHeld);
+  useHoldOpenChat(tree, active, botOpen, setHeld);
   return { tree, hidden, placeOf };
 }

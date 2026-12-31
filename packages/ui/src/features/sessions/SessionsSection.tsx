@@ -1,5 +1,4 @@
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
-/** The sidebar's projects under their own title line, or one project's bots in their place. */
+/** The sidebar's projects under their own title line. */
 import { filterNames } from './filter/sidebar-filters';
 import { useAppliedFilters, useSessionsFiltered } from './filter/use-applied-filters';
 import { useState } from 'react';
@@ -14,15 +13,15 @@ import { usePreload } from '@/lib/load-on-open';
 import { useProjectsStore } from '@/store/projects';
 import { useSessionFilters } from '@/store/session-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
-import { BotList } from '../projects/BotList';
 import { CreateProjectOnOpen } from '../projects/CreateProjectOnOpen';
 import { NewBotOnOpen } from '../projects/NewBotOnOpen';
 import { ProjectTree } from '../projects/ProjectTree';
+import type { SidebarBot } from '../projects/sidebar-bots';
 import { SidebarScrollRegion } from '../shared/SidebarScrollRegion';
 import { useLinkedChats } from './sidebar/linked-chats';
 import { LoadFailure } from './filter/SidebarEmpty';
 import { useSessionListLoadState } from './runtime/list-load-state';
-import { isHere, type SidebarProject } from './sidebar/sidebar-projects';
+import type { SidebarProject } from './sidebar/sidebar-projects';
 import { SharedProjectRows } from './SharedProjectRows';
 import type { TagChoices } from './view-menu/SessionOptions';
 import { ViewMenu } from './view-menu/ViewMenu';
@@ -33,6 +32,8 @@ const HEAD = 34;
 interface SessionsSectionProps {
   projects: readonly SidebarProject[];
   groups: SessionGroupResult[];
+  /** The faces, by project. */
+  bots: ReadonlyMap<string, readonly SidebarBot[]>;
   tags: TagChoices;
   hasSessions?: boolean;
 }
@@ -81,13 +82,14 @@ function ProjectsLine({
 export function SessionsSection({
   projects,
   groups,
+  bots,
   tags,
   hasSessions = groups.some((g) => g.items.length > 0),
 }: SessionsSectionProps) {
   const listed = useProjectsStore((s) => s.listed);
   const filtered = useSessionsFiltered();
   const [creating, setCreating] = useState(false);
-  const [bots, setBots] = useState<{ id: string; anchor: HTMLButtonElement }>();
+  const [botIn, setBotIn] = useState<string>();
   const create = () => setCreating(true);
   usePreload(CreateProjectOnOpen);
   usePreload(NewBotOnOpen);
@@ -95,30 +97,9 @@ export function SessionsSection({
   const failedSessions = useSessionListLoadState((s) => s.failed && !s.loaded);
   return (
     <>
-      {bots && projects.some((p) => p.id === bots.id && isHere(p)) && (
-        <Popover
-          open
-          onOpenChange={(open) => {
-            if (!open) setBots(undefined);
-          }}
-        >
-          <PopoverAnchor virtualRef={{ current: bots.anchor }} />
-          <PopoverContent
-            side="right"
-            align="start"
-            aria-label="Project bots"
-            className="p-1"
-            onCloseAutoFocus={(e) => {
-              e.preventDefault();
-              bots.anchor.focus();
-            }}
-          >
-            <BotList id={bots.id} close={() => setBots(undefined)} />
-          </PopoverContent>
-        </Popover>
-      )}
       <ProjectsLine projects={projects} tags={tags} create={create} hasSessions={hasSessions} />
       {creating && <CreateProjectOnOpen close={() => setCreating(false)} />}
+      {botIn && <NewBotOnOpen id={botIn} close={() => setBotIn(undefined)} />}
       <SidebarScrollRegion className="@container/tree" tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEAD}>
         {listed && projects.length === 0 && <FirstProjectRow create={create} />}
         {(failedProjects || failedSessions) && <LoadFailure projects={failedProjects} />}
@@ -128,7 +109,8 @@ export function SessionsSection({
             groups={groups}
             filtered={filtered}
             colorOf={tags.registry.colorOf}
-            showBots={(id, anchor) => setBots({ id, anchor })}
+            bots={bots}
+            newBot={setBotIn}
           />
         )}
         {listed && !filtered && <SharedProjectRows projects={projects} />}

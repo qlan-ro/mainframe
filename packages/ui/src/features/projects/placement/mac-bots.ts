@@ -85,7 +85,7 @@ const projectlessOn = (workerId: string, bots: WorkerBots = {}): RemoteBot[] =>
   );
 
 /** The person's bots without a project on their other workers, as last seen there. Any chat can ask them. */
-export function useProjectlessElsewhere(workerId: string): RemoteBot[] {
+function useProjectlessElsewhere(workerId: string): RemoteBot[] {
   const remotes = useRemoteDaemons();
   const others = useMemo(() => othersThan(workerId, remotes), [workerId, remotes]);
   const lists = useWorkerSessions(useShallow((s) => others.map((id) => s.workers[id]?.bots)));

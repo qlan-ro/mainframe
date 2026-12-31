@@ -9,6 +9,8 @@ interface Props {
   className?: string;
 }
 
+export const faceUrl = (face: Face) => `data:image/svg+xml,${encodeURIComponent(FACE_SVG[face])}`;
+
 /** A bot, beside its name or in a control that says which bot it is. */
 export function BotFace({ face, size, className }: Props) {
   const side = `${size / 16}rem`;
@@ -17,7 +19,7 @@ export function BotFace({ face, size, className }: Props) {
       alt=""
       data-face={face}
       draggable={false}
-      src={`data:image/svg+xml,${encodeURIComponent(FACE_SVG[face])}`}
+      src={faceUrl(face)}
       style={{ width: side, height: side }}
       className={cn('block shrink-0', className)}
     />

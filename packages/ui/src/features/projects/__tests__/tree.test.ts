@@ -3,6 +3,7 @@ import type { Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custom';
 import { arrangeSessions } from '../../sessions/view-model/group-sessions';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import type { SidebarBot } from '../sidebar-bots';
 import { projectTree, type LinkedTreeRow, type TreeInput } from '../project-tree';
 
 const NOW = Date.parse('2026-12-22T12:00:00Z');
@@ -122,12 +123,48 @@ it('greys an offline chat without counting it as waiting', () => {
   expect(tree({ activityInFolded: false }, { isOffline })[0]!.summary).toMatchObject({ state: 'running' });
 });
 
-it('says a project’s coordinator waits, and lists another bot by name only while it is busy', () => {
-  const list = [session('home', 'site', 1, waiting), session('finch', 'site', 2, running), session('iris', 'site', 3)];
-  const mine = new Map([['site', [bot('Coordinator', 'home', true), bot('Finch', 'finch'), bot('Iris', 'iris')]]]);
-  const [site] = tree(open, { bots: mine }, list);
-  expect(site!.rows.map((r) => r.title)).toEqual(['Finch']);
+const face = (title: string, more: Partial<SidebarBot> = {}): SidebarBot => ({
+  kind: 'bot',
+  key: title,
+  title,
+  face: 'pip',
+  state: 'idle',
+  offline: false,
+  selected: false,
+  open: vi.fn(),
+  ...more,
+});
+const team = new Map([['site', [face('Finch', { state: 'running' }), face('Iris'), face('Wren', { selected: true })]]]);
+const facesOf = (groups: ReturnType<typeof tree>) => groups[0]!.bots.map((bot) => bot.title);
+
+it('says a project’s coordinator waits, and has no row for a busy bot under the name its face stands under', () => {
+  const list = [session('home', 'site', 1, waiting), session('finch', 'site', 2, running)];
+  const mine = new Map([['site', [bot('Coordinator', 'home', true), bot('Finch', 'finch')]]]);
+  const elsewhere = new Map([['site', [{ ...linked('Iris', 1, 'needs-you'), face: true }, linked('James', 2)]]]);
+  const [site] = tree(open, { bots: mine, faces: team, linked: elsewhere }, list);
+  expect(site!.rows.map((r) => r.title)).toEqual(['James']);
   expect(site!.summary).toMatchObject({ state: 'needs-you', first: { title: 'Coordinator' } });
+  // Grouped by status or day there is no project name to stand under.
+  expect(tree(open, { bots: mine, linked: elsewhere }, list)[0]!.rows.map((r) => r.title)).toEqual([
+    'Finch',
+    'Iris',
+    'James',
+  ]);
+});
+
+it('shows only the bots with something going on in a folded project, and the open one', () => {
+  expect(facesOf(tree(open, { faces: team }))).toEqual(['Finch', 'Iris', 'Wren']);
+  expect(facesOf(tree({}, { faces: team }))).toEqual(['Finch', 'Wren']);
+});
+
+it('says what its bots do beside a folded project’s name while activity is off', () => {
+  const site = tree({ activityInFolded: false }, { faces: team }, [session('idle', 'site', 1)]);
+  expect(facesOf(site)).toEqual(['Wren']);
+  expect(site[0]!.summary).toMatchObject({ state: 'running', first: { title: 'Finch' } });
+});
+
+it('can unfold a project that has only bots', () => {
+  expect(tree({}, { faces: team }, [])[0]!.empty).toBe(false);
 });
 
 it('places a teammate’s chat by time, never between a chat and its forks', () => {
