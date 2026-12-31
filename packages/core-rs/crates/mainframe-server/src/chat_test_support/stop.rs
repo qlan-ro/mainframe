@@ -20,6 +20,33 @@ use super::{LiveStub, StubSession};
 /// app-server.
 pub(crate) const CODEX_STOP_WAIT: Duration = Duration::from_secs(5);
 
+pub(super) async fn kill(session: &StubSession) -> Result<(), AdapterError> {
+    session.kills.fetch_add(1, Ordering::SeqCst);
+    let Some(live) = &session.live else {
+        return Ok(());
+    };
+    if live.refuse_kill.load(Ordering::SeqCst) {
+        return Err(AdapterError::Timeout("the stub never stops"));
+    }
+    if live.exit_on_kill.load(Ordering::SeqCst) {
+        session.spawned.store(false, Ordering::SeqCst);
+        let sink = live.sink(&session.chat_id);
+        let late = live.late_exit.load(Ordering::SeqCst);
+        let (closed, wait_closed) = tokio::sync::oneshot::channel();
+        tokio::spawn(async move {
+            if !late {
+                sink.on_exit(None);
+            }
+            let _ = /* expected */ closed.send(());
+            if late {
+                sink.on_exit(None);
+            }
+        });
+        let _ = /* expected */ wait_closed.await;
+    }
+    Ok(())
+}
+
 pub(super) async fn interrupt(live: Option<&LiveStub>) -> Result<(), AdapterError> {
     if live.is_some_and(|live| live.refuse_interrupt.load(Ordering::SeqCst)) {
         return Err(AdapterError::Timeout("the stub ignores the Stop"));

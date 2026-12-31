@@ -21,7 +21,8 @@ fn schema_matches_the_input_struct() {
     let accept = json!({
         "projectId": "p", "prompt": "go", "title": "t", "adapterId": "claude",
         "model": "default", "effort": "low", "permissionMode": "default", "planMode": false,
-        "workspace": { "mode": "new_worktree", "baseBranch": "main", "branchName": "feat/x" }
+        "workspace": { "mode": "new_worktree", "baseBranch": "main", "branchName": "feat/x" },
+        "reportBack": false
     });
     assert_eq!(
         schema_properties(&definition().input_schema),

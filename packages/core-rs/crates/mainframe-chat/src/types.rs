@@ -56,6 +56,8 @@ pub struct ActiveChat {
     pub(crate) tuning: Option<ResolvedTuning>,
     /// The live session, or the next one, can read and nothing else.
     pub(crate) read_only: bool,
+    /// The daemon stopped the session mid-turn, and none has started since.
+    pub(crate) cut_short: bool,
 }
 
 /// A runtime's slash commands and the session that reported them.
@@ -85,6 +87,7 @@ impl ActiveChat {
             inherited_model: None,
             tuning: None,
             read_only: false,
+            cut_short: false,
         }
     }
 
@@ -92,6 +95,7 @@ impl ActiveChat {
     pub(crate) fn starting_on(&mut self, options: &SessionSpawnOptions, inherits: bool) {
         self.inherited_model = options.model.clone().filter(|_| inherits);
         self.tuning.clone_from(&options.tuning);
+        self.cut_short = false;
     }
 
     /// The live cell's half of `chats_clear_session`.

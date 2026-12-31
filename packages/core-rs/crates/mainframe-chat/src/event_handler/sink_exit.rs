@@ -160,18 +160,7 @@ impl SessionSinkImpl {
             if reason == Some(ChatUpdatedReason::Error) {
                 self.record_turn_error(failure, false);
             }
-            let chat = {
-                let mut guard = cell.lock_recover();
-                if reason == Some(ChatUpdatedReason::Error) {
-                    guard.chat.failed_at = Some(mainframe_types::time::now_iso8601());
-                    guard.chat.failure_reason = Some(failure.to_owned());
-                    guard.chat.unread_at = guard.chat.failed_at.clone();
-                }
-                guard.chat.process_state = Some(None);
-                guard.running_since_ms = None;
-                guard.turn_started_at = None;
-                guard.chat.clone()
-            };
+            let chat = end_turn(&mut cell.lock_recover(), reason, failure);
             self.shared
                 .prepare_live_update(
                     &self.chat_id,
@@ -199,4 +188,24 @@ impl SessionSinkImpl {
             }
         }
     }
+}
+
+/// The chat once its process is gone, with why its turn ended if one ran.
+fn end_turn(
+    active: &mut ActiveChat,
+    reason: Option<ChatUpdatedReason>,
+    failure: &str,
+) -> mainframe_types::chat::Chat {
+    let failed = reason == Some(ChatUpdatedReason::Error);
+    if failed {
+        active.chat.failed_at = Some(mainframe_types::time::now_iso8601());
+        active.chat.failure_reason = Some(failure.to_owned());
+        active.chat.unread_at = active.chat.failed_at.clone();
+    }
+    let was_working = active.chat.process_state == Some(Some(ProcessState::Working));
+    active.cut_short = was_working && !failed;
+    active.chat.process_state = Some(None);
+    active.running_since_ms = None;
+    active.turn_started_at = None;
+    active.chat.clone()
 }

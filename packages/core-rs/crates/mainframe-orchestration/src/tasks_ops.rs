@@ -11,6 +11,7 @@ use crate::errors::{PortError, ToolError};
 use crate::outcome::Outcome;
 use crate::ports::BoxFuture;
 use crate::ports::ChatView;
+use crate::reports::report_of;
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
 use crate::waiter::{WaitEnd, wait_for};
@@ -40,14 +41,18 @@ impl WaitReturned {
 impl OrchestrationService {
     /// Steps 1–3 of a Stop on `chat_id` (the caller performs step 4, the turn
     /// interrupt): end its in-flight calls and refuse late ones, cancel what
-    /// it delegated (deepest first), and drop every message held for it.
-    /// Returns the cancelled task ids.
+    /// it delegated (deepest first), and drop every message held for it but the
+    /// reports of the chats it started: those run on. They wait for its next
+    /// turn, so the Stop does not end in a new one. Returns the cancelled task ids.
     pub async fn cascade_stop(&self, chat_id: &str, reason: Option<&str>) -> Vec<String> {
         self.begin_stop(chat_id).await;
         let cancelled = self
             .cancel_delegated(chat_id.to_string(), reason.map(str::to_string))
             .await;
-        let dropped = self.drop_held_messages(chat_id).await;
+        let dropped = self
+            .drop_held_messages(chat_id, |entry| report_of(entry).is_none())
+            .await;
+        self.hold_undelivered(chat_id);
         if dropped > 0 || !cancelled.is_empty() {
             tracing::info!(
                 chat_id,
@@ -116,6 +121,7 @@ impl OrchestrationService {
         }
         let child = &task.child_chat_id;
         self.begin_stop(child).await;
+        self.hold_undelivered(child);
         cancelled.extend(self.cancel_delegated(child.clone(), reason).await);
         let _ = /* expected */ self.port.interrupt(child).await;
         recorded?;

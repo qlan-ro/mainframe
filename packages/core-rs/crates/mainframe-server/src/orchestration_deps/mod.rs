@@ -42,6 +42,10 @@ mod support;
 mod handoff_tests;
 
 #[cfg(test)]
+#[path = "../orchestration_report_tests.rs"]
+mod report_tests;
+
+#[cfg(test)]
 #[path = "../orchestration_effort_tests.rs"]
 mod effort_tests;
 

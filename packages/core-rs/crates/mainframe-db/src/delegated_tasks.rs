@@ -2,6 +2,10 @@
 //! delegated a task to. Lineage kind is derived from this table on read: a
 //! row here makes a child `delegated`; otherwise `temporary = 1` is a side
 //! chat and any other child a fork.
+//!
+//! A row with the role `session` (migration 113) is no task: it is the report an
+//! ordinary chat owes the chat that started it. Only `list_awaited`, the reads
+//! by id and the delivery queries see those.
 
 use std::rc::Rc;
 
@@ -21,6 +25,14 @@ macro_rules! open_task_statuses {
     };
 }
 pub(crate) use open_task_statuses;
+
+/// What tells a delegated task from a started chat's report.
+macro_rules! is_task {
+    () => {
+        "role <> 'session'"
+    };
+}
+pub(crate) use is_task;
 
 const SELECT: &str = "SELECT id, parent_chat_id, child_chat_id, client_request_id, title, role, \
      status, depth, summary, error, cancel_reason, delivery, created_at, updated_at, completed_at, \
@@ -134,7 +146,10 @@ impl DelegatedTasksRepository {
 
     pub fn get_by_child(&self, child_chat_id: &str) -> Result<Option<DelegatedTask>, DbError> {
         Ok(self
-            .query("WHERE child_chat_id = ?", &[&child_chat_id])?
+            .query(
+                concat!("WHERE child_chat_id = ? AND ", is_task!()),
+                &[&child_chat_id],
+            )?
             .into_iter()
             .next())
     }
@@ -160,13 +175,38 @@ impl DelegatedTasksRepository {
         limit: u32,
     ) -> Result<Vec<DelegatedTask>, DbError> {
         self.query(
-            "WHERE parent_chat_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+            concat!(
+                "WHERE parent_chat_id = ? AND ",
+                is_task!(),
+                " ORDER BY created_at DESC, id DESC LIMIT ?"
+            ),
             &[&parent_chat_id, &limit],
         )
     }
 
     pub fn list_nonterminal(&self) -> Result<Vec<DelegatedTask>, DbError> {
-        self.query(concat!("WHERE status IN ", open_task_statuses!()), &[])
+        self.query(
+            concat!(
+                "WHERE status IN ",
+                open_task_statuses!(),
+                " AND ",
+                is_task!()
+            ),
+            &[],
+        )
+    }
+
+    /// The tasks and reports `parent_chat_id` still waits for, oldest first:
+    /// unfinished, or finished and not yet with it.
+    pub fn list_awaited(&self, parent_chat_id: &str) -> Result<Vec<DelegatedTask>, DbError> {
+        self.query(
+            concat!(
+                "WHERE parent_chat_id = ? AND (status IN ",
+                open_task_statuses!(),
+                " OR delivery IN ('owed', 'queued')) ORDER BY created_at, id"
+            ),
+            &[&parent_chat_id],
+        )
     }
 
     pub fn list_owed(&self) -> Result<Vec<DelegatedTask>, DbError> {
@@ -200,12 +240,16 @@ impl DelegatedTasksRepository {
     }
 
     /// Boot: the CLIs died with the previous daemon, so no live task can
-    /// still finish. Returns how many were interrupted.
+    /// still finish. A started chat's report stays owed: nothing else tells
+    /// the chat that waits for it. Returns how many were interrupted.
     pub fn interrupt_unfinished(&self, now: &str) -> Result<usize, DbError> {
         Ok(self.db.execute(
             concat!(
-                "UPDATE delegated_tasks SET status = 'interrupted', delivery = 'dropped', \
-                 error = COALESCE(error, 'The daemon restarted before the task finished.'), \
+                "UPDATE delegated_tasks SET status = 'interrupted', \
+                 delivery = CASE role WHEN 'session' THEN 'owed' ELSE 'dropped' END, \
+                 error = COALESCE(error, CASE role \
+                   WHEN 'session' THEN 'Mainframe restarted before this session finished.' \
+                   ELSE 'The daemon restarted before the task finished.' END), \
                  updated_at = ?1, completed_at = ?1 WHERE status IN ",
                 open_task_statuses!()
             ),

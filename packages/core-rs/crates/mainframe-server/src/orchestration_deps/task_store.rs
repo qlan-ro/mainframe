@@ -77,6 +77,14 @@ impl TaskStore for DbTaskStore {
         Box::pin(self.call(|d| d.delegated_tasks.list_nonterminal()))
     }
 
+    fn awaited<'a>(
+        &'a self,
+        parent_chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<DelegatedTask>, PortError>> {
+        let parent = parent_chat_id.to_string();
+        Box::pin(self.call(move |d| d.delegated_tasks.list_awaited(&parent)))
+    }
+
     fn owed(&self) -> BoxFuture<'_, Result<Vec<DelegatedTask>, PortError>> {
         Box::pin(self.call(|d| d.delegated_tasks.list_owed()))
     }

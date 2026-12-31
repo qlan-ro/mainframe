@@ -244,4 +244,6 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     Migration::new(111, v111_unread::up),
     // What came out of the last run, in one sentence.
     column!(112, "chats", "outcome", "TEXT"),
+    Migration::new(113, v113_started_chats::up),
+    Migration::new(114, v114_assistant_instructions::up),
 ];

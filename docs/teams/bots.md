@@ -24,6 +24,8 @@ The [journey audit](JOURNEYS.md#evidence-and-limits) covers revision `135069c72`
 
 **Project Home (D34, confirmed).** Each project starts with one coordinator template. Each member gets a private coordinator from it, with their own provider, model, memory and Home conversation. The coordinator is an ordinary bot with coordination instructions. The personal assistant is a private bot scoped to a person across projects.
 
+**Longer work (default).** The coordinator and the personal assistant answer short questions, plan and track. Anything that takes more than a few minutes becomes a separate session, which they start with a full brief and name to the member. The session reports back to the conversation that started it, and the assistant checks the result before passing it on. These are the default instructions. A member who edited them keeps their own text.
+
 **Coordinator changes (D14, under review in R14).** Editing or replacing the coordinator template starts a fresh Home conversation for every member. Only the old conversation is archived. The project overview stays in place. A branch is a separate session started from a reply. It stays in the sidebar. See [J05 and J08](JOURNEYS.md#local-projects-sessions-and-bots).
 
 ### Updating the coordinator
@@ -52,7 +54,7 @@ The [journey audit](JOURNEYS.md#evidence-and-limits) covers revision `135069c72`
 
 In every mode, members can open a direct conversation with any specialist available to them.
 
-**Personal assistant handoffs (confirmed).** From the personal assistant, a member can ask the project coordinator a question and get the answer in the personal conversation, continue in a dedicated project session, or delegate background work and get a report when it finishes. In all three cases only the relevant context moves, and the original conversation stays private.
+**Personal assistant handoffs (confirmed).** From the personal assistant, a member can ask the project coordinator a question and get the answer in the personal conversation, continue in a dedicated project session, or delegate background work and get a report when it finishes. The assistant picks the project itself and asks only when that is unclear. In all three cases only the relevant context moves, and the original conversation stays private.
 
 **Schedules (default).** Bots run no schedules or watches at first. A later watch needs an owner, an expiry and a limit.
 
