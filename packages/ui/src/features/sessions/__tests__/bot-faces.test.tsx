@@ -260,12 +260,14 @@ it('archives a bot’s chat from its header, with Undo, and starts a fresh one f
   act(() => (said.mock.lastCall![1]!.action as { onClick: () => void }).onClick());
   await waitFor(() => expect(onScreen()).toBe('local/f'));
   await archive();
+  // Pressed while Undo is still offered.
+  await openChat();
+  await waitFor(() => expect(onScreen()).toBe('local/talk-Finch'));
   await pass(6100);
+  expect(onScreen()).toBe('local/talk-Finch');
   expect(local.changes.filter((change) => change.includes('archive'))).toEqual([
     expect.stringContaining('POST /api/chats/f/archive-idle'),
   ]);
-  await openChat();
-  await waitFor(() => expect(onScreen()).toBe('local/talk-Finch'));
 });
 
 it('offers no Archive for a coordinator', async () => {

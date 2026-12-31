@@ -8,6 +8,7 @@ import { unseenFailure, useReadMarks } from '../sessions/read-marks';
 import { useOwnListReady, useSessionWorkerIds } from '../sessions/runtime/use-worker-index';
 import { useWorkerSessions, type WorkerBot } from '../sessions/runtime/worker-sessions';
 import type { SidebarProject } from '../sessions/sidebar/sidebar-projects';
+import { finishArchive } from '../sessions/sidebar/undo-archive';
 import { unreadSessions } from '../sessions/use-read-state';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { useOpenBotThere } from './open-elsewhere';
@@ -54,8 +55,19 @@ export function useSidebarBots(projects: readonly SidebarProject[]): ReadonlyMap
   const openBot = useOpenBotThere();
   const shared = useSharedFaces();
   return useMemo(() => {
-    const open = (workerId: string, bot: WorkerBot) => void openBot(workerId, bot);
-    const bots = sidebarBots(projects, { workers, order, active, isOpen, isUnread, labelOf: workerLabel, open });
+    const open = async (workerId: string, bot: WorkerBot) => {
+      if (bot.chatId) await finishArchive(workerId, bot.chatId);
+      await openBot(workerId, bot);
+    };
+    const bots = sidebarBots(projects, {
+      workers,
+      order,
+      active,
+      isOpen,
+      isUnread,
+      labelOf: workerLabel,
+      open,
+    });
     for (const [id, faces] of shared) bots.set(id, [...(bots.get(id) ?? []), ...faces]);
     return bots;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- what opens a bot is only called, never drawn
