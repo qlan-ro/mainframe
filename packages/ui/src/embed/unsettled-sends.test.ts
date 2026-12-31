@@ -4,6 +4,11 @@ import type { AcpChatController } from '@/features/chat/controller/acp-chat-cont
 import { keyedMessageId } from '@/features/chat/controller/keyed-message-id';
 import { MOVE_MS, SendFollower, unsettledSends } from './unsettled-sends';
 
+vi.mock('@/features/chat/controller/keyed-message-id', async (original) => {
+  const real = await original<typeof import('@/features/chat/controller/keyed-message-id')>();
+  return { keyedMessageId: vi.fn(real.keyedMessageId) };
+});
+
 type State = Parameters<typeof unsettledSends>[0];
 const PENDING = { clientId: 'send', idempotencyKey: 'key', status: 'pending' };
 const FAILED = { ...PENDING, status: 'failed' };
@@ -50,7 +55,8 @@ async function reopened({ returned, hasMore = false }: { returned?: true; hasMor
   const follower = new SendFollower(controller, report);
   follower.show([{ id: 'send', key: 'key', ...(returned && { returned }) }]);
   await vi.waitFor(() => expect(report).toHaveBeenCalled());
-  await keyedMessageId('chat', 'key');
+  // The follower's own id may take longer than the one above.
+  await Promise.all(vi.mocked(keyedMessageId).mock.results.map(({ value }) => value));
   return {
     messageId,
     follower,

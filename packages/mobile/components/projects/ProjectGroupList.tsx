@@ -1,11 +1,12 @@
 import { Fragment, useState } from 'react';
 import { Pressable } from 'react-native';
+import { coordinatorRole } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import { formatRelativeTime } from '@qlan-ro/mainframe-client-core/sessions/view-model/relative-time';
 import { stateWord } from '../../lib/session-list';
 import { openScreen } from '../../lib/open-screen';
 import { useNow } from '../../hooks/useNow';
 import type { WorkerState } from '../../hooks/useWorkers';
-import { projectWorker, type ProjectGroup, type ProjectRow } from '../../lib/project-groups';
+import { placedTitle, projectWorker, type ProjectGroup, type ProjectRow } from '../../lib/project-groups';
 import { Divider, Group } from '../ui/group';
 import { Text } from '../ui/text';
 import { ListRow } from './ListRow';
@@ -30,7 +31,8 @@ function detailOf({ worker, conversation }: ProjectRow, now: number) {
   const working = worker.state === 'connected' && conversation.status === 'running' && 'Working';
   if (conversation.kind !== 'session') {
     const idle = worker.state === 'connected' && conversation.status === 'idle' && 'Idle';
-    return [working || idle, conversation.shared && 'Shared'].filter(Boolean).join(' · ');
+    const role = conversation.kind === 'coordinator' && coordinatorRole(conversation.title);
+    return [role, working || idle, conversation.shared && 'Shared'].filter(Boolean).join(' · ');
   }
   return working || (warningOf({ worker, conversation }) ? '' : formatRelativeTime(conversation.updatedAt, now));
 }
@@ -44,7 +46,8 @@ interface ConversationRowProps {
 }
 
 function rowDetail(row: ProjectRow, { group, summary, level }: Omit<ConversationRowProps, 'row'>, now: number) {
-  if (summary) return group.name;
+  const { kind, title } = row.conversation;
+  if (summary) return kind === 'coordinator' ? coordinatorRole(title) : kind === 'bot' ? 'Bot' : group.name;
   const detail = detailOf(row, now);
   return level === 'project' && detail === 'Idle' ? '' : detail;
 }
@@ -52,7 +55,8 @@ function rowDetail(row: ProjectRow, { group, summary, level }: Omit<Conversation
 export function ConversationRow({ row, group, summary, level }: ConversationRowProps) {
   const now = useNow(MINUTE);
   const { worker, conversation } = row;
-  const { chatId, title } = conversation;
+  const { chatId } = conversation;
+  const title = summary ? placedTitle(conversation, group.name) : conversation.title;
   const params = { workerId: worker.server.id, origin: worker.origin, chatId, project: group.name };
   return (
     <ListRow
@@ -61,7 +65,7 @@ export function ConversationRow({ row, group, summary, level }: ConversationRowP
       worker={projectWorker(group, row)}
       waiting={worker.state === 'connected' && conversation.status === 'needs-you'}
       running={worker.state === 'connected' && conversation.status === 'running'}
-      context={group.name}
+      context={title === conversation.title ? group.name : undefined}
       level={level}
       detail={rowDetail(row, { group, summary, level }, now)}
       warning={summary ? stateWord(conversation.waitingReason) : warningOf(row)}

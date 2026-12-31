@@ -62,11 +62,11 @@ fn a_directory_read_adds_one_coordinator_and_no_chat() {
     let again = db.project_bots.directory(&project).unwrap();
     assert_eq!(first, again);
     assert_eq!(first.revision, 0);
-    let [atlas] = &first.bots[..] else {
+    let [lead] = &first.bots[..] else {
         panic!("{first:?}")
     };
-    assert_eq!((atlas.name.as_str(), atlas.coordinator), ("Atlas", true));
-    assert_eq!((atlas.chat_id.as_deref(), atlas.shared), (None, false));
+    assert_eq!((&*lead.name, lead.coordinator), ("Coordinator", true));
+    assert_eq!((lead.chat_id.as_deref(), lead.shared), (None, false));
     assert_eq!(chat_count(&db), 0);
 }
 
@@ -93,14 +93,14 @@ fn instructions_save_only_against_the_current_revision() {
 fn personal_instructions_reach_only_the_coordinator_conversation() {
     let (_dir, db, project) = open();
     let bots = &db.project_bots;
-    let atlas = bots.directory(&project).unwrap().bots[0].id.clone();
+    let lead = bots.directory(&project).unwrap().bots[0].id.clone();
     let finch = finch(&db, &project);
     bots.save_instructions(&project, 0, "Project rule", "Be brief")
         .unwrap();
     for chat in ["home", "direct", "consult", "other"] {
         add_chat(&db, &project, chat);
     }
-    bots.bind_conversation(&atlas, "home").unwrap();
+    bots.bind_conversation(&lead, "home").unwrap();
     bots.bind_conversation(&finch, "direct").unwrap();
     bots.reserve_consult(&finch, "r1", &asked("Q?")).unwrap();
     bots.bind_consult(&finch, "r1", "consult").unwrap();
@@ -206,8 +206,8 @@ fn a_consult_request_id_keeps_its_question_and_chat() {
 fn a_removed_coordinator_keeps_its_row_and_makes_room_for_one_more() {
     let (_dir, db, project) = open();
     let bots = &db.project_bots;
-    let atlas = bots.directory(&project).unwrap().bots.remove(0);
-    assert_eq!((atlas.memory.as_str(), atlas.removed_at), ("", None));
+    let lead = bots.directory(&project).unwrap().bots.remove(0);
+    assert_eq!((lead.memory.as_str(), lead.removed_at), ("", None));
     let insert = "INSERT INTO project_bots (id, project_id, name, coordinator, created_at)
          VALUES (?1, ?2, 'Nova', 1, 'now')";
     let db = db.connection();
@@ -215,10 +215,10 @@ fn a_removed_coordinator_keeps_its_row_and_makes_room_for_one_more() {
 
     let remove =
         "UPDATE project_bots SET removed_at = 'later', memory = 'Prefers navy' WHERE id = ?";
-    db.execute(remove, [&atlas.id]).unwrap();
+    db.execute(remove, [&lead.id]).unwrap();
     db.execute(insert, ["n1", project.as_str()]).unwrap();
     assert!(db.execute(insert, ["n2", project.as_str()]).is_err());
-    let old = bots.get(&project, &atlas.id).unwrap().unwrap();
+    let old = bots.get(&project, &lead.id).unwrap().unwrap();
     assert_eq!(old.removed_at.as_deref(), Some("later"));
     assert_eq!(old.memory, "Prefers navy");
 }
@@ -267,10 +267,10 @@ fn upgrade_never_guesses_a_home_and_reopening_preserves_the_original_credit() {
     let db = DatabaseManager::open(&path).unwrap();
     let bots = &db.project_bots;
     let origin = bots.consult_origin().unwrap();
-    let atlas = bots.directory("p").unwrap().bots[0].id.clone();
+    let lead = bots.directory("p").unwrap().bots[0].id.clone();
     add_chat(&db, "p", "home");
     add_chat(&db, "p", "new");
-    bots.bind_conversation(&atlas, "home").unwrap();
+    bots.bind_conversation(&lead, "home").unwrap();
     assert_eq!(
         bots.reserve_consult("b", "legacy", &asked("Question"))
             .unwrap(),

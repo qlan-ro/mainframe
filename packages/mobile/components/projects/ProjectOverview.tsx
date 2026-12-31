@@ -7,6 +7,7 @@ import type { SharedProject } from '../../lib/shared-bots/directory';
 import { Divider, Group } from '../ui/group';
 import { Text } from '../ui/text';
 import { ConversationRow } from './ProjectGroupList';
+import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import { stateWord } from '../../lib/session-list';
 import { openSharedBot } from './SharedBotRows';
 import { ListRow } from './ListRow';
@@ -34,10 +35,10 @@ function sharedRow({ entry, bot, worker, waiting, reason }: ActiveBot, summary =
   return (
     <ListRow
       key={bot.id}
-      context={entry.project.name}
-      title={bot.name}
+      context={summary ? undefined : entry.project.name}
+      title={summary ? placedName(bot.name, entry.project.name) : bot.name}
       worker={worker}
-      detail={summary ? entry.project.name : waiting ? '' : 'Working'}
+      detail={summary ? 'Shared bot' : waiting ? '' : 'Working'}
       waiting={waiting}
       warning={waiting ? (reason ?? (summary ? undefined : 'Needs you')) : undefined}
       running={!waiting}

@@ -8,7 +8,7 @@ import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { answerWorkerProject, useProjectQuestion } from '../../placement/choose-project';
 import { addRemoteBot, usePlacement } from '../../placement/placement-store';
 import { useProjectSettings } from '../../project-settings-store';
-import { atlas, finch, iris, listing } from './fixtures';
+import { coordinator, finch, iris, listing } from './fixtures';
 import { net, refuse, resetNet, showSettings, writes } from './worker-net';
 
 vi.mock('@/lib/host', () => ({
@@ -178,7 +178,7 @@ it('removes a bot on its own worker and stops listing it, or keeps it with the r
 
   net.answer = () => undefined;
   fireEvent.click(screen.getByTestId('bot-remove-confirm'));
-  await screen.findByTestId('bot-row-atlas');
+  await screen.findByTestId('bot-row-coordinator');
   await waitFor(() => expect(screen.queryByTestId('bot-row-finch')).toBeNull());
   expect(writes().slice(-1)[0]).toMatchObject({
     worker: 'studio',
@@ -189,7 +189,7 @@ it('removes a bot on its own worker and stops listing it, or keeps it with the r
 
 it('gives the focus back to the control that opened a dialog, or to the tab once its row is gone', async () => {
   showSettings();
-  fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
+  fireEvent.click(await screen.findByTestId('bot-row-coordinator-open'));
   const edit = await screen.findByTestId('my-instructions-edit');
   edit.focus();
   await userEvent.keyboard('{Enter}');
@@ -205,19 +205,19 @@ it('gives the focus back to the control that opened a dialog, or to the tab once
   await waitFor(() => expect(screen.getByTestId('bot-menu-iris')).toHaveFocus());
 
   net.answer = ({ method }) => {
-    if (method === 'DELETE') net.bots.local = listing(atlas);
+    if (method === 'DELETE') net.bots.local = listing(coordinator);
     return undefined;
   };
   await openMenu('iris');
   await userEvent.click(screen.getByTestId('bot-remove-iris'));
   fireEvent.click(await screen.findByTestId('bot-remove-confirm'));
-  await screen.findByTestId('bot-row-atlas');
+  await screen.findByTestId('bot-row-coordinator');
   await waitFor(() => expect(screen.getByTestId('project-settings-bots')).toHaveFocus());
   expect(screen.queryByTestId('bot-row-iris')).toBeNull();
 });
 
 it('on a Home elsewhere, asks which This Mac project to link before listing its bots', async () => {
-  net.bots.studio = listing(atlas, finch);
+  net.bots.studio = listing(coordinator, finch);
   act(() => setActiveDaemon(STUDIO));
   showSettings();
   fireEvent.click(await screen.findByRole('button', { name: 'Link a project…' }));

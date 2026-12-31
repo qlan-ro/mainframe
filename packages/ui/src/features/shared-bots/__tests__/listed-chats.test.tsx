@@ -60,6 +60,20 @@ it('lists the person’s own conversation under the bot’s name and marks both 
   expect(screen.getByRole('button', { name: 'Designer, shared on Studio Server, needs you' })).toBeVisible();
 });
 
+it('takes only a chat that goes by the bot’s name for the bot', () => {
+  const mine = { ...chat, membershipId: 'james' };
+  open(
+    { ...mine, id: 'direct', title: 'Check the logo' },
+    { ...mine, id: 'asked', kind: 'consult', title: 'Pick a font' },
+    { ...mine, id: 'new', kind: 'consult' },
+  );
+  expect(rows().map(({ title, bot }) => [title, bot])).toEqual([
+    ['Designer', true],
+    ['Pick a font', false],
+    ['Designer', true],
+  ]);
+});
+
 it('never asks this person to answer a teammate’s bot, nor one that can’t be reached', () => {
   open(
     { ...chat, id: 'theirs', title: 'Pick a font', membershipId: 'olivia' },

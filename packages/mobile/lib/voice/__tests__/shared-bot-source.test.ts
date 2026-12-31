@@ -101,6 +101,11 @@ it('names everyone who can read what is said', async () => {
   expect(audience).toEqual({ revision: 1, readers: 'Everyone with access to Shed: James and Olivia' });
 });
 
+it('shows the bot with its project while you talk, and is spoken to by its name', () => {
+  const subject = sharedBotSubject({ transport } as unknown as Account, entry, bot, 'draft');
+  expect(subject).toMatchObject({ name: 'Garden / Iris', speaker: 'Iris' });
+});
+
 it('follows only the person’s own conversation while others write to the same bot', async () => {
   sessions = {
     hers: { ...conversation('hers', 'direct', '2026-03-01'), rows: [said('user', 'Water the figs')] },

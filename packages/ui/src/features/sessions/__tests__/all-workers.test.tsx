@@ -3,10 +3,13 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { resetHostForTesting } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
 import { forgetWorkers } from '@/lib/unsent-shelf';
+import { useSessionFilters } from '@/store/session-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
+import { useDirectory } from '../../projects/bot-listings';
 import { useRecentChats } from '../../recent-chats/recent-chats';
 import { endTurn } from '../navigation-turn';
 import { resetWorkerRetries } from '../runtime/worker-feed';
@@ -31,6 +34,8 @@ beforeEach(async () => {
   forgetWorkers(() => true);
   endTurn();
   resetWorkerRetries();
+  useDirectory.setState({ entries: new Map() });
+  useSessionFilters.setState({ groupBy: 'project' });
   useWorkerSessions.setState({ workers: {} });
   useRecentChats.setState({ chats: [] });
   useSidebarPrefs.setState({
@@ -74,6 +79,28 @@ it('lists one project under one name, with every worker’s sessions in order of
     'project-home-p-local',
   ]);
   expect(titles()).toEqual(['Seed list', 'Studio landing page', 'Own work', 'Den research', 'Studio budget']);
+});
+
+it.each<['project' | 'status', string]>([
+  ['project', 'Finch'],
+  ['status', 'Northwind / Finch'],
+])('names a working specialist on any worker in a list grouped by %s', async (groupBy, name) => {
+  const finch = (projectId: string) =>
+    chat('finch', 'Finch', projectId, 1, { displayStatus: 'working', isRunning: true });
+  for (const [worker, id] of [
+    [local, 'p-local'],
+    [studio, 'p-studio'],
+  ] as const) {
+    worker.chats = [...worker.chats, finch(id)];
+    worker.bots = [{ id: `bot-${id}`, name: 'Finch', chatId: 'finch' } as ProjectBot];
+  }
+  useDirectory.setState({ entries: new Map([['p-local', { loading: false, data: { bots: local.bots } as never }]]) });
+  useSessionFilters.setState({ groupBy });
+  show();
+  const own = () => screen.getAllByTestId('sessions-row').find((row) => row.dataset.chatId === 'finch')!;
+  await waitFor(() => expect(within(own()).getByTestId('sessions-row-title')).toHaveTextContent(name));
+  await waitFor(async () => expect((await rowOf('studio', 'finch')).textContent).toContain(name));
+  expect(screen.queryAllByText('Northwind / Finch')).toHaveLength(groupBy === 'status' ? 2 : 0);
 });
 
 it('follows a change on another worker from its event stream', async () => {

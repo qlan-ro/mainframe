@@ -1,6 +1,7 @@
 //! What a member edits on a private bot, saved only over the values they last
 //! read. A personal specialist's edits reach every project that lists it.
 
+use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::project_bots::{
     BotDelegation, BotEdit, BotEditUpdate, DelegationUpdate, ProjectBot,
 };
@@ -112,6 +113,18 @@ impl ProjectBotsRepository {
         )?;
         let rows = stmt.query_map([bot_id, name], |row| row.get(0))?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The bot whose own conversation `chat_id` is, with its project: `northwind / Coordinator`.
+    /// Home is no project, so its assistant has only its own name.
+    pub fn placed_name(&self, chat_id: &str) -> Result<Option<String>, DbError> {
+        let name = self.connection().query_row(
+            "SELECT COALESCE(NULLIF(p.name, '') || ' / ', '') || b.name FROM project_bots b \
+             LEFT JOIN projects p ON p.id = b.project_id AND p.id <> ?2 WHERE b.chat_id = ?1",
+            [chat_id, NO_PROJECT_ID],
+            |row| row.get(0),
+        );
+        Ok(name.optional()?)
     }
 
     fn saved(&self, project_id: &str, bot_id: &str) -> Result<BotSettingsSave, DbError> {

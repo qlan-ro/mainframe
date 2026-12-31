@@ -1,3 +1,4 @@
+import { workerSessionName } from '@/features/projects/placed-name';
 import { workerLabel } from '@/features/projects/placement/worker-client';
 import { listedChat } from '@/features/sessions/new-thread/unsent-in-chat';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
@@ -32,6 +33,11 @@ export function restartLocation(worker: string, chat: string, draft?: DraftStash
   const config = active ? chatControllerRegistry.get(id)?.getState().chatConfig : undefined;
   if (!item && !listed && !controller && !draft?.parked && !config) return;
   const name =
-    list?.bots[id]?.name || item?.title || listed?.title || config?.title || draft?.parked?.title || 'Untitled session';
+    (item && workerSessionName(list, item)) ||
+    list?.bots[id]?.name ||
+    listed?.title ||
+    config?.title ||
+    draft?.parked?.title ||
+    'Untitled session';
   return (parent ? 'the side chat of ' : '') + name + suffix;
 }

@@ -8,6 +8,7 @@ import { useSettingsStore } from '@/store/settings';
 import { requestAsk } from '../needs-you/describe';
 import { askLine } from '../needs-you/request-text';
 import { attentionSession } from '../projects/consults/consult-chats';
+import { workerSessionName } from '../projects/placed-name';
 import { isNew, useReadMarks } from '../sessions/read-marks';
 import { useWorkerSessions, type WorkerEntry } from '../sessions/runtime/worker-sessions';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
@@ -42,7 +43,7 @@ interface Ended {
 }
 
 const itemOf = (entry: WorkerEntry | undefined, chatId: string) => entry?.items.find(({ id }) => id === chatId);
-const titleOf = (entry: WorkerEntry, { id, title }: SessionItem) => entry.bots[id]?.name || title || 'Untitled session';
+const titleOf = (entry: WorkerEntry, item: SessionItem) => workerSessionName(entry, item) || 'Untitled session';
 
 function toTell({ workerId, chatId, unreadAt }: Ended) {
   const entry = useWorkerSessions.getState().workers[workerId];

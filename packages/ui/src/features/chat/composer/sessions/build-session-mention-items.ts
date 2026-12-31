@@ -65,11 +65,12 @@ export function buildSessionMentionItems(args: {
     const resolution = resolutions.get(s.remoteId!);
     if (resolution?.state === 'resolved') pathByChatId.set(s.remoteId!, resolution.path);
     const elsewhere = s.custom.noProject ? 'No project' : (projectNames.get(s.custom.projectId) ?? s.custom.projectId);
+    const placed = s.custom.projectId === projectId || s.title?.startsWith(`${elsewhere} / `);
     return {
       id: s.remoteId!,
       type: 'session',
       label: labels.get(s.remoteId!)!,
-      description: s.custom.projectId === projectId ? undefined : elsewhere,
+      description: placed ? undefined : elsewhere,
     };
   });
 

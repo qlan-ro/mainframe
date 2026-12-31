@@ -163,6 +163,6 @@ it.each([
       { stamps: stamps('q', last.length > 1 ? ['work', 'answer'] : ['answer'], facts) },
     ),
   ];
-  await find(messages, 'Needle in a remark', holder, 'Atlas');
+  await find(messages, 'Needle in a remark', holder, 'Coordinator');
   expect(screen.getByText('Two things.')).toBeVisible();
 });

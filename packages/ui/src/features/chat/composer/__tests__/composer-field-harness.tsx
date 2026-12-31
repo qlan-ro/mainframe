@@ -51,7 +51,10 @@ vi.mock('../config-toolbar/ComposerToolbar', () => ({
 vi.mock('../strips/TopStrip', () => ({ TopStrip: () => <div data-testid="top-strip-stub" /> }));
 vi.mock('../queue/QueuedRows', () => ({ QueuedRows: () => null }));
 vi.mock('../config-toolbar/ComposerContext', () => ({ ComposerContext: () => null }));
-vi.mock('../../orchestration/use-session-items', () => ({ useSessionItems: () => [] }));
+vi.mock('../../orchestration/use-session-items', () => ({
+  useSessionItems: () => [],
+  useChatTitle: () => undefined,
+}));
 vi.mock('../attachments/ComposerAddMenu', () => ({ ComposerAddMenu: () => null }));
 vi.mock('../send/use-enter-mode', async () => {
   const { useUiPrefs: prefs } = await import('@/store/ui-prefs');

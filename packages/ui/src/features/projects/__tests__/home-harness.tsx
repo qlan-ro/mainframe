@@ -145,7 +145,7 @@ const directory: BotDirectory = {
   revision: 3,
   projectInstructions: 'Team',
   myInstructions: 'Private',
-  bots: [{ ...bot, id: 'atlas', chatId: 'home', name: 'Atlas', coordinator: true }, bot],
+  bots: [{ ...bot, id: 'coordinator', chatId: 'home', name: 'Coordinator', coordinator: true }, bot],
   removed: [],
   coordinatorRevision: 0,
 };

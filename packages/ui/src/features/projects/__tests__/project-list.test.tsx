@@ -87,6 +87,7 @@ it('goes Home from "No project" without folding or unfolding it', async () => {
   expect(openHome).toHaveBeenCalledExactlyOnceWith(NO_PROJECT);
   expect(prefs().folded).toEqual({ [NO_PROJECT]: true });
   expect(screen.queryByTestId(`project-bots-${NO_PROJECT}`)).toBeNull();
+  expect(screen.getAllByTestId('role-label')).toHaveLength(2);
 });
 
 it('keeps drafts out of the list and a project folded after its first message, with the open session shown', async () => {
@@ -124,7 +125,7 @@ it('offers bots, a new session and pinning on a folded project as on an open one
   fireEvent.click(await screen.findByTestId('project-pin-api'));
   const names = () => screen.getAllByTestId(/^project-home-/).map((el) => el.dataset.testid);
   await waitFor(() => expect(names()).toEqual(['project-home-api', 'project-home-web']));
-  expect(screen.getByRole('button', { name: 'Api, pinned' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Api, Coordinator, pinned' })).toBeInTheDocument();
 });
 
 it('says what waits in a folded project that lists nothing, and opens it', async () => {
@@ -166,6 +167,18 @@ it('shows a teammate’s chat with its own title and their name, opened by its o
   expect(button).toHaveTextContent(/^Launch buttonsOlivia$/);
   fireEvent.click(button);
   expect(olivia.open).toHaveBeenCalledOnce();
+});
+
+it.each<[LinkedTreeRow['state'], boolean, string]>([
+  ['running', false, 'Designer, running'],
+  ['needs-you', false, 'Designer, needs you'],
+  ['running', true, 'Designer, offline'],
+  ['idle', false, 'Designer'],
+])('says what a shared bot’s chat is doing: %s, offline %s', async (state, offline, name) => {
+  useSidebarPrefs.setState({ folded: open });
+  const row = { kind: 'linked', key: 'shared:1', title: 'Designer', updatedAt: Date.now(), open: vi.fn() } as const;
+  await show({ chats: { alpha: WEB }, linked: [{ ...row, state, offline }] });
+  expect(await screen.findByRole('button', { name })).toBeVisible();
 });
 
 it('numbers the chats from top to bottom across projects for ⌘1 to ⌘9', async () => {

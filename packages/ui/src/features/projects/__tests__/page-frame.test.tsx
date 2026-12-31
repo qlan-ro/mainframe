@@ -97,12 +97,12 @@ it('gives the focus back to its button on Escape', async () => {
 it('opens the coordinator’s memory and Find from its name', async () => {
   render(app());
   await overview();
-  await userEvent.click(screen.getByRole('button', { name: 'Atlas' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Coordinator' }));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Find in chat' }));
   expect(useFindInChatStore.getState().isOpen).toBe(true);
-  await userEvent.click(screen.getByRole('button', { name: 'Atlas' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Coordinator' }));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Memory and instructions' }));
-  expect(useProjectSettings.getState()).toMatchObject({ projectId: 'p', tab: 'bots', botKey: 'own:atlas' });
+  expect(useProjectSettings.getState()).toMatchObject({ projectId: 'p', tab: 'bots', botKey: 'own:coordinator' });
 });
 
 it('opens Home’s memory from the assistant’s name', async () => {
@@ -125,7 +125,7 @@ it('leaves the project’s settings for the Overview and for Find', async () => 
   expect(useProjectSettings.getState().projectId).toBeUndefined();
   expect(toggle()).toHaveAttribute('aria-expanded', 'true');
   act(() => useProjectSettings.getState().open('p'));
-  await userEvent.click(screen.getByRole('button', { name: 'Atlas' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Coordinator' }));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Find in chat' }));
   expect(useProjectSettings.getState().projectId).toBeUndefined();
 });

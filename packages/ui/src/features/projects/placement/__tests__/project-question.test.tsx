@@ -29,7 +29,7 @@ function answer(path: string, body?: BodyInit | null) {
     return { id: 'made' };
   }
   if (path.endsWith('/bots') && body) return { id: 'finch', name: JSON.parse(String(body)).name };
-  if (path.endsWith('/bots')) return { bots: [{ id: 'atlas', coordinator: true, adapterId: 'claude' }] };
+  if (path.endsWith('/bots')) return { bots: [{ id: 'coordinator', coordinator: true, adapterId: 'claude' }] };
   if (path.endsWith('/conversation')) return { id: 'home' };
   return { id: 'home', projectId: mac.created.length ? 'made' : 'on-mac', totalTokensInput: 0 };
 }

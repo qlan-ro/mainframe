@@ -99,14 +99,32 @@ it.each<[string, object, string, (RegExp | string)[]]>([
   ['a session outside projects', { chatId: 'fix', noProject: true }, 'Fix the parser', []],
   ['a draft', { projectId: 'p' }, 'Northwind / New session', []],
   ['a bot', { chatId: 'qa', projectId: 'p' }, 'Northwind / QA', ['QA']],
-  ['a project’s page', { chatId: 'lead', projectId: 'p' }, 'Northwind', [SHARE, COORDINATOR, SETTINGS]],
-  ['Home', { chatId: 'mine', noProject: true }, 'Home', []],
+  ['a project’s page', { chatId: 'lead', projectId: 'p' }, 'Northwind / Ada', [COORDINATOR, SHARE, SETTINGS]],
+  ['Home', { chatId: 'mine', noProject: true }, 'Home / Assistant', ['Assistant']],
 ])('names %s, and offers only what applies to it', (_, identity, name, controls) => {
   show(identity);
   expect(screen.getByRole('button', { name: `Switch session, now in ${name}` })).toBeVisible();
-  const offered = [SHARE, COORDINATOR, SETTINGS, 'QA'].filter((label) => screen.queryByRole('button', { name: label }));
+  const known = [SHARE, COORDINATOR, SETTINGS, 'QA', 'Assistant'];
+  const buttons = within(screen.getByRole('banner')).getAllByRole('button');
+  const offered = buttons
+    .map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '')
+    .filter((n) => known.includes(n));
   expect(offered).toEqual(controls);
   expect(screen.getByRole('banner')).toContainElement(screen.getByTestId('session-actions'));
+});
+
+it.each<[string, object, string, string]>([
+  ['a project’s coordinator', { chatId: 'lead', projectId: 'p' }, 'Northwind', 'Ada'],
+  ['a specialist', { chatId: 'qa', projectId: 'p' }, 'Northwind', 'QA'],
+  ['the personal assistant', { chatId: 'mine', noProject: true }, 'Home', 'Assistant'],
+])('writes %s right behind where it belongs, with one button for each', (_, identity, place, bot) => {
+  show(identity);
+  const [first, second] = within(screen.getByTestId('chat-header'))
+    .getAllByRole('button')
+    .filter((b) => b.textContent);
+  expect(first).toHaveTextContent(`${place}/`);
+  expect(second).toHaveTextContent(bot);
+  expect(first!.nextElementSibling).toBe(second);
 });
 
 it('names a teammate’s session that has the column, with its own actions, and not the chat behind it', () => {

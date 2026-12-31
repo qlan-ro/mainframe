@@ -37,8 +37,8 @@ it('lists Home, Tasks and New session, in that order', () => {
 });
 
 it.each([
-  ['connected', 'Home2 waiting'],
-  ['disconnected', 'Home'],
+  ['connected', 'Home, Personal assistant2 waiting'],
+  ['disconnected', 'Home, Personal assistant'],
 ] as const)('counts what waits only on a worker it can reach: %s', (state, text) => {
   show(state);
   expect(screen.getByTestId('sidebar-action-home').textContent).toBe(text);
