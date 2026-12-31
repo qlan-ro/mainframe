@@ -11,6 +11,7 @@ use rusqlite::Connection;
 
 use mainframe_db::migrations::{LATEST_VERSION, run_migrations};
 use mainframe_db::{ChatListFilters, ChatsRepository};
+use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskRole, TaskStatus};
 
 use crate::support::{memory_db, new_chat};
 
@@ -124,4 +125,51 @@ fn upgrade_marks_delegates_at_every_depth_and_lists_a_deleted_parents_orphan() {
     assert_eq!(listed.len(), 2);
     assert!(listed.iter().any(|id| id == manual_child));
     assert!(listed.iter().any(|id| id == child));
+}
+
+#[test]
+fn a_child_owes_its_result_until_it_is_out() {
+    let (db, project) = memory_db();
+    let chat = || db.chats.create(&new_chat(&project)).unwrap().id;
+    for role in [TaskRole::Review, TaskRole::Session] {
+        let (parent, child) = (chat(), chat());
+        let owes = |id: &str| {
+            let row = db.chats.get(id).unwrap().unwrap();
+            row.orchestration.owes_result
+        };
+        assert!(!owes(&child), "no task yet");
+        let mut task = DelegatedTask {
+            id: child.clone(),
+            parent_chat_id: parent.clone(),
+            child_chat_id: child.clone(),
+            client_request_id: None,
+            title: None,
+            role,
+            status: TaskStatus::Running,
+            depth: 1,
+            effort: None,
+            summary: None,
+            error: None,
+            cancel_reason: None,
+            delivery: TaskDelivery::Pending,
+            created_at: String::new(),
+            updated_at: String::new(),
+            completed_at: None,
+        };
+        db.delegated_tasks.insert(&task).unwrap();
+        assert!(owes(&child), "{role:?} runs");
+        task.status = TaskStatus::Completed;
+        for (delivery, owed) in [
+            (TaskDelivery::Owed, true),
+            (TaskDelivery::Queued, true),
+            (TaskDelivery::Delivered, false),
+            (TaskDelivery::Acknowledged, false),
+            (TaskDelivery::Dropped, false),
+        ] {
+            task.delivery = delivery;
+            db.delegated_tasks.update(&task).unwrap();
+            assert_eq!(owes(&child), owed, "{role:?}: {delivery:?}");
+        }
+        assert!(!owes(&parent));
+    }
 }

@@ -6,70 +6,43 @@
 //! cell and no cache entry, so the next `load_chat` reloads its transcript
 //! fresh (the existing cold-load path) and the next `send_message` respawns
 //! via `--resume`.
+//!
+//! A session an agent started goes as soon as it is finished, its result is out
+//! and nobody has it open (`ChatShared::is_agents_finished`). Every other chat,
+//! and such a session until then, waits out the idle threshold. A session
+//! without an activity clock is never released while it holds a process.
 
 use mainframe_types::sync::LockExt as _;
 use std::sync::{Arc, Mutex};
 
 use mainframe_adapter_api::{AdapterSession, BoxFuture};
-use mainframe_types::chat::QueuedMessageRef;
 use mainframe_types::events::DaemonEvent;
 use tracing::{info, warn};
 
-use crate::chat_manager::Registry;
+use crate::chat_manager::ChatShared;
 use crate::chat_teardown::{ChatTeardown, TeardownMode};
-use crate::idle_scanner::{IDLE_THRESHOLD_MS, IdleOffloader, idle_since};
+use crate::idle_scanner::{IDLE_THRESHOLD_MS, IdleOffloader, idle_since, may_release_early};
 use crate::lifecycle_manager::ChatLifecycleManager;
-use crate::permission_manager::PermissionManager;
 
-/// The offload sequence for one `ChatManager`, built once
-/// from the same shared `Arc`s the manager already holds (registry, cache,
-/// permissions, queued refs, lifecycle, event handler) and stored as a trait
-/// object so `IdleSessionScanner`'s periodic task needs no `Weak<ChatManager>`.
+/// The offload sequence for one `ChatManager`, built once from the state the
+/// manager already shares and stored as a trait object so
+/// `IdleSessionScanner`'s periodic task needs no `Weak<ChatManager>`.
 pub struct ChatOffload {
-    active_chats: Registry,
-    permissions: Arc<Mutex<PermissionManager>>,
-    queued_refs: Arc<Mutex<Vec<QueuedMessageRef>>>,
+    shared: Arc<ChatShared>,
     lifecycle: Arc<ChatLifecycleManager>,
     teardown: Arc<ChatTeardown>,
-    threshold_ms: i64,
 }
 
 impl ChatOffload {
     pub(crate) fn new(
-        active_chats: Registry,
-        permissions: Arc<Mutex<PermissionManager>>,
-        queued_refs: Arc<Mutex<Vec<QueuedMessageRef>>>,
+        shared: Arc<ChatShared>,
         lifecycle: Arc<ChatLifecycleManager>,
         teardown: Arc<ChatTeardown>,
-    ) -> Self {
-        Self::with_threshold(
-            active_chats,
-            permissions,
-            queued_refs,
-            lifecycle,
-            teardown,
-            IDLE_THRESHOLD_MS,
-        )
-    }
-
-    /// Test seam: a chat idle relative to the real wall clock past a tiny
-    /// threshold behaves exactly like a chat idle 2+ hours past the real one,
-    /// so tests inject a small threshold rather than a fake clock.
-    pub(crate) fn with_threshold(
-        active_chats: Registry,
-        permissions: Arc<Mutex<PermissionManager>>,
-        queued_refs: Arc<Mutex<Vec<QueuedMessageRef>>>,
-        lifecycle: Arc<ChatLifecycleManager>,
-        teardown: Arc<ChatTeardown>,
-        threshold_ms: i64,
     ) -> Self {
         Self {
-            active_chats,
-            permissions,
-            queued_refs,
+            shared,
             lifecycle,
             teardown,
-            threshold_ms,
         }
     }
 
@@ -109,7 +82,7 @@ impl ChatOffload {
         // bookkeeping (see `TeardownMode::Offload` for what survives). Do NOT
         // emit `ChatEnded` here (Design): that would tell the chat surface a
         // possibly-on-screen chat's facade session ended.
-        let clearing_snapshot = self.active_chats.get(chat_id).map(|cell| {
+        let clearing_snapshot = self.shared.active_chats.get(chat_id).map(|cell| {
             let mut chat = cell.value().lock_recover().chat.clone();
             chat.process_state = Some(None);
             chat
@@ -135,6 +108,7 @@ impl ChatOffload {
 
     async fn reserve_delegation(&self, chat_id: &str) -> Option<Box<dyn Send>> {
         let codex = self
+            .shared
             .active_chats
             .get(chat_id)?
             .value()
@@ -155,13 +129,13 @@ impl ChatOffload {
     /// Step 2's re-check, covering session-less/unspawned cells too. The OUTER
     /// `Option` is the skip signal: `None` means some condition still blocks
     /// offload, and the caller has already claimed the offload slot and must
-    /// release it itself. `Some(handle)` means every condition holds (idle past
-    /// the threshold per `idle_since`, not Working, no pending permission, no
-    /// queued message); `handle` itself is `None` for a cell with no session
-    /// (or one that never spawned) — that is a valid, eligible offload, not a
-    /// skip.
+    /// release it itself. `Some(handle)` means every condition holds (an agent's
+    /// finished session, or idle past the threshold per `idle_since`; not
+    /// Working, no pending permission, no queued message); `handle` itself is
+    /// `None` for a cell with no session (or one that never spawned) — that is a
+    /// valid, eligible offload, not a skip.
     fn recheck(&self, chat_id: &str) -> Option<Option<Arc<dyn AdapterSession>>> {
-        let cell = self.active_chats.get(chat_id)?.value().clone();
+        let cell = self.shared.active_chats.get(chat_id)?.value().clone();
         let (session, last_used_at, process_state, codex_busy, codex) = {
             let guard = cell.lock_recover();
             let codex = guard.chat.adapter_id == "codex";
@@ -186,19 +160,13 @@ impl ChatOffload {
         {
             return None;
         }
-        let last = idle_since(session.as_ref(), last_used_at)?;
-        let idle_before = now_ms() - self.threshold_ms;
-        if last >= idle_before {
+        let finished = may_release_early(session.as_ref()) && self.is_agents_finished(chat_id);
+        let idle_before = now_ms() - if finished { 0 } else { IDLE_THRESHOLD_MS };
+        if !finished && idle_since(session.as_ref(), last_used_at)? >= idle_before {
             return None;
         }
-        if self.permissions.lock_recover().has_pending(chat_id) {
-            return None;
-        }
-        if self
-            .queued_refs
-            .lock_recover()
-            .iter()
-            .any(|r| r.chat_id == chat_id)
+        if self.shared.permissions.lock_recover().has_pending(chat_id)
+            || !self.shared.queued_for_chat(chat_id).is_empty()
         {
             return None;
         }
@@ -211,6 +179,16 @@ impl ChatOffload {
             return None;
         }
         Some(session)
+    }
+
+    /// An unreadable store is no proof: the chat then waits out the threshold.
+    fn is_agents_finished(&self, chat_id: &str) -> bool {
+        self.shared
+            .is_agents_finished(chat_id)
+            .unwrap_or_else(|error| {
+                warn!(chat_id, %error, "could not check whether an agent's session is finished");
+                false
+            })
     }
 
     fn protected_by_viewer(
