@@ -46,7 +46,7 @@ returns **Mainframe chat ids**, never provider session or thread ids.
 | `delegate_task` | mutate | Create a child chat with lineage that runs one task prompt |
 | `task_status` | read, optionally blocking | Read one task, optionally waiting for it; or list the caller's tasks |
 | `task_cancel` | mutate | Stop a delegated task and everything it delegated |
-| `html_render` | mutate, idempotent | Publish a self-contained HTML page as a preview in the caller's own transcript; supported clients render it inline in a sandboxed iframe while the row is visible in the active chat. Packaged Tauri shows a fallback because its host CSP blocks inline scripts in locally sourced frames (todo #437) |
+| `html_render` | mutate, idempotent | Publish a self-contained HTML page as a preview in the caller's own transcript; supported clients render it inline in a sandboxed iframe while the row is visible in the active chat (todo #437) |
 | `computer_status`, `computer_request_app`, `computer_observe`, `computer_act`, `computer_release` | mixed | See and control one Mac app a person approved. Listed and refused as the [API reference](../API-REFERENCE.md#computer-use) says; the approval belongs to the [helper](../guides/computer-use-protocol.md) |
 
 ### Delegated tasks
@@ -397,6 +397,10 @@ and **only** when that session's spawn actually carries `SessionSpawnOptions::or
 (never to a chat without the tools). This mirrors T3 Code's approach for the same upstream problem
 (`docs/research/2026-10-09-t3code-agent-instructions-and-mcp-tools.md`, section 1): T3 does not rely
 on MCP `initialize.instructions` either, and injects its own per-provider system-prompt text instead.
+
+The block also says when to draw with `html_render`, when Markdown is enough, and how to show a picture
+from disk. A shared bot gets the drawing rule too, but not the picture line: its members read the
+conversation from other machines, where that path doesn't load.
 
 - **Claude**: `session_spawn.rs::append_system_prompt_text` joins the orchestration block with any
   user-configured `MAINFRAME_SYSTEM_PROMPT_APPEND` text (the existing AskUserQuestion prompt) into
