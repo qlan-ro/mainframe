@@ -768,8 +768,8 @@ bearer token the daemon puts in the child's `MAINFRAME_MCP_TOKEN` env var.
 
 Tools: `capabilities`, `chat_list`, `chat_read`, `chat_wait`,
 `chat_launch`, `chat_send`, `chat_interrupt`, `delegate_task`,
-`task_status`, `task_cancel`, and on a Mac with a connected helper the
-[Computer Use](#computer-use) tools. Every id is a Mainframe chat id. A tool
+`task_status`, `task_cancel`, for a coordinator or the personal assistant `result_show`, and on a Mac
+with a connected helper the [Computer Use](#computer-use) tools. Every id is a Mainframe chat id. A tool
 failure is a tool result with `isError: true` and `structuredContent.error
 = { code, message }`; an unknown tool name is JSON-RPC `-32602`.
 

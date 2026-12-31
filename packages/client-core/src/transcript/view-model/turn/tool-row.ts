@@ -57,6 +57,7 @@ const verbs: Record<ToolKind, Verb> = {
   artifact: ['Publishing', 'Published', 'publish'],
   'html-preview': ['Publishing', 'Published', 'publish'],
   'artifact-draft': ['Saving draft', 'Saved draft', 'save the draft'],
+  'shown-result': ['Showing', 'Showed', 'show'],
   'move-request': ['Suggesting a hand-off', 'Suggested a hand-off', 'suggest a hand-off'],
   computer: ['Using', 'Used', 'use'],
   imported: ['Calling', 'Called', 'call'],

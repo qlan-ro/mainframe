@@ -67,6 +67,7 @@ fn orchestration(
             version: &input.version,
             daemon_port: input.config.port,
             own_files: own_files(bound),
+            attachments: r.services.attachments.clone(),
             credentials: Some(credentials.clone()),
         },
     );

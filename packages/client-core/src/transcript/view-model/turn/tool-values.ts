@@ -3,9 +3,11 @@ import {
   parseArtifactCreateResult,
   parseHtmlPreviewRef,
   parseMoveProposeResult,
+  parseShownResult,
   type ArtifactCreateResult,
   type HtmlPreviewRef,
   type MoveProposeResult,
+  type ShownResult,
 } from '@qlan-ro/mainframe-types';
 import { resumedAgentId } from '../subagent-facts';
 import { describeArtifactCall } from '../../tools/cards/artifact-call';
@@ -43,6 +45,8 @@ export function agentName(part: ToolPart): string {
   if (part.toolName === 'CollabAgent') return displayText(record(part.args)?.agentName) || 'Codex agent';
   return displayText(record(part.args)?.subagent_type) || 'Agent';
 }
+
+const SHOWN: Record<string, string> = { change: 'a change', findings: 'the findings', chart: 'a chart' };
 
 const inPath = (path: unknown) => {
   const value = normalizedPath(path);
@@ -88,6 +92,8 @@ export function toolTarget(part: ToolPart): ToolTarget {
       return prose(displayText(args.title) || 'HTML preview');
     case 'artifact-draft':
       return prose(displayText(args.title) || 'Private draft');
+    case 'shown-result':
+      return prose(SHOWN[text(args.kind)] ?? 'a result');
     case 'move-request': {
       const name = displayText(record(args.to)?.name);
       return prose(name && `to ${name}`);
@@ -181,6 +187,19 @@ export function publishedPreview(part: ToolPart): HtmlPreviewRef | null {
 export function savedDraft(part: ToolPart): ArtifactCreateResult | null {
   if (part.isError || part.result === undefined) return null;
   return parseArtifactCreateResult(resolveResultText(part.result).text);
+}
+
+/** Asked for on every streamed chunk, and a call can carry a hundred findings. */
+const shownResults = new WeakMap<ToolPart, ShownResult | null>();
+
+/** What a `result_show` call shows, and nothing for a failed call. */
+export function shownResult(part: ToolPart): ShownResult | null {
+  if (part.isError || part.result === undefined) return null;
+  const known = shownResults.get(part);
+  if (known !== undefined) return known;
+  const shown = parseShownResult(part.args, resolveResultText(part.result).text);
+  shownResults.set(part, shown);
+  return shown;
 }
 
 /** The hand-off a `chat_move_propose` call asked for, and none for a refused one. */
