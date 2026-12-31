@@ -26,13 +26,22 @@ impl AutomationStore {
         &self,
         input: AutomationCreateInput,
     ) -> Result<AutomationRecord, StoreError> {
+        self.insert(nanoid!(), None, input).await
+    }
+
+    /// `reports_to` is the assistant that gets the results. An `id` that exists already is kept as it is.
+    pub(crate) async fn insert(
+        &self,
+        id: String,
+        reports_to: Option<String>,
+        input: AutomationCreateInput,
+    ) -> Result<AutomationRecord, StoreError> {
         self.db
             .call(move |conn| {
-                let id = nanoid!();
                 let now = epoch_ms_now();
                 conn.execute(
-                    "INSERT INTO automations (id, name, description, scope, project_id, enabled, definition, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, ?7, ?7)",
+                    "INSERT OR IGNORE INTO automations (id, name, description, scope, project_id, enabled, definition, created_at, updated_at, reports_to)
+                     VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, ?7, ?7, ?8)",
                     params![
                         id,
                         input.name,
@@ -41,6 +50,7 @@ impl AutomationStore {
                         input.project_id,
                         serde_json::to_string(&input.definition)?,
                         now,
+                        reports_to,
                     ],
                 )?;
                 require(conn, &id)
@@ -233,6 +243,7 @@ impl FromRow for AutomationRecord {
             updated_at: row.get("updated_at")?,
             missed: missed_run(row, &id)?,
             news_seen_at: row.get("news_seen_at")?,
+            reports_to: row.get("reports_to")?,
             id,
         })
     }

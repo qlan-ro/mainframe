@@ -19,6 +19,7 @@ export * from './private-fork.js';
 export * from './chat-share.js';
 export * from './project-bots.js';
 export * from './session-move.js';
+export * from './automation-proposal.js';
 export * from './command-execution.js';
 export * from './display.js';
 export * from './segment.js';

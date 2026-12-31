@@ -10,6 +10,7 @@ pub mod adapters;
 pub mod agent_outbox;
 pub mod artifact_drafts;
 pub mod artifact_preview;
+pub(crate) mod assistant_automations;
 pub mod attachments;
 pub mod auth;
 pub mod automation_admin;

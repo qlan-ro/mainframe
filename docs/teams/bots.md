@@ -56,7 +56,7 @@ In every mode, members can open a direct conversation with any specialist availa
 
 **Personal assistant handoffs (confirmed).** From the personal assistant, a member can ask the project coordinator a question and get the answer in the personal conversation, continue in a dedicated project session, or delegate background work and get a report when it finishes. The assistant picks the project itself and asks only when that is unclear. In all three cases only the relevant context moves, and the original conversation stays private.
 
-**Schedules (default).** Bots run no schedules or watches at first. A later watch needs an owner, an expiry and a limit.
+**Schedules (confirmed).** A coordinator, for its own project, and a personal assistant, for any project, can propose an automation: one question that an agent answers on a schedule. They can also propose to change one, turn it on or off, or delete it. Each proposal is a card in the conversation, and nothing happens until the member confirms it there. Every result comes back to that conversation, and the assistant presents it. A run that finds nothing new leaves one quiet line and starts no turn. A run can't propose anything itself. Other bots have no schedules. A watch that reacts to events needs an owner, an expiry and a limit first.
 
 ## Bots working with bots
 

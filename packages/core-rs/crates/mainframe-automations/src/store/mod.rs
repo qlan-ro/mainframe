@@ -8,6 +8,7 @@ mod checkpoint_mutation;
 pub(crate) use checkpoint_mutation::StepTransition;
 pub mod db;
 pub mod interaction_store;
+mod run_reports;
 pub(crate) mod run_rows;
 pub mod run_store;
 pub mod webhook_state;
@@ -204,6 +205,8 @@ pub struct AutomationRecord {
     pub missed: Option<MissedRun>,
     /// Up to when the person has seen what it did.
     pub news_seen_at: i64,
+    /// The assistant that gets the results, by its `project_bots` id.
+    pub reports_to: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

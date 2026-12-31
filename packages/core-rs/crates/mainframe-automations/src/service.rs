@@ -31,8 +31,9 @@ use crate::triggers::{
 };
 
 mod build;
-mod news;
+pub(crate) mod news;
 mod registration;
+mod reports;
 mod runs;
 mod sign_in;
 mod start;
@@ -41,6 +42,7 @@ mod summary;
 mod verb_ports;
 
 pub use registration::WebhookState;
+pub use reports::FinishedRun;
 pub use start::StartError;
 pub use summary::AutomationSummary;
 

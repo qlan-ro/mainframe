@@ -67,3 +67,39 @@ fn assistants_get_the_new_text_only_where_nobody_edited_the_old_one() {
     assert_eq!(text("empty"), "");
     assert_eq!(text("specialist"), OLD_COORDINATOR);
 }
+
+#[test]
+fn assistants_from_before_automations_learn_to_offer_them() {
+    let db = Connection::open_in_memory().unwrap();
+    run_migrations(&db, 115).unwrap();
+    seed_project(&db);
+    let before = |text: &str| text[..text.rfind("\n\nWhen the user wants").unwrap()].to_owned();
+    let old = before(COORDINATOR_INSTRUCTIONS);
+    let edited = format!("{old} Be brief.");
+    for (id, project, text) in [
+        ("default", "p1", &old),
+        ("edited", "p1", &edited),
+        (
+            "personal",
+            "mainframe-no-project",
+            &before(PERSONAL_ASSISTANT_INSTRUCTIONS),
+        ),
+    ] {
+        db.execute(
+            "INSERT INTO project_bots (id, project_id, name, coordinator, instructions, removed_at, created_at)
+             VALUES (?1, ?2, ?1, 1, ?3, CASE ?1 WHEN 'edited' THEN 'c' END, 'c')",
+            [id, project, text],
+        )
+        .unwrap();
+    }
+    run_migrations(&db, LATEST_VERSION).unwrap();
+    let texts = strings(&db, "SELECT instructions FROM project_bots ORDER BY id");
+    assert_eq!(
+        texts,
+        [
+            COORDINATOR_INSTRUCTIONS,
+            &edited,
+            PERSONAL_ASSISTANT_INSTRUCTIONS
+        ]
+    );
+}

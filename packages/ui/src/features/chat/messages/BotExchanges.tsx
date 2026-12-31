@@ -1,4 +1,7 @@
-/** What the session's person asked project bots, shown in its transcript. The session's agent never sees any of it. */
+/**
+ * What stands between a session's messages and its agent never sees: what its person asked project bots, and the runs of
+ * an assistant's automations that found nothing new.
+ */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { messageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
@@ -6,12 +9,14 @@ import { useAwayFromTail } from '../runtime/use-away-from-tail';
 import { useMessageId, useThreadMessages } from '../view-model/message-data';
 import { useIsNestedTranscript } from './nested-transcript-context';
 import { useTurnSelector } from './turn/turn-context';
-import { placeOf, type ExchangePlace } from './bot-exchange-places';
+import { placeAt, placeOf, type ExchangePlace } from './bot-exchange-places';
 
 export interface BotExchangeEntry {
   id: string;
   /** The last message there was when the question went out; none when it opened the session. */
   messageId?: string;
+  /** For what nobody asked: when it happened, in epoch milliseconds. It takes the place of `messageId`. */
+  at?: number;
   node: ReactNode;
 }
 
@@ -40,7 +45,9 @@ function usePlaced(exchanges: readonly BotExchangeEntry[]): Placed {
   const endsTurn = (id: string) => slices?.get(id)?.footer === true && !failed.has(id);
   const loaded = { messages, endsTurn, older: older || (loading && !messages.length), away };
   // A string, so a streamed chunk that moves nothing leaves every row's context value alone.
-  const places = exchanges.map(({ messageId }) => placeOf(messageId, loaded)).join('\n');
+  const places = exchanges
+    .map(({ messageId, at }) => (at === undefined ? placeOf(messageId, loaded) : placeAt(at, loaded)))
+    .join('\n');
   return useMemo(() => {
     const placed = new Map<ExchangePlace, BotExchangeEntry[]>();
     const each = places.split('\n') as ExchangePlace[];

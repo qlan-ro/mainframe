@@ -1,5 +1,7 @@
 /** What a session shows of the project's bots: the questions its person asked them, and their answers. */
 import { useMemo, type ReactNode } from 'react';
+import type { AutomationQuietRun } from '@qlan-ro/mainframe-types';
+import { quietRunEntries } from '@/features/assistant-automations/QuietRun';
 import { StateRow } from '@/features/shared/StateRow';
 import { useBotDirectory } from '../bot-directory';
 import { homeKey, type HomeRef } from '../placement/consult-links';
@@ -44,12 +46,17 @@ export function useBots({ projectId, chatId }: HomeRef) {
 }
 
 /** The session's exchanges with bots, as its transcript takes them. */
-export function useExchanges(home: HomeRef, newestFirst: ConsultRow[], tail: ReactNode) {
+export function useExchanges(
+  home: HomeRef,
+  newestFirst: ConsultRow[],
+  quietRuns: readonly AutomationQuietRun[],
+  tail: ReactNode,
+) {
   const anchors = useExchangeAnchors((s) => s.bySession[homeKey(home)]);
   const exchanges = inOrder(newestFirst, anchors, consultKey).map((row) => ({
     id: consultKey(row),
     messageId: row.messageId,
     node: <BotExchange consult={row} />,
   }));
-  return { exchanges, tail };
+  return { exchanges: [...exchanges, ...quietRunEntries(quietRuns)], tail };
 }

@@ -38,7 +38,8 @@ pub fn chats_awaiting_decision(db: &Connection) -> Result<HashSet<String>, DbErr
          UNION SELECT home_chat_id FROM project_handoff_proposals
          WHERE status = 'pending' OR ({UNSTARTED})
          UNION SELECT home_chat_id FROM remote_handoff_proposals
-         WHERE status = 'pending' OR (status = 'approved' AND chat_id IS NULL)"
+         WHERE status = 'pending' OR (status = 'approved' AND chat_id IS NULL)
+         UNION SELECT chat_id FROM automation_proposals WHERE status = 'pending'"
     ))?;
     Ok(stmt
         .query_map([], |row| row.get(0))?

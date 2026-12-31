@@ -48,6 +48,8 @@ returns **Mainframe chat ids**, never provider session or thread ids.
 | `task_cancel` | mutate | Stop a delegated task and everything it delegated |
 | `html_render` | mutate, idempotent | Publish a self-contained HTML page as a preview in the caller's own transcript; supported clients render it inline in a sandboxed iframe while the row is visible in the active chat. Packaged Tauri shows a fallback because its host CSP blocks inline scripts in locally sourced frames (todo #437) |
 | `computer_status`, `computer_request_app`, `computer_observe`, `computer_act`, `computer_release` | mixed | See and control one Mac app a person approved. Listed and refused as the [API reference](../API-REFERENCE.md#computer-use) says; the approval belongs to the [helper](../guides/computer-use-protocol.md) |
+| `automation_list` | read | List the automations the assistant may work with |
+| `automation_propose` | mutate | Propose creating, changing, turning on or off, or deleting an [automation](#automations-of-an-assistant). The user confirms it on a card |
 
 ### Delegated tasks
 
@@ -139,6 +141,21 @@ differs from a task as follows:
   idle. The same holds for a delegated task that a Stop cancels.
 - A chat that waits for a report is not idle: it can't move to another worker, and archiving idle
   sessions skips it.
+
+### Automations of an assistant
+
+`automation_list` and `automation_propose` are listed only for a project's coordinator, which works with that project's
+automations, and the personal assistant, which works with all of them. A chat of an automation run is refused.
+
+`automation_propose` records a row in `automation_proposals` and returns `{proposalId, name, status: "pending", note}`
+at once. The card reads it over `/api/chats/{id}/automation-proposals`. Accepting carries it out through the automations
+engine. It is refused when the automation changed after the proposal. A newer proposal for the same automation replaces
+the waiting one, and at most four wait in a chat.
+
+An automation made this way keeps its assistant in `automations.reports_to`. When a run ends, the daemon records the
+result as an already finished `delegated_tasks` row of role `session`, with the id `report_run_<runId>`, so it uses the
+delivery, outbox and restart recovery of a [started chat](#started-chats). The run's agent sees its last answer with news
+and answers "Nothing new." when nothing has changed. That run is only recorded in `automation_reports`, and starts no turn.
 
 ### Stop cascade
 

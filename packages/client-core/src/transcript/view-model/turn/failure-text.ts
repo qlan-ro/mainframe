@@ -26,6 +26,7 @@ const NOUNS: Record<ToolKind, readonly [string, string]> = {
   'html-preview': ['tool call', 'tool calls'],
   'artifact-draft': ['draft', 'drafts'],
   'move-request': ['hand-off', 'hand-offs'],
+  'automation-proposal': ['suggestion', 'suggestions'],
 };
 
 export function failureText(failed: readonly ToolKind[], retried: number): string {

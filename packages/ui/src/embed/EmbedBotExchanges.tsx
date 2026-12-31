@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from 'react';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import { BotExchangesProvider } from '@/features/chat/messages/BotExchanges';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
+import { useAssistantAutomations } from '@/features/assistant-automations/proposals';
 import { refreshBots } from '@/features/projects/bot-directory';
 import { consultKey, type ConsultRow } from '@/features/projects/consults/ConsultReceipt';
 import { recordAnchor } from '@/features/projects/consults/exchange-anchors';
@@ -29,6 +30,8 @@ export function EmbedBotExchanges({ controller, children }: { controller: Contro
   }, [port, projectId, chatId]);
   const { own, coordinator, isHome } = useBots(home);
   const consults = useConsults(port, home, { off: !projectId || (!isHome && own.length === 0), isHome });
+  // The personal assistant's conversation is in no project.
+  const quietRuns = useAssistantAutomations(chatId, isHome || !projectId);
   const lastMessage = () => lastMessageId(controller.getState().messages);
   function started(row: ConsultRow) {
     const messageId = row.messageId ?? lastMessage();
@@ -38,6 +41,7 @@ export function EmbedBotExchanges({ controller, children }: { controller: Contro
   const transcript = useExchanges(
     home,
     consults.history,
+    quietRuns,
     <>
       {isHome && (
         <HandoffProposals

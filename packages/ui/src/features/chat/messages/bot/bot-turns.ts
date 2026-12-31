@@ -11,16 +11,17 @@ const ANSWER_LENGTH = 400;
 
 const toolName = ({ part }: TurnUnit) => (part.type === 'tool-call' ? part.toolName : '');
 
-export const startsSession = (unit: TurnUnit) =>
-  toolKind(toolName(unit)) === 'delegate' || toolName(unit) === LAUNCH_TOOL;
+/** What the bot set going, as a card under its answer: a session, or an automation the person decides on. */
+export const makesCard = (unit: TurnUnit) =>
+  ['delegate', 'automation-proposal'].includes(toolKind(toolName(unit))) || toolName(unit) === LAUNCH_TOOL;
 const isResult = (unit: TurnUnit) => RESULT_KINDS.has(toolKind(toolName(unit)));
 const asksPerson = (unit: TurnUnit) => ASKING_TOOLS.has(toolName(unit)) || toolKind(toolName(unit)) === 'move-request';
 
 /** How a step shows beside the answers. Every other step only shows in the steps view. */
-export function standsOut(unit: TurnUnit): 'picture' | 'event' | 'session' | 'result' | undefined {
+export function standsOut(unit: TurnUnit): 'picture' | 'event' | 'card' | 'result' | undefined {
   if (unit.part.type === 'image') return 'picture';
   if (asksPerson(unit)) return 'event';
-  if (startsSession(unit)) return 'session';
+  if (makesCard(unit)) return 'card';
   return isResult(unit) ? 'result' : undefined;
 }
 
@@ -50,7 +51,7 @@ export const readsAsAnswer = ({ part }: TurnUnit) => part.type === 'text' && par
 export interface BotTurn {
   answered: boolean;
   steps: number;
-  sessions: TurnUnit[];
+  cards: TurnUnit[];
   first?: TurnUnit;
   /** The newest thing the bot did or said. */
   last?: TurnUnit;
@@ -65,7 +66,7 @@ export function botTurns(model: TurnModel): ReadonlyMap<string, BotTurn> {
   if (known) return known;
   const turns = new Map<string, BotTurn>();
   for (const slice of model.slices.values()) {
-    const turn = turns.get(slice.turnKey) ?? { answered: false, steps: 0, sessions: [], lastMessageId: '' };
+    const turn = turns.get(slice.turnKey) ?? { answered: false, steps: 0, cards: [], lastMessageId: '' };
     turns.set(slice.turnKey, turn);
     turn.lastMessageId = slice.messageId;
     if (slice.answer.length) turn.answered = true;
@@ -75,7 +76,7 @@ export function botTurns(model: TurnModel): ReadonlyMap<string, BotTurn> {
       if (unit.part.type !== 'tool-call') continue;
       turn.steps++;
       turn.first ??= unit;
-      if (startsSession(unit)) turn.sessions.push(unit);
+      if (makesCard(unit)) turn.cards.push(unit);
     }
   }
   cache.set(model, turns);

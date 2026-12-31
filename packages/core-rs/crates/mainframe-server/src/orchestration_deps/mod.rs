@@ -18,6 +18,7 @@ use crate::credentials::CredentialService;
 use crate::db::Db;
 use crate::own_files::OwnFiles;
 
+mod automations;
 mod chat_port;
 mod credential_use;
 mod draft_capture;
@@ -57,6 +58,7 @@ mod interrupt_tests;
 #[path = "../orchestration_claude_child_tests.rs"]
 mod claude_child_tests;
 
+pub use automations::EngineAutomations;
 pub use chat_port::DaemonOrchestrationPort;
 pub use credential_use::DaemonCredentialUse;
 pub use draft_capture::DbDraftCapture;

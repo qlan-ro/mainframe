@@ -12,6 +12,10 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod proposal;
+pub use proposal::{
+    AutomationProposal, AutomationProposalAction, AutomationProposalStatus, AutomationQuietRun,
+};
 mod step_kind;
 pub use step_kind::{AutomationStepKind, UnknownStepKind};
 

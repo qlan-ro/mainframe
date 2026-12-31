@@ -22,7 +22,7 @@ import { useTurnActions, useTurnSelector } from '../turn/turn-context';
 import { useAnsweredRequests, type AnsweredRequest } from './answered-requests';
 import { BotFooter, TurnEnd, useHeldAnswer } from './BotFooter';
 import { botTurns, readsAsAnswer, standsOut, unitsOf, workingTurn } from './bot-turns';
-import { SessionCard } from './SessionCard';
+import { WorkCard } from './SessionCard';
 
 const NONE: readonly AnsweredRequest[] = [];
 
@@ -53,21 +53,21 @@ function Answered({ request }: { request: AnsweredRequest }) {
   );
 }
 
-/** The sessions a finished turn started stand under its answer. */
-function useSessions(slice: MessageSlice, running: boolean): readonly TurnUnit[] {
+/** What a finished turn set going stands under its answer. */
+function useCards(slice: MessageSlice, running: boolean): readonly TurnUnit[] {
   const { model } = useTurnActions();
   const keys = useTurnSelector(
     (state) =>
       slice.footer && !running
         ? botTurns(state.model)
             .get(slice.turnKey)
-            ?.sessions.map(({ key, part }) => `${key} ${part.type === 'tool-call' && part.result !== undefined}`)
+            ?.cards.map(({ key, part }) => `${key} ${part.type === 'tool-call' && part.result !== undefined}`)
             .join('\n')
         : undefined,
     undefined,
   );
   return useMemo(
-    () => (keys ? botTurns(model()).get(slice.turnKey)?.sessions : undefined) ?? [],
+    () => (keys ? botTurns(model()).get(slice.turnKey)?.cards : undefined) ?? [],
     [keys, model, slice.turnKey],
   );
 }
@@ -90,7 +90,7 @@ function entryOf(unit: TurnUnit, { running, answers, asking, turnKey }: Shown): 
   if (kind === 'picture') return <TextUnit key={key} unit={unit} />;
   if (part.type !== 'tool-call') return null;
   if (kind === 'event') return <EventMarker key={key} unit={unit} part={part} />;
-  if (kind === 'session') return running && <SessionCard key={key} unit={unit} part={part} />;
+  if (kind === 'card') return running && <WorkCard key={key} unit={unit} part={part} />;
   if (kind === 'result') return <StepEntry key={key} step={{ type: 'single', key, unit }} turnKey={turnKey} />;
   return null;
 }
@@ -104,7 +104,7 @@ function BotSliceBody({ slice }: { slice: MessageSlice }) {
     undefined,
   );
   const answered = useAnsweredRequests((s) => s.byMessage[slice.messageId]) ?? NONE;
-  const sessions = useSessions(slice, running);
+  const cards = useCards(slice, running);
   const texts = useAnsweredRequests((s) => s.texts);
   const asking = useMemo(() => new Set(texts).add(waitingText ?? ''), [texts, waitingText]);
   const shown: Shown = {
@@ -130,9 +130,7 @@ function BotSliceBody({ slice }: { slice: MessageSlice }) {
       {answered.map((request) => (
         <Answered key={request.id} request={request} />
       ))}
-      {sessions.map(
-        (unit) => unit.part.type === 'tool-call' && <SessionCard key={unit.key} unit={unit} part={unit.part} />,
-      )}
+      {cards.map((unit) => unit.part.type === 'tool-call' && <WorkCard key={unit.key} unit={unit} part={unit.part} />)}
       {slice.footer && !running && (
         <>
           <MentionedFiles units={slice.answer} />

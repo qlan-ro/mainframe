@@ -3,6 +3,7 @@ import {
   parseArtifactCreateResult,
   parseHtmlPreviewRef,
   parseMoveProposeResult,
+  proposedAutomationId,
   type ArtifactCreateResult,
   type HtmlPreviewRef,
   type MoveProposeResult,
@@ -92,6 +93,8 @@ export function toolTarget(part: ToolPart): ToolTarget {
       const name = displayText(record(args.to)?.name);
       return prose(name && `to ${name}`);
     }
+    case 'automation-proposal':
+      return prose(displayText(args.name));
     case 'imported':
       return called(displayText(args.tool));
     default:
@@ -187,4 +190,10 @@ export function savedDraft(part: ToolPart): ArtifactCreateResult | null {
 export function proposedMove(part: ToolPart): MoveProposeResult | null {
   if (part.isError || part.result === undefined) return null;
   return parseMoveProposeResult(resolveResultText(part.result).text);
+}
+
+/** The proposal an `automation_propose` call recorded, and none for a refused one. */
+export function proposedAutomation(part: ToolPart): string | undefined {
+  if (part.isError || part.result === undefined) return undefined;
+  return proposedAutomationId(resolveResultText(part.result).text);
 }

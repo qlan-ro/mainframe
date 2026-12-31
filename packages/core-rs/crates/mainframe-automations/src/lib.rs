@@ -37,7 +37,7 @@ pub mod triggers;
 
 pub use service::{
     AutomationSummary, AutomationsConfig, AutomationsEngine, AutomationsPorts, EngineError,
-    StartError, WebhookState,
+    FinishedRun, StartError, WebhookState,
 };
 
 #[cfg(test)]

@@ -25,3 +25,20 @@ export function placeOf(
   const last = messages.slice(from).find(({ id }) => endsTurn(id));
   return last ? `@${last.id}` : end;
 }
+
+/** The place of what happened at `at` with no question behind it: after the turn it came in or followed. */
+export function placeAt(at: number, loaded: LoadedTranscript): ExchangePlace {
+  const { messages, away } = loaded;
+  const before = lastBefore(messages, at);
+  // The rest of the conversation may hold a later message that comes first.
+  if (away && before === messages[messages.length - 1]) return 'hidden';
+  return placeOf(before?.id, loaded);
+}
+
+export function lastBefore(messages: readonly TranscriptMessage[], at: number): TranscriptMessage | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const sent = messages[i]!.createdAt?.getTime();
+    if (sent !== undefined && sent <= at) return messages[i];
+  }
+  return undefined;
+}

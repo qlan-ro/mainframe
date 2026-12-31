@@ -12,6 +12,7 @@ use tokio::sync::broadcast;
 use crate::errors::PortError;
 use crate::policy::Privileges;
 
+mod automations;
 mod catalog;
 mod credentials;
 mod drafts;
@@ -20,6 +21,9 @@ mod launch;
 mod move_requests;
 mod previews;
 
+pub use automations::{
+    AssistantAutomations, AutomationRequest, AutomationView, ProposedAutomation,
+};
 pub use catalog::{AdapterView, LaunchDefaults};
 pub(crate) use credentials::NoCredentials;
 pub use credentials::{

@@ -4,6 +4,9 @@
 use super::*;
 use crate::routes::expo_test_support::Expo;
 
+#[path = "assistant_automations_tests.rs"]
+mod automations;
+
 /// The bots of a daemon with one paired phone.
 async fn with_phone() -> (Bots, Expo) {
     let expo = Expo::start().await;

@@ -58,6 +58,7 @@ const verbs: Record<ToolKind, Verb> = {
   'html-preview': ['Publishing', 'Published', 'publish'],
   'artifact-draft': ['Saving draft', 'Saved draft', 'save the draft'],
   'move-request': ['Suggesting a hand-off', 'Suggested a hand-off', 'suggest a hand-off'],
+  'automation-proposal': ['Suggesting an automation', 'Suggested an automation', 'suggest an automation'],
   computer: ['Using', 'Used', 'use'],
   imported: ['Calling', 'Called', 'call'],
   mcp: ['Calling', 'Called', 'call'],
