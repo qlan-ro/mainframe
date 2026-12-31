@@ -5,6 +5,7 @@
  * the person to choose the Mac's checkout or cancel. The receipt keeps the
  * revision the build was sent against.
  */
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import type { GitCheckoutStatus } from '@qlan-ro/mainframe-types';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
@@ -28,6 +29,7 @@ const BUILD = /^\s*(?:@\S+\s+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:r
 
 /** Only a build the person asked a This Mac specialist for, from a Home elsewhere. */
 export function isMacBuild(home: HomeRef, bot: RemoteBot, question: string): boolean {
+  if (bot.projectId === MY_WORK) return false;
   return bot.workerId === LOCAL_WORKER && home.workerId !== LOCAL_WORKER && BUILD.test(question);
 }
 

@@ -1,7 +1,7 @@
 /** What a session shows of the project's bots: the questions its person asked them, and their answers. */
 import { useMemo, type ReactNode } from 'react';
 import { StateRow } from '@/features/shared/StateRow';
-import { useBotDirectory } from '../bot-directory';
+import { useBotDirectory, useProjectlessBots } from '../bot-directory';
 import { homeKey, type HomeRef } from '../placement/consult-links';
 import { BotExchange } from './BotExchange';
 import { consultKey, type ConsultRow } from './ConsultReceipt';
@@ -32,15 +32,18 @@ export function Unavailable({ failed, workers, retry }: { failed: boolean; worke
   );
 }
 
-/** The project's bots, and whether the session is its coordinator's. */
+/** The bots the session can ask, its project's first, and whether the session is its coordinator's. */
 export function useBots({ projectId, chatId }: HomeRef) {
   const { data } = useBotDirectory(projectId || undefined);
+  const projectless = useProjectlessBots();
   return useMemo(() => {
-    const all = data?.bots ?? [];
+    const listed = data?.bots ?? [];
+    const guests = projectId ? projectless.filter((bot) => !listed.some(({ id }) => id === bot.id)) : [];
+    const all = [...listed, ...guests];
     const coordinator = all.find((b) => b.coordinator);
     const own = all.filter((b) => !b.coordinator && !b.removedAt && b.chatId !== chatId);
     return { all, own, coordinator, isHome: !!coordinator && coordinator.chatId === chatId };
-  }, [data, chatId]);
+  }, [data, projectless, projectId, chatId]);
 }
 
 /** The session's exchanges with bots, as its transcript takes them. */

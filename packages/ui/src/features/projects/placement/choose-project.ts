@@ -10,8 +10,9 @@ import {
   getWorkerBinding,
   type BindingKey,
 } from '@/features/sessions/run-on/worker-bindings';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { linkCopy, linkedCopy } from '@/features/cloud/linked-copy';
-import { setCoordinatorWorker, type Origin } from './placement-store';
+import { setCoordinatorWorker, type Origin, type RemoteBot } from './placement-store';
 import { workerApi } from './worker-client';
 
 export interface ProjectQuestion {
@@ -37,6 +38,10 @@ const keyOf = ({ workerId, origin }: Pick<ProjectQuestion, 'workerId' | 'origin'
 export function boundProject(workerId: string, origin: Origin): string | undefined {
   return getWorkerBinding(keyOf({ workerId, origin }));
 }
+
+/** Whether a session of `origin` may ask the bot: a bot without a project needs no link. */
+export const isLinked = ({ workerId, projectId }: Pick<RemoteBot, 'workerId' | 'projectId'>, origin: Origin) =>
+  projectId === MY_WORK || boundProject(workerId, origin) === projectId;
 
 export function forgetBoundProject(workerId: string, origin: Origin): void {
   forgetWorkerBinding(keyOf({ workerId, origin }));

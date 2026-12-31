@@ -1,7 +1,9 @@
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { BotMention } from '@/features/chat/composer/bot-mentions';
 import { toChangesSummary, useWorkingChanges } from '@/features/review/use-working-changes';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
+import { homeOf } from '../bot-listings';
 import type { HomeRef } from '../placement/consult-links';
 
 function ChangedFiles({ projectId, chatId }: HomeRef) {
@@ -19,8 +21,14 @@ export function BotNote({ bot, home, isHome }: { bot: BotMention; home: HomeRef;
   return (
     <>
       <span className="text-foreground">
-        {bot.name} works in this {isHome ? 'project' : 'session'}’s folder
-        {!isDraftSessionId(home.chatId) && <ChangedFiles {...home} />}.
+        {homeOf(bot.id, home.projectId) === MY_WORK ? (
+          <>{bot.name} works in its own folder and learns which folder this session works in.</>
+        ) : (
+          <>
+            {bot.name} works in this {isHome ? 'project' : 'session'}’s folder
+            {!isDraftSessionId(home.chatId) && <ChangedFiles {...home} />}.
+          </>
+        )}
       </span>{' '}
       It asks before it changes anything. This session’s agent sees neither your question nor the answer.
     </>

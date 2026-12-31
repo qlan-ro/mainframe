@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::asked_from::AskedFrom;
+
 pub const COORDINATOR_NAME: &str = "Coordinator";
 pub const COORDINATOR_INSTRUCTIONS: &str = "You are this project's coordinator. Answer short \
      questions, and plan and track the work yourself. Don't do longer work here. Anything that takes \
@@ -58,10 +60,9 @@ pub struct ProjectBot {
     pub model: Option<String>,
     pub chat_id: Option<String>,
     pub shared: bool,
-    /// One of the owner's personal specialists, listed in every regular project
-    /// on this worker. Its row and chats here belong to this project only.
-    #[serde(default)]
-    pub personal: bool,
+    /// Its project, or `NO_PROJECT_ID`. Callers already know it, so it never leaves the worker.
+    #[serde(skip)]
+    pub project_id: String,
     /// What the bot remembers. Only its own turns may read it.
     #[serde(default)]
     pub memory: String,
@@ -130,7 +131,6 @@ pub struct NewProjectBot {
     pub model: Option<String>,
     pub skills: Vec<String>,
     pub delegation: BotDelegation,
-    pub personal: bool,
 }
 
 /// A private specialist on another of the person's workers. Only their app
@@ -182,6 +182,7 @@ pub struct TurnInstructions {
     /// The project is a local copy of a shared one, whose team instructions
     /// only a client can supply.
     pub linked: bool,
+    pub asked_from: Option<AskedFrom>,
 }
 
 const OPEN: &str = "<mainframe-bot-instructions bot=\"";
@@ -196,7 +197,9 @@ impl TurnInstructions {
     pub fn render(&self) -> Option<String> {
         let knowledge = bullets(&self.knowledge);
         let skills = bullets(&self.skills);
+        let asked_from = self.asked_from.as_ref().map(AskedFrom::describe);
         let sections = [
+            ("Asked from", asked_from.as_deref().unwrap_or("")),
             ("Project instructions", self.project.as_str()),
             ("Project knowledge", knowledge.as_str()),
             ("Bot instructions", self.bot.as_str()),

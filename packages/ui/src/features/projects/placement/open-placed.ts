@@ -12,7 +12,7 @@ import { isWorkspace } from '@/lib/daemon/workspace';
 import { openSessionOn } from '@/lib/session-nav';
 import { useOpening } from '@/features/sessions/navigation-turn';
 import { peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
-import { askWorkerProject, bindSharedCopy, boundProject, forgetBoundProject } from './choose-project';
+import { askWorkerProject, bindSharedCopy, boundProject, forgetBoundProject, isLinked } from './choose-project';
 import {
   ASSISTANT,
   LOCAL_WORKER,
@@ -28,6 +28,7 @@ import {
   type Placed,
   type RemoteBot,
 } from './placement-store';
+import { readProjectless } from './projectless-bots';
 import { WorkerUnavailable, conversationStarted, workerApi } from './worker-client';
 
 /** Does nothing once `isCurrent` says the person has picked something else. */
@@ -80,6 +81,7 @@ export async function openOnWorker(
 
 /** The confirmed project on `workerId` for `origin`, rechecked there; asks when there is none. */
 export async function workerProject(workerId: string, origin: Origin, originName: string, coordinator = false) {
+  if (origin.projectId === MY_WORK) return MY_WORK;
   const bound = boundProject(workerId, origin) ?? bindSharedCopy(workerId, origin);
   if (bound) {
     const projects = await (await workerApi(workerId)).projects();
@@ -189,7 +191,7 @@ export async function openRemoteBot(
   switchToWorker: SwitchToWorker,
   isCurrent?: () => boolean,
 ): Promise<Placed> {
-  if (boundProject(bot.workerId, origin) !== bot.projectId)
+  if (!isLinked(bot, origin))
     throw new WorkerUnavailable('This project link changed. Confirm the project on that worker again.');
   const dest = { workerId: bot.workerId, projectId: bot.projectId, botId: bot.botId };
   return openOnWorker(dest, switchToWorker, isCurrent);
@@ -205,12 +207,7 @@ export async function createOnWorker(
   const projectId = await workerProject(workerId, origin, originName);
   if (!projectId) return;
   const bot = await (await workerApi(workerId)).create(projectId, input);
-  addRemoteBot(origin, {
-    workerId,
-    projectId,
-    botId: bot.id,
-    name: bot.name,
-    ...(bot.personal ? { personal: true } : {}),
-  });
+  if (projectId === MY_WORK) void readProjectless(workerId);
+  else addRemoteBot(origin, { workerId, projectId, botId: bot.id, name: bot.name });
   return bot;
 }

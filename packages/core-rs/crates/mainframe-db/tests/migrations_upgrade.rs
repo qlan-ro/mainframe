@@ -69,14 +69,17 @@ fn a_released_database_keeps_every_row_and_a_second_start_changes_nothing() {
         }
         (queries, rows)
     };
+    // Bots of every project became bots without one, which has a test of its own.
     // An older app must not find these approvals, so they changed tables.
     let moved: Vec<_> = queries
         .iter()
+        .filter(|sql| !sql.contains("personal_bots"))
         .map(|sql| {
             sql.replace(
                 "FROM \"credential_grants\"",
                 "FROM \"credential_approvals\"",
             )
+            .replace(", 'personal_id', \"personal_id\"", "")
         })
         .collect();
     let start = || {
@@ -90,7 +93,12 @@ fn a_released_database_keeps_every_row_and_a_second_start_changes_nothing() {
 
     let (kept, now, schema) = start();
     let reason_moved = |row: String| row.replace(r#""type":"wont_fix""#, r#""type":"feature""#);
-    let expected: Vec<_> = before.into_iter().map(reason_moved).collect();
+    let without_copy = |row: String| row.replace(r#","personal_id":null"#, "");
+    let expected: Vec<_> = before
+        .into_iter()
+        .map(reason_moved)
+        .map(without_copy)
+        .collect();
     assert_eq!(kept, expected);
     let (_, later, schema_later) = start();
     assert_eq!((later, schema_later), (now, schema));

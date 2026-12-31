@@ -15,7 +15,9 @@ use mainframe_types::project_bots::{
 
 use super::project_bot_chats::{lock_conversation, open_conversation, provider};
 use super::project_bot_skills::{normalize, require_available};
-use super::project_bots::{check_name, check_text, name_taken, require_adapter, require_bot};
+use super::project_bots::{
+    check_name, check_text, name_taken, require_adapter, require_bot, require_place,
+};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
@@ -63,7 +65,7 @@ async fn edit(
     body: RequestJson<BotEditUpdate>,
 ) -> Result<Response, ApiError> {
     let mut update = body.0?;
-    let project = ctx.require_project(&project_id).await?;
+    let project = require_place(&ctx, &project_id).await?;
     let bot = require_bot(&ctx, &project.id, &bot_id).await?;
     if !bot.coordinator {
         update.next.name = check_name(&update.next.name)?;
@@ -108,7 +110,7 @@ async fn remove(
     State(ctx): State<Arc<AppCtx>>,
     Path((project_id, bot_id)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
-    let id = ctx.require_project(&project_id).await?.id;
+    let id = require_place(&ctx, &project_id).await?.id;
     let _opening = lock_conversation(&ctx, &bot_id).await;
     let (removal, settled) = ctx
         .core
@@ -206,7 +208,7 @@ async fn replace_coordinator(
             .map_err(|error| ApiError::from_domain(&error))?;
     }
     if coordinator.chat_id.is_none() {
-        let chat = open_conversation(&ctx, &id, &coordinator, None, None).await?;
+        let chat = open_conversation(&ctx, &coordinator, None, None).await?;
         coordinator.chat_id = Some(chat.id);
     }
     Ok(ok(coordinator))

@@ -11,7 +11,7 @@ import { ConsultReturn } from './consults/ConsultReturn';
 import { ConsultScope } from './consults/ConsultScope';
 import { PageFrame } from './page/PageFrame';
 import { ProjectOverview } from './ProjectOverview';
-import { WithProjectSettings } from './settings/WithProjectSettings';
+import { WithBotSettings, WithProjectSettings } from './settings/WithProjectSettings';
 
 interface Props {
   children: ReactNode;
@@ -53,6 +53,12 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
       <Home name={bot.name} conversation={conversation}>
         {children}
       </Home>
+    );
+  if (projectId === MY_WORK && data && bot)
+    return (
+      <WithBotSettings bot={bot} directory={data}>
+        <BotThread name={bot.name}>{children}</BotThread>
+      </WithBotSettings>
     );
   if (!projectId || !data || !bot || !project) return children;
   return (

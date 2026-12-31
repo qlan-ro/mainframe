@@ -115,7 +115,7 @@ async fn list(
     Path(project_id): Path<String>,
     Query(query): Query<SkillsQuery>,
 ) -> Result<Response, ApiError> {
-    let project = ctx.require_project(&project_id).await?;
+    let project = super::project_bots::require_place(&ctx, &project_id).await?;
     Ok(ok(available(&ctx, project.path, &query.adapter_id).await?))
 }
 

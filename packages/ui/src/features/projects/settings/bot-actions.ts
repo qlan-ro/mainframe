@@ -1,4 +1,5 @@
 import { workerInSentence } from '@/lib/daemon/local-target';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { BotEdit, NewProjectBot, ProjectBot } from '@qlan-ro/mainframe-types';
 import { addSpecialist } from '../bot-directory';
 import { boundProject } from '../placement/choose-project';
@@ -59,7 +60,8 @@ export async function moveBot(move: Move): Promise<boolean> {
   const made = await createThere(move);
   if (!made) return false;
   try {
-    const projectId = target === origin.workerId ? origin.projectId : boundProject(target, origin);
+    const here = target === origin.workerId || origin.projectId === MY_WORK;
+    const projectId = here ? origin.projectId : boundProject(target, origin);
     if (next.memory && projectId) {
       await (await workerApi(target)).changes.edit(projectId, made.id, { previous: editOf(made), next });
     }

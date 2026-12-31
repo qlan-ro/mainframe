@@ -30,7 +30,6 @@ export const designerBot: ProjectBot = {
   model: 'claude-sonnet-4-5',
   chatId: 'chat-james-private-1',
   shared: false,
-  personal: false,
   memory: '',
   removedAt: null,
 };

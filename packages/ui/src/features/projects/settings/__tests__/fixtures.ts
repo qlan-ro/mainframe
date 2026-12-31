@@ -10,7 +10,6 @@ export function makeBot(over: Partial<ProjectBot> & { id: string; name: string }
     model: null,
     chatId: null,
     shared: false,
-    personal: false,
     memory: '',
     removedAt: null,
     ...over,

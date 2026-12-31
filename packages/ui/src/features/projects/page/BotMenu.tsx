@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Brain, ChevronDown, ChevronRight, Cpu, Search, Settings, Shield } from 'lucide-react';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -77,6 +78,7 @@ function ConfigItems({
 
 /** A bot's name in the header, and behind it what belongs to its chat. */
 export function BotMenu({ bot, projectId }: { bot: ProjectBot; projectId?: string }) {
+  const settingsIn = projectId ?? (bot.coordinator ? undefined : MY_WORK);
   const accountId = useNotesOwner();
   const showBot = useProjectSettings((s) => s.showBot);
   const find = useFindInChatStore((s) => s.open);
@@ -118,10 +120,10 @@ export function BotMenu({ bot, projectId }: { bot: ProjectBot; projectId?: strin
           {menu && <ConfigItems menu={menu} locked={tuning.disabled} show={(panel) => (chosen.current = panel)} />}
           <DropdownMenuItem
             data-testid="bot-menu-memory"
-            onSelect={() => (projectId ? showBot(projectId, `own:${bot.id}`) : setMemory(true))}
+            onSelect={() => (settingsIn ? showBot(settingsIn, `own:${bot.id}`) : setMemory(true))}
           >
             {bot.coordinator ? <Brain /> : <Settings />}
-            {projectId ? (bot.coordinator ? 'Memory and instructions' : 'Settings') : 'Memory'}
+            {settingsIn ? (bot.coordinator ? 'Memory and instructions' : 'Settings') : 'Memory'}
           </DropdownMenuItem>
           <DropdownMenuItem data-testid="bot-menu-find" onSelect={showFind}>
             <Search />

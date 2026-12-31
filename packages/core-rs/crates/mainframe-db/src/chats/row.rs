@@ -97,7 +97,8 @@ chat_row! {
     created_by_chat_id: Option<String> = "created_by_chat_id",
     asked_by_chat_id: Option<String> = "(SELECT a.id FROM project_bot_consults r \
         JOIN chats a ON a.id = r.home_chat_id WHERE r.chat_id = chats.id \
-        AND a.project_id = chats.project_id AND a.deleted_at IS NULL)",
+        AND (a.project_id = chats.project_id OR chats.project_id = 'mainframe-no-project') \
+        AND a.deleted_at IS NULL)",
     delegation: Option<String> = concat!(
         "(SELECT t.id || ' ' || t.role || ' ' || t.status \
         || COALESCE(' ' || t.completed_at, '') \

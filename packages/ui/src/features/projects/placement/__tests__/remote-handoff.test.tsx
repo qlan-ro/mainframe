@@ -11,7 +11,7 @@ import { memoryKey } from '../../PrivateMemory';
 import { getTurnContext } from '../../turn-context';
 import { HandoffProposals } from '../../consults/HandoffProposals';
 import { useConsultLinks } from '../consult-links';
-import { linkedPersonalBots } from '../personal-bots';
+import { readProjectless, useProjectless } from '../projectless-bots';
 import { addRemoteBot, originKey, usePlacement } from '../placement-store';
 import { approveRemoteHandoff, declineRemoteHandoff, isRemoteProposal, type RemoteProposal } from '../remote-handoff';
 
@@ -47,6 +47,7 @@ const studio = {
     { id: 'coordinator', name: 'Coordinator', coordinator: true, shared: false },
     { id: 'finch', name: 'Finch', coordinator: false, shared: false },
   ],
+  projectless: [] as object[],
   runs: new Map<string, { homeChatId: string }>(),
   dropAnswer: false,
   asked: [] as Record<string, unknown>[],
@@ -77,6 +78,7 @@ function onMac(path: string, body: Record<string, string & boolean>): Response {
 function onStudio(path: string, body: Record<string, string>): Response {
   if (path === '/api/projects') return reply([{ id: 'sp', name: 'Storefront', available: true }]);
   if (path === '/api/projects/sp/bots') return reply({ bots: studio.bots });
+  if (path === '/api/projects/mainframe-no-project/bots') return reply({ bots: studio.projectless });
   if (path.endsWith('/coordinator/conversation')) return reply({ id: studio.home });
   if (path.endsWith('/consults'))
     return reply([...studio.runs.keys()].map((requestId) => ({ botId: 'finch', requestId, chatId: 'run-1' })));
@@ -94,7 +96,14 @@ beforeEach(async () => {
   useConsultLinks.setState({ byHome: {} });
   useWorkerSessions.setState({ workers: {} });
   Object.assign(mac, { row: proposal(), calls: [], dropReport: false });
-  Object.assign(studio, { online: true, home: 'home-there', runs: new Map(), dropAnswer: false, asked: [] });
+  Object.assign(studio, {
+    online: true,
+    home: 'home-there',
+    projectless: [],
+    runs: new Map(),
+    dropAnswer: false,
+    asked: [],
+  });
   setActiveDaemon(MAC);
   confirmWorkerBinding(BINDING, 'sp');
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -213,23 +222,22 @@ it('declines an approved question only when its worker never got it', async () =
   expect(await declineRemoteHandoff(HOME, row())).toMatchObject({ status: 'declined', chatId: null });
 });
 
-it('tells a coordinator whom it can propose elsewhere, once each linked worker answered', async () => {
+it('tells a coordinator whom it can propose elsewhere, once each other worker answered', async () => {
   const bots = [{ id: 'coordinator', name: 'Coordinator', coordinator: true, chatId: 'home-here' }];
   useDirectory.setState({ entries: new Map([['p', { data: { bots } as never, loading: false }]]) });
   addRemoteBot(HOME, { workerId: 'studio', projectId: 'sp', botId: 'finch', name: 'Finch' });
   addRemoteBot(HOME, { workerId: 'unpaired', projectId: 'x', botId: 'gone', name: 'Gone' });
+  useProjectless.setState({}, true);
   const context = (id: string) => getTurnContext(id, { id, projectId: 'p', noProject: false, temporary: false });
   expect(await context('home-here')).toBeUndefined();
 
-  const lint = { id: 'lint', name: 'Linter', coordinator: false, shared: false, personal: true };
-  studio.bots.push(lint);
-  await linkedPersonalBots(HOME, 'studio');
-  studio.bots.pop();
+  studio.projectless = [{ id: 'lint', name: 'Linter', coordinator: false, shared: false }];
+  await readProjectless('studio');
   const there = { workerId: 'studio', workerName: 'Studio', projectId: 'sp' };
   expect(await context('home-here')).toEqual({
     remoteSpecialists: [
       { ...there, botId: 'finch', name: 'Finch' },
-      { ...there, botId: 'lint', name: 'Linter' },
+      { ...there, projectId: 'mainframe-no-project', botId: 'lint', name: 'Linter' },
     ],
   });
   expect(await context('another-chat')).toBeUndefined();

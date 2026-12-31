@@ -1,6 +1,6 @@
 //! `/api/projects/{projectId}/bots`: the project's private bot directory,
-//! new specialists and the instructions their turns follow. A personal
-//! specialist is created once and listed in every regular project.
+//! new specialists and the instructions their turns follow. `NO_PROJECT_ID` in
+//! place of a project is the owner's personal assistant and bots without a project.
 
 use std::sync::Arc;
 
@@ -12,6 +12,7 @@ use axum::routing::{get, put};
 use serde::Deserialize;
 
 use mainframe_db::{BotCreate, InstructionsSave, NameHolder};
+use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::project_bots::{BotDelegation, NewProjectBot, ProjectBot};
 
 use crate::ctx::AppCtx;
@@ -33,8 +34,6 @@ struct CreateBotBody {
     skills: Vec<String>,
     #[serde(default)]
     delegation: BotDelegation,
-    #[serde(default)]
-    personal: bool,
 }
 
 #[derive(Deserialize)]
@@ -76,20 +75,67 @@ pub(super) async fn adapter_or_default(
     Ok(adapter_id)
 }
 
+/// A project, or what a personal worker keeps for no project.
+pub(super) struct Place {
+    pub id: String,
+    /// Where its skills are looked up.
+    pub path: String,
+}
+
+pub(super) async fn require_place(ctx: &AppCtx, project_id: &str) -> Result<Place, ApiError> {
+    if project_id == NO_PROJECT_ID && ctx.core.personal_worker {
+        return Ok(Place {
+            id: project_id.to_owned(),
+            path: scratch_folder(ctx, ""),
+        });
+    }
+    let project = ctx.require_project(project_id).await?;
+    Ok(Place {
+        id: project.id,
+        path: project.path,
+    })
+}
+
+/// The folder `name` among those of chats without a project.
+pub(super) fn scratch_folder(ctx: &AppCtx, name: &str) -> String {
+    let folder = ctx.core.data_dir.join("scratch").join(name);
+    folder.to_string_lossy().into_owned()
+}
+
 /// The bot, after confirming the project exists and still has it.
 pub(super) async fn require_bot(
     ctx: &AppCtx,
     project_id: &str,
     bot_id: &str,
 ) -> Result<ProjectBot, ApiError> {
-    ctx.require_project(project_id).await?;
+    require_place(ctx, project_id).await?;
     let (project, bot) = (project_id.to_owned(), bot_id.to_owned());
-    let bot = ctx
+    let found = ctx
         .core
         .db
         .call(move |db| db.project_bots.get(&project, &bot))
-        .await?
-        .ok_or_else(|| ApiError::NotFound("Bot not found".into()))?;
+        .await?;
+    still_there(found)
+}
+
+/// The bot a chat of the project asks, which may be one without a project.
+pub(super) async fn require_askable(
+    ctx: &AppCtx,
+    project_id: &str,
+    bot_id: &str,
+) -> Result<ProjectBot, ApiError> {
+    require_place(ctx, project_id).await?;
+    let (project, bot) = (project_id.to_owned(), bot_id.to_owned());
+    let found = ctx
+        .core
+        .db
+        .call(move |db| db.project_bots.askable(&project, &bot))
+        .await?;
+    still_there(found)
+}
+
+fn still_there(bot: Option<ProjectBot>) -> Result<ProjectBot, ApiError> {
+    let bot = bot.ok_or_else(|| ApiError::NotFound("Bot not found".into()))?;
     if bot.removed_at.is_some() {
         return Err(ApiError::Conflict(format!(
             "{} was removed. You can still read its chats.",
@@ -103,7 +149,7 @@ async fn directory(
     State(ctx): State<Arc<AppCtx>>,
     Path(project_id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let id = ctx.require_project(&project_id).await?.id;
+    let id = require_place(&ctx, &project_id).await?.id;
     let directory = ctx
         .core
         .db
@@ -132,7 +178,6 @@ fn new_bot(body: CreateBotBody) -> Result<NewProjectBot, ApiError> {
         model,
         skills: super::project_bot_skills::normalize(body.skills)?,
         delegation: body.delegation,
-        personal: body.personal,
     })
 }
 
@@ -141,10 +186,8 @@ pub(super) fn name_taken(name: &str, holder: NameHolder) -> ApiError {
         NameHolder::Project(project) => {
             format!("{project} already has a bot named {name}. Choose another name.")
         }
-        NameHolder::Personal => {
-            format!(
-                "You already have a bot named {name} in all your projects. Choose another name."
-            )
+        NameHolder::NoProject => {
+            format!("You already have a bot named {name} without a project. Choose another name.")
         }
         NameHolder::Coordinator => {
             format!("Every project already has a {name}. Choose another name.")
@@ -158,12 +201,7 @@ async fn create(
     body: RequestJson<CreateBotBody>,
 ) -> Result<Response, ApiError> {
     let bot = new_bot(body.0?)?;
-    if bot.personal && !ctx.core.personal_worker {
-        return Err(invalid(
-            "Bots for all your projects run only on a personal worker. Create one for this project here.",
-        ));
-    }
-    let project = ctx.require_project(&project_id).await?;
+    let project = require_place(&ctx, &project_id).await?;
     require_adapter(&ctx, &bot.adapter_id)?;
     super::project_bot_skills::require_available(&ctx, project.path, &bot.adapter_id, &bot.skills)
         .await?;

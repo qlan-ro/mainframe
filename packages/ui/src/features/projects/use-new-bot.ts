@@ -1,7 +1,9 @@
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useState } from 'react';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { projectBots } from '@/lib/api/project-bots';
+import { mfToast } from '@/lib/toast';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { useAdapters } from '@/store/adapters';
 import { useProjectsStore } from '@/store/projects';
@@ -98,7 +100,7 @@ export function useNewBot(id: string, template: CloudBotTemplate | undefined, cl
   const port = useDaemonPort();
   const projectName = useProjectsStore((s) => s.projects.find((p) => p.id === id)?.name ?? 'this project');
   const text = useText(template);
-  const [personal, setPersonal] = useState(false);
+  const [projectless, setProjectless] = useState(false);
   const [forAll, setForAll] = useState(false);
   const provider = useProvider(template?.adapterId);
   const runsOn = useRunsOn(useCreationWorker(close));
@@ -108,8 +110,16 @@ export function useNewBot(id: string, template: CloudBotTemplate | undefined, cl
   const { here } = runsOn;
   // The app can't read what a project worker has, so a shared bot's skills are picked from this project here.
   const worker = everyone ? here : runsOn.worker;
-  const skills = useWorkerSkills({ projectId: id, projectName, worker, here, adapter, first: template?.skills ?? [] });
   const canReuse = !everyone && !isWorkspace(worker) && !isWorkspace(here);
+  const place = projectless && canReuse ? MY_WORK : id;
+  const skills = useWorkerSkills({
+    projectId: place,
+    projectName,
+    worker,
+    here,
+    adapter,
+    first: template?.skills ?? [],
+  });
   const known = provider.adapters.some((a) => a.id === adapter) && skillsReady(skills.selected, skills.available);
   const ready = !!text.name.trim() && known && (!everyone || !!everyone.worker);
 
@@ -126,17 +136,20 @@ export function useNewBot(id: string, template: CloudBotTemplate | undefined, cl
       ...bot,
       ...(model && { model }),
       ...(template && { delegation: template.delegation }),
-      ...(personal && canReuse && { personal: true }),
     };
-    if (worker === here) return addSpecialist(port, id, input);
-    return createOnWorker(worker, { workerId: here, projectId: id }, projectName, input);
+    const made =
+      worker === here
+        ? await addSpecialist(port, place, input)
+        : await createOnWorker(worker, { workerId: here, projectId: place }, projectName, input);
+    if (made && place === MY_WORK) mfToast.success(`Created ${made.name}`);
+    return made;
   }
   const { busy, error, submit } = useSubmit(create, close, (e) => {
     if (!everyone && e instanceof WorkerUnavailable) runsOn.refuse();
     if (skills.selected.length) skills.available.reload();
   });
   const audience = shared && { shared, forAll, change: setForAll };
-  const scope = canReuse ? { personal, change: setPersonal } : undefined;
+  const scope = canReuse ? { projectless, change: setProjectless } : undefined;
   return { text, provider, runsOn, audience, everyone, scope, skills, busy, error, ready, submit };
 }
 export type NewBot = ReturnType<typeof useNewBot>;

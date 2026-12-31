@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAui } from '@assistant-ui/react';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { messageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { isDraftSessionId } from '@/store/layout-persist';
@@ -17,7 +18,8 @@ function useProject(conversation: string, threadId?: string): string | null | un
   const chat = useChatExtrasSelector((extras) => {
     const config = extras?.state.chatConfig;
     if (config?.id !== conversation) return;
-    return config.noProject || config.temporary ? null : config.projectId;
+    if (config.temporary) return null;
+    return config.noProject ? MY_WORK : config.projectId;
   });
   const draft = useDraftConfig(isDraftSessionId(conversation) ? conversation : null);
   const known = chat !== undefined ? chat : draft && (draft.temporary ? null : draft.projectId);

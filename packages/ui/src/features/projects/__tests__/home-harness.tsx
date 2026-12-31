@@ -133,7 +133,6 @@ const bot: ProjectBot = {
   adapterId: 'codex',
   model: null,
   shared: false,
-  personal: false,
   skills: [],
   delegation: 'ask',
   memory: '',

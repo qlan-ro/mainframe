@@ -111,7 +111,7 @@ export class FakeWorker {
     }
     if (path === '/api/projects') return { data: [{ id: 'project-1', name: 'Website', path: '/w' }] };
     if (path === '/api/projects/project-1/bots') return { data: { bots: [{ id: 'bot-1', name: 'Finch' }] } };
-    if (path === '/api/my-work') return { data: { bots: [] } };
+    if (path === '/api/projects/mainframe-no-project/bots') return { data: { bots: [] } };
     if (path === '/api/chats/chat-1') return { data: { id: 'chat-1', title: 'Fix login' } };
     const [, , , ...rest] = path.split('/');
     const [first, second, third] = rest;

@@ -1,3 +1,4 @@
+use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::time::now_iso8601;
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
@@ -97,12 +98,13 @@ impl ProjectBotsRepository {
             "SELECT r.bot_id, r.bot_name, r.chat_id, r.question, r.message_id,
              r.request_id FROM project_bot_consults r
              JOIN project_bots b ON b.id = r.bot_id JOIN chats c ON c.id = r.chat_id
-             WHERE b.project_id = ?1 AND c.project_id = ?1 AND r.home_chat_id = ?2
+             WHERE b.project_id = c.project_id AND c.project_id IN (?1, ?3)
+             AND r.home_chat_id = ?2
              AND r.accepted_at IS NOT NULL AND c.deleted_at IS NULL AND c.status <> 'archived'
              ORDER BY r.created_at DESC, r.rowid DESC",
         )?;
         Ok(stmt
-            .query_map([project, home], |row| {
+            .query_map([project, home, NO_PROJECT_ID], |row| {
                 Ok(HomeConsult {
                     bot_id: row.get(0)?,
                     name: row.get(1)?,

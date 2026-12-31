@@ -77,7 +77,7 @@ pub struct CoreCtx {
     /// Set on a project workspace: only its gateway may call this daemon.
     pub gateway_key: Option<GatewayKey>,
     /// A personal worker, not a project workspace or shared bot daemon: only
-    /// here may a private specialist span projects.
+    /// here may a private specialist have no project.
     pub personal_worker: bool,
     pub resolved_path: ResolvedPath,
 }

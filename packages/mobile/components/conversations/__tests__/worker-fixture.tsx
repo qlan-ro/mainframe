@@ -113,7 +113,7 @@ export const fetchWorker = vi.fn(async (url: string, init: RequestInit) => {
     world.places = { ...world.places, [placed]: { pinnedAt, hidden: hidden ?? before?.hidden } };
     return ok(null);
   }
-  if (pathname === '/api/my-work')
+  if (pathname === '/api/projects/mainframe-no-project/bots')
     return ok({ bots: [{ id: 'aide', name: 'Aide', coordinator: true, chatId: 'aide' }] });
   if (pathname === '/api/projects/p-empty/bots') return ok({ bots: [] });
   if (pathname === '/api/chats')

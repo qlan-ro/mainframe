@@ -1,4 +1,5 @@
 import { directBot, isSharedConversation, useDirectory } from './bot-listings';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { fitTurnContext, NotSentError, turnContextBytes, utf8Bytes } from '@qlan-ro/mainframe-client-core';
 import { carriesContext, readSharedRules, type TurnTarget } from '@qlan-ro/mainframe-client-core/projects/turn-context';
 import { TURN_CONTEXT_MAX_BYTES, type ProjectContext, type TurnContext } from '@qlan-ro/mainframe-types';
@@ -48,12 +49,19 @@ export function setRulesSource(source: RulesSource) {
   knowsWorkers = false;
 }
 
+/** The bot's own worker has no copy of the project to read these from. */
+function storedRules(asking: Origin, bot?: Origin): ProjectContext {
+  if (bot?.projectId !== MY_WORK) return {};
+  const projectInstructions = useDirectory.getState().entries.get(asking.projectId)?.data?.projectInstructions;
+  return projectInstructions ? { projectInstructions } : {};
+}
+
 /** What a question to a bot takes along, from the project it is asked in or, failing that, the bot's own copy. */
 export async function questionContext(asking: Origin, bot?: Origin): Promise<ProjectContext> {
   const workerId = getActiveDaemon().id;
   const current = await currentRules(bot ? [asking, bot] : [asking]);
   if (workerId !== getActiveDaemon().id) throw new NotSentError('The worker changed. Nothing was sent.');
-  const known = fitted(current, [asking.projectId, 'question']);
+  const known = fitted({ ...storedRules(asking, bot), ...current }, [asking.projectId, 'question']);
   return withOwnNotes(known, readLocalKnowledge(asking.projectId));
 }
 

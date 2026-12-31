@@ -69,7 +69,7 @@ function summary(bot: NewBot): string {
   return [
     provider.adapters.find((a) => a.id === provider.adapter)?.name ?? (!provider.loading && 'No provider'),
     workerName(bot),
-    scope && (scope.personal ? 'All my projects' : 'This project'),
+    scope && (scope.projectless ? 'No project' : 'This project'),
     count === 0 ? 'No skills' : count === 1 ? '1 skill' : `${count} skills`,
   ]
     .filter(Boolean)

@@ -16,6 +16,7 @@ import type {
 } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
+/** In place of a project: the personal assistant and the person's bots without a project. */
 export const MY_WORK = 'mainframe-no-project';
 
 /** Undecided, or approved without the bot having started. */
@@ -24,7 +25,6 @@ export const isOpenHandoff = ({ status, chatId }: HandoffProposal) =>
 
 export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>) {
   function directory(port: number, project: string) {
-    if (project === MY_WORK) return `${http.apiBase(port)}/api/my-work`;
     return `${http.apiBase(port)}/api/projects/${encodeURIComponent(project)}/bots`;
   }
   function recipient(port: number, project: string, bot: string) {

@@ -108,7 +108,7 @@ async fn a_program_beside_the_bot_reaches_no_other_route_of_its_daemon() {
         ("GET /api/chats/c1/messages", 404),
         ("POST /api/chats", 404),
         ("GET /api/chats/c1/pending-permission", 404),
-        ("GET /api/my-work", 404),
+        ("GET /api/projects/mainframe-no-project/bots", 404),
         ("GET /api/files/external?path=/etc/hosts", 404),
         ("GET /api/automations", 404),
         ("GET /api/relay/device", 404),

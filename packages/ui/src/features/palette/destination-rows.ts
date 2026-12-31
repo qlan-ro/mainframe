@@ -1,3 +1,4 @@
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import type { useDirectoryEntries } from '@/features/projects/bot-directory';
@@ -32,21 +33,19 @@ function projectRows({ projects, openProject }: Destinations): SpotlightRow[] {
 }
 
 function botRows({ projects, bots, openBot }: Destinations): SpotlightRow[] {
-  const rows = new Map<string, SpotlightRow>();
-  for (const project of projects)
-    for (const bot of bots.get(project.id)?.data?.bots ?? []) {
-      // The project's own row opens its coordinator. A personal bot is listed in every project.
-      if (bot.coordinator || rows.has(bot.id)) continue;
-      rows.set(bot.id, {
+  return [...projects, { id: MY_WORK, name: 'No project' }].flatMap((project) =>
+    (bots.get(project.id)?.data?.bots ?? [])
+      // The project's own row opens its coordinator.
+      .filter((bot) => !bot.coordinator)
+      .map((bot) => ({
         type: 'bot',
         id: `bot:${bot.id}`,
         testid: `search-palette-bot-row-${bot.id}`,
         title: bot.name,
         sub: project.name,
         run: () => openBot(project.id, bot.id),
-      });
-    }
-  return [...rows.values()];
+      })),
+  );
 }
 
 export function destinationRows(destinations: Destinations, term: string): SpotlightRow[] {

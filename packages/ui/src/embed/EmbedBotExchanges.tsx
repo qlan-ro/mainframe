@@ -1,5 +1,6 @@
 /** What the person asked this project's bots, and what its coordinator proposes, in the phone's transcript. */
 import { useEffect, type ReactNode } from 'react';
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import { BotExchangesProvider } from '@/features/chat/messages/BotExchanges';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
@@ -20,7 +21,8 @@ export function EmbedBotExchanges({ controller, children }: { controller: Contro
   const { chatId } = controller.getState();
   const projectId = useChatExtrasSelector((extras) => {
     const chat = extras?.state.chatConfig;
-    return chat && !chat.noProject && !chat.temporary ? chat.projectId : '';
+    if (!chat || chat.temporary) return '';
+    return chat.noProject ? MY_WORK : chat.projectId;
   });
   const home = { workerId: getActiveDaemon().id, projectId, chatId };
   // The page outlives a chat, and bots may have changed on another device since it last read them.

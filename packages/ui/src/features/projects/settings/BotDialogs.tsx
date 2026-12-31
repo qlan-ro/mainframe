@@ -1,4 +1,3 @@
-import { workerInSentence } from '@/lib/daemon/local-target';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import type { ProjectAccess } from '../../cloud/project-knowledge';
@@ -22,6 +21,8 @@ interface RemoveProps {
   origin: Origin;
   removed: () => void;
   close: () => void;
+  /** `close` unless given. */
+  cancel?: () => void;
 }
 
 interface DialogsProps {
@@ -34,10 +35,7 @@ interface DialogsProps {
   changed: (row: BotRow) => void;
 }
 
-function RemoveBot({ row, anchor, origin, removed, close }: RemoveProps) {
-  const everywhere = row.everywhere
-    ? `This removes it from all your projects on ${workerInSentence(row.worker)}. `
-    : '';
+export function RemoveBot({ row, anchor, origin, removed, close, cancel = close }: RemoveProps) {
   return (
     <ConfirmDialog
       open
@@ -45,7 +43,7 @@ function RemoveBot({ row, anchor, origin, removed, close }: RemoveProps) {
       anchor={anchor}
       title="Remove bot?"
       name={row.name}
-      body={`${everywhere}Your past chats with it stay readable.`}
+      body="Your past chats with it stay readable."
       action={() => removeBot(row, origin)}
       confirmLabel="Remove bot"
       pendingLabel="Removing…"
@@ -54,7 +52,7 @@ function RemoveBot({ row, anchor, origin, removed, close }: RemoveProps) {
         removed();
         close();
       }}
-      onCancel={close}
+      onCancel={cancel}
     />
   );
 }

@@ -1,6 +1,6 @@
 //! `HandoffProposals` over the project bot store: only a project's current
-//! Home proposes, only to a private specialist here or on another of the
-//! person's workers, only while the project's delegation asks first, and only
+//! Home proposes, only to a private specialist of the project or without one,
+//! here or on another of the person's workers, only while the project's delegation asks first, and only
 //! a record is made. The member decides in Home.
 
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use mainframe_orchestration::errors::{PortError, ToolError};
 use mainframe_orchestration::ports::{
     BoxFuture, HandoffProposals, HandoffRequest, ProposedHandoff,
 };
+use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::project_bots::{BotDelegation, ProjectBot, RemoteSpecialist};
 
 use crate::db::Db;
@@ -119,8 +120,12 @@ fn record(bots: &ProjectBotsRepository, request: &HandoffRequest) -> Result<Outc
             "Only the coordinator in a project's Home can propose a handoff.".into(),
         ));
     };
+    let mut here = bots.directory(&project)?.bots;
+    if project != NO_PROJECT_ID {
+        here.extend(bots.without_project()?);
+    }
     let target = match pick(
-        bots.directory(&project)?.bots,
+        here,
         bots.remote_specialists(home)?,
         &request.specialist,
         request.worker.as_deref(),

@@ -24,7 +24,6 @@ const coordinator: ProjectBot = {
   name: 'Coordinator',
   coordinator: true,
   shared: false,
-  personal: false,
   instructions: '',
   adapterId: null,
   model: null,
