@@ -75,13 +75,11 @@ impl ChatLifecycleManager {
         }
         chat.title = Some(title.to_string());
         update.emit(chat, None);
-        chat_surface::notify(
-            self.chat_surface.get(),
-            ChatSurfaceEvent::TitleChanged {
+        self.event_handler
+            .notify_chat_surface(ChatSurfaceEvent::TitleChanged {
                 chat_id: chat_id.to_string(),
                 title: title.to_string(),
-            },
-        );
+            });
         Ok(true)
     }
 }

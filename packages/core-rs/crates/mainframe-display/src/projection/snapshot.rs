@@ -5,9 +5,8 @@
 //! `materialize()` is only valid during the synchronous `notify` call that
 //! carries the [`super::DisplayDelta`] referencing it — the projector may
 //! mutate the underlying list in place on its next `project` call. It sits
-//! behind its own mutex, never the `MessageCache` lock, so a consumer can
-//! call it while `emit_display_for` still holds the cache lock (lock order:
-//! cache lock, then this mutex — never the reverse).
+//! behind its own mutex, never the `MessageCache` lock: a consumer may wait for
+//! this chat's fold, and never holds up another chat.
 //!
 //! `IncrementalProjector` holds this mutex for its whole `project` call, so a
 //! panic during projection poisons it. Readers recover the poisoned lock and

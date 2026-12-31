@@ -27,10 +27,11 @@ impl ChatPermissionHandler {
     ) -> Result<(), PermissionError> {
         let settled = self.shared.permissions.lock_recover().end_session(chat_id);
         for request_id in settled {
-            self.notify_surface(ChatSurfaceEvent::GateResolved {
-                chat_id: chat_id.to_string(),
-                request_id,
-            });
+            self.event_handler
+                .notify_chat_surface(ChatSurfaceEvent::GateResolved {
+                    chat_id: chat_id.to_string(),
+                    request_id,
+                });
         }
 
         if response.behavior == ControlBehavior::Allow
@@ -120,17 +121,18 @@ impl ChatPermissionHandler {
 
         // Resolve the gate on the chat-surface seam: the facade's gate registry
         // clears the SAME request for every attached connection.
-        self.notify_surface(ChatSurfaceEvent::GateResolved {
-            chat_id: chat_id.to_string(),
-            request_id: response.request_id.clone(),
-        });
+        self.event_handler
+            .notify_chat_surface(ChatSurfaceEvent::GateResolved {
+                chat_id: chat_id.to_string(),
+                request_id: response.request_id.clone(),
+            });
 
         self.shared
             .permissions
             .lock_recover()
             .answered(chat_id, &response.request_id);
         for event in self.shared.gates_changed(chat_id, true) {
-            self.notify_surface(event);
+            self.event_handler.notify_chat_surface(event);
         }
 
         let chat = active.lock_recover().chat.clone();

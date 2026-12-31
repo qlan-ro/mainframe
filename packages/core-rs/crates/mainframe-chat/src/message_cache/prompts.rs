@@ -1,7 +1,7 @@
 //! User messages awaiting insertion. A message is inserted once it is
 //! visible in the transcript; every display emission settles the watches
-//! under the same cache lock that produced it, so a watcher learns of the
-//! insertion together with the update that shows it. A message taken out of
+//! once the update that shows them is out, so a watcher never learns of the
+//! insertion first. A message taken out of
 //! the queue, one whose agent's process ended before reading it, or one whose
 //! chat ends first, settles its watch the same way.
 
@@ -46,6 +46,19 @@ impl PromptWatch {
             .wait_for(|phase| *phase != PromptPhase::Held)
             .await
             .map_or(PromptPhase::Closed, |phase| phase.clone())
+    }
+}
+
+/// Watches to settle as [`PromptPhase::Inserted`] once their update is out.
+#[derive(Default)]
+#[must_use]
+pub(crate) struct Inserted(Vec<watch::Sender<PromptPhase>>);
+
+impl Inserted {
+    pub(crate) fn settle(self) {
+        for sender in self.0 {
+            sender.send_replace(PromptPhase::Inserted);
+        }
     }
 }
 
@@ -99,28 +112,22 @@ impl MessageCache {
         })
     }
 
-    /// Mark every watched message of `chat_id` that is now visible inserted.
-    pub(crate) fn settle_prompts(&mut self, chat_id: &str) {
+    /// Take the watches of `chat_id` whose message is visible in `shown`, the
+    /// history a display update was made from.
+    pub(crate) fn take_inserted(&mut self, chat_id: &str, shown: &[ChatMessage]) -> Inserted {
         let Some(watched) = self.prompts.chats.get_mut(chat_id) else {
-            return;
+            return Inserted::default();
         };
-        let messages = self
-            .cache
-            .get(chat_id)
-            .map_or(&[][..], |messages| messages.as_slice());
-        watched.retain(|id, sender| {
-            let inserted = messages
-                .iter()
-                .rfind(|m| m.id == *id)
-                .is_some_and(|m| !is_hidden(m));
-            if inserted {
-                sender.send_replace(PromptPhase::Inserted);
-            }
-            !inserted
-        });
+        let visible = |id: &String| {
+            let message = shown.iter().rfind(|m| m.id == *id);
+            message.is_some_and(|m| !is_hidden(m))
+        };
+        let inserted = watched.extract_if(|id, _| visible(id)).map(|(_, s)| s);
+        let inserted = Inserted(inserted.collect());
         if watched.is_empty() {
             self.prompts.chats.remove(chat_id);
         }
+        inserted
     }
 
     /// Show a provisional send where it was stored, once its adapter took it.
