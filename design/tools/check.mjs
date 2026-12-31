@@ -5,8 +5,10 @@
 //   node design/tools/check.mjs --base <ref>    also: every UI area whose code changed since <ref>
 //                                               updates its canvas boards or its surface brief
 //
+//   --before-capture                            stale boards pass, and coverage waits for the capture that follows
+//
 // DESIGN_CHECK_SKIP=1 skips the area check (the PR carries the `design: none` label: no visible change).
-import { checkInstances } from './instances.mjs';
+import { ADVICE, checkInstances } from './instances.mjs';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -184,12 +186,17 @@ function main() {
   const cfg = loadAreas();
   let failed = false;
 
-  const problems = [...checkCanvas(cfg), ...checkLocalPaths(), ...checkInstances(REPO)];
+  const { stale, problems: broken } = checkInstances(REPO);
+  const capturing = stale.length > 0 && process.argv.includes('--before-capture');
+  const outdated = stale.length && !capturing ? [...stale, ADVICE] : [];
+  const problems = [...checkCanvas(cfg), ...checkLocalPaths(), ...broken, ...outdated];
   if (problems.length) {
     failed = true;
     console.error(`Design canvas: ${problems.length} problem(s)`);
     for (const p of problems) console.error(`  - ${p}`);
     summary(['### Design canvas', ...problems.map((p) => `- ${p}`)]);
+  } else if (capturing) {
+    process.stdout.write('Design canvas: desktop boards need a capture.\n');
   } else {
     process.stdout.write('Design canvas: index, files and pages agree, desktop fingerprints match, and no local paths were found.\n');
   }
@@ -199,7 +206,7 @@ function main() {
     console.error('--base needs a git ref, e.g. --base origin/main');
     process.exit(2);
   }
-  if (i !== -1) {
+  if (i !== -1 && !capturing) {
     if (process.env.DESIGN_CHECK_SKIP === '1') {
       process.stdout.write('Design coverage: skipped (`design: none` label).\n');
       summary(['### Design coverage', 'Skipped: the PR is labelled `design: none`.']);
@@ -213,7 +220,7 @@ function main() {
           if (area.brief) want.push(`or \`${area.brief}\``);
           lines.push(`- **${area.name}**: update ${want.join(' ')}. Changed: ${files.slice(0, 5).map((f) => `\`${f}\``).join(', ')}${files.length > 5 ? ', …' : ''}`);
         }
-        lines.push('', 'No visible change? Add the `design: none` label to the PR.');
+        lines.push('', 'No visible change? Add the `design: none` label to the PR. Before it has one, pass --no-visible-change to pnpm pr:check.');
         console.error(lines.join('\n'));
         summary(lines);
       } else {

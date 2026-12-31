@@ -2,6 +2,8 @@
 
 Redraws an area's product boards from an app the tool starts itself: the real UI against the Rust daemon in mock mode, started by the e2e harness (`packages/e2e`). It never touches the installed Mainframe. Product boards are never drawn by hand.
 
+After a UI change, `pnpm design:refresh` runs this on GitHub and commits the boards. Locally:
+
 ```bash
 bash design/canvas/capture/run.sh all                   # refresh every desktop board after a UI change
 bash design/canvas/capture/run.sh shell                 # every board of the area
@@ -29,6 +31,8 @@ A run is isolated. It uses ports 31516 (daemon) and 4399 (UI) of its own, a fres
 | `capture.spec.mts` | Starts the app per group, walks the states, writes `.work/<area>.json`, and saves a screenshot of each state there for comparison. |
 | `cloud-seed.mts` | A signed-in person and one shared project, answered in the browser. `run.sh` builds the UI with a Cloud address nothing listens on. |
 | `isolation.mts` | The run's work dir, and the data dir and HOME a group's daemon gets. |
+| `settled.mts` | Waits until the window stops changing before a state is read. |
+| `daemon-at-capture-time.sh` | Starts the daemon at the capture's time instead of the real one. |
 | `serialise.mts` | Runs in the page: turns the window into static HTML. |
 | `build.py` | Lays the frames out, embeds the CSS, writes the board and `canvas.json`. |
 | `../lib/boards.py` | The page shape and board chrome, shared with `../foundations/`. |
@@ -57,7 +61,7 @@ A group is one running app: a `launch` (the recording to replay, as in the specs
 ```
 
 - **Light and dark.** A frame follows the board's Theme tweak, because the theme is CSS alone. Set `theme: 'dark'` to pin one, for example where code is highlighted with inline colours.
-- **Hover and focus** are kept: the elements hovered or focused at capture carry `data-dcb-*` attributes the CSS answers to. Leave the pointer where it belongs, or `parkPointer(page)`.
+- **Hover and focus** are kept: the elements hovered or focused at capture carry `data-dcb-*` attributes the CSS answers to. Leave the pointer where it belongs, or `parkPointer(page)`, which also keeps the window without focus until the recipe next clicks or types.
 - **States the mock daemon has no source for** (plan usage, failing routes): `stub` and `fail` in `seed.mts` answer the request in the browser.
 - Give a state that animates in a longer `wait`.
 
@@ -71,6 +75,7 @@ When a state fails, `.work/failed.png` shows the page as it was.
 - It reads the whole body, so menus, tooltips, dialogs and the scrollbar thumb outside `#root` are included.
 - It works on a clone and never edits the page, so React carries on to the next state.
 - Board chrome classes start with `dcb-` and cannot meet an app class. App rules for `:root`, `html`, `body`, `100vh` and `100vw` move onto the frame.
+- A board carries only the rules whose classes stand in its markup (`design/canvas/lib/used_css.py`), one per line.
 
 ## Checking a board
 
@@ -80,7 +85,7 @@ node design/canvas/proposals/shot.cjs design/canvas/project/Shell-Window.dc.html
 
 This renders the board in the canvas runtime (`design/canvas/proposals/render/support.js`, see `design/README.md`). Compare it with `.work/<Board>.<state>.png`.
 
-The capture clock uses a fixed UTC instant. The page reports macOS, so shortcuts read the same from a Linux run. Browser-generated UUIDs use a per-group seed, project IDs derive from fixture paths, and seeded Git commits use fixed dates. Daemon turn timings and native content can still vary. See the [design drift check](../../README.md#checking-board-drift) for comparison commands and the list of excluded boards.
+The capture clock uses a fixed UTC instant. The page reports macOS, so shortcuts read the same from a Linux run. On Linux with `faketime` installed, as in the workflow, the daemon's clock starts five minutes earlier. Without it the daemon keeps the real time, and boards show it. Browser-generated UUIDs use a per-group seed, project IDs derive from fixture paths, and seeded Git commits use fixed dates. The serialiser drops the daemon's random ids. See the [design drift check](../../README.md#checking-board-drift) for comparison commands and the list of excluded boards.
 
 ## Known limits
 

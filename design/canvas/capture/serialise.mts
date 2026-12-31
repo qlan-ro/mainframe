@@ -8,17 +8,20 @@ export interface Serialised {
 }
 
 export async function serialise(input: {
+  /** Tells this state's ids apart from those of the board's other states. */
+  scope: string;
   aliases: [string, string][];
   links?: Record<string, string>;
 }): Promise<Serialised> {
-  const { aliases, links } = input;
+  const { scope, aliases, links } = input;
   const destinations = new Map<Element, string>();
   for (const [selector, name] of Object.entries(links ?? {})) {
     for (const node of document.querySelectorAll(selector)) destinations.set(node, name);
   }
   const ZWSP = '​';
   // Attributes that change on every run (ids) or mean nothing on a board. Ids inside SVG stay: gradients use them.
-  const DROP = /^(data-testid|data-.*-id|data-state-id|aria-controls|aria-labelledby|aria-describedby|id|jsaction)$/;
+  const DROP =
+    /^(data-testid|data-.*-id|data-state-id|data-conversation|data-(running|work)-turn|data-workspace-(tab|pane)|data-activity-row|aria-(controls|labelledby|describedby|activedescendant)|for|datetime|id|jsaction)$/;
 
   const isBlock = (node: Node | null): boolean =>
     !node || (node instanceof Element && !/^(inline|contents)/.test(getComputedStyle(node).display));
@@ -118,6 +121,13 @@ export async function serialise(input: {
     }
   };
 
+  /** React sets attributes in the order they changed, which depends on timing. */
+  const sortAttributes = (el: Element): void => {
+    const attributes = [...el.attributes].sort((a, b) => (a.name < b.name ? -1 : 1));
+    for (const attribute of attributes) el.removeAttributeNode(attribute);
+    for (const attribute of attributes) el.setAttributeNode(attribute);
+  };
+
   const walk = (live: Node, copy: Node): void => {
     const pairs = [...live.childNodes].map((child, i) => [child, copy.childNodes[i]!] as const);
     for (const [liveChild, copyChild] of pairs) {
@@ -148,13 +158,46 @@ export async function serialise(input: {
   walk(document.body, clone);
   for (const node of doomed) node.remove();
   await Promise.all(jobs);
+  const codeLine = document.querySelector('.cm-line');
+  const lineHeight = codeLine ? parseFloat(getComputedStyle(codeLine).lineHeight) : 1;
+  for (const el of clone.querySelectorAll<HTMLElement>('*')) {
+    // Only the open and close animations read these, and a frame has none.
+    if (el.style?.getPropertyValue('--radix-collapsible-measured-width')) {
+      for (const name of ['--radix-collapsible-measured-height', 'transition-duration', 'animation-name']) {
+        el.style.removeProperty(name);
+      }
+    }
+    if (el.matches('.cm-mergeSpacer')) {
+      el.style.height = `${Math.round(parseFloat(el.style.height || '0') / lineHeight) * lineHeight}px`;
+    }
+    // CodeMirror measures its lines in fractions that differ from run to run.
+    if (el.closest('.cm-editor') && el.getAttribute('style')) {
+      if (el.matches('.cm-gutters')) el.style.minHeight = '';
+      if (el.matches('.cm-content')) el.style.flexBasis = '';
+      if (el.style.transform === 'scale(1, 1)') el.style.transform = '';
+      el.setAttribute(
+        'style',
+        el.style.cssText.replace(/\d+\.\d+px/g, (length) => `${Math.round(parseFloat(length))}px`),
+      );
+    }
+    sortAttributes(el);
+  }
+
+  const ids = new Map<string, string>();
+  const stableId = (id: string): string => {
+    if (!ids.has(id)) ids.set(id, `_r_${scope}-${ids.size}_`);
+    return ids.get(id)!;
+  };
 
   const runtime = [
     ...[...document.styleSheets].filter((sheet) => sheet.ownerNode instanceof HTMLStyleElement),
     ...document.adoptedStyleSheets,
   ];
   return {
-    html: aliases.reduce((html, [from, to]) => html.replaceAll(from, to), clone.innerHTML),
+    html: aliases.reduce(
+      (html, [from, to]) => html.replaceAll(from, to),
+      clone.innerHTML.replace(/_r_[0-9a-z]+_/g, stableId),
+    ),
     runtimeCss: runtime.map((sheet) => [...sheet.cssRules].map((rule) => rule.cssText).join('\n')).filter(Boolean),
   };
 }

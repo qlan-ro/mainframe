@@ -39,6 +39,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      // The source, not the build, so `vitest --changed` finds the tests a changed type affects.
+      '@qlan-ro/mainframe-types': path.resolve(__dirname, '../types/src/index.ts'),
       'react-native': path.resolve(__dirname, 'vitest.rn-mock.tsx'),
       '@gorhom/bottom-sheet': path.resolve(__dirname, 'vitest.gorhom-mock.tsx'),
       'lucide-react-native': path.resolve(__dirname, 'vitest.lucide-mock.tsx'),
