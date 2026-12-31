@@ -1,7 +1,16 @@
 import { sendMessage, waitForIdle } from '../../../../../packages/e2e/helpers/tauri/wait.js';
 import { openRow, openWork } from '../../../../../packages/e2e/helpers/tauri/transcript.js';
-import { createCaptureChat, parkPointer, renameChat, seedWorkbench, stubUsage, WORKSPACE_FILES } from '../../seed.mts';
+import {
+  createCaptureChat,
+  parkPointer,
+  renameChat,
+  setText,
+  seedWorkbench,
+  stubUsage,
+  WORKSPACE_FILES,
+} from '../../seed.mts';
 import { talkedSession } from './workspace-seed.mts';
+import { settled } from '../../settled.mts';
 import type { CaptureArea, CaptureContext } from '../../types.mts';
 
 async function hoverAction(page: CaptureContext['page'], prefix: string) {
@@ -153,6 +162,7 @@ export const groups: CaptureArea['groups'] = [
         caption: 'Point at the agent’s row to open its work beside the chat.',
         setup: async ({ page }) => {
           await openWork(page, 0);
+          await settled(page);
           await hoverAction(page, 'chat-task-open-');
         },
       },
@@ -162,6 +172,10 @@ export const groups: CaptureArea['groups'] = [
         setup: async ({ page }) => {
           await page.locator('[data-testid^="chat-task-open-"]').click();
           await page.locator('[data-testid^="workspace-agent-result-"]').waitFor({ timeout: 15_000 });
+          await setText(
+            page.locator('[data-testid^="workspace-agent-status-"][data-status="completed"]'),
+            'done in 1 s',
+          );
           await parkPointer(page);
         },
         wait: 900,
@@ -204,6 +218,8 @@ export const groups: CaptureArea['groups'] = [
           await page
             .locator('[data-testid^="workspace-chat-status-"][data-status="stopped"]')
             .waitFor({ timeout: 15_000 });
+          const ran = page.locator('[data-status="stopped"]', { hasText: /^stopped · [\d.]+s$/ });
+          await setText(ran, 'stopped · 0.5s');
           await parkPointer(page);
         },
         wait: 900,
@@ -240,6 +256,10 @@ export const groups: CaptureArea['groups'] = [
           await (await hoverAction(page, 'chat-tool-delegate-task-open-')).click();
           const child = page.locator('[data-testid^="workspace-conversation-chat-"]');
           await child.getByText('No data races found: every shared write is behind the session mutex.').waitFor();
+          await setText(
+            page.locator('[data-testid^="workspace-chat-status-"][data-status="completed"]'),
+            'done in 1 s',
+          );
           await parkPointer(page);
         },
         wait: 900,

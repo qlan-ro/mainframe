@@ -25,12 +25,11 @@ use crate::service::OrchestrationService;
 pub(super) fn definition() -> ToolDef {
     ToolDef {
         title: "Publish an HTML preview",
-        description: "Publish a self-contained HTML document as a preview in this chat's \
-            transcript, for example a chart, a table or a UI mock-up the user asked to see. \
-            Supported web clients render it inline when visible. Other clients list the title and \
-            size, so also describe the result in your reply. Inline all scripts, styles, \
-            images (as data: URLs), and fonts. Remote resources are blocked. \
-            Up to 256 KiB per document.",
+        description: "Draw a self-contained HTML document inside this chat, for example a chart, \
+            a diagram or a UI mock-up. Some clients list only its title and size, so your reply \
+            must still answer without it. Give the page a background and support light and dark \
+            with `prefers-color-scheme`. Inline all scripts, styles, images (as data: URLs), and \
+            fonts. Remote resources are blocked. Up to 256 KiB per document.",
         input_schema: object_schema(
             json!({
                 "html": {

@@ -49,17 +49,29 @@ function example(t) {
 test('a shared change needs a fresh instance on every product page', (t) => {
   const { root, put, build, source } = example(t);
   const old = build('Workspace-Run', 'Workspace');
-  assert.deepEqual(checkInstances(root), []);
+  assert.deepEqual(checkInstances(root), { stale: [], problems: [] });
   writeFileSync(join(source, 'Sidebar.tsx'), 'changed');
   const current = build('Shell-Window', 'Updated');
-  assert.match(checkInstances(root).join(' '), /inputs changed/);
+  assert.match(checkInstances(root).stale.join(' '), /inputs changed/);
   assert.throws(() => saveReceipt(root, [current, old]), /changed during capture/);
   saveReceipt(root, [current]);
-  assert.match(checkInstances(root).join(' '), /Workspace-Run/);
+  assert.match(checkInstances(root).stale.join(' '), /Workspace-Run/);
   saveReceipt(root, [current, build('Workspace-Run', 'Workspace')]);
-  assert.deepEqual(checkInstances(root), []);
+  assert.deepEqual(checkInstances(root), { stale: [], problems: [] });
   put('Proposal-Footer', 'A different experiment');
-  assert.deepEqual(checkInstances(root), []);
+  assert.deepEqual(checkInstances(root), { stale: [], problems: [] });
+});
+
+test('a missing board is stale when a capture draws it, and a problem when it is a frozen reference', (t) => {
+  const { root, project } = example(t);
+  const canvas = JSON.parse(readFileSync(join(project, 'canvas.json'), 'utf8'));
+  delete canvas.boards['Workspace-Run.dc.html'];
+  writeFileSync(join(project, 'canvas.json'), JSON.stringify(canvas));
+  writeFileSync(join(root, 'design/tools/reference-boards.json'), JSON.stringify({ 'Phone-Chat': 'hash' }));
+  assert.deepEqual(checkInstances(root), {
+    stale: ['Workspace-Run has no board on the canvas.'],
+    problems: ['Phone-Chat has no board on the canvas.'],
+  });
 });
 
 test('pasting or editing a product instance fails even when its source is current', (t) => {
@@ -67,10 +79,10 @@ test('pasting or editing a product instance fails even when its source is curren
   const saved = readFileSync(join(project, 'Shell-Window.dc.html'), 'utf8');
   for (const text of [saved, saved.replace('Example', 'Other'), '<p>New fork</p>']) {
     put('Workspace-Run', text);
-    assert.match(checkInstances(root).join(' '), /Workspace-Run/);
+    assert.match(checkInstances(root).stale.join(' '), /Workspace-Run/);
   }
   put('Shell-Window', saved.replace('Example', 'Other'));
-  assert.match(checkInstances(root).join(' '), /Shell-Window/);
+  assert.match(checkInstances(root).stale.join(' '), /Shell-Window/);
 });
 
 test('a flow uses its captured controls to navigate between states and accepts a new view', () => {
@@ -189,4 +201,32 @@ test('desktop captures follow transitive versions and ignore mobile-only lockfil
   const initial = put('1', '1');
   assert.equal(put('1', '2'), initial);
   assert.notEqual(put('2', '2'), initial);
+});
+
+test('a board keeps the CSS its markup can use, and a rule for a class it lacks changes nothing', () => {
+  const keep = (css, markup) => {
+    const script = 'import json, sys; from used_css import parse, used_css; css, markup = json.load(sys.stdin); print(used_css(parse(css), markup))';
+    const cwd = new URL('../canvas/lib/', import.meta.url);
+    const input = JSON.stringify([css, markup]);
+    return execFileSync('python3', ['-c', script], { cwd, encoding: 'utf8', input }).trim().split('\n');
+  };
+  const markup = '<p class="flex hover:bg-a w-1/2 [&>a]:x">text</p>';
+  const used = [
+    '@layer theme,utilities;',
+    ':root{--a:url(data:x;y}z)}',
+    '@layer utilities{',
+    '.flex{display:flex}',
+    '.hover\\:bg-a:hover{content:"}.gone{"}',
+    '@media (width>=1px){',
+    '.w-1\\/2,.gone{width:50%}',
+    '}',
+    '.\\[\\&\\>a\\]\\:x>a:not(.gone){color:red}',
+    '}',
+    '.dark .flex{color:#fff}',
+    '@keyframes spin{to{rotate:1turn}}',
+  ];
+  const css = used.join('').replace('.flex{', '/*! v4.3.com */.flex{');
+  assert.deepEqual(keep(css, markup), used);
+  const grown = css.replace('.flex{', '.gone{top:0}.flex .gone{top:0}@media print{.gone{top:0}}.flex{');
+  assert.deepEqual(keep(grown, markup), used);
 });

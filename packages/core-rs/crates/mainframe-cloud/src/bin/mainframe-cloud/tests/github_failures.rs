@@ -72,8 +72,9 @@ async fn a_failed_call_logs_its_cause_and_nothing_private() {
     let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", silent.local_addr().unwrap());
     assert_each_call(&logged(&base).await, "reason=\"timeout\"");
-    drop(silent);
-    assert_each_call(&logged(&base).await, "reason=\"connect\"");
+    // Another test could take a port that this one gave back.
+    let unused = "http://127.0.0.1:1";
+    assert_each_call(&logged(unused).await, "reason=\"connect\"");
 }
 
 #[tokio::test]

@@ -279,6 +279,7 @@ const area: CaptureArea = {
             await page.getByTestId('account-settings').click();
             await page.getByTestId('settings-pane-account').waitFor();
             await openView(page, 'automations');
+            await page.getByTestId('automations-editor').waitFor();
             await parkPointer(page);
           },
         },
