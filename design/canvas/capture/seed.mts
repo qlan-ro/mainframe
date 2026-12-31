@@ -12,7 +12,7 @@ import { waitConnected } from '../../../packages/e2e/helpers/tauri/wait.js';
 import { workspace } from '../../../packages/e2e/helpers/tauri/page-objects.js';
 import { createTauriChat } from '../../../packages/e2e/helpers/tauri/setup.js';
 import { WORK_DIR } from './isolation.mts';
-import type { Page } from '../../../packages/e2e/node_modules/@playwright/test/index.mjs';
+import type { Locator, Page } from '../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 
 const scope = new AsyncLocalStorage<{ dataDir: string; aliases: Map<string, string> }>();
 
@@ -28,11 +28,6 @@ function fixture() {
 
 export function captureAliases(): [string, string][] {
   return [...fixture().aliases];
-}
-
-/** Draws `text` as `stable` in the group's frames. */
-export function drawAs(text: string, stable: string): void {
-  fixture().aliases.set(text, stable);
 }
 
 const PROJECTS_DIR = path.join(WORK_DIR, 'projects');
@@ -155,6 +150,11 @@ export async function fail(page: Page, url: string | RegExp, error: string, meth
         })
       : route.fallback(),
   );
+}
+
+/** For a time that depends on how fast the capture was. */
+export async function setText(shown: Locator, text: string): Promise<void> {
+  await shown.evaluate((el, fixed) => void (el.textContent = fixed), text);
 }
 
 /** Parks the pointer where it hovers nothing, so no hover leaks into the next state. */

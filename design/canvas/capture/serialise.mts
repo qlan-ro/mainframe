@@ -167,13 +167,13 @@ export async function serialise(input: {
         el.style.removeProperty(name);
       }
     }
+    if (el.matches('.cm-mergeSpacer')) {
+      el.style.height = `${Math.round(parseFloat(el.style.height || '0') / lineHeight) * lineHeight}px`;
+    }
     // CodeMirror measures its lines in fractions that differ from run to run.
     if (el.closest('.cm-editor') && el.getAttribute('style')) {
       if (el.matches('.cm-gutters')) el.style.minHeight = '';
       if (el.matches('.cm-content')) el.style.flexBasis = '';
-      if (el.matches('.cm-mergeSpacer')) {
-        el.style.height = `${Math.round(parseFloat(el.style.height || '0') / lineHeight) * lineHeight}px`;
-      }
       if (el.style.transform === 'scale(1, 1)') el.style.transform = '';
       el.setAttribute(
         'style',

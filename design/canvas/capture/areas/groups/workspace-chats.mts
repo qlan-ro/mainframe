@@ -2,9 +2,9 @@ import { sendMessage, waitForIdle } from '../../../../../packages/e2e/helpers/ta
 import { openRow, openWork } from '../../../../../packages/e2e/helpers/tauri/transcript.js';
 import {
   createCaptureChat,
-  drawAs,
   parkPointer,
   renameChat,
+  setText,
   seedWorkbench,
   stubUsage,
   WORKSPACE_FILES,
@@ -172,6 +172,10 @@ export const groups: CaptureArea['groups'] = [
         setup: async ({ page }) => {
           await page.locator('[data-testid^="chat-task-open-"]').click();
           await page.locator('[data-testid^="workspace-agent-result-"]').waitFor({ timeout: 15_000 });
+          await setText(
+            page.locator('[data-testid^="workspace-agent-status-"][data-status="completed"]'),
+            'done in 1 s',
+          );
           await parkPointer(page);
         },
         wait: 900,
@@ -214,9 +218,8 @@ export const groups: CaptureArea['groups'] = [
           await page
             .locator('[data-testid^="workspace-chat-status-"][data-status="stopped"]')
             .waitFor({ timeout: 15_000 });
-          // How long it ran depends on how fast the capture was.
           const ran = page.locator('[data-status="stopped"]', { hasText: /^stopped · [\d.]+s$/ });
-          drawAs(await ran.innerText(), 'stopped · 0.5s');
+          await setText(ran, 'stopped · 0.5s');
           await parkPointer(page);
         },
         wait: 900,
@@ -253,6 +256,10 @@ export const groups: CaptureArea['groups'] = [
           await (await hoverAction(page, 'chat-tool-delegate-task-open-')).click();
           const child = page.locator('[data-testid^="workspace-conversation-chat-"]');
           await child.getByText('No data races found: every shared write is behind the session mutex.').waitFor();
+          await setText(
+            page.locator('[data-testid^="workspace-chat-status-"][data-status="completed"]'),
+            'done in 1 s',
+          );
           await parkPointer(page);
         },
         wait: 900,

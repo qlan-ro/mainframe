@@ -17,7 +17,7 @@ The developer's installed Mainframe (`/Applications/Mainframe.app` on macOS, dae
 Run `pnpm pr:check` on the committed branch before you open or update a PR, and again after every fix, until it says "Ready to push".
 
 - It runs what GitHub would run for the changed areas, limited to affected tests, and lists what only GitHub runs. For a stacked PR, name the base: `pnpm pr:check --base origin/<branch>`. The [development reference](development.md#checking-a-pr) describes the checks.
-- Give it the longest timeout your tool has. If it is cut off or says another job holds the machine, run it again. It remembers what passed.
+- Give it the longest timeout your tool has. If it is cut off or stops with exit status 75, run it again. It remembers what passed and continues the capture.
 - Never open or update a PR with a known failure. A test that passes on a second try is reported as flaky and is still a failure.
 - If `main` fails the same way, fix that first in its own PR or report it to the coordinator. Do not push past it.
 - The push hook refuses a commit without a recorded pass. `git push --no-verify` is for the owner only.
