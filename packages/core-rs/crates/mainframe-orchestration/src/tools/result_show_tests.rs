@@ -36,12 +36,12 @@ impl SessionFiles for FakeFiles {
 /// An assistant mid-turn beside a session of another project it started, and one it did not.
 fn assistant() -> (Arc<OrchestrationService>, CallCtx, FakeFiles) {
     let port = FakePort::new();
-    let mut atlas = port.add_chat("atlas");
-    atlas.working = true;
-    port.put(atlas);
+    let mut coordinator = port.add_chat("coordinator");
+    coordinator.working = true;
+    port.put(coordinator);
     port.put(ChatView {
         project_id: "other".into(),
-        created_by_chat_id: Some("atlas".into()),
+        created_by_chat_id: Some("coordinator".into()),
         ..chat_view("started")
     });
     port.add_chat("deleted");
@@ -49,7 +49,9 @@ fn assistant() -> (Arc<OrchestrationService>, CallCtx, FakeFiles) {
         project_id: "other".into(),
         ..chat_view("stranger")
     });
-    port.lock().bots.insert("atlas".into(), BotKind::Assistant);
+    port.lock()
+        .bots
+        .insert("coordinator".into(), BotKind::Assistant);
     let files = FakeFiles::default();
     let parts = service_parts(
         port,
@@ -58,7 +60,7 @@ fn assistant() -> (Arc<OrchestrationService>, CallCtx, FakeFiles) {
         FakeDrafts::default(),
     );
     let svc = Arc::new(parts.with_session_files(Arc::new(files.clone())));
-    let ctx = call_ctx(&svc, "atlas");
+    let ctx = call_ctx(&svc, "coordinator");
     (svc, ctx, files)
 }
 
@@ -169,12 +171,12 @@ async fn pictures_are_kept_with_the_assistant_and_read_from_the_session() {
     assert_eq!(
         shown,
         json!({ "shown": "change",
-            "pictures": { "chatId": "atlas", "before": "b1", "after": "a1" } })
+            "pictures": { "chatId": "coordinator", "before": "b1", "after": "a1" } })
     );
     let asked = files.0.lock_recover().remove(0);
     assert_eq!(
         (asked.chat_id.as_str(), asked.source_chat_id.as_str()),
-        ("atlas", "started")
+        ("coordinator", "started")
     );
     assert_eq!(asked.source_project_id, "other");
     assert_eq!(asked.paths, ["shots/before.png", "shots/after.png"]);

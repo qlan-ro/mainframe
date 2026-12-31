@@ -18,6 +18,7 @@ export interface SessionRowVM {
   title: string;
   pinned?: boolean;
   answerable?: boolean;
+  /** Its project, or what a bot is. Empty when the title says it all. */
   project?: string;
   time: string;
   working?: boolean;
@@ -153,22 +154,24 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
             >
               {session.title}
             </FadingName>
-            <View className="flex-row items-center" style={{ gap: 6, marginTop: 3 }}>
-              {session.attention && !session.unsent ? (
-                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.amber }} />
-              ) : session.working && !session.unsent ? (
-                <Spin size={11} color={t.live} />
-              ) : null}
-              <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: t.text3, flexShrink: 1 }}>
-                {state ? (
-                  <Text style={{ color: state.color, fontWeight: state.color === t.text3 ? '400' : '600' }}>
-                    {state.word}
-                  </Text>
+            {(state || detail) && (
+              <View className="flex-row items-center" style={{ gap: 6, marginTop: 3 }}>
+                {session.attention && !session.unsent ? (
+                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.amber }} />
+                ) : session.working && !session.unsent ? (
+                  <Spin size={11} color={t.live} />
                 ) : null}
-                {state && detail ? (why ? '  ' : ' · ') : ''}
-                {detail}
-              </Text>
-            </View>
+                <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: t.text3, flexShrink: 1 }}>
+                  {state ? (
+                    <Text style={{ color: state.color, fontWeight: state.color === t.text3 ? '400' : '600' }}>
+                      {state.word}
+                    </Text>
+                  ) : null}
+                  {state && detail ? (why ? '  ' : ' · ') : ''}
+                  {detail}
+                </Text>
+              </View>
+            )}
           </View>
           {session.unread ? (
             <View

@@ -8,6 +8,7 @@ import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { sessionFolder } from '@/features/sessions/session-folder';
 import { confirmLeavingFolder } from '@/features/shared/confirm-unsaved-files';
+import { useNamedSessions } from '@/features/projects/placed-name';
 import { useProjectsStore } from '@/store/projects';
 import { useSessionItems } from '../chat/orchestration/use-session-items';
 import { describeGate, type RequestToast } from './describe-gate';
@@ -186,7 +187,7 @@ function sessionCandidates(items: SessionItem[], active: string | undefined) {
 
 export function RequestToasts({ port }: { port: number }) {
   const selected = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id);
-  const items = useSessionItems();
+  const items = useNamedSessions(useSessionItems());
   const enabled = useRequestToastPreferences((s) => s.enabled);
   const showOffers = useRequestToastPreferences((s) => s.worktreeOffers);
   const hasGateToasts = Object.values(enabled).some(Boolean);

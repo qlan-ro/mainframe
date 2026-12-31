@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { agentName } from '@/features/chat/composer/sessions/build-session-mention-items';
+import type { useSessionName } from '../projects/placed-name';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { request, apiBase } from '@/lib/api/http';
 import { workerApi, workerLabel } from '../projects/placement/worker-client';
@@ -125,20 +126,23 @@ export function useConversations(term: string, sessions: SessionItem[] | undefin
 interface Names {
   term: string;
   projects: ReadonlyMap<string, string>;
+  /** Names a session of another worker, whose row says the worker in place of the project. */
+  nameOf: ReturnType<typeof useSessionName>;
 }
 
 export function conversationRows(
   matches: Match[],
-  { term, projects }: Names,
+  { term, projects, nameOf }: Names,
   open: (worker: string, id: string, term: string) => void,
 ): SpotlightRow[] {
   return matches.map(({ session, workerId, snippet, role }) => {
     const id = session.remoteId ?? session.id;
+    const here = workerId === getActiveDaemon().id;
     return {
       type: 'conversation',
       id: `conversation:${workerId}:${id}`,
       testid: `search-palette-conversation-row-${workerId}-${id}`,
-      title: session.title ?? 'Untitled',
+      title: (here ? session.title : nameOf(session, workerId)) ?? 'Untitled',
       preview: {
         term,
         text: snippet,
@@ -146,7 +150,7 @@ export function conversationRows(
       },
       custom: session.custom,
       sessionRef: { workerId, id },
-      sub: workerId === getActiveDaemon().id ? projects.get(session.custom.projectId) : workerLabel(workerId),
+      sub: here ? projects.get(session.custom.projectId) : workerLabel(workerId),
       tag: session.status === 'archived' ? 'Archived' : undefined,
       run: () => open(workerId, id, term),
     };

@@ -92,7 +92,7 @@ pub(super) async fn run(
     let deadline = Instant::now() + Duration::from_millis(MAX_SINGLE_WAIT_MS);
     let driver = svc.driver_for(&caller).await;
     let receivers = (driver.provider.clone(), driver.reports_to.clone());
-    let request = app_request(ctx, caller.clone(), receivers, target(&input.app)?, mode);
+    let request = app_request(svc, ctx, receivers, target(&input.app)?, mode);
     // An approval to control from before a plan serves nothing during it.
     if caller.plan_mode || !computer.covers(&request) {
         match ask(ctx, computer, request.clone()).await? {

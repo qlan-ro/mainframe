@@ -127,9 +127,9 @@ async fn a_personal_specialist_never_shares_a_name_with_another_bot() {
         ),
         (
             &studio,
-            "atlas",
+            "coordinator",
             true,
-            "atlas is every project's coordinator. Choose another name.",
+            "Every project already has a coordinator. Choose another name.",
         ),
     ];
     for (base, name, personal, error) in refusals {
@@ -147,7 +147,7 @@ async fn a_personal_specialist_never_shares_a_name_with_another_bot() {
         .iter()
         .map(|b| b["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["Atlas", "Finch", "Wren"]);
+    assert_eq!(names, ["Coordinator", "Finch", "Wren"]);
 }
 
 /// A daemon on a worker other people use, with the stub provider.

@@ -35,6 +35,11 @@ impl super::ChatManager {
         }
     }
 
+    /// What a notice calls the chat. A bot's has its project in front.
+    pub fn session_name(&self, chat_id: &str) -> String {
+        self.shared.session_name(chat_id)
+    }
+
     /// Tells the person something in the chat, as one line of Mainframe's own.
     pub fn notice(&self, chat_id: &str, text: &str) {
         self.permission_handler.notice(chat_id, text);
@@ -76,11 +81,7 @@ impl ChatShared {
         else {
             return;
         };
-        let title = self
-            .active(chat_id)
-            .and_then(|cell| cell.lock_recover().chat.title.clone())
-            .filter(|t| !t.trim().is_empty())
-            .unwrap_or_else(|| "Untitled session".into());
+        let title = self.session_name(chat_id);
         let folder = self.session_folder(chat_id);
         let notice = RequestNotice::new(request, folder.as_deref(), id.clone(), title);
         let still_waiting = self.still_waiting(chat_id, move |shared, chat_id| {

@@ -42,7 +42,7 @@ function show(args: object, result: object | string, more: object = {}) {
     <TooltipProvider>
       <DaemonPortProvider port={1}>
         <NativeSessionNavigation.Provider value={openSession}>
-          <BotLookProvider chatId="c" name="Atlas">
+          <BotLookProvider chatId="c" name="Coordinator">
             <TurnFixture
               rootId={`shown-${++roots}`}
               messages={[prompt('How did it go?', 'q'), turn]}

@@ -180,14 +180,14 @@ async fn an_every_session_grant_settles_other_waiting_chats() {
     agent.asks(&w.chat, "GET").await;
     let request = w.service.requests().remove(0);
     agent.asks(&w.finch.1, "HEAD").await;
-    agent.asks(&w.atlas.1, "DELETE").await;
+    agent.asks(&w.coordinator.1, "DELETE").await;
     let approval = w.app.sign_scope(&request, None, true);
     w.service.approve(&request.id, approval).await.unwrap();
     assert_eq!(agent.asks(&w.finch.1, "HEAD").await, Approval::Approved);
     assert!(agent.sends(&w.finch.1, "HEAD").await);
     assert_eq!(
         w.service.waiting_chats(),
-        HashSet::from([w.atlas.1.clone()])
+        HashSet::from([w.coordinator.1.clone()])
     );
 }
 

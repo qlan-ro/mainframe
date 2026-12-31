@@ -10,7 +10,7 @@ use axum::routing::{post, put};
 use mainframe_db::orchestration::chats_awaiting_decision;
 use mainframe_db::{BotRemoval, BotSettingsSave, CoordinatorReplace};
 use mainframe_types::project_bots::{
-    BotEditUpdate, CoordinatorReplacement, DelegationUpdate, ProjectBot,
+    BotEditUpdate, COORDINATOR_NAME, CoordinatorReplacement, DelegationUpdate, ProjectBot,
 };
 
 use super::project_bot_chats::{lock_conversation, open_conversation, provider};
@@ -163,6 +163,15 @@ fn check_replacement(ctx: &AppCtx, next: &mut CoordinatorReplacement) -> Result<
         .map_or(Ok(()), |id| require_adapter(ctx, id))
 }
 
+fn already_replaced(name: &str) -> ApiError {
+    let who = if name == COORDINATOR_NAME {
+        "This project already has a new coordinator".to_owned()
+    } else {
+        format!("{name} is already this project's coordinator")
+    };
+    ApiError::Conflict(format!("{who}. Reload the project and try again."))
+}
+
 /// Archives the old coordinator's conversation and opens the new one's. A
 /// repeated request finishes whatever the first one left undone.
 async fn replace_coordinator(
@@ -186,10 +195,7 @@ async fn replace_coordinator(
             old_chat,
         } => (coordinator, old_chat),
         CoordinatorReplace::Stale(current) => {
-            return Err(ApiError::Conflict(format!(
-                "{} is already this project's coordinator. Reload the project and try again.",
-                current.name
-            )));
+            return Err(already_replaced(&current.name));
         }
     };
     if let Some(chat_id) = old_chat {

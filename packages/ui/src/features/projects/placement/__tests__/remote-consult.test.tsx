@@ -33,7 +33,7 @@ const STUDIO = 'https://studio.example';
 const HOME = { workerId: 'local', projectId: 'p', chatId: 'home-here' };
 const FINCH = { workerId: 'studio', projectId: 'sp', botId: 'finch', name: 'Finch' };
 const bots = [
-  { id: 'atlas', name: 'Atlas', coordinator: true, shared: false },
+  { id: 'coordinator', name: 'Coordinator', coordinator: true, shared: false },
   { id: 'finch', name: 'Finch', coordinator: false, shared: false },
 ];
 const worker = {
@@ -53,7 +53,7 @@ function reply(data: unknown, status = 200) {
 function route(method: string, path: string): Response {
   if (path === '/api/projects') return reply([{ id: 'sp', name: 'Northwind', available: true }]);
   if (path === '/api/projects/sp/bots') return reply({ bots });
-  if (path === '/api/projects/sp/bots/atlas/conversation') return reply({ id: 'home-there' });
+  if (path === '/api/projects/sp/bots/coordinator/conversation') return reply({ id: 'home-there' });
   if (path === '/api/projects/sp/bots/finch/consult' && method === 'POST') return reply({ chatId: 'consult-1' });
   if (path === '/api/projects/sp/bots/consults')
     return reply([
@@ -116,7 +116,7 @@ it('sends what every bot of the project knows along with the question', async ()
 it('ensures the Home on the worker, sends only the question there and keeps only ids here', async () => {
   const row = await sendRemoteConsult(HOME, FINCH, 'Is the date right?');
 
-  expect(worker.calls).toContain('POST /api/projects/sp/bots/atlas/conversation');
+  expect(worker.calls).toContain('POST /api/projects/sp/bots/coordinator/conversation');
   expect(worker.bodies[worker.bodies.length - 1]).toEqual({
     requestId: expect.any(String),
     homeChatId: 'home-there',

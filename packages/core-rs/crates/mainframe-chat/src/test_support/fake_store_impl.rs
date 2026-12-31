@@ -3,6 +3,12 @@ use mainframe_db::chats::{ResultTotals, TurnResult};
 
 impl ChatStore for FakeDeps {
     crate::test_support::fake_idle_store::idle_store_methods!();
+
+    fn placed_bot(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
+        crate::test_support::storage_call("placed_bot");
+        let chat_id = chat_id.to_owned();
+        self.idle_call(move |d| d.project_bots.placed_name(&chat_id))
+    }
     fn get_imported_session_ids(&self) -> Result<Vec<String>, SeamError> {
         Ok(self
             .chats_list_all()?

@@ -244,7 +244,7 @@ async fn a_change_that_breaks_a_rule_never_becomes_a_request() {
         ),
         (grant(&id, bot(finch), Once, None), "invalid_grant"),
         (
-            grant(&id, bot(finch), Chat, Some(&world.atlas.1)),
+            grant(&id, bot(finch), Chat, Some(&world.coordinator.1)),
             "invalid_grant",
         ),
         (

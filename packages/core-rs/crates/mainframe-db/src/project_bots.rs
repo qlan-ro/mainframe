@@ -77,7 +77,7 @@ impl ProjectBotsRepository {
         SettingsRepository::new(Rc::clone(&self.db))
     }
 
-    /// The project's directory. A project without a coordinator gets Atlas;
+    /// The project's directory. A project without a coordinator gets one;
     /// nothing else is created.
     pub fn directory(&self, project_id: &str) -> Result<BotDirectory, DbError> {
         self.ensure_coordinator(project_id)?;

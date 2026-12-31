@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { Bot, CircleAlert, X } from 'lucide-react-native';
 import { FadingName } from '../ui/fading-name';
 import { Text } from '../ui/text';
+import { useChatName } from '../../lib/bot-names';
 import { ApiRequestError, cancelAgentOutboxEntry, retryAgentOutboxEntry } from '../../lib/api';
 import { showToast } from '../../store/toast';
 import { useChatsStore } from '../../store/chats';
@@ -152,7 +153,11 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
   const chats = useChatsStore((s) => s.chats);
   const [expanded, setExpanded] = useState(false);
   const { pending, run } = usePendingSet();
-  const titleOf = (id: string) => `"${chats.find((c) => c.id === id)?.title ?? 'another session'}"`;
+  const nameOf = useChatName();
+  const titleOf = (id: string) => {
+    const chat = chats.find((c) => c.id === id);
+    return `"${(chat && nameOf(chat)) ?? 'another session'}"`;
+  };
   const cancel = (entryId: string) =>
     run(entryId, () =>
       cancelAgentOutboxEntry(chatId, entryId).catch((err: unknown) => {

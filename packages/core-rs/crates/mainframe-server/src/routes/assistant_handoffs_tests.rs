@@ -48,7 +48,7 @@ async fn only_the_explicit_text_reaches_one_coordinator_chat() {
 
     let [sent] = bots.sent_to(child).try_into().unwrap();
     assert!(
-        sent.starts_with("<mainframe-bot-instructions bot=\"Atlas\">"),
+        sent.starts_with("<mainframe-bot-instructions bot=\"Coordinator\">"),
         "{sent}"
     );
     assert!(sent.contains("Use British English."), "{sent}");
@@ -66,7 +66,7 @@ async fn only_the_explicit_text_reaches_one_coordinator_chat() {
     let rows = bots.client.data(&list, "").await;
     assert_eq!(
         rows,
-        json!([{ "projectId": bots.project, "projectName": "mf-route-project-handoff-narrow", "botName": "Atlas",
+        json!([{ "projectId": bots.project, "projectName": "mf-route-project-handoff-narrow", "botName": "Coordinator",
             "chatId": child, "mode": "delegate", "text": "Find the brand assets" }])
     );
 

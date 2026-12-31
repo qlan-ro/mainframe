@@ -97,7 +97,7 @@ export function SessionPeekCard({ session, onOpen }: { session: SessionRowVM; on
                   {'\u00a0 '}
                 </Text>
               ) : null}
-              {[session.time, session.project ?? 'No project'].join(' · ')}
+              {[session.time, session.project ?? 'No project'].filter(Boolean).join(' · ')}
             </Text>
           </View>
         </View>

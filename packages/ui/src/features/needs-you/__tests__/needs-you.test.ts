@@ -59,7 +59,7 @@ const handOffs = (over: Partial<WaitingHandOffs>) => ({
 });
 const proposal = {
   home: { workerId: 'here', projectId: 'local', chatId: 'home' },
-  coordinator: 'Atlas',
+  coordinator: 'Coordinator',
   project: 'Fieldnotes',
   elsewhere: false,
   row: { id: 'h', question: 'Check the launch dates', name: 'Finch' },
@@ -155,7 +155,7 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
   [
     'what a coordinator proposed',
     { proposals: [proposal] },
-    [['Check the launch dates', 'Atlas proposes asking Finch', 'Fieldnotes']],
+    [['Check the launch dates', 'Coordinator proposes asking Finch', 'Fieldnotes']],
   ],
 ])('lists %s', (_, sources, expected) => {
   const items = needsYou({ sessions: [], interactions: [], ...sources });

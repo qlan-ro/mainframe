@@ -47,7 +47,7 @@ async fn setup() -> Setup {
         ctx.services.attachments.clone(),
     );
     let request = PictureRequest {
-        chat_id: "atlas".into(),
+        chat_id: "coordinator".into(),
         source_project_id: project_id,
         source_chat_id: session,
         paths: vec!["shots/before.png".into(), "shots/after.png".into()],
@@ -75,8 +75,8 @@ async fn kept_pictures_outlive_the_folder_they_came_from() {
     let mut kept = Vec::new();
     for id in &ids {
         // Nobody can take it for a file that left the message box.
-        store.remove_unsent("atlas", id).await.unwrap();
-        let picture = store.get("atlas", id).await.unwrap();
+        store.remove_unsent("coordinator", id).await.unwrap();
+        let picture = store.get("coordinator", id).await.unwrap();
         kept.push((picture.media_type, STANDARD.decode(picture.data).unwrap()));
     }
     assert_eq!(
@@ -123,7 +123,13 @@ async fn only_pictures_from_the_sessions_own_folder_are_kept() {
         };
         assert!(error.message.starts_with(refused), "{}", error.message);
     }
-    assert!(ctx.services.attachments.list("atlas").await.is_empty());
+    assert!(
+        ctx.services
+            .attachments
+            .list("coordinator")
+            .await
+            .is_empty()
+    );
 }
 
 #[tokio::test]

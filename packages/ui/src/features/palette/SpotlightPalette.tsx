@@ -14,6 +14,7 @@ import { PendingPick, usePendingPick, useConversationPick } from './use-conversa
 import { useAui } from '@assistant-ui/react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { useOverlaysStore } from '@/store/overlays';
+import { useSessionName } from '@/features/projects/placed-name';
 import { useDirectoryEntries, useOpenBot } from '@/features/projects/bot-directory';
 import { threadItemsToSessionItems } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { takeTurn } from '@/features/sessions/navigation-turn';
@@ -84,7 +85,11 @@ function SearchBody(props: BodyProps) {
   });
   const conversation = useConversations(archived ? '' : term, history?.rows, revision);
   const pick = useConversationPick(showChat);
-  const rows = [...results.rows, ...conversationRows(conversation.matches, { term, projects: projectNames }, pick)];
+  const nameOf = useSessionName();
+  const rows = [
+    ...results.rows,
+    ...conversationRows(conversation.matches, { term, projects: projectNames, nameOf }, pick),
+  ];
   const unread = [
     ...(bookmarks.failed ? ['The bookmarks couldn’t be read.'] : []),
     ...(artifacts.failed ? ['The artifacts couldn’t be read.'] : []),

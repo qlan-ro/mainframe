@@ -1,4 +1,4 @@
-//! Migration 115: assistants show a result in the form that fits.
+//! Migration 116: assistants show a result in the form that fits.
 
 use mainframe_types::project_bots::{COORDINATOR_INSTRUCTIONS, PERSONAL_ASSISTANT_INSTRUCTIONS};
 use rusqlite::Connection;

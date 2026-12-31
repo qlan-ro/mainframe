@@ -88,7 +88,7 @@ it('shows only new visible results once across remounts with Session finished of
   view.rerender(app(null));
   list('failed');
   view.rerender(app());
-  expect(await screen.findByText('Failed')).toBeVisible();
+  await waitFor(() => expect(screen.getByText('Failed')).toBeVisible());
   expect(screen.getByRole('button', { name: 'Open session' })).toBeVisible();
   view.rerender(app(null));
   view.rerender(app());
@@ -142,7 +142,7 @@ it.each([
 async function expectOnlyFreshResult(view: ReturnType<typeof render>, status: TaskStatus = 'failed') {
   f.items = [...f.items, child('fresh', 'New review', status)] as SessionItem[];
   view.rerender(app());
-  expect(await screen.findByText('New review')).toBeVisible();
+  await waitFor(() => expect(screen.getByText('New review')).toBeVisible());
   expect(screen.queryAllByText(/Review filters|Audit the store/)).toHaveLength(0);
 }
 
@@ -211,7 +211,7 @@ it('shows a simultaneous stall instead of a result and stays quiet after deliver
   const view = render(app());
   list('completed', [stalled]);
   view.rerender(app());
-  expect(await screen.findByText('Done · Delivery stalled')).toBeVisible();
+  await waitFor(() => expect(screen.getByText('Done · Delivery stalled')).toBeVisible());
   expect(screen.queryByText('Review filters')).toBeNull();
   list('completed');
   view.rerender(app());
@@ -232,12 +232,12 @@ it('offers to retry a stalled result, and once dismissed stays quiet until it st
   expect(first).toBeVisible();
   f.requestEmpty.mockRejectedValueOnce(new ApiRequestError('Still queued', [], 409));
   await userEvent.click(screen.getByRole('button', { name: 'Retry delivery' }));
-  expect(await screen.findByText('The sub-agent’s result is still queued')).toBeVisible();
+  await waitFor(() => expect(screen.getByText('The sub-agent’s result is still queued')).toBeVisible());
   expect(f.requestEmpty).toHaveBeenCalledWith('POST', '/api/chats/parent/agent-outbox/held');
 
   f.requestEmpty.mockRejectedValueOnce(new Error('Offline'));
   await userEvent.click(screen.getByRole('button', { name: 'Retry delivery' }));
-  expect(await screen.findByText('Couldn’t deliver the sub-agent’s result')).toBeVisible();
+  await waitFor(() => expect(screen.getByText('Couldn’t deliver the sub-agent’s result')).toBeVisible());
 
   const stallAgain = () => {
     list('completed');
@@ -255,7 +255,7 @@ it('offers to retry a stalled result, and once dismissed stays quiet until it st
   expect(request).toHaveBeenCalledTimes(2);
 
   stallAgain();
-  expect(await screen.findByText('Done · Delivery stalled')).toBeVisible();
+  await waitFor(() => expect(screen.getByText('Done · Delivery stalled')).toBeVisible());
   // Sonner does not bring a dismissed id back, so each time it stalls has its own.
   expect(new Set(request.mock.calls.map(([toast]) => toast.id)).size).toBe(3);
   list('completed');
@@ -269,7 +269,7 @@ it('offers to retry a stalled result, and once dismissed stays quiet until it st
 it('takes a stalled result’s toast away when the daemon switches', async () => {
   list('completed', [{ ...stalled, preview: 'Check the old daemon' }]);
   const view = render(app());
-  expect(await screen.findByText('Check the old daemon')).toBeVisible();
+  await waitFor(() => expect(screen.getByText('Check the old daemon')).toBeVisible());
   list('running');
   view.rerender(app(port + 1));
   await waitFor(() => expect(screen.queryByText('Check the old daemon')).toBeNull());
@@ -286,7 +286,7 @@ it('keeps a dismissal on its own daemon when two daemons share a port', async ()
   connect('other');
   list('completed', [{ ...stalled, preview: 'Check the other daemon' }]);
   view.rerender(app());
-  expect(await screen.findByText('Check the other daemon')).toBeVisible();
+  await waitFor(() => expect(screen.getByText('Check the other daemon')).toBeVisible());
 
   view.rerender(app(null));
   connect('first');

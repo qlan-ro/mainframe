@@ -149,7 +149,7 @@ function botConversation(projectId: string, bot: ProjectBot): Conversation[] {
   if (!chatId) return [];
   const base = { chatId, projectId, botId, name, shared };
   if (projectId === MY_WORK) return [{ ...base, kind: 'assistant', title: 'Personal assistant' }];
-  if (bot.coordinator) return [{ ...base, kind: 'coordinator', title: `Home · ${name}` }];
+  if (bot.coordinator) return [{ ...base, kind: 'coordinator', title: name }];
   return [{ ...base, kind: 'bot', title: name }];
 }
 

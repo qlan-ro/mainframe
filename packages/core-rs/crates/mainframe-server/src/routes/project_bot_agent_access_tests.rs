@@ -39,8 +39,8 @@ impl Bots {
 #[tokio::test]
 async fn no_agent_writes_into_or_interrupts_a_bots_conversation() {
     let bots = Bots::start("bot-agent-access").await;
-    let (atlas, finch) = (bots.coordinator().await, bots.finch().await);
-    let (home, home_token) = bots.working(&atlas).await;
+    let (coordinator, finch) = (bots.coordinator().await, bots.finch().await);
+    let (home, home_token) = bots.working(&coordinator).await;
     let direct = bots.open(&finch).await;
     let (status, asked) = bots.consult(&finch, &home, "r1", "Check the dates").await;
     assert_eq!(status, StatusCode::OK, "{asked}");

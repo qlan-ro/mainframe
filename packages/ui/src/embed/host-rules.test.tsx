@@ -16,7 +16,7 @@ beforeEach(() => {
   window.ReactNativeWebView = { postMessage: (json) => post(JSON.parse(json)) };
   setRulesSource(askHostForRules);
   // A coordinator's chat: the page must not say that no other worker has bots.
-  const bots = [{ id: 'atlas', name: 'Atlas', coordinator: true, chatId: 'a' }];
+  const bots = [{ id: 'coordinator', name: 'Coordinator', coordinator: true, chatId: 'a' }];
   useDirectory.setState({ entries: new Map([['p', { data: { bots } as never, loading: false }]]) });
   const unused = () => ({}) as AcpChatController;
   installBridge({ init: unused, openChat: unused, rules: receiveRules });

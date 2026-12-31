@@ -8,7 +8,7 @@ const change = {
   after: 'a.png',
   prUrl: 'https://github.com/acme/x/pull/7',
 };
-const pictures = { chatId: 'atlas', before: 'p1', after: 'p2' };
+const pictures = { chatId: 'coordinator', before: 'p1', after: 'p2' };
 const findings = {
   kind: 'findings',
   findings: [{ severity: 'high', text: 'Retries never stop', path: 'a.ts', line: 3 }],

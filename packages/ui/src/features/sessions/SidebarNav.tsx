@@ -11,6 +11,7 @@ import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } fr
 import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { RoleLabel } from '../projects/RoleLabel';
 import { useHome } from '../projects/use-home';
 import { takeTurn } from './navigation-turn';
 import { useStartNewSession } from './new-thread/use-start-new-session';
@@ -19,11 +20,13 @@ import { useWaitingCount } from './sidebar/use-waiting-count';
 interface NavRowProps extends ComponentProps<typeof SidebarMenuButton> {
   icon: LucideIcon;
   label: string;
+  /** Whose page it opens. */
+  who?: string;
   trailing?: ReactNode;
   action?: ReactNode;
 }
 
-function NavRow({ icon: Icon, label, trailing, action, ...props }: NavRowProps) {
+function NavRow({ icon: Icon, label, who, trailing, action, ...props }: NavRowProps) {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -32,7 +35,10 @@ function NavRow({ icon: Icon, label, trailing, action, ...props }: NavRowProps) 
         {...props}
       >
         <Icon className="text-ink-secondary" />
-        <FadeLabel className="flex-1">{label}</FadeLabel>
+        <span className="flex min-w-0 flex-1 items-baseline">
+          <FadeLabel>{label}</FadeLabel>
+          {who && <RoleLabel>{who}</RoleLabel>}
+        </span>
         {trailing}
       </SidebarMenuButton>
       {action}
@@ -49,6 +55,7 @@ function HomeRow() {
     <NavRow
       icon={House}
       label="Home"
+      who="Personal assistant"
       data-testid="sidebar-action-home"
       isActive={selected}
       onClick={() => void open()}

@@ -29,7 +29,7 @@ const LOCAL: DaemonTarget = {
   token: null,
 };
 const STUDIO = 'https://studio.example';
-const coordinator = { id: 'atlas', name: 'Atlas', coordinator: true, adapterId: 'claude', chatId: null };
+const coordinator = { id: 'coordinator', name: 'Coordinator', coordinator: true, adapterId: 'claude', chatId: null };
 const worker = {
   online: true,
   started: false,
@@ -61,7 +61,7 @@ function route(method: string, path: string, body?: string): Response {
   if (path === '/api/projects/sp/bots' && method === 'GET') return reply({ bots: [coordinator] });
   if (path === '/api/projects/sp/bots' && method === 'POST')
     return reply({ ...coordinator, id: 'finch', coordinator: false, name: JSON.parse(body ?? '{}').name });
-  if (path === '/api/projects/sp/bots/atlas/conversation') return reply({ id: 'c-studio' });
+  if (path === '/api/projects/sp/bots/coordinator/conversation') return reply({ id: 'c-studio' });
   if (path === '/api/chats/c-studio')
     return reply({
       id: 'c-studio',
@@ -115,7 +115,7 @@ it('starts an empty coordinator on the default worker, in the project the person
 
   expect(args.openHere).not.toHaveBeenCalled();
   expect(getActiveDaemon().id).toBe('studio');
-  expect(worker.calls).toContain('POST /api/projects/sp/bots/atlas/conversation Bearer studio-token');
+  expect(worker.calls).toContain('POST /api/projects/sp/bots/coordinator/conversation Bearer studio-token');
   expect(openSessionOn).toHaveBeenCalledExactlyOnceWith('studio', 'c-studio', undefined);
   expect(usePlacement.getState().opened[slot]).toEqual({ workerId: 'studio', projectId: 'sp', chatId: 'c-studio' });
 });
@@ -187,7 +187,7 @@ it('uses the project-specific identity of a personal specialist only through a c
 });
 
 it('does not open a stale row after the worker project changed', async () => {
-  const prior = { workerId: 'studio', projectId: 'sp', botId: 'atlas', name: 'Atlas', personal: true };
+  const prior = { workerId: 'studio', projectId: 'sp', botId: 'coordinator', name: 'Coordinator', personal: true };
   confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p', workerId: 'studio' }, 'other');
   await expect(openRemoteBot(prior, { workerId: 'local', projectId: 'p' }, home().switchToWorker)).rejects.toThrow(
     'link changed',

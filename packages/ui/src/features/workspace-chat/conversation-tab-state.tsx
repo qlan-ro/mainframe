@@ -5,6 +5,7 @@
  */
 import { useAuiState, type AssistantState } from '@assistant-ui/react';
 import { findByChatId, useChatTitle } from '@/features/chat/orchestration/use-session-items';
+import { useSessionName } from '@/features/projects/placed-name';
 import {
   hasPendingGate,
   isRunningFromState,
@@ -26,11 +27,13 @@ export function useConversationTitle(tab: RunTab): string {
 
 /** The titles the pills of these tabs show: a chat's from the session list, another tab's as given. */
 export function useConversationTitles(tabs: RunTab[], given: string[]): string[] {
+  const nameOf = useSessionName();
   const titles = useAuiState((s) =>
     JSON.stringify(
       tabs.map((tab, index) => {
         const listed = tab.kind === 'chat' && tab.role !== 'side';
-        return (listed && findByChatId(s.threads.threadItems, tab.chatId ?? '')?.title?.trim()) || given[index];
+        const item = listed ? findByChatId(s.threads.threadItems, tab.chatId ?? '') : undefined;
+        return (item && nameOf({ ...item, custom: item.custom as unknown as SessionCustom })?.trim()) || given[index];
       }),
     ),
   );
