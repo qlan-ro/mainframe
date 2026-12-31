@@ -137,12 +137,12 @@ async fn the_personal_assistant_shows_files_of_its_own_chat() {
     let scratch = project.path().to_string_lossy().into_owned();
     let folder = scratch.clone();
     let made = ctx.core.db.call(move |db| {
-        Ok(db.chats.create(&NewChat {
+        db.chats.create(&NewChat {
             project_id: NO_PROJECT_ID.into(),
             adapter_id: "claude".into(),
             scratch_path: Some(scratch),
             ..Default::default()
-        })?)
+        })
     });
     let home = made.await.unwrap().id;
     let shown = files.folder(NO_PROJECT_ID.into(), home.clone()).await;
