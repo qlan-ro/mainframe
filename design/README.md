@@ -46,7 +46,7 @@ A PR with no visible change (a refactor, a performance fix) carries the `design:
 
 `pnpm design:refresh` captures the boards of the committed branch on GitHub and commits them to it. It pushes the commit to a temporary `design-refresh/<branch>`, runs `design-drift.yml` there, checks that the result belongs to this commit, applies it, runs the design check and deletes the temporary branch, also after a failure. If it stops before GitHub is done, run it again and it continues the same capture.
 
-The workflow builds the UI and the daemon once and captures the areas in parallel. A daemon already built for the same Rust source is reused. Boards read the same from run to run: the daemon starts at a fixed time shortly before the page's fixed clock, ids that change per run are dropped or numbered per state, and a state is read once the window has stopped changing. A changed board therefore shows a real change. A new area needs a place in the workflow's `areas` list, or the refresh fails.
+The workflow builds the UI and the daemon once and captures the areas in parallel. A daemon already built for the same Rust source is reused. Boards read the same from run to run: the daemon starts at a fixed time shortly before the page's fixed clock, ids that change per run are dropped or numbered per state, and a state is read once the window has stopped changing. Each board keeps only the CSS its markup can use, so a new class in one feature leaves the other boards as they were. A changed board therefore shows a real change. A new area needs a place in the workflow's `areas` list, or the refresh fails.
 
 The workflow requires the repository Actions variable `DESIGN_DRIFT_ENABLED` set to `1`.
 

@@ -61,7 +61,7 @@ A group is one running app: a `launch` (the recording to replay, as in the specs
 ```
 
 - **Light and dark.** A frame follows the board's Theme tweak, because the theme is CSS alone. Set `theme: 'dark'` to pin one, for example where code is highlighted with inline colours.
-- **Hover and focus** are kept: the elements hovered or focused at capture carry `data-dcb-*` attributes the CSS answers to. Leave the pointer where it belongs, or `parkPointer(page)`.
+- **Hover and focus** are kept: the elements hovered or focused at capture carry `data-dcb-*` attributes the CSS answers to. Leave the pointer where it belongs, or `parkPointer(page)`, which also keeps the window without focus until the recipe next clicks or types.
 - **States the mock daemon has no source for** (plan usage, failing routes): `stub` and `fail` in `seed.mts` answer the request in the browser.
 - Give a state that animates in a longer `wait`.
 
@@ -75,6 +75,7 @@ When a state fails, `.work/failed.png` shows the page as it was.
 - It reads the whole body, so menus, tooltips, dialogs and the scrollbar thumb outside `#root` are included.
 - It works on a clone and never edits the page, so React carries on to the next state.
 - Board chrome classes start with `dcb-` and cannot meet an app class. App rules for `:root`, `html`, `body`, `100vh` and `100vw` move onto the frame.
+- A board carries only the rules whose classes stand in its markup (`design/canvas/lib/used_css.py`), one per line.
 
 ## Checking a board
 

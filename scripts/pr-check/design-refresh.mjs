@@ -14,86 +14,98 @@ import { isRefreshed, repository } from './repo.mjs';
 const LIMIT_SECONDS = 570;
 export const outOfTime = () => !process.stdout.isTTY && process.uptime() > LIMIT_SECONDS;
 
+async function appeared(list, pause, known = []) {
+  for (let tries = 0; tries < 12; tries++) {
+    const run = (await list()).find(({ id }) => !known.includes(id));
+    if (run) return run;
+    await sleep(pause / 3);
+  }
+  return undefined;
+}
+
+/** The finished run, or undefined when time ran out first. */
+async function ended({ hub, say, pause, expired }, run) {
+  let shown;
+  while (run.status !== 'completed') {
+    if (expired()) return undefined;
+    const progress = await hub.progress(run.id);
+    if (progress !== shown) say(progress);
+    shown = progress;
+    await sleep(pause);
+    run = await hub.run(run.id);
+  }
+  return run;
+}
+
+function commit(repo, patch, stillStale) {
+  const outside = repo
+    .git('apply', '--numstat', '-z', patch)
+    .split('\0')
+    .filter(Boolean)
+    .map((line) => line.split('\t')[2])
+    .filter((path) => !isRefreshed(path));
+  if (outside.length) throw new Error(`The capture changed other files: ${outside.join(', ')}`);
+  repo.git('apply', '--index', '--whitespace=nowarn', patch);
+  const stale = stillStale();
+  if (stale.length) {
+    repo.git('apply', '--index', '--whitespace=nowarn', '--reverse', patch);
+    throw new Error(`The new boards do not match this commit:\n  ${stale.join('\n  ')}`);
+  }
+  repo.git('commit', '--quiet', '-m', 'Refresh the desktop boards');
+}
+
+async function take({ repo, hub, stillStale }, run, head) {
+  const folder = mkdtempSync(join(tmpdir(), 'mainframe-refresh-'));
+  try {
+    await hub.download(run.id, folder);
+    const revision = readFileSync(join(folder, 'revision.txt'), 'utf8').trim();
+    if (revision !== head) throw new Error(`The capture is of ${revision.slice(0, 9)}, not of ${head.slice(0, 9)}.`);
+    commit(repo, join(folder, 'desktop.patch'), stillStale);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 export function designRefresh({ repo, hub, say, stillStale, pause = 15_000, expired = outOfTime }) {
   const head = repo.git('rev-parse', 'HEAD');
   const branch = repo.git('branch', '--show-current');
   if (!branch) throw new Error('Switch to the branch of the PR first.');
   const ref = `design-refresh/${branch}`;
   const held = () => repo.git('ls-remote', 'origin', `refs/heads/${ref}`).split('\t')[0];
+  const list = () => hub.runs(ref, head);
   const drop = () => held() && repo.git('push', '--quiet', 'origin', '--delete', `refs/heads/${ref}`);
-
-  async function appeared(known = []) {
-    for (let tries = 0; tries < 12; tries++) {
-      const run = (await hub.runs(ref, head)).find(({ id }) => !known.includes(id));
-      if (run) return run;
-      await sleep(pause / 3);
-    }
-    return undefined;
-  }
 
   /** Starts a capture of HEAD, or finds the one an earlier call started. */
   async function start() {
-    const runs = await hub.runs(ref, head);
+    const runs = await list();
     const done = runs.find(({ conclusion }) => conclusion === 'success');
     if (done) return done;
     const current = held();
     if (current === head) {
-      const run = await appeared();
+      const run = await appeared(list, pause);
       if (run) return run;
     } else if (current) await hub.cancel(ref);
     repo.git('push', '--quiet', '--force', 'origin', `${head}:refs/heads/${ref}`);
     await hub.dispatch(ref);
-    const run = await appeared(runs.map(({ id }) => id));
+    const run = await appeared(
+      list,
+      pause,
+      runs.map(({ id }) => id),
+    );
     if (!run) throw new Error('GitHub did not start the capture. Run pnpm design:refresh again.');
     say(`Capturing the boards on GitHub: ${run.url}`);
     return run;
   }
 
-  function commit(patch) {
-    const outside = repo
-      .git('apply', '--numstat', '-z', patch)
-      .split('\0')
-      .filter(Boolean)
-      .map((line) => line.split('\t')[2])
-      .filter((path) => !isRefreshed(path));
-    if (outside.length) throw new Error(`The capture changed other files: ${outside.join(', ')}`);
-    repo.git('apply', '--index', '--whitespace=nowarn', patch);
-    const stale = stillStale();
-    if (stale.length) {
-      repo.git('apply', '--index', '--whitespace=nowarn', '--reverse', patch);
-      throw new Error(`The new boards do not match this commit:\n  ${stale.join('\n  ')}`);
-    }
-    repo.git('commit', '--quiet', '-m', 'Refresh the desktop boards');
-  }
-
-  async function take(run) {
-    const folder = mkdtempSync(join(tmpdir(), 'mainframe-refresh-'));
-    try {
-      await hub.download(run.id, folder);
-      const revision = readFileSync(join(folder, 'revision.txt'), 'utf8').trim();
-      if (revision !== head) throw new Error(`The capture is of ${revision.slice(0, 9)}, not of ${head.slice(0, 9)}.`);
-      commit(join(folder, 'desktop.patch'));
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
-  }
-
   /** True when the boards are committed, false when time ran out first. */
-  async function finish(run) {
-    let shown;
-    while (run.status !== 'completed') {
-      if (expired()) return false;
-      const progress = await hub.progress(run.id);
-      if (progress !== shown) say(progress);
-      shown = progress;
-      await sleep(pause);
-      run = await hub.run(run.id);
-    }
+  async function finish(started) {
+    const run = await ended({ hub, say, pause, expired }, started);
+    if (!run) return false;
     try {
       if (run.conclusion !== 'success') {
         throw new Error(`The capture ended as ${run.conclusion}: ${await hub.failedJobs(run.id)}\n${run.url}`);
       }
-      await take(run);
+      await take({ repo, hub, stillStale }, run, head);
       return true;
     } finally {
       drop();
