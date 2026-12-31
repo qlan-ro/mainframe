@@ -42,6 +42,7 @@ When the user clicks a transcript file link or chooses "Open file", focus the ex
 - Before the first message, files, search, changes and launches use the folder or worktree picked in the composer, the one the tree names. Hide results of the previous folder at once when it changes.
 - Keep separate editor buffers for the same relative path in different worktrees. Reopening a file preserves unsaved edits.
 - Keep absolute paths outside the active worktree intact. Use the daemon's resolved path to decide whether a file is external. Open allowed external files read-only, including symlinks inside the project unless the HTML rules below apply.
+- In a chat without a project, such as the personal assistant's, a file named by a relative path opens from that chat's own folder, read-only.
 - If the file fails to load, show a toast with the path and the reason. Opening the link again retries in the same tab.
 
 - Show "unsaved" in the line under the file and a dot on the tab’s icon while a file has unsaved edits, Markdown included. A saved file shows neither.
@@ -62,7 +63,7 @@ Open HTML and HTM files in permanent browser tabs. Show the filename in the tab 
 - Run inline scripts and referenced local JavaScript automatically for reports with scripts, SVGs, canvases or controls. Keep the report separate from the app. Only allow data requests to the current daemon’s active, DNS-verified development tunnels. Reload the report when this set changes. Plain documents use the static preview.
 - Copy file (on a Mac) and Save to Downloads in the … menu of an opened page or artifact make one file with the pictures, styles and scripts it found inside. It is greyed until the page has loaded, and for a picture or another binary file of an artifact.
 - Check both the selected name and its destination before showing a preview or source. Both names must end in .html or .htm. Reject symlinks inside the checkout that point outside it. Reject aliases in blocked external folders.
-- Reload clears the preview and reads the saved file again. Show progress until the document appears. If it fails, show the reason in the tab and name the file in a toast. Reload or reopen to retry.
+- Reload clears the preview and reads the saved file again. Show progress until the document appears. If it fails, show the reason in the tab and name the file in a toast. Reload or reopen to retry. When a page can't be placed in a folder, say “Mainframe can't tell where this page is.” and offer Retry.
 - Preview and Source share the tab. A link with a line number opens Source. Keep unsaved changes there when the preview reloads. Outside the active project or worktree, source stays read-only.
 - When another path opens the same file, keep the tab and show the selected path and filename. Use that path for Source and Reload.
 - Open in browser requires a loaded local file inside your home folder. Explain why the action is unavailable. If the browser fails to open, show the error in a toast.
