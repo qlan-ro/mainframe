@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { HostProvider } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { useActiveBasesStore } from '@/store/active-bases-store';
+import { shownToast } from '@/__tests__/shown-toast';
 
 const getFileForView = vi.fn();
 vi.mock('@/lib/api/files', () => ({ getFileForView: (...args: unknown[]) => getFileForView(...args) }));
@@ -104,8 +105,8 @@ it('says why a file cannot be shown', async () => {
   getFileForView.mockResolvedValueOnce({ content: null }).mockRejectedValueOnce(new Error('daemon says no'));
   render(<Toaster />);
   expect(await within(open('gone.png').container).findByText(/File not found or unreadable/)).toBeVisible();
-  expect(await screen.findByText(/gone\.png/)).toBeVisible();
+  await shownToast(/gone\.png/);
   expect(screen.getByTestId('toast-description')).toHaveTextContent('File not found or unreadable');
   expect(await within(open('denied.png').container).findByText(/daemon says no/)).toBeVisible();
-  expect(await screen.findByText(/denied\.png/)).toBeVisible();
+  await shownToast(/denied\.png/);
 });

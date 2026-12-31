@@ -102,6 +102,7 @@ import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { EditorTab } from '../EditorTab';
 import { saveProjectFile, getExternalFile, getFileForView } from '@/lib/api/files';
 import { lspClientManager } from '@/lib/lsp';
+import { shownToast } from '@/__tests__/shown-toast';
 
 const lastCm = () => cmProps[cmProps.length - 1]!;
 
@@ -122,7 +123,7 @@ it('names the failed file and explains the error in a toast as well as the tab',
   render(<Toaster />);
   render(<EditorTab tabId="t" path="/r/docs/a.md" />);
   await waitFor(() => expect(screen.getByTestId('editor-tab')).toHaveTextContent('Access denied'));
-  expect(await screen.findByText(/\/r\/docs\/a\.md/)).toBeVisible();
+  await shownToast(/\/r\/docs\/a\.md/);
   expect(screen.getByTestId('toast-description')).toHaveTextContent('Access denied');
 });
 

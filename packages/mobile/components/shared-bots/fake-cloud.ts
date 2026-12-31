@@ -57,6 +57,8 @@ function initial() {
     hold: null as Promise<void> | null,
     seen: new Set<unknown>(),
     tickets: 0,
+    /** Each reader of a bot holds its own; one ends when it is released. */
+    held: new Set<unknown>(),
     sessions: [] as Session[],
     calls: [] as Call[],
   };
@@ -68,7 +70,7 @@ function offers(state: State, path: string, url: string) {
   return ok(id ? state.offers.find((o) => o.id === id) : state.offers, url);
 }
 
-function cloud(state: State, path: string, url: string) {
+function cloud(state: State, path: string, url: string, body?: Body) {
   if (path === '/v1/projects') return ok(state.member ? [PROJECT] : [], url);
   if (path.startsWith(BASE) && !state.member) return denied(url);
   if (path in STATIC) return ok(STATIC[path], url);
@@ -77,10 +79,14 @@ function cloud(state: State, path: string, url: string) {
     const bot = { ...BOT, ...state.bot, removedAt: state.removed ? '2026-12-20T10:00:00Z' : null };
     return ok(state.botAccess && url.endsWith('?removed=true') === state.removed ? [bot, ...state.otherBots] : [], url);
   }
-  if (path.endsWith('/access/release')) return ok(null, url);
+  if (path.endsWith('/access/release')) {
+    state.held.delete(`Bearer ${String(body?.ticket)}`);
+    return ok(null, url);
+  }
   if (path !== `${BASE}/shared-bots/atlas/access`) return missing(url);
   if (!state.botAccess) return denied(url);
   state.tickets += 1;
+  state.held.add(`Bearer ticket-${state.tickets}`);
   const expiresAt = new Date(Date.now() + 600_000).toISOString();
   return ok({ ticket: `ticket-${state.tickets}`, expiresAt, botId: 'atlas' }, url);
 }
@@ -101,7 +107,7 @@ function send(state: State, body: Body, url: string) {
 
 async function gateway(state: State, path: string, url: string, auth: string | undefined, body?: Body) {
   if (state.botOffline) throw new Error('Network request failed');
-  if (!state.botAccess || auth !== `Bearer ticket-${state.tickets}`) return denied(url);
+  if (!state.botAccess || !state.held.has(auth)) return denied(url);
   if (path === '/shared-bot/sessions')
     return ok(
       state.sessions.map(({ rows: _rows, ...rest }) => rest),
@@ -128,7 +134,7 @@ export function fakeCloud() {
     const auth = (init.headers as Record<string, string> | undefined)?.Authorization;
     const body = init.body ? (JSON.parse(String(init.body)) as Body) : undefined;
     state.calls.push({ method: init.method ?? 'GET', url: href, auth, body });
-    if (origin === CLOUD) return answerAuth(state.auth, pathname, auth, body) ?? cloud(state, pathname, href);
+    if (origin === CLOUD) return answerAuth(state.auth, pathname, auth, body) ?? cloud(state, pathname, href, body);
     if (origin === BOT_HOST) return gateway(state, pathname, href, auth, body);
     throw new Error(`Unexpected request ${href}`);
   };

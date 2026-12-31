@@ -16,7 +16,6 @@ use mainframe_types::events::DaemonEvent;
 
 use mainframe_orchestration::ports::TaskStore;
 use mainframe_orchestration::protocol::RpcReply;
-use mainframe_types::adapter::SessionResult;
 use mainframe_types::chat::NewChat;
 use mainframe_types::orchestration::DelegatedTask;
 use serde_json::{Value, json};
@@ -256,15 +255,7 @@ impl Handoff {
     }
 
     pub(super) fn end_turn(&self, chat_id: &str) {
-        self.live().sink(chat_id).on_result(SessionResult {
-            cut_off: None,
-            total_cost_usd: None,
-            usage: None,
-            context_tokens: None,
-            subtype: Some("success".into()),
-            result: None,
-            is_error: Some(false),
-        });
+        self.live().end_turn(chat_id, "success");
     }
 
     /// Provider sends to the parent that carry the task's result.

@@ -31,6 +31,8 @@ export const claudeWorker = {
   keys: new Map<string, string>(),
   sessions: new Map<string, string>(),
   plans: new Map<string, boolean>(),
+  /** Connections and frames on their way. */
+  underway: 0,
   ran: [] as { sessionId: string; mode: string; plan: boolean }[],
 
   reset() {
@@ -122,6 +124,14 @@ export const claudeWorker = {
   },
 };
 
+function soon(deliver: () => void) {
+  claudeWorker.underway += 1;
+  setTimeout(() => {
+    claudeWorker.underway -= 1;
+    deliver();
+  }, 1);
+}
+
 /** Both of the worker's sockets: events, and ACP under `/acp/`. */
 export class WorkerSocket extends EventTarget {
   static CONNECTING = 0;
@@ -134,10 +144,10 @@ export class WorkerSocket extends EventTarget {
   onerror: (() => void) | null = null;
   constructor(readonly url: string) {
     super();
-    setTimeout(() => {
+    soon(() => {
       this.readyState = WorkerSocket.OPEN;
       this.onopen?.();
-    }, 1);
+    });
   }
   send(data: string) {
     const frame = JSON.parse(data) as Frame & { type?: string; chatId?: string };
@@ -147,10 +157,10 @@ export class WorkerSocket extends EventTarget {
     }
     const result = claudeWorker.acp(frame);
     if (result) this.receive({ jsonrpc: '2.0', id: frame.id, result });
-    else setTimeout(() => this.close(), 1);
+    else soon(() => this.close());
   }
   receive(frame: object) {
-    setTimeout(() => this.readyState === WorkerSocket.OPEN && this.onmessage?.({ data: JSON.stringify(frame) }), 1);
+    soon(() => this.readyState === WorkerSocket.OPEN && this.onmessage?.({ data: JSON.stringify(frame) }));
   }
   close() {
     if (this.readyState === WorkerSocket.CLOSED) return;
