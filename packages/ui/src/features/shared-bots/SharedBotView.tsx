@@ -73,7 +73,7 @@ export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) 
       {...conversationProps(`shared-bot:${sessionId ?? bot.id}`)}
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
-      <GuestHeader kind="bot" projectId={localId} name={bot.name} face={faceFromId(bot.id)} note="Shared">
+      <GuestHeader projectId={localId} name={bot.name} face={faceFromId(bot.id)} note="Shared">
         {!bot.removedAt && (
           <Hint label="Settings">
             <Button

@@ -47,7 +47,6 @@ export function AwaySession({ away }: { away: SessionRef }) {
   return (
     <div className="flex flex-col">
       <GuestHeader
-        kind="session"
         name={title || 'Untitled session'}
         face={bot?.face}
         projectId={projectId}

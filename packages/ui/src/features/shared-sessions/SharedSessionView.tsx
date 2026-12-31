@@ -54,7 +54,6 @@ function Header({ follow, share, owner, projectId }: HeaderProps) {
   const access = owner ? `Shared by ${owner} · Read-only` : 'Read-only';
   return (
     <GuestHeader
-      kind="session"
       projectId={projectId}
       name={frame ? frame.title || 'Untitled session' : listed}
       note={over ? 'No longer available' : access}
