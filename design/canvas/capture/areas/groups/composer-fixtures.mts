@@ -140,4 +140,5 @@ export async function unfoldAgents(page: Page): Promise<void> {
   const work = page.getByRole('button', { name: /^Worked for .*2 agents/ });
   if ((await work.getAttribute('aria-expanded')) === 'false') await work.click();
   await page.getByText('Started 2 agents').waitFor();
+  await page.locator('[data-transcript-scroller]').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
 }
