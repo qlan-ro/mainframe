@@ -5,6 +5,10 @@ The brief predates the Node daemon's removal and the ACP-facade renderer rewrite
 (todo #350). Its claims were re-checked against the branch, and the
 contradictions are recorded in `## Decisions`.
 
+Todo #680 later added a case without the two hours: a session an agent started is
+offloaded on the next scan once it is finished. See
+[Finished sessions](2026-10-06-mcp-orchestration-server.md#finished-sessions).
+
 ## Problem
 
 After a Claude chat has been idle for two hours, Mainframe stops its CLI process.
