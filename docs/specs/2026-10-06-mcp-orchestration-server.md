@@ -423,7 +423,8 @@ and **only** when that session's spawn actually carries `SessionSpawnOptions::or
 on MCP `initialize.instructions` either, and injects its own per-provider system-prompt text instead.
 
 - **Claude**: `session_spawn.rs::append_system_prompt_text` joins the orchestration block with any
-  user-configured `MAINFRAME_SYSTEM_PROMPT_APPEND` text (the existing AskUserQuestion prompt) into
+  user-configured `MAINFRAME_SYSTEM_PROMPT_APPEND` text (the existing AskUserQuestion prompt) and the
+  file-link rule every session gets into
   one string and sends it as a single `--append-system-prompt <text>` argv value. This has to be one
   value, not two flag occurrences: the installed `@anthropic-ai/claude-code` CLI's own `commander`
   option for `--append-system-prompt` has a plain `argParser(String)` with no accumulation, so a
@@ -431,7 +432,8 @@ on MCP `initialize.instructions` either, and injects its own per-provider system
   the option definition in the installed `cli.js`). Appending a second flag would silently drop
   whichever text landed first.
 - **Codex**: sent as a `turn/start.additionalContext` entry, `{"mainframe_orchestration": {"kind":
-  "application", "value": <prompt>}}`, built by `orchestration_args.rs::additional_context` and
+  "application", "value": <prompt>}}`, built by `orchestration_args.rs::additional_context`
+  beside the `mainframe_files` entry every chat gets, and
   attached in `session_prompt.rs::prompt_params` whenever `PendingConfig::orchestration_enabled` is
   set (from `SessionSpawnOptions::orchestration_mcp.is_some()` at spawn time). `additionalContext` is
   the channel T3 Code uses for the same purpose, deliberately *not*

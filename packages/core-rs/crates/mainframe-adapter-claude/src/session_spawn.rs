@@ -2,6 +2,7 @@ use super::plan_guard::LaunchBypass;
 use super::*;
 use crate::cli_capabilities::{CliCapabilities, cli_capabilities};
 use crate::fork::ResumeTarget;
+use mainframe_types::adapter::FILE_LINKS_PROMPT;
 
 impl ClaudeSession {
     pub async fn spawn(
@@ -112,11 +113,8 @@ impl ClaudeSession {
             );
         }
         let addition = append_system_prompt_text(options);
-        let fresh = self
-            .caches
-            .prompt_snapshot
-            .prepare(resume, addition.as_deref())
-            && capabilities.prompt_snapshot;
+        let fresh =
+            self.caches.prompt_snapshot.prepare(resume, &addition) && capabilities.prompt_snapshot;
         let (args, base_mode) = build_args(options, resume, capabilities, addition, fresh, bypass);
         Ok((executable, args, base_mode))
     }
@@ -222,7 +220,7 @@ pub(super) fn build_args(
     options: &SessionSpawnOptions,
     resume: Option<&ResumeTarget>,
     capabilities: CliCapabilities,
-    addition: Option<String>,
+    addition: String,
     fresh: bool,
     bypass: LaunchBypass,
 ) -> (Vec<String>, String) {
@@ -243,9 +241,7 @@ pub(super) fn build_args(
         args.push("--include-partial-messages".to_string());
     }
 
-    if let Some(text) = addition {
-        args.extend(["--append-system-prompt".into(), text]);
-    }
+    args.extend(["--append-system-prompt".into(), addition]);
     append_resume_args(&mut args, resume, fresh);
     if let Some(m) = options.model.as_ref().filter(|m| m.as_str() != "default") {
         args.push("--model".to_string());
@@ -271,7 +267,7 @@ pub(super) fn build_args(
 }
 
 // Claude keeps only the last --append-system-prompt value.
-pub(super) fn append_system_prompt_text(options: &SessionSpawnOptions) -> Option<String> {
+pub(super) fn append_system_prompt_text(options: &SessionSpawnOptions) -> String {
     let mut parts: Vec<&str> = Vec::new();
     if options.system_prompt.as_deref() == Some("enabled") {
         parts.push(MAINFRAME_SYSTEM_PROMPT_APPEND);
@@ -279,7 +275,8 @@ pub(super) fn append_system_prompt_text(options: &SessionSpawnOptions) -> Option
     if let Some(launch) = &options.orchestration_mcp {
         parts.push(&launch.system_prompt);
     }
-    (!parts.is_empty()).then(|| parts.join("\n\n"))
+    parts.push(FILE_LINKS_PROMPT);
+    parts.join("\n\n")
 }
 
 fn append_resume_args(args: &mut Vec<String>, resume: Option<&ResumeTarget>, fresh: bool) {

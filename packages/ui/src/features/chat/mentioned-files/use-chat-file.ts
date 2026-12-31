@@ -34,7 +34,7 @@ export function useChatFile(path: string, wanted: boolean): { file: ChatFile | n
   const chatId = useChatId();
   const projectId = useChatExtrasSelector((extras) => {
     const chat = extras?.state.chatConfig;
-    return chat && chat.id === chatId ? chat.projectId : undefined;
+    return chat && chat.id === chatId && !chat.noProject ? chat.projectId : undefined;
   });
   const [file, setFile] = useState<ChatFile | null>();
   const [attempt, setAttempt] = useState(0);
