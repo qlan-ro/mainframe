@@ -22,8 +22,6 @@ permissions:
 
 env:
   TZ: UTC
-  CARGO_BUILD_JOBS: '4'
-  CARGO_INCREMENTAL: '0'
 
 jobs:
   daemon:
@@ -36,27 +34,32 @@ jobs:
       - uses: actions/cache@v5
         id: daemon
         with:
-          path: packages/core-rs/target/release/mainframe-daemon
+          path: packages/core-rs/target/debug/mainframe-daemon
           key: capture-daemon-${{ runner.os }}-${{ hashFiles('packages/core-rs/**', '!packages/core-rs/target/**') }}
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Read pinned Rust toolchain
+        id: rust-toolchain
+        run: sed -n 's/^channel = "\(.*\)"/channel=\1/p' packages/core-rs/rust-toolchain.toml >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
         if: steps.daemon.outputs.cache-hit != 'true'
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
       - name: System dependencies
         if: steps.daemon.outputs.cache-hit != 'true'
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
-      # The dependencies e2e-mock.yml already compiled on main.
+      # The dependencies that acp.yml compiled on main, for the same debug build.
       - uses: Swatinem/rust-cache@v2
         if: steps.daemon.outputs.cache-hit != 'true'
         with:
           workspaces: packages/core-rs
-          shared-key: specs
+          shared-key: acp-conformance-acp-conformance
           save-if: false
       - name: Build the daemon
         if: steps.daemon.outputs.cache-hit != 'true'
         working-directory: packages/core-rs
-        run: cargo build --release --locked -p mainframe-daemon
+        run: cargo build --locked -p mainframe-daemon
       # Tar keeps the file executable across artifact uploads.
       - if: github.event_name != 'push'
-        run: tar -cf "$RUNNER_TEMP/daemon.tar" packages/core-rs/target/release/mainframe-daemon
+        run: tar -cf "$RUNNER_TEMP/daemon.tar" packages/core-rs/target/debug/mainframe-daemon
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'push'
         with:
@@ -91,14 +94,15 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      # Each takes about three minutes. `refresh` fails when an area is in none of them.
+      # Each captures for three to four minutes. `refresh` fails when an area is in none of them.
       matrix:
         areas:
-          - workspace foundations
+          - workspace
           - composer tasks
           - settings projects
           - shell transcript
-          - sidebar automations session-panel
+          - sidebar automations
+          - session-panel foundations
     steps:
       - uses: actions/checkout@v7
         with:
@@ -178,6 +182,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       BASE: ${{ inputs.base }}
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@v7
         with:

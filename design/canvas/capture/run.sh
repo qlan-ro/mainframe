@@ -84,7 +84,7 @@ else
   build
 fi
 export MF_E2E_SKIP_BUILD=1
-if [ -z "${MF_E2E_RUST_DAEMON_PATH:-}" ] && [ -x "$DAEMON/release/mainframe-daemon" ] && ls /usr/lib/*/faketime/libfaketime.so.1 > /dev/null 2>&1; then
+if [ -z "${MF_E2E_RUST_DAEMON_PATH:-}" ] && ls /usr/lib/*/faketime/libfaketime.so.1 > /dev/null 2>&1; then
   export MF_E2E_RUST_DAEMON_PATH=$HERE/daemon-at-capture-time.sh
 fi
 
