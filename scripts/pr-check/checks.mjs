@@ -16,7 +16,7 @@ const onFiles = (command, files) => files.length > 0 && [...command, ...files];
 /** The package's tests that import something the PR changed. */
 const vitest =
   (name) =>
-  ({ root, base, changed, note }) => {
+  ({ root, base, changed, notes }) => {
     const dir = `packages/${name}`;
     const args = ['exec', 'vitest', 'list', '--filesOnly', '--changed', base];
     const tests = execFileSync('pnpm', args, { cwd: join(root, dir), encoding: 'utf8', maxBuffer: 1 << 26 })
@@ -29,7 +29,7 @@ const vitest =
       changed.map(({ path }) => path),
     );
     if (run.length < tests.length)
-      note(`${name}: ${tests.length} test files are affected; the ${run.length} closest run here`);
+      notes.push(`${name}: ${tests.length} test files are affected; the ${run.length} closest run here`);
     return onFiles(
       pnpm(name, 'exec', 'vitest', 'run', '--maxWorkers=3'),
       run.map((file) => relative(dir, file)),

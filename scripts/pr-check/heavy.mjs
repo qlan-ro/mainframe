@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // `pnpm heavy <command>`: one heavy job at a time on this machine, across worktrees, at low priority.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +22,7 @@ const LIMITS = {
 
 // The command inherits descriptor 9, so the lock ends with the command, however either of them dies.
 const SCRIPT = `exec 9>>"$1"; "$2" ${process.platform === 'darwin' ? '-s -t' : '-w'} "$3" 9 || exit ${BUSY}
-printf %s "$4" > "$1"; shift 4; exec "$@"`;
+printf %s "$4" > "$1"; : > "$5"; shift 5; exec "$@"`;
 
 function holder() {
   try {
@@ -33,16 +33,15 @@ function holder() {
   }
 }
 
-function start(command, seconds, options) {
+function start(command, seconds, marker, options) {
   const branch = spawnSync('git', ['branch', '--show-current'], { cwd: options.cwd, encoding: 'utf8' }).stdout?.trim();
-  const token = `${process.pid}-${Date.now()}`;
   const since = new Date().toTimeString().slice(0, 5);
-  const note = JSON.stringify({ branch: branch || 'no branch', tool: basename(command[0]), since, token });
+  const note = JSON.stringify({ branch: branch || 'no branch', tool: basename(command[0]), since });
   const mac = process.platform === 'darwin';
   const slow = mac ? ['taskpolicy', '-c', 'utility', 'nice', '-n', '10'] : ['nice', '-n', '10'];
   const child = spawn(
     '/bin/sh',
-    ['-c', SCRIPT, 'sh', LOCK, mac ? 'lockf' : 'flock', seconds, note, ...slow, ...command],
+    ['-c', SCRIPT, 'sh', LOCK, mac ? 'lockf' : 'flock', seconds, note, marker, ...slow, ...command],
     {
       stdio: 'inherit',
       ...options,
@@ -52,32 +51,37 @@ function start(command, seconds, options) {
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, forward);
   return new Promise((resolve, reject) => {
     child.once('error', reject);
-    child.once('close', (code, signal) => {
+    child.once('close', (code) => {
       for (const name of ['SIGINT', 'SIGTERM']) process.off(name, forward);
-      const ran = code !== BUSY || readFileSync(LOCK, 'utf8').includes(token);
-      resolve({ status: code ?? 1, signal, ran });
+      const began = statSync(marker, { throwIfNoEntry: false })?.mtimeMs;
+      resolve({ status: code ?? 1, ran: began !== undefined, began });
     });
   });
 }
 
-/** Runs `command` under the lock. `ran` is false when the wait was too long. */
+/** Runs `command` under the lock. `ran` is false when the wait was too long; `waited` is in milliseconds. */
 export async function heavy(command, { env = {}, ...options } = {}) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'mainframe-heavy-'));
+  const own = mkdtempSync(join(tmpdir(), 'mainframe-heavy-'));
+  const dataDir = join(own, 'data');
+  mkdirSync(dataDir);
   const settings = {
     ...options,
     env: { ...LIMITS, MAINFRAME_DATA_DIR: dataDir, ...process.env, MAINFRAME_HEAVY: '1', ...env },
   };
+  const asked = Date.now();
   try {
     if (process.env.MAINFRAME_HEAVY) {
       const { status } = spawnSync(command[0], command.slice(1), { stdio: 'inherit', ...settings });
-      return { status: status ?? 1, ran: true };
+      return { status: status ?? 1, ran: true, waited: 0 };
     }
-    const first = await start(command, '0', settings);
-    if (first.ran) return first;
-    process.stderr.write(`Waiting for ${holder()} to finish.\n`);
-    return await start(command, String(WAIT_SECONDS), settings);
+    let result = await start(command, '0', join(own, 'began'), settings);
+    if (!result.ran) {
+      process.stderr.write(`Waiting for ${holder()} to finish.\n`);
+      result = await start(command, String(WAIT_SECONDS), join(own, 'began'), settings);
+    }
+    return { ...result, waited: Math.max(0, (result.began ?? Date.now()) - asked) };
   } finally {
-    rmSync(dataDir, { recursive: true, force: true });
+    rmSync(own, { recursive: true, force: true });
   }
 }
 

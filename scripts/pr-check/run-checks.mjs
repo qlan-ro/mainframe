@@ -16,7 +16,7 @@ function light(command, options) {
   return new Promise((resolve, reject) => {
     const child = spawn(command[0], command.slice(1), options);
     child.once('error', reject);
-    child.once('close', (code) => resolve({ status: code ?? 1, ran: true }));
+    child.once('close', (code) => resolve({ status: code ?? 1, ran: true, waited: 0 }));
   });
 }
 
@@ -24,11 +24,11 @@ async function logged(command, log, { heavyJob, cwd, env }) {
   const fd = openSync(log, 'w');
   try {
     const options = { cwd, stdio: ['ignore', fd, fd] };
-    const { status, ran } = heavyJob
+    const { status, ran, waited } = heavyJob
       ? await heavy(command, { ...options, env })
       : await light(command, { ...options, env: { ...process.env, ...env } });
     if (!ran) throw new StillWaiting();
-    return { ok: status === 0, output: readFileSync(log, 'utf8') };
+    return { ok: status === 0, output: readFileSync(log, 'utf8'), waited };
   } finally {
     closeSync(fd);
   }
@@ -53,13 +53,13 @@ async function runCheck(check, pr, logs) {
   if (!command) return { result: 'nothing affected' };
   const log = join(logs, `${check.id}.log`);
   const options = { heavyJob: pr.heavyStage, cwd: join(pr.root, check.cwd ?? '.'), env: check.env };
-  const { ok, output } = await logged(command, log, options);
-  if (ok) return { result: 'passed' };
+  const { ok, output, waited } = await logged(command, log, options);
+  if (ok) return { result: 'passed', waited };
   const failures = failedTests(output);
   const unsteady = await flaky(command, failures, (again) => logged(again, `${log}.again`, options));
   const names = failures.map((name) => `  ${name}${unsteady.includes(name) ? ' (flaky: passed on a second try)' : ''}`);
   const tail = output.trimEnd().split('\n').slice(-LOG_TAIL).join('\n');
-  return { result: 'failed', detail: [names.length ? names.join('\n') : tail, `Log: ${log}`].join('\n') };
+  return { result: 'failed', waited, detail: [names.length ? names.join('\n') : tail, `Log: ${log}`].join('\n') };
 }
 
 /** Runs every check of a stage, so one run shows all its failures. Returns a row per check. */
@@ -73,10 +73,15 @@ export async function runStage(stage, pr, { store, keyOf, known, logs, say }) {
     }
     say(`${check.id} …`);
     const started = Date.now();
-    const { result, detail } = await runCheck(check, { ...pr, heavyStage: stage.heavy }, logs);
+    const { result, detail, waited = 0 } = await runCheck(check, { ...pr, heavyStage: stage.heavy }, logs);
     if (result === 'failed') say(`${check.id} failed\n${detail}`);
     else if (!check.always) store.add({ key: keyOf(check), id: check.id });
-    rows.push({ id: check.id, result, seconds: Math.round((Date.now() - started) / 1000) });
+    rows.push({
+      id: check.id,
+      result,
+      seconds: Math.round((Date.now() - started - waited) / 1000),
+      waited: Math.round(waited / 1000),
+    });
   }
   return rows;
 }

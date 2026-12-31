@@ -16,7 +16,12 @@ const say = (line) => process.stdout.write(`${line}\n`);
 function table(rows) {
   const width = Math.max(...rows.map(({ id }) => id.length));
   const result = Math.max(...rows.map((row) => row.result.length));
-  return rows.map((row) => `  ${row.id.padEnd(width)}  ${row.result.padEnd(result)}  ${row.seconds} s`).join('\n');
+  return rows
+    .map(
+      (row) =>
+        `  ${row.id.padEnd(width)}  ${row.result.padEnd(result)}  ${row.seconds} s${row.waited ? ` after waiting ${row.waited} s` : ''}`,
+    )
+    .join('\n');
 }
 
 async function prepare(root) {
@@ -35,7 +40,7 @@ async function prepare(root) {
   const base = repo.mergeBase(baseRef, 'HEAD');
   const noVisibleChange =
     values['no-visible-change'] || open?.labels.some(({ name }) => name === 'design: none') || false;
-  return { root, repo, baseRef, base, noVisibleChange, changed: repo.changed(base, 'HEAD') };
+  return { root, repo, baseRef, base, noVisibleChange, changed: repo.changed(base, 'HEAD'), notes: [] };
 }
 
 function conflictsWith(repo, baseRef) {
@@ -115,6 +120,7 @@ async function main() {
   } finally {
     if (rows.length) say(`\n${table(rows)}\n  total ${Math.round(process.uptime())} s`);
   }
+  for (const line of pr.notes) say(line);
   if (onGitHub.length) say(`Left to GitHub: ${onGitHub.join('; ')}.`);
   if (row.failed()) {
     say('Not ready. Fix the failures above, commit and run pnpm pr:check again.');
