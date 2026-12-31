@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { rmSync } from 'node:fs';
 import { seedWindowedHistory } from '../helpers/tauri/windowed-history.js';
 import { cleanupHeadlessProject } from '../helpers/tauri/headless-chat.js';
+import { historyGates } from '../helpers/history-gates.js';
 import { measureHistory, percentile95, type HistoryMeasurement } from '../helpers/tauri/history-performance.js';
 
 // One run of the measurement serves both tests.
@@ -30,17 +31,14 @@ test('windowed history meets the reference transcript performance gates', async 
       }
     }
     const memory = (windowed = measurements['windowed-memory']!);
-    const cold = measurements['windowed-jsonl']!;
-    expect(percentile95(memory.map((run) => run.openMs))).toBeLessThanOrEqual(400);
-    expect(percentile95(cold.map((run) => run.openMs - run.historyLoadMs))).toBeLessThanOrEqual(400);
-    expect(percentile95(memory.map((run) => run.switchMs))).toBeLessThanOrEqual(150);
-    expect(percentile95(memory.map((run) => run.pageMs!))).toBeLessThanOrEqual(300);
+    for (const { name, ms, limit } of historyGates(measurements)) {
+      expect.soft(ms, `median ${name}`).toBeLessThanOrEqual(limit);
+    }
     const bytes = percentile95(memory.map((run) => run.bytes));
     const full = percentile95(measurements['legacy-uncompressed-memory']!.map((run) => run.bytes));
     expect(full).toBeGreaterThan(20_000_000);
     expect(bytes).toBeLessThan(3_000_000);
     expect(bytes).toBeLessThan(full * 0.1);
-    expect(percentile95(memory.map((run) => run.keypressMs!))).toBeLessThanOrEqual(100);
   } finally {
     console.log('history-performance', JSON.stringify(measurements));
     await info.attach('history-performance.json', {
