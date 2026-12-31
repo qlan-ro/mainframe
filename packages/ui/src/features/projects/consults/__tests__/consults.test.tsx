@@ -124,11 +124,8 @@ it('leads from the answer back to the session that asked, by its title when it i
   await waitFor(() => expect(fake.openOn).toHaveBeenCalledWith(getActiveDaemon().id, 'ordinary', expect.any(Function)));
 });
 
-it.each([
-  ['listed', [{ id: 'ordinary', title: 'Launch plan', custom: { projectId: 'p' } }]],
-  ['not listed', []],
-])('leads from the answer of a bot without a project back to a session in a project that is %s', async (_, threads) => {
-  Object.assign(fake, { chat: 'scratch-answer', askedBy: 'ordinary', threads });
+it('leads from the answer of a bot without a project back to a session in a project that is not listed', async () => {
+  Object.assign(fake, { chat: 'scratch-answer', askedBy: 'ordinary', threads: [] });
   vi.stubGlobal('fetch', async () => Response.json({ success: true, data: { id: 'ordinary', projectId: 'p' } }));
   render(app());
   fireEvent.click(await screen.findByRole('button', { name: 'Back to session' }));

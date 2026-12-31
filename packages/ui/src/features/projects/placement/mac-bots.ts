@@ -92,12 +92,11 @@ export function useProjectBotsElsewhere(origin: Origin): RemoteBot[] {
   return useMemo(() => bots.filter((bot) => bot.projectId !== NO_PROJECT), [bots]);
 }
 
-/** The same bots as last read. Undefined while a linked worker hasn't answered since the app started. */
+/** The same bots as last read. Undefined while a linked This Mac hasn't answered since the app started. */
 export function knownRemoteBots(origin: Origin): RemoteBot[] | undefined {
   const linked = macProjectOf(origin);
   const onMac = linked ? lastRead.get(readKey(origin, linked)) : NONE;
-  const projectless = knownProjectless(origin.workerId);
-  if (!onMac || !projectless) return;
+  if (!onMac) return;
   const placed = usePlacement.getState().remoteBots[originKey(origin)] ?? NONE;
-  return combine([...placed, ...onMac, ...projectless]);
+  return combine([...placed, ...onMac, ...knownProjectless(origin.workerId)]);
 }

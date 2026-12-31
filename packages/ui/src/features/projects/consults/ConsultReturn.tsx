@@ -17,14 +17,13 @@ function useAskingHere(conversation: string, workerId: string) {
   const threads = useThreadItems();
   const chatId = chat?.id === conversation ? chat.askedByChatId : undefined;
   if (!chat || !chatId) return;
-  const asker = threads.find((thread) => (thread.remoteId ?? thread.id) === chatId);
+  const title = threads.find((thread) => (thread.remoteId ?? thread.id) === chatId)?.title;
   // A bot without a project answers outside the project it was asked in, so only the asking session knows that one.
   const find = async (): Promise<SessionRef> => {
-    const listed = asker?.custom?.projectId as string | undefined;
-    const projectId = listed ?? (await (await workerApi(workerId)).chat(chatId)).projectId;
+    const { projectId } = await (await workerApi(workerId)).chat(chatId);
     return { workerId, projectId, chatId };
   };
-  return { find, from: asker?.title ? `“${asker.title}”` : 'another session', place: 'session' };
+  return { find, from: title ? `“${title}”` : 'another session', place: 'session' };
 }
 
 /** In a consult: the way back to the session that asked, here or on another worker. */

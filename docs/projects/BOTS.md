@@ -75,7 +75,7 @@ It always works in its own private folder, also when a project's chat asks. It n
 - the project's instructions and knowledge
 - the project's name and the folder the asking chat works in, unless that chat is the personal assistant's
 
-The bot can open files there by their full path. It asks before it changes one, and Claude also asks before it reads outside the bot's folder. The answer appears in the chat that asked. A question still goes out when the asking chat's folder is gone. Later messages in the answering chat follow the asking project's instructions and knowledge too, read from Cloud each time when the project is shared.
+The bot can open files there by their full path. It asks before it changes one, and Claude also asks before it reads outside the bot's folder. The answer appears in the chat that asked. A question still goes out when the asking chat's folder is gone. Later messages in the answering chat follow the asking project's instructions and knowledge too, read from Cloud each time when the project is shared. An answer to a question from another worker is the exception: later messages there don't.
 
 The routes are the ones above, with `mainframe-no-project` as the project. `homeChatId` in a consult can be a chat of any project, and the request then goes to that project's path. On a project worker these routes return 404, because other people use that worker.
 
@@ -105,7 +105,7 @@ A coordinator proposing work uses `handoff_propose` with a specialist and questi
 
 The coordinator can also propose a private specialist on another of the person's workers. Workers never talk to each other, so the app connects them.
 
-1. A message to the coordinator carries `turnContext.remoteSpecialists`: `{workerId, workerName, projectId, botId, name}` for each bot this app could `@mention` there. A bot without a project has `mainframe-no-project` as its `projectId`. The worker keeps the last list for that conversation and puts the names and workers in the coordinator's instructions. A message without the field changes nothing, so writing from the phone keeps the desktop's list. The app leaves it out until every linked worker answered once, and on a project worker.
+1. A message to the coordinator carries `turnContext.remoteSpecialists`: `{workerId, workerName, projectId, botId, name}` for each bot this app could `@mention` there. A bot without a project has `mainframe-no-project` as its `projectId`. The worker keeps the last list for that conversation and puts the names and workers in the coordinator's instructions. A message without the field changes nothing, so writing from the phone keeps the desktop's list. The app names the bots it last read on each worker, also while that worker is offline. It leaves the field out on a project worker, and while This Mac hasn't answered for a project linked to it.
 2. `handoff_propose` takes a name and, when two workers have a bot of that name, `worker`. A bot on the coordinator's own worker comes first. The proposal keeps the bot's worker in `elsewhere`.
 3. To approve, the app checks the bot on its own worker and opens the Home there. If that worker is offline, the bot is gone or this device has no link to that project, nothing is recorded and the proposal keeps waiting.
 4. `POST /handoffs/{id}/approve` with `remoteHomeChatId` records the approval. It starts nothing. The first approval's Home and `messageId` stay, so every try sends the same request.

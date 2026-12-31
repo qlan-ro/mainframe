@@ -2,13 +2,17 @@
 import { useEffect, useMemo } from 'react';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 import { peekRemoteDaemons, useRemoteDaemons } from '@/features/daemon/use-daemon-registry';
 import { isWorkspace } from '@/lib/daemon/workspace';
+import { guardedStorage } from '@/lib/guarded-storage';
 import { LOCAL_WORKER, type RemoteBot } from './placement-store';
 import { workerApi } from './worker-client';
 
-/** The last list read on each worker. In memory only. */
-export const useProjectless = create<Record<string, RemoteBot[]>>(() => ({}));
+/** The last list read on each worker, kept over a restart for one that is offline then. */
+export const useProjectless = create<Record<string, RemoteBot[]>>()(
+  persist(() => ({}), { name: 'mf-projectless-bots', storage: guardedStorage() }),
+);
 
 const NONE: RemoteBot[] = [];
 
@@ -28,11 +32,9 @@ export async function readProjectless(workerId: string): Promise<void> {
   }
 }
 
-/** Undefined until every other worker answered once. */
-export function knownProjectless(workerId: string): RemoteBot[] | undefined {
+export function knownProjectless(workerId: string): RemoteBot[] {
   const lists = useProjectless.getState();
-  const others = othersThan(workerId, peekRemoteDaemons()).map((id) => lists[id]);
-  return others.every((list) => list !== undefined) ? others.flat() : undefined;
+  return othersThan(workerId, peekRemoteDaemons()).flatMap((id) => lists[id] ?? NONE);
 }
 
 export function useProjectlessElsewhere(workerId: string): RemoteBot[] {
