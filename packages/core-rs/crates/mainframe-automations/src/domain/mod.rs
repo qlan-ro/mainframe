@@ -54,4 +54,6 @@ mod serde_tests;
 #[cfg(test)]
 mod missing_parts_tests;
 #[cfg(test)]
+mod validate_loop_tests;
+#[cfg(test)]
 mod validate_tests;

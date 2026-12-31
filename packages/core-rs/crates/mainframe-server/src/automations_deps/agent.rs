@@ -282,6 +282,7 @@ impl AgentPort for DaemonAgentPort {
             if let Some(waiting) = self.waiting.lock_recover().remove(chat_id) {
                 waiting.notify_one();
             }
+            self.pending.lock_recover().remove(chat_id);
             self.chats.interrupt(chat_id).await;
             self.chats.set_step(chat_id, false);
             Ok(())

@@ -38,12 +38,18 @@ pub(crate) async fn run_repeat_concurrent(
 ) -> Result<StepsResult, StoreError> {
     let marker = watermark_marker(&block.id, &frame.ref_suffix);
     let mut current = checkpoint;
+    let mut result = WalkResult::Done;
     loop {
         let window = concurrent_window(block, items, concurrency, &current, frame, &marker);
-        if window.frames.is_empty() {
-            break;
+        let admits_more = window.watermark > read_watermark(&current, &marker);
+        // After a parked pass only a freed slot is worth another one.
+        if window.frames.is_empty() || (matches!(result, WalkResult::Parked) && !admits_more) {
+            return Ok(StepsResult {
+                result,
+                checkpoint: current,
+            });
         }
-        if window.watermark > read_watermark(&current, &marker) {
+        if admits_more {
             current = mark_watermark(ctx, &marker, &block.id, window.watermark).await?;
         }
         let branches: Vec<Branch> = window
@@ -54,29 +60,17 @@ pub(crate) async fn run_repeat_concurrent(
                 steps: &block.steps,
             })
             .collect();
-        let StepsResult {
-            result,
-            checkpoint: next,
-        } = run_branches(&block.id, &branches, current, ctx).await?;
-        current = next;
-        match result {
-            // This window fully succeeded — loop again for the next one.
-            // Wait-for-all applies to the WHOLE item list, so items that
-            // have not started yet still get their turn.
-            WalkResult::Done => {}
-            WalkResult::Parked | WalkResult::Failed { .. } => {
-                return Ok(StepsResult {
-                    result,
-                    checkpoint: current,
-                });
-            }
-            WalkResult::Broke => unreachable!("run_branches converts Broke into Failed itself"),
+        let pass = run_branches(&block.id, &branches, current, ctx).await?;
+        (result, current) = (pass.result, pass.checkpoint);
+        // Wait-for-all covers the whole item list: a window that finished, or
+        // finished in part, makes room for items that have not started.
+        if !matches!(result, WalkResult::Done | WalkResult::Parked) {
+            return Ok(StepsResult {
+                result,
+                checkpoint: current,
+            });
         }
     }
-    Ok(StepsResult {
-        result: WalkResult::Done,
-        checkpoint: current,
-    })
 }
 
 struct ConcurrentWindow {

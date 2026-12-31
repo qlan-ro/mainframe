@@ -6,8 +6,8 @@ use std::time::Duration;
 use serde_json::json;
 
 use crate::harness::{
-    CollectingSink, FakeAgentPort, FakeNotifier, Rig, answers, build_actions, build_engine,
-    wait_action, wait_status,
+    CollectingSink, FakeAgentPort, FakeNotifier, Rig, build_actions, build_engine, wait_action,
+    wait_status,
 };
 use mainframe_automations::store::RunStatus;
 
@@ -43,8 +43,7 @@ async fn a_run_between_two_steps_takes_the_next_one_after_the_restart() {
     let run_id = rig.start("daily-health-log").await;
     rig.wait(&run_id, RunStatus::Waiting).await;
     let health = json!({ "mood": "great", "appetite": "normal", "sleep": 7, "symptoms": [] });
-    let (engine, form) = (rig.engine.clone(), rig.pending().await.id);
-    let responding = tokio::spawn(async move { engine.respond(&form, answers(health)).await });
+    rig.respond(&rig.pending().await.id, health).await;
     wait_action(&rig.actions.recorder, "notion.add_row", 1).await;
 
     rig.engine.hold_work(HOLD);
@@ -52,7 +51,6 @@ async fn a_run_between_two_steps_takes_the_next_one_after_the_restart() {
     let run = finish_in_the_next_process(&rig, &run_id).await;
     assert_eq!(rig.recorded("files.append").len(), 0);
     assert_eq!(run.checkpoint.steps.len(), 3);
-    responding.abort();
 }
 
 /// Boots a second engine over the same store once the first has nothing left to write.

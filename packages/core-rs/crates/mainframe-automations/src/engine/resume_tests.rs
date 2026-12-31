@@ -3,12 +3,15 @@
 
 use std::sync::{Arc, Mutex};
 
+use serde_json::json;
+
+use crate::domain::{LoopMode, Step};
 use crate::store::{RunStatus, StepStatus};
 
 use super::advance::Interpreter;
 use super::test_support::{
-    FakePorts, ask_agent_step, completed, definition, empty_outputs, harness, manual, notify_step,
-    run_action_step, text,
+    FakePorts, ask_agent_step, ask_me_step, completed, cond_is, definition, empty_outputs, harness,
+    if_step, loop_step, manual, notify_step, retry_step, run_action_step, set_variable_step, text,
 };
 
 const RESTART_ERROR: &str = "engine restarted mid-action; effect unknown";
@@ -17,15 +20,16 @@ const RESTART_ERROR: &str = "engine restarted mid-action; effect unknown";
 async fn seed_step(
     h: &super::test_support::Harness,
     run_id: &str,
-    step_id: &str,
+    step_ref: &str,
     kind: &str,
     status: StepStatus,
 ) {
-    let (step_id, kind) = (step_id.to_string(), kind.into());
+    let (step_ref, kind) = (step_ref.to_string(), kind.into());
+    let step_id = step_ref.split('#').next().unwrap().to_string();
     h.store
         .patch_checkpoint(run_id, move |cp| {
             cp.steps.insert(
-                step_id.clone(),
+                step_ref,
                 crate::store::CheckpointStep {
                     step_id,
                     kind,
@@ -203,4 +207,73 @@ async fn a_stale_running_ask_agent_always_fails_loudly_even_with_an_idempotent_h
     let finished = h.store.get_run(&run.id).await.unwrap().unwrap();
     assert_eq!(finished.status, RunStatus::Failed);
     assert_eq!(finished.checkpoint.error.as_deref(), Some(RESTART_ERROR));
+}
+
+/// Resumes `block` with the steps in `ran` already done, and returns every notify.
+async fn resumed(block: Step, ran: Vec<(&str, &str)>) -> (RunStatus, Vec<String>) {
+    let h = harness().await;
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let seen = calls.clone();
+    let engine = h.interpreter(FakePorts {
+        notify: Box::new(move |_, ctx| {
+            seen.lock().unwrap().push(ctx.step_ref.to_string());
+            completed(empty_outputs())
+        }),
+        ..FakePorts::default()
+    });
+    let run = engine
+        .start_run(&h.automation_id, definition(vec![block]), manual(), None)
+        .await
+        .unwrap();
+    for (step_ref, kind) in ran {
+        seed_step(&h, &run.id, step_ref, kind, StepStatus::Succeeded).await;
+    }
+    h.store
+        .patch_checkpoint(&run.id, |cp| {
+            for entry in cp.steps.values_mut() {
+                entry.outputs = json!({"value": "go"}).as_object().cloned();
+            }
+        })
+        .await
+        .unwrap();
+
+    engine.advance(&run.id).await.unwrap();
+
+    let finished = h.store.get_run(&run.id).await.unwrap().unwrap();
+    let calls = calls.lock().unwrap().clone();
+    (finished.status, calls)
+}
+
+/// An older engine could answer a condition differently, so what a block already ran outranks it.
+#[tokio::test]
+async fn a_block_that_already_started_keeps_its_arm_or_pass_whatever_its_condition_says_now() {
+    let say = |id: &str| notify_step(id, vec![text("go")]);
+    let picked = vec![cond_is("pick", "value", "go")];
+    let otherwise = retry_step("deep", 1, vec![ask_me_step("ask"), say("no")]);
+    let gate = if_step("gate", picked, vec![say("yes")], vec![otherwise]);
+    let pick = set_variable_step("pick", "pick", vec![text("go")]);
+    let guarded = vec![
+        cond_is("rest", "state", "busy"),
+        cond_is("trigger", "enabled", "yes"),
+    ];
+    let body = vec![ask_me_step("ask"), say("rest")];
+    let cases = [
+        (
+            "an if",
+            retry_step("outer", 1, vec![pick, retry_step("inner", 1, vec![gate])]),
+            vec![("pick#0", "set_variable"), ("ask#0#0#0", "ask_me")],
+            "no#0#0#0",
+        ),
+        (
+            "a loop",
+            loop_step("spin", LoopMode::While, guarded, 5, body),
+            vec![("ask#0", "ask_me")],
+            "rest#0",
+        ),
+    ];
+    for (name, block, ran, expected) in cases {
+        let (status, calls) = resumed(block, ran).await;
+        assert_eq!(calls, [expected], "{name}");
+        assert_eq!(status, RunStatus::Succeeded, "{name}");
+    }
 }

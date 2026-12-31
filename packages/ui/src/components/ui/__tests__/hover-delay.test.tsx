@@ -103,7 +103,7 @@ it('leaves no timer behind when the page goes away with a tooltip open', async (
   );
   act(() => screen.getByText('New').focus());
   expect(screen.getByRole('tooltip')).toBeInTheDocument();
-  const started = vi.spyOn(globalThis, 'setTimeout');
   unmount();
-  expect(started.mock.calls.filter(([, delay]) => delay === 1234)).toEqual([]);
+  await advance(100);
+  expect(vi.getTimerCount()).toBe(0);
 });

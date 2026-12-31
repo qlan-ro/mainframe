@@ -7,27 +7,10 @@
  * Contrast with `scopeAt`, which is position-aware (is this ref visible
  * HERE), not existence-aware.
  */
-import type { ActionCatalogEntry, AutomationDefinition, AutomationStep, TokenRef } from '../automation.js';
+import type { ActionCatalogEntry, AutomationDefinition, TokenRef } from '../automation.js';
 import { TOKEN_STEP_BUILTIN, TOKEN_STEP_CURRENT, TOKEN_STEP_TRIGGER } from '../automation.js';
-import { builtinTokens, stepProduces, type TokenDescriptor } from './tokens.js';
+import { builtinTokens, findStepById, stepProduces, type TokenDescriptor } from './tokens.js';
 import { triggerTokens } from './trigger-tokens.js';
-
-export function findStep(steps: AutomationStep[], stepId: string): AutomationStep | null {
-  for (const step of steps) {
-    if (step.id === stepId) return step;
-    if (step.kind === 'if') {
-      const inThen = findStep(step.then, stepId);
-      if (inThen) return inThen;
-      const inOtherwise = findStep(step.otherwise, stepId);
-      if (inOtherwise) return inOtherwise;
-    }
-    if (step.kind === 'repeat') {
-      const inRepeat = findStep(step.steps, stepId);
-      if (inRepeat) return inRepeat;
-    }
-  }
-  return null;
-}
 
 /**
  * `current` refs need positional Repeat context this function doesn't have
@@ -48,7 +31,7 @@ export function resolveTokenRef(
   if (ref.stepId === TOKEN_STEP_CURRENT) {
     return null;
   }
-  const step = findStep(definition.steps, ref.stepId);
+  const step = findStepById(definition.steps, ref.stepId);
   if (!step) return null;
   return stepProduces(step, catalog).find((t) => t.ref.output === ref.output) ?? null;
 }

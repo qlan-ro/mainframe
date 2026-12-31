@@ -48,6 +48,11 @@ async fn cancel_run_finalizes_cancelled_and_cancels_pending_interactions() {
     );
     let updates = h.sink.run_updates();
     assert_eq!(updates.last().unwrap().status, RunStatus::Cancelled);
+    assert_eq!(
+        h.sink.interactions_resolved(),
+        [(interaction.id, run.id.clone())],
+        "clients stop offering the form"
+    );
 
     // Double-cancel is a silent no-op, not an error.
     engine.cancel_run(&run.id).await.unwrap();

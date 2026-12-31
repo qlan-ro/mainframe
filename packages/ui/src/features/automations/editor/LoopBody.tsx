@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { onFirstClick } from '@/lib/first-click';
 import type { ActionCatalogEntry, ConditionRow as ConditionRowModel, LoopBlock } from '../contract';
 import { comparatorsFor } from '../domain/comparators';
-import type { TokenDescriptor } from '../domain/tokens';
+import { loopConditionScope, type TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
 import { AddButton } from '../parts/AddButton';
 import { ConditionRow } from './ConditionRow';
@@ -33,6 +33,7 @@ export interface LoopBodyProps {
 
 export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: LoopBodyProps) {
   const conditions = step.conditions;
+  const conditionTokens = loopConditionScope(step, tokens, catalog);
 
   function setCondition(index: number, next: ConditionRowModel) {
     const arr = conditions.slice();
@@ -41,7 +42,7 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
   }
 
   function addCondition() {
-    const first = tokens[0];
+    const first = conditionTokens[0];
     if (!first) return;
     const comparator = comparatorsFor(first.type)[0] ?? 'is';
     onChange({ conditions: [...conditions, { token: first.ref, comparator }] });
@@ -59,7 +60,7 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
             )}
             <ConditionRow
               condition={condition}
-              tokens={tokens}
+              tokens={conditionTokens}
               onChange={(next) => setCondition(i, next)}
               testId={`automations-condition-${step.id}-${i}`}
             />

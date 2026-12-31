@@ -11,6 +11,7 @@ use mainframe_types::BoxFuture;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::domain::MAX_REPEAT_ITEMS;
 use crate::tokens::TokenValue;
 
 use super::super::http::{client, send_json};
@@ -19,6 +20,11 @@ use super::super::manifest::{
     ActionOutputType, ActionParam,
 };
 use super::super::{Action, ActionCtx, ActionError, ActionOutputs, parse_input};
+
+/// The most the search API returns per page.
+const PAGE_SIZE: usize = 100;
+/// A `repeat` refuses a longer list than this.
+const MAX_PAGES: usize = MAX_REPEAT_ITEMS / PAGE_SIZE;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,6 +73,32 @@ impl GithubListPrsAction {
     }
 }
 
+impl GithubListPrsAction {
+    async fn search(
+        &self,
+        query: &str,
+        page: usize,
+        ctx: &ActionCtx,
+    ) -> Result<Vec<FoundPr>, ActionError> {
+        const OP: &str = "GitHub list PRs";
+        let client = self
+            .client
+            .as_ref()
+            .map_err(|err| ActionError(format!("{OP} failed: {err}")))?;
+        let url = format!("{}/search/issues", self.base);
+        let mut request = github_request(client.get(url)).query(&[
+            ("q", query),
+            ("per_page", &PAGE_SIZE.to_string()),
+            ("page", &page.to_string()),
+        ]);
+        if let Some(creds) = &ctx.creds {
+            request = request.bearer_auth(&creds.token);
+        }
+        let found: SearchIssuesResponse = send_json(request, OP, ctx, |_| None).await?;
+        Ok(found.items)
+    }
+}
+
 impl Default for GithubListPrsAction {
     fn default() -> Self {
         Self::new()
@@ -105,24 +137,20 @@ impl Action for GithubListPrsAction {
         ctx: &'a ActionCtx,
     ) -> BoxFuture<'a, Result<ActionOutputs, ActionError>> {
         Box::pin(async move {
-            const OP: &str = "GitHub list PRs";
             let input: ListPrsInput = parse_input("github.list_prs", params)?;
             let query = format!("is:pr state:open author:{}", input.author);
 
-            let mut request = github_request(
-                self.client
-                    .as_ref()
-                    .map_err(|err| ActionError(format!("{OP} failed: {err}")))?
-                    .get(format!("{}/search/issues", self.base)),
-            )
-            .query(&[("q", query)]);
-            if let Some(creds) = &ctx.creds {
-                request = request.bearer_auth(&creds.token);
+            let mut found = Vec::new();
+            for page in 1..=MAX_PAGES {
+                let items = self.search(&query, page, ctx).await?;
+                let last_page = items.len() < PAGE_SIZE;
+                found.extend(items);
+                if last_page {
+                    break;
+                }
             }
-            let found: SearchIssuesResponse = send_json(request, OP, ctx, |_| None).await?;
 
             let prs = found
-                .items
                 .into_iter()
                 .map(|pr| {
                     TokenValue::Record(BTreeMap::from([

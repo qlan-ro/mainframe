@@ -2,6 +2,8 @@
 //! runtime name index so the editor and the interpreter agree on which tokens
 //! and `$name`s each step can see.
 
+use std::borrow::Cow;
+
 use super::scope::{TokenInfo, current_item_info, step_produces};
 use super::step::{ScopeRule, Step};
 use super::token::{TokenSourceKind, outer_item};
@@ -35,6 +37,17 @@ pub(crate) fn walk_scoped<C: Copy>(
         }
         scope.extend(step_produces(step));
     }
+}
+
+/// What a step's own refs may read. A loop's conditions are read after a pass,
+/// so they see what its body produced as well as what came before the loop.
+pub(crate) fn scope_of<'a>(step: &Step, before: &'a [TokenInfo]) -> Cow<'a, [TokenInfo]> {
+    let Step::Loop(block) = step else {
+        return Cow::Borrowed(before);
+    };
+    let mut scope = before.to_vec();
+    scope.extend(block.steps.iter().flat_map(step_produces));
+    Cow::Owned(scope)
 }
 
 fn move_items_out(scope: &mut [TokenInfo]) {

@@ -11,11 +11,12 @@ pub mod identity;
 pub mod inspect;
 mod managed;
 mod pumps;
+mod reach;
 mod signal;
 
 pub use capture::{
-    ExecError, RetainedOutput, run_captured, run_captured_limited, run_captured_prefix,
-    run_captured_with_input,
+    ExecError, RetainedOutput, run_captured, run_captured_group, run_captured_limited,
+    run_captured_prefix, run_captured_with_input,
 };
 pub use gated_writer::{FirstWrite, LineAdmission, WriteGate, spawn_gated_writer};
 pub use managed::{ExitLatch, ManagedProcess, TailBuffer};
@@ -23,6 +24,7 @@ pub use pumps::{
     PUMP_DRAIN_GRACE, PumpTasks, STDIN_QUEUE_CAPACITY, StdinPermit, StdinWriteError, StdinWriter,
     finish_pumps, spawn_chunk_pump, spawn_line_pump, spawn_stdin_writer,
 };
+pub use reach::GroupGuard;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use signal::child_exited_unreaped;
 pub use signal::{

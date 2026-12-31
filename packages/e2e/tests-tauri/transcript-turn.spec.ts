@@ -210,6 +210,8 @@ async function checkLinkOrder(page: Page) {
   const copy = page.getByTestId('chat-link-copy-url');
   const link = (url: string) => bubble.locator(`[data-testid="chat-link"][href="${url}"]`);
 
+  // Radix opens a tooltip on focus only when the last input came from the keyboard.
+  await page.keyboard.press('Shift');
   await link(LINKS[0]!).focus();
   for (const url of LINKS) {
     await expect(link(url)).toBeFocused();

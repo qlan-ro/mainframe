@@ -5,15 +5,22 @@
 //! and a `registration` a client sends on save never lands in the definition,
 //! so a stale save can't claim a hook is live.
 
-use crate::credentials::CredentialKind;
+use std::sync::Arc;
+
+use mainframe_types::BoxFuture;
+
+use crate::credentials::{
+    CredentialError, CredentialKind, CredentialStore, Credentials, FileCredentialStore,
+};
 use crate::domain::{
     AutomationCreateInput, AutomationDefinition, AutomationScope, Trigger, WebhookRegistration,
     WebhookTrigger,
 };
 use crate::engine::test_support::{notify_step, text};
+use crate::testkit::FakeAgentPort;
 
 use super::registration::WebhookState;
-use super::service_tests::engine;
+use super::service_tests::{build_engine_with, engine};
 
 fn webhook_definition(registration: Option<WebhookRegistration>) -> AutomationDefinition {
     AutomationDefinition {
@@ -113,6 +120,64 @@ async fn re_arming_reveals_the_secret_already_handed_to_the_sender() {
         "re-opening the panel must reveal the same secret, not invalidate the \
          signature the sender is already computing"
     );
+}
+
+type Answer<'a, T> = BoxFuture<'a, Result<T, CredentialError>>;
+
+/// A keychain takes its time to answer a read.
+struct SlowReads(FileCredentialStore);
+
+impl CredentialStore for SlowReads {
+    fn get<'a>(&'a self, label: &'a str) -> Answer<'a, Option<Credentials>> {
+        Box::pin(async move {
+            let stored = self.0.get(label).await;
+            for _ in 0..100 {
+                tokio::task::yield_now().await;
+            }
+            stored
+        })
+    }
+
+    fn set<'a>(&'a self, label: &'a str, creds: Credentials) -> Answer<'a, ()> {
+        self.0.set(label, creds)
+    }
+
+    fn renew<'a>(
+        &'a self,
+        label: &'a str,
+        previous: &'a Credentials,
+        creds: Credentials,
+    ) -> Answer<'a, bool> {
+        self.0.renew(label, previous, creds)
+    }
+
+    fn delete<'a>(&'a self, label: &'a str) -> Answer<'a, ()> {
+        self.0.delete(label)
+    }
+
+    fn labels(&self) -> BoxFuture<'_, Vec<String>> {
+        self.0.labels()
+    }
+}
+
+#[tokio::test]
+async fn a_hook_armed_twice_at_once_has_one_secret() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = FileCredentialStore::load(dir.path().join("credentials.json")).await;
+    let engine = build_engine_with(
+        &dir.path().join("automations.db"),
+        Arc::new(SlowReads(file)),
+        Arc::new(FakeAgentPort::default()),
+        Arc::default(),
+        Arc::default(),
+    )
+    .await;
+    let input = create_input(webhook_definition(None));
+    let id = engine.create(input).await.unwrap().id;
+
+    let arm = async || engine.arm_webhook(&id, "wt").await.unwrap().unwrap().secret;
+    let (first, second) = tokio::join!(arm(), arm());
+    assert_eq!(first.unwrap(), second.unwrap());
 }
 
 #[tokio::test]

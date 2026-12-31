@@ -15,7 +15,7 @@ use super::missing_parts::missing_parts;
 use super::scope::{
     TokenInfo, TokenType, builtin_tokens, step_produces, step_refs, trigger_tokens,
 };
-use super::scoped_walk::walk_scoped;
+use super::scoped_walk::{scope_of, walk_scoped};
 use super::step::{MAX_REPEAT_ITEMS, Step};
 use super::token::{TOKEN_STEP_BUILTIN, TOKEN_STEP_CURRENT, TokenRef};
 /// A parked run costs nothing, so the cap is not a resource bound — it is a
@@ -52,8 +52,7 @@ impl Ctx<'_> {
     }
 }
 
-/// CLAUDE.md's identifier charset (`^[a-zA-Z0-9_-]+$`) — enforced here
-/// because the engine's marker scheme reserves `@` and `#` for itself.
+/// The engine's marker scheme reserves `@` and `#` for itself.
 fn is_valid_step_id(id: &str) -> bool {
     id.is_empty() || mainframe_types::ids::is_safe_identifier(id)
 }
@@ -163,6 +162,7 @@ fn check_scoped_step(
     ctx: &mut Ctx<'_>,
     enclosing_concurrency: u32,
 ) -> u32 {
+    let scope = &*scope_of(step, scope);
     let names = build_variable_namespace(scope);
     for token_ref in step_refs(step) {
         check_ref(step, token_ref, scope, ctx);

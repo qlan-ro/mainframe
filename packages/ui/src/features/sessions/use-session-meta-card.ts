@@ -48,11 +48,12 @@ export function useSessionMetaCard(rowRef: RefObject<HTMLElement | null>, renami
   const onOpenChange = useCallback(
     (next: boolean) => {
       if (next) {
-        // Radix starts a second open timer when the row is hovered and focused, and
-        // clears only the last: the other fires after the row, or the page, is gone.
-        const row = rowRef.current;
-        if (row == null) return;
-        setOpen(!renaming && !menuOpen.current && !dismissed.current && canOpenMetaCard(row, document.activeElement));
+        setOpen(
+          !renaming &&
+            !menuOpen.current &&
+            !dismissed.current &&
+            canOpenMetaCard(rowRef.current, document.activeElement),
+        );
       } else if (!crossing.current && !cardRef.current?.contains(document.activeElement)) {
         setOpen(false);
       }

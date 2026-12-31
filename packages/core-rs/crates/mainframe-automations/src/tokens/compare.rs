@@ -2,6 +2,10 @@
 //! membership); `is_one_of` is the opposite direction (a scalar operand tested against an array
 //! value). An unset token never throws — every comparator evaluates it as false.
 
+use std::cmp::Ordering;
+
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime};
+
 use crate::domain::{Comparator, ConditionMatch, ConditionRow, ConditionValue, ScalarValue};
 
 use super::scope::Scope;
@@ -18,7 +22,7 @@ fn eval_condition(scope: &Scope<'_>, row: &ConditionRow) -> bool {
     let Some(operand) = scope.resolve(&row.token) else {
         return false;
     };
-    compare(&operand, row.comparator, row.value.as_ref())
+    compare(&operand, row.comparator, row.value.as_ref(), scope)
 }
 
 /// These compare via a single scalar stringify/number coercion — an array
@@ -36,7 +40,12 @@ fn is_scalar_only(comparator: Comparator) -> bool {
     )
 }
 
-fn compare(operand: &TokenValue, comparator: Comparator, value: Option<&ConditionValue>) -> bool {
+fn compare(
+    operand: &TokenValue,
+    comparator: Comparator,
+    value: Option<&ConditionValue>,
+    scope: &Scope<'_>,
+) -> bool {
     let operand_is_list = matches!(operand, TokenValue::List(_));
     let value_is_list = matches!(value, Some(ConditionValue::List(_)));
     if is_scalar_only(comparator) && (operand_is_list || value_is_list) {
@@ -53,9 +62,9 @@ fn compare(operand: &TokenValue, comparator: Comparator, value: Option<&Conditio
             }
             _ => operand.coerce_to_string().contains(&value_string(value)),
         },
-        Comparator::Eq => operand_number(operand) == value_number(value),
-        Comparator::Lt => operand_number(operand) < value_number(value),
-        Comparator::Gt => operand_number(operand) > value_number(value),
+        Comparator::Eq => order(operand, value, scope) == Some(Ordering::Equal),
+        Comparator::Lt => order(operand, value, scope) == Some(Ordering::Less),
+        Comparator::Gt => order(operand, value, scope) == Some(Ordering::Greater),
         Comparator::IsEmpty => is_empty(operand),
         Comparator::NotEmpty => !is_empty(operand),
         Comparator::IsOneOf => match value {
@@ -94,8 +103,49 @@ fn scalar_string(value: &ScalarValue) -> String {
     }
 }
 
+/// Orders two numbers, or failing that two dates. `None`, which satisfies no
+/// comparator, when the sides are neither.
+fn order(
+    operand: &TokenValue,
+    value: Option<&ConditionValue>,
+    scope: &Scope<'_>,
+) -> Option<Ordering> {
+    let numeric = operand_number(operand).partial_cmp(&value_number(value));
+    if numeric.is_some() {
+        return numeric;
+    }
+    let (TokenValue::Text(operand), Some(ConditionValue::Text(value))) = (operand, value) else {
+        return None;
+    };
+    let zone = scope.local_offset()?;
+    Some(parse_instant(operand, zone)?.cmp(&parse_instant(value, zone)?))
+}
+
+/// RFC 3339, or a date with an optional time read in `zone` (midnight when the
+/// time is left out).
+fn parse_instant(text: &str, zone: FixedOffset) -> Option<DateTime<FixedOffset>> {
+    const LOCAL_FORMATS: [&str; 4] = [
+        "%Y-%m-%dT%H:%M:%S%.f",
+        "%Y-%m-%dT%H:%M",
+        "%Y-%m-%d %H:%M:%S%.f",
+        "%Y-%m-%d %H:%M",
+    ];
+    let text = text.trim();
+    if let Ok(instant) = DateTime::parse_from_rfc3339(text) {
+        return Some(instant);
+    }
+    let local = LOCAL_FORMATS
+        .iter()
+        .find_map(|format| NaiveDateTime::parse_from_str(text, format).ok())
+        .or_else(|| {
+            let date = NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()?;
+            Some(date.and_time(NaiveTime::MIN))
+        })?;
+    local.and_local_timezone(zone).single()
+}
+
 /// JS `Number()` coercion: numeric strings parse, blank is 0, anything else
-/// is NaN — and NaN makes every eq/lt/gt false.
+/// is NaN, which orders against nothing.
 fn operand_number(operand: &TokenValue) -> f64 {
     match operand {
         TokenValue::Number(n) => *n,

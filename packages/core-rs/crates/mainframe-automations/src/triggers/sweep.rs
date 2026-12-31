@@ -174,11 +174,11 @@ where
             kind: RunTriggerKind::Schedule,
             trigger_id: Some(slot.trigger.id.clone()),
             scheduled_for: Some(slot.scheduled_for.clone()),
-            payload: None,
             late: slot.late.then(|| AutomationLateStart {
                 due_at: slot.due_at,
                 reason: watch.reason(slot.due_at),
             }),
+            ..RunTriggerContext::manual()
         };
         if let Err(err) = self
             .firer
