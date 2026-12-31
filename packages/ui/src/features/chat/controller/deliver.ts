@@ -176,8 +176,9 @@ function settle(host: ChatActionHost, sent: OutboxRecord, outcome: PromptOutcome
   const now = getRecord(id);
   const steered = sent.message?.sendMeta?.delivery === 'steer';
   // The transcript can show the message, and so drop its record, before the answer: the bubble still has to go.
-  if (!now && outcome.kind === 'inserted') return host.sendInserted(outcome.messageId, id, steered);
-  if (!now) return host.dispatch({ type: 'local.message.reconciled', clientId: id });
+  const gone = !now || now.state === 'accepted';
+  if (gone && outcome.kind === 'inserted') return host.sendInserted(outcome.messageId, id, steered);
+  if (gone) return host.dispatch({ type: 'local.message.reconciled', clientId: id });
   if (now.key !== sent.key || now.pending !== sent.pending) return;
   if (outcome.kind === 'withdrawn' && INTENDED.has(outcome.reason)) rememberRemoval(host, now);
   if (outcome.kind === 'inserted') {
