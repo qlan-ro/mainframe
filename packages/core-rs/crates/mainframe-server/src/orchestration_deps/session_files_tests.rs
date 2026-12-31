@@ -1,6 +1,6 @@
 use std::fs;
 
-use mainframe_types::chat::NewChat;
+use mainframe_types::chat::{NO_PROJECT_ID, NewChat};
 
 use super::*;
 use crate::ctx::AppCtx;
@@ -124,4 +124,35 @@ async fn only_pictures_from_the_sessions_own_folder_are_kept() {
         assert!(error.message.starts_with(refused), "{}", error.message);
     }
     assert!(ctx.services.attachments.list("atlas").await.is_empty());
+}
+
+#[tokio::test]
+async fn the_personal_assistant_shows_files_of_its_own_chat() {
+    let Setup {
+        ctx,
+        files,
+        project,
+        request,
+    } = setup().await;
+    let scratch = project.path().to_string_lossy().into_owned();
+    let folder = scratch.clone();
+    let made = ctx.core.db.call(move |db| {
+        Ok(db.chats.create(&NewChat {
+            project_id: NO_PROJECT_ID.into(),
+            adapter_id: "claude".into(),
+            scratch_path: Some(scratch),
+            ..Default::default()
+        })?)
+    });
+    let home = made.await.unwrap().id;
+    let shown = files.folder(NO_PROJECT_ID.into(), home.clone()).await;
+    assert_eq!(shown.unwrap(), folder);
+
+    let own = PictureRequest {
+        chat_id: home.clone(),
+        source_project_id: NO_PROJECT_ID.into(),
+        source_chat_id: home,
+        ..request
+    };
+    assert_eq!(files.keep_pictures(own).await.unwrap().len(), 2);
 }

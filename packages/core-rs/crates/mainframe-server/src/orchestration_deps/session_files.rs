@@ -9,6 +9,7 @@ use mainframe_orchestration::ports::{BoxFuture, PictureRequest, SessionFiles};
 use mainframe_runtime::fs::resolve_and_validate_path;
 use mainframe_services::attachment::attachment_store::AttachmentKind;
 use mainframe_services::attachment::{AttachmentStore, StoredAttachment};
+use mainframe_types::chat::NO_PROJECT_ID;
 
 use crate::bounded_read::{self, MIB, ReadError};
 use crate::ctx::resolve_scope;
@@ -38,14 +39,31 @@ impl StoredSessionFiles {
     }
 
     async fn folder_of(&self, project_id: &str, chat_id: &str) -> Result<String, PortError> {
-        let scope = resolve_scope(&self.db, project_id, Some(chat_id)).await;
-        scope.map(|scope| scope.path).map_err(|error| {
-            tracing::warn!(chat_id, %error, "no folder to show a result from");
+        let folder = if project_id == NO_PROJECT_ID {
+            self.own_folder(chat_id).await?
+        } else {
+            let scope = resolve_scope(&self.db, project_id, Some(chat_id)).await;
+            scope
+                .inspect_err(|error| {
+                    tracing::warn!(chat_id, %error, "no folder to show a result from");
+                })
+                .ok()
+                .map(|scope| scope.path)
+        };
+        folder.ok_or_else(|| {
             PortError::Public(ToolError::new(
                 ErrorCode::WorkspaceInvalid,
                 "That session's working folder is not there anymore.",
             ))
         })
+    }
+
+    /// The folder of a chat without a project, such as the personal assistant's.
+    async fn own_folder(&self, chat_id: &str) -> Result<Option<String>, PortError> {
+        let id = chat_id.to_owned();
+        let chat = self.db.call(move |db| db.chats.get(&id)).await;
+        let chat = chat.map_err(|error| PortError::Internal(error.to_string()))?;
+        Ok(chat.and_then(|chat| chat.directory_override().map(str::to_owned)))
     }
 
     async fn picture(&self, folder: &str, path: &str) -> Result<StoredAttachment, PortError> {

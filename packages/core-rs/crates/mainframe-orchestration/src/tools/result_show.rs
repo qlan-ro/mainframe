@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::ToolDef;
 use crate::calls::CallCtx;
-use crate::errors::ToolError;
+use crate::errors::{PortError, ToolError};
 use crate::input::{object_schema, parse_args};
 use crate::ports::{ChatView, PictureRequest};
 use crate::service::OrchestrationService;
@@ -78,10 +78,12 @@ pub(super) async fn run(
         }
         Input::Findings { chat_id, .. } => {
             let source = source(svc, &caller, chat_id.as_deref()).await?;
-            let folder = svc
-                .session_files
-                .folder(source.project_id, source.id)
-                .await?;
+            // Without the folder only the links are lost.
+            let folder = match svc.session_files.folder(source.project_id, source.id).await {
+                Ok(folder) => Some(folder),
+                Err(PortError::Public(_)) => None,
+                Err(error) => return Err(error.into()),
+            };
             Ok(json!({ "shown": "findings", "folder": folder }))
         }
         Input::Chart { chat_id, .. } => {

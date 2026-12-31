@@ -4,6 +4,7 @@ import { GitPullRequest, ImageOff, SquareArrowOutUpRight } from 'lucide-react';
 import type { ShownChange } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { useOpenLink } from '../links/use-open-link';
 import { useOpenChild } from '../orchestration/use-delegated-task';
@@ -59,10 +60,20 @@ function NextSteps({ change: { prUrl, chatId }, id }: { change: ShownChange; id:
   return (
     <div className="flex flex-wrap gap-2">
       {prUrl && (
-        <Button variant="outline" data-testid={`shown-result-pr-${id}`} onClick={() => open(prUrl)}>
-          <GitPullRequest className="text-muted-foreground" />
-          Open PR
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="outline"
+              data-testid={`shown-result-pr-${id}`}
+              aria-label={`Open PR on ${new URL(prUrl).host}`}
+              onClick={() => open(prUrl)}
+            >
+              <GitPullRequest className="text-muted-foreground" />
+              Open PR
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent className="wrap-anywhere">{prUrl}</TooltipContent>
+        </Tooltip>
       )}
       {openChild && (
         <Button variant="outline" data-testid={`shown-result-session-${id}`} onClick={openChild}>

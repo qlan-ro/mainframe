@@ -37,6 +37,18 @@ describe('parseShownResult', () => {
     expect(parseShownResult(chart, JSON.stringify({ shown: 'chart' }))).toEqual({ ...chart, style: 'bars' });
   });
 
+  it('shows findings whose folder is gone', () => {
+    expect(parseShownResult(findings, JSON.stringify({ shown: 'findings', folder: null }))).toEqual({
+      ...findings,
+      folder: null,
+    });
+  });
+
+  it.each(['javascript:alert(1)', 'http://example.com/7', 'https://'])('shows the pictures without %s', (prUrl) => {
+    const shown = parseShownResult({ ...change, prUrl }, JSON.stringify({ shown: 'change', pictures }));
+    expect(shown).toEqual({ kind: 'change', chatId: 's1', prUrl: null, pictures });
+  });
+
   it.each([
     ['a refusal', change, 'b.png: larger than 5 MB'],
     ['an answer to another kind', change, JSON.stringify({ shown: 'chart' })],
@@ -44,11 +56,6 @@ describe('parseShownResult', () => {
       'a picture id that is a path',
       change,
       JSON.stringify({ shown: 'change', pictures: { ...pictures, after: '../x' } }),
-    ],
-    [
-      'a link that is no web page',
-      { ...change, prUrl: 'javascript:alert(1)' },
-      JSON.stringify({ shown: 'change', pictures }),
     ],
     ['a kind of a later version', { ...chart, kind: 'map' }, JSON.stringify({ shown: 'chart' })],
     ['no input', undefined, JSON.stringify({ shown: 'chart' })],

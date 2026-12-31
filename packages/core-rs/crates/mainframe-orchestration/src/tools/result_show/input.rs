@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
+use url::Url;
 
 use crate::errors::ToolError;
 use crate::input::{
@@ -243,7 +244,10 @@ fn check_count(
 
 fn check_url(url: &str) -> Result<(), ToolError> {
     check_len("prUrl", url, 1, URL_MAX)?;
-    if url.starts_with("https://") && !url.contains(char::is_whitespace) {
+    let parsed = Url::parse(url).ok();
+    if parsed.is_some_and(|url| url.scheme() == "https" && url.has_host())
+        && !url.contains(char::is_whitespace)
+    {
         return Ok(());
     }
     Err(ToolError::invalid("prUrl must be an https address"))

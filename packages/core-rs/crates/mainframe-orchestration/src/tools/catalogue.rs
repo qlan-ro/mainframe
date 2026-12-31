@@ -221,16 +221,15 @@ impl Tool {
 }
 
 /// The catalogue a caller sees: `handoff_propose` only in a project's Home,
-/// `result_show` only for a private bot, `chat_move_propose` anywhere but a
-/// bot's conversation, of the computer tools
-/// those of `computer`, and in a shared bot's only what
-/// [`Tool::open_to_shared_bots`] allows.
+/// `result_show` only for an assistant, `chat_move_propose` anywhere but a
+/// bot's conversation, of the computer tools those of `computer`, and in a
+/// shared bot's only what [`Tool::open_to_shared_bots`] allows.
 #[must_use]
 pub(crate) fn list(home: bool, bot: Option<BotKind>, computer: ComputerTools) -> Vec<Value> {
     Tool::ALL
         .into_iter()
         .filter(|tool| home || *tool != Tool::HandoffPropose)
-        .filter(|tool| bot == Some(BotKind::Private) || *tool != Tool::ResultShow)
+        .filter(|tool| bot == Some(BotKind::Assistant) || *tool != Tool::ResultShow)
         .filter(|tool| bot.is_none() || *tool != Tool::ChatMovePropose)
         .filter(|tool| tool.shown_with(computer))
         .filter(|tool| bot != Some(BotKind::Shared) || tool.open_to_shared_bots())

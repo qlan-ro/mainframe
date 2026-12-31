@@ -12,9 +12,10 @@ const SHOWN_FIRST = 5;
 const RANK = { high: 0, medium: 1, low: 2 } as const;
 const DOT = { high: 'bg-fail', medium: 'bg-warning-dot', low: 'bg-faint' } as const;
 
-function Where({ path, line }: Pick<Finding, 'path' | 'line'>) {
+function Where({ path, line, linked }: Pick<Finding, 'path' | 'line'> & { linked: boolean }) {
   if (!path) return null;
   const position = line ? `:${line}` : '';
+  if (!linked) return <span className="wrap-anywhere">{path + position}</span>;
   return (
     <FileRefLink
       href={path + position}
@@ -26,7 +27,7 @@ function Where({ path, line }: Pick<Finding, 'path' | 'line'>) {
   );
 }
 
-function FindingRow({ finding: { severity, text, path, line } }: { finding: Finding }) {
+function FindingRow({ finding: { severity, text, path, line }, linked }: { finding: Finding; linked: boolean }) {
   return (
     <MarkdownTr>
       <MarkdownTd>
@@ -40,7 +41,7 @@ function FindingRow({ finding: { severity, text, path, line } }: { finding: Find
         </span>
       </MarkdownTd>
       <MarkdownTd>
-        <Where path={path} line={line} />
+        <Where path={path} line={line} linked={linked} />
       </MarkdownTd>
     </MarkdownTr>
   );
@@ -50,7 +51,7 @@ export function FindingsResult({ shown: { findings, folder }, id }: { shown: Sho
   const [all, setAll] = useState(false);
   const ranked = useMemo(() => [...findings].sort((a, b) => RANK[a.severity] - RANK[b.severity]), [findings]);
   // The paths are the session's, which can work in another folder than this chat.
-  const bases = useMemo(() => ({ worktreePath: folder }), [folder]);
+  const bases = useMemo(() => ({ worktreePath: folder ?? undefined }), [folder]);
   const cut = !all && ranked.length > SHOWN_FIRST;
   return (
     <ChatFileBasesContext.Provider value={bases}>
@@ -64,7 +65,7 @@ export function FindingsResult({ shown: { findings, folder }, id }: { shown: Sho
           </MarkdownThead>
           <tbody>
             {(cut ? ranked.slice(0, SHOWN_FIRST) : ranked).map((finding, index) => (
-              <FindingRow key={index} finding={finding} />
+              <FindingRow key={index} finding={finding} linked={folder !== null} />
             ))}
           </tbody>
         </MarkdownTable>

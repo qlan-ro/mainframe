@@ -18,7 +18,11 @@ const source = { chatId: id.nullish() };
 const ChangeSchema = z.object({
   ...source,
   kind: z.literal('change'),
-  prUrl: z.url({ protocol: /^https$/ }).nullish(),
+  // A bad address costs only its button.
+  prUrl: z
+    .url({ protocol: /^https$/ })
+    .nullish()
+    .catch(null),
 });
 
 export const FindingSchema = z.object({
@@ -60,12 +64,13 @@ export type ShownPictures = z.infer<typeof ShownPicturesSchema>;
 
 const AnswerSchema = z.discriminatedUnion('shown', [
   z.object({ shown: z.literal('change'), pictures: ShownPicturesSchema }),
-  z.object({ shown: z.literal('findings'), folder: z.string() }),
+  z.object({ shown: z.literal('findings'), folder: z.string().nullable() }),
   z.object({ shown: z.literal('chart') }),
 ]);
 
 export type ShownChange = z.infer<typeof ChangeSchema> & { pictures: ShownPictures };
-export type ShownFindings = z.infer<typeof FindingsSchema> & { folder: string };
+/** `folder` is null once it is gone. */
+export type ShownFindings = z.infer<typeof FindingsSchema> & { folder: string | null };
 export type ShownChart = z.infer<typeof ChartSchema>;
 export type ShownResult = ShownChange | ShownFindings | ShownChart;
 

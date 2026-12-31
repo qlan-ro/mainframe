@@ -16,7 +16,12 @@ struct FakeFiles(Arc<Mutex<Vec<PictureRequest>>>);
 
 impl SessionFiles for FakeFiles {
     fn folder(&self, _: String, chat_id: String) -> BoxFuture<'_, Result<String, PortError>> {
-        Box::pin(async move { Ok(format!("/work/{chat_id}")) })
+        Box::pin(async move {
+            if chat_id == "deleted" {
+                return Err(PortError::Public(ToolError::invalid("Gone.")));
+            }
+            Ok(format!("/work/{chat_id}"))
+        })
     }
 
     fn keep_pictures(
@@ -39,11 +44,12 @@ fn assistant() -> (Arc<OrchestrationService>, CallCtx, FakeFiles) {
         created_by_chat_id: Some("atlas".into()),
         ..chat_view("started")
     });
+    port.add_chat("deleted");
     port.put(ChatView {
         project_id: "other".into(),
         ..chat_view("stranger")
     });
-    port.lock().bots.insert("atlas".into(), BotKind::Private);
+    port.lock().bots.insert("atlas".into(), BotKind::Assistant);
     let files = FakeFiles::default();
     let parts = service_parts(
         port,
@@ -96,6 +102,14 @@ fn refuses_what_it_could_not_draw() {
         (
             "a web page for a PR",
             with(change("c"), "prUrl", json!("http://example.com/7")),
+        ),
+        (
+            "an address without a host",
+            with(change("c"), "prUrl", json!("https://")),
+        ),
+        (
+            "an address that can't be parsed",
+            with(change("c"), "prUrl", json!("https://acme:pull/7")),
         ),
         ("no findings", with(findings(), "findings", json!([]))),
         (
@@ -175,11 +189,15 @@ async fn a_session_the_assistant_cannot_reach_shows_nothing() {
 }
 
 #[tokio::test]
-async fn findings_name_the_folder_their_files_are_in() {
+async fn findings_name_the_folder_their_files_are_in_while_there_is_one() {
     let (svc, ctx, _) = assistant();
-    let shown = Tool::ResultShow.run(&svc, &ctx, findings()).await.unwrap();
-    assert_eq!(
-        shown,
-        json!({ "shown": "findings", "folder": "/work/started" })
-    );
+    for (chat, folder) in [
+        ("started", json!("/work/started")),
+        ("deleted", Value::Null),
+    ] {
+        let mut args = findings();
+        args["chatId"] = json!(chat);
+        let shown = Tool::ResultShow.run(&svc, &ctx, args).await.unwrap();
+        assert_eq!(shown, json!({ "shown": "findings", "folder": folder }));
+    }
 }

@@ -8,6 +8,9 @@ use mainframe_types::session_move::NewMoveRequest;
 /// Whose conversation a bot's chat is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BotKind {
+    /// The user's own coordinator or personal assistant, in its direct conversation.
+    Assistant,
+    /// A specialist, a consult or a handoff. Whoever asked gets only its text.
     Private,
     /// Other project members use it, and see nothing but this conversation.
     Shared,

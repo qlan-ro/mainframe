@@ -101,7 +101,10 @@ it('opens the pull request and the session of a change', async () => {
   show(change, kept);
   await user.click(screen.getByRole('button', { name: 'Open session' }));
   expect(openSession).toHaveBeenCalledWith('filters', 'task');
-  await user.click(screen.getByRole('button', { name: 'Open PR' }));
+  const openPr = screen.getByRole('button', { name: 'Open PR on github.com' });
+  await user.hover(openPr);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(change.prUrl);
+  await user.click(openPr);
   expect(intents).toContainEqual(expect.objectContaining({ url: change.prUrl }));
 });
 
@@ -133,6 +136,13 @@ it('ranks findings worst first, shows five, and opens the code line in the sessi
   expect(intents).toEqual([
     expect.objectContaining({ type: 'open-file', path: '/work/larder/src/queue.ts', line: 2, character: 0 }),
   ]);
+});
+
+it('names the places as plain text once the session’s folder is gone', () => {
+  const findings = [{ severity: 'low', text: 'Stale copy', path: 'src/queue.ts', line: 3 }];
+  show({ kind: 'findings', chatId: 'review', findings }, { shown: 'findings', folder: null });
+  expect(screen.getByText('src/queue.ts:3')).toBeInTheDocument();
+  expect(screen.queryByRole('link')).toBeNull();
 });
 
 it('reads a chart out as its title and every value', () => {
