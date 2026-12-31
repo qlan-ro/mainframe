@@ -9,7 +9,7 @@ import { useConsultLinks } from '../consult-links';
 import { isMacBuild, sendMacBuild, type BuildPrompts, type BuildReview } from '../mac-build';
 import { linkMacProject, macSpecialists } from '../mac-bots';
 import { useMacBuild } from '../use-mac-build';
-import { ConsultReceipt } from '../../consults/ConsultReceipt';
+import { BuildRevision } from '../../consults/ConsultReceipt';
 
 const LOCAL: DaemonTarget = {
   id: 'local',
@@ -268,7 +268,7 @@ it('cancels the build if the draft changes before dispatch', async () => {
   expect(mac.bodies).toEqual([]);
 });
 
-it('shows on the receipt the revision a build was sent against, and the one it replaced', () => {
+it('shows the revision a build was sent against, and the one it replaced', () => {
   const link = {
     workerId: 'local',
     projectId: 'p',
@@ -277,8 +277,7 @@ it('shows on the receipt the revision a build was sent against, and the one it r
     chatId: 'child-1',
     build: { commit: B, branch: 'main', uncommitted: 2, instead: A },
   };
-  const row = { botId: 'finch', name: 'Finch', chatId: 'child-1', question, link };
-  render(<ConsultReceipt consult={row} history={[row]} select={() => {}} />);
+  render(<BuildRevision link={link} />);
   expect(screen.getByTestId('consult-build-revision')).toHaveTextContent(
     `Sent to build this Mac at ${B.slice(0, 12)} on main, 2 uncommitted files, chosen instead of ${A.slice(0, 12)}`,
   );

@@ -52,7 +52,14 @@ async fn a_turn_sent_past_a_stop_lets_task_results_through_until_the_next_stop()
     ];
     for (case, held_prompt, then, result_sent) in cases {
         let (manager, deps, session) = fixture(claude()).await;
-        assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
+        let schedule_drains = || {
+            let drains = manager.shared.manager.set(Arc::downgrade(&manager));
+            assert!(drains.is_ok());
+        };
+        // A drain scheduled before a restart dies with it, so it must not see the cleared pause.
+        if !matches!(then, Then::Restart) {
+            schedule_drains();
+        }
         manager
             .send_message("c", "first", None, None)
             .await
@@ -71,6 +78,7 @@ async fn a_turn_sent_past_a_stop_lets_task_results_through_until_the_next_stop()
         if matches!(then, Then::Restart) {
             manager.shared.queue_pauses.clear();
             manager.shared.pause_overrides.admits_results.clear();
+            schedule_drains();
         }
 
         manager

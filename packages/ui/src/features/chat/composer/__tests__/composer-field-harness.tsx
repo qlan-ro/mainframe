@@ -98,6 +98,7 @@ vi.mock('../sessions/use-session-mention-source', () => ({
 
 import { Composer } from '../Composer';
 import { createAttachmentAdapter } from '../attachment-adapter';
+import { useOpenComposer } from '../../outbox/open-composers';
 
 const THREADS = [
   { id: 'thread-1', status: 'regular' as const, title: 'One' },
@@ -146,6 +147,11 @@ export function Harness({
       threadList: { threadId, threads: THREADS, onSwitchToThread: () => {} },
     },
   });
+  useOpenComposer(
+    threadId,
+    () => runtime.thread.composer.getState(),
+    () => runtime.thread.composer.reset(),
+  );
   useEffect(() => {
     onRuntime?.(runtime);
   }, [runtime, onRuntime]);

@@ -1,4 +1,5 @@
 import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { toAttachment } from '@/features/chat/composer/attachment-adapter';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import { withSendKey, withSteer } from '@/features/chat/controller/steer';
 import { chatAwaitsPhoneUpload, endPhoneUpload, expectPhoneUpload } from '@/features/chat/controller/phone-uploads';
@@ -11,14 +12,7 @@ function write(controller: Controller, { text, images = [], steer, key }: SendCo
     {
       role: 'user',
       content: [{ type: 'text', text }],
-      attachments: images.map(({ name, mediaType, base64 }, index) => ({
-        id: String(index),
-        type: 'image',
-        name,
-        contentType: mediaType,
-        status: { type: 'complete' },
-        content: [{ type: 'image', image: `data:${mediaType};base64,${base64}` }],
-      })),
+      attachments: images.map(({ name, mediaType, base64: data }, i) => toAttachment({ name, mediaType, data }, i)),
       createdAt: new Date(),
       metadata: { custom: {} },
       parentId: null,

@@ -12,6 +12,7 @@ import { useEditorStore } from '@/store/editor';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { useLayoutStore } from '@/store/layout';
 import { activeFileTab } from '@/store/run-pane-file-tabs';
+import { shownToast } from '@/__tests__/shown-toast';
 import { EditorTabBody } from '../surfaces/EditorTabBody';
 import { useScopedRun } from '../surfaces/use-scoped-run';
 
@@ -218,8 +219,7 @@ it.each([
   const open = renderLink(path);
   open();
   expect(await screen.findByText('· Unavailable')).toBeVisible();
-  const toast = await screen.findByText('Unavailable ' + path);
-  expect(toast).toBeVisible();
+  const toast = await shownToast('Unavailable ' + path);
   const tab = activeFileTab(useLayoutStore.getState().run)!;
   open();
   expect(await screen.findByText('Recovered')).toBeVisible();

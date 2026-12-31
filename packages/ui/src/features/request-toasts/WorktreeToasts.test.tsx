@@ -6,6 +6,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { editorBufferKey, useEditorStore } from '@/store/editor';
 import * as git from '@/lib/api/git';
+import { shownToast } from '@/__tests__/shown-toast';
 import { chatControllerRegistry } from '../sessions/runtime/chat-controller-registry';
 import { CHAT_ID, PORT, makeChat, makeController, type ControllerRig } from '../chat/controller/__tests__/acp-test-kit';
 import { deferred } from '../chat/controller/__tests__/acp-plane-kit';
@@ -109,7 +110,7 @@ it('keeps the queued permission actionable and restores only the pending offer w
   for (const branch of ['one', 'two', 'three']) resolve(branch);
   expect(screen.queryByText('New worktree · Review')).toBeNull();
   showOffers(true);
-  expect(await screen.findByText(/four\. Available after/)).toBeVisible();
+  await shownToast(/four\. Available after/);
   expect(screen.getByRole('button', { name: 'Move to worktree' })).toBeDisabled();
   expect(git.acceptWorktreeOffer).not.toHaveBeenCalled();
   expect(git.dismissWorktreeOffer).not.toHaveBeenCalled();
@@ -119,14 +120,14 @@ it.each([true, false])('keeps restart progress and confirmation with offers enab
   source.active = CHAT_ID;
   const view = render(app());
   raise('design');
-  expect(await screen.findByText('New worktree · Review')).toBeVisible();
+  await shownToast('New worktree · Review');
   source.active = '';
   view.rerender(app());
   const stay = await ready('Stay here');
   await act(async () => fireEvent.click(stay));
   expect(git.dismissWorktreeOffer).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, '/work/design');
   fireEvent.click(screen.getByRole('button', { name: 'Move to worktree' }));
-  expect(await screen.findByText('Switching worktree · Review')).toBeVisible();
+  await shownToast('Switching worktree · Review');
   expect(screen.getByRole('button', { name: 'Stay here' })).toBeDisabled();
   if (!enabled) {
     showOffers(false);
@@ -137,7 +138,7 @@ it.each([true, false])('keeps restart progress and confirmation with offers enab
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Stay here' })).toBeNull());
   expect(screen.getByText('Switching worktree · Review')).toBeVisible();
   act(() => rig.ws.pushEvent({ type: 'chat.updated', chat: makeChat({ worktreePath: '/work/design' }) }));
-  expect(await screen.findByText('Session switched worktree')).toBeVisible();
+  await shownToast('Session switched worktree');
   await waitFor(() => expect(screen.queryByText('Switching worktree · Review')).toBeNull());
   expect(rig.ctrl.getState().switching).toBeNull();
 });
@@ -173,7 +174,7 @@ it.each([
   fireEvent.click(await ready(name));
   showOffers(false);
   await act(async () => pending.resolve());
-  expect(await screen.findByText(error)).toBeVisible();
+  await shownToast(error);
   await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull());
   showOffers(true);
   expect(await screen.findByRole('button', { name })).toBeEnabled();

@@ -18,6 +18,7 @@ import {
   LOCAL_WORKER,
   addRemoteBot,
   coordinatorSlot,
+  coordinatorWorker,
   forgetOpened,
   pinConversation,
   preferredWorker,
@@ -165,6 +166,21 @@ export async function openHome(args: HomeArgs): Promise<void> {
   }
   const dest = { workerId, projectId, adapterId: args.adapterId };
   recordOpened(slot, await openOnWorker(dest, args.switchToWorker, args.isCurrent));
+}
+
+/** The worker `openHome` would open a project's coordinator on. Opens and remembers nothing. */
+export async function coordinatorHome(origin: Origin, homeChatId?: string | null): Promise<string> {
+  const placement = usePlacement.getState();
+  const slot = coordinatorSlot(origin);
+  const opened = placement.opened[slot];
+  const startedOn = async (workerId: string, chatId?: string | null) => {
+    const chat = chatId ? await chatOn(workerId, chatId) : undefined;
+    return !!chat && conversationStarted(chat);
+  };
+  if (!placement.pins[slot] && opened && (await startedOn(opened.workerId, opened.chatId))) return opened.workerId;
+  const chosen = coordinatorWorker(placement, origin);
+  if (placement.pins[slot] || chosen === origin.workerId) return chosen;
+  return (await startedOn(origin.workerId, homeChatId)) ? origin.workerId : chosen;
 }
 
 export async function openRemoteBot(

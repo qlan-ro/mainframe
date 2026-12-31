@@ -89,8 +89,11 @@ impl World {
     /// Opens one stream from both ends and returns each worker's answer.
     pub async fn open(&self, offer: &Offer) -> ((StatusCode, Value), (StatusCode, Value)) {
         let grant = self.recipient_grant(offer).await;
-        let waiting = self.grants(offer).await[0].clone();
-        self.open_with(offer, &waiting, &grant).await
+        let waiting = self.grants(offer).await;
+        // The stream of an earlier refused try is also listed until its worker has hung up.
+        let mut waiting = waiting.as_array().unwrap().iter();
+        let source = waiting.find(|source| source["connectionId"] == grant["connectionId"]);
+        self.open_with(offer, source.unwrap(), &grant).await
     }
 
     pub async fn open_with(
