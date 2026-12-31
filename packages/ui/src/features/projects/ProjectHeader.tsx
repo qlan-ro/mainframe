@@ -1,6 +1,7 @@
 /** A project's name in the sidebar: opens its Home. Its tools show on hover, at the right end. */
 import type { ReactNode } from 'react';
 import { ProjectMenu } from './ProjectMenu';
+import { RoleLabel } from './RoleLabel';
 import { Ellipsis, Bot, ChevronDown, ChevronRight, Cloud, CloudOff, Inbox, Pin, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -108,13 +109,15 @@ function Mark({ group }: { group: ProjectGroup }) {
 const ON_HOVER =
   'opacity-0 group-hover/head:opacity-100 group-has-focus-visible/head:opacity-100 pointer-events-none group-hover/head:pointer-events-auto group-has-focus-visible/head:pointer-events-auto';
 
+type HomeProps = Pick<Props, 'group' | 'openHome'> & { name: string; reserved: boolean };
+
 /** The button covers the whole row, under the arrow and the tools. */
-function HomeButton({ group, name, openHome }: Pick<Props, 'group' | 'openHome'> & { name: string }) {
+function HomeButton({ group, name, reserved, openHome }: HomeProps) {
   const work = useSharedWork(group.id);
   const cloud = group.project?.cloud;
   const shared = !!work?.project || (!!cloud && !!work?.snapshot?.projects.some((p) => p.id === cloud));
   const offline = isOffline(group);
-  const states = [name, group.pinned && 'pinned', shared && 'shared', offline && 'offline'];
+  const states = [name, 'Coordinator', group.pinned && 'pinned', shared && 'shared', offline && 'offline'];
   return (
     <button
       type="button"
@@ -126,9 +129,17 @@ function HomeButton({ group, name, openHome }: Pick<Props, 'group' | 'openHome'>
     >
       <Mark group={group} />
       <FadeLabel className={cn(offline && 'text-muted-foreground')}>{name}</FadeLabel>
+      {group.project && <RoleLabel className="-ml-2">Coordinator</RoleLabel>}
       {shared && <Cloud aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
       {offline && <CloudOff aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
       {group.pinned && <Pin aria-hidden className="size-3 shrink-0 fill-current text-muted-foreground" />}
+      {/* The label keeps clear of the tools before they show, so it stays as it is when they do. */}
+      {!reserved && (
+        <span
+          aria-hidden
+          className="-ml-2 w-18 shrink-99 group-hover/head:hidden group-has-focus-visible/head:hidden"
+        />
+      )}
     </button>
   );
 }
@@ -206,6 +217,7 @@ export const PARKED =
 export function ProjectHeader({ group, foldable, openHome, showBots, startSession, openChat, remove }: Props) {
   const name = group.project?.name ?? 'No project';
   const folds = foldable && !group.empty;
+  const reserved = folds && group.folded;
   return (
     <ProjectMenu group={group} remove={remove}>
       <div className={cn(!group.rows.length && 'pb-3.5')}>
@@ -216,11 +228,11 @@ export function ProjectHeader({ group, foldable, openHome, showBots, startSessio
               group.open && 'bg-chrome-selected group-hover/head:bg-chrome-selected',
             )}
           >
-            <HomeButton group={group} name={name} openHome={openHome} />
+            <HomeButton {...{ group, name, reserved, openHome }} />
             {folds && <Fold group={group} name={name} />}
             <div className="-mr-1.25 ml-auto flex shrink-0 items-center">
               {/* A folded project shows its arrow at rest, so the tools' room is kept: a long name can't push it away. */}
-              <Tools {...{ group, name, showBots, startSession }} reserved={folds && group.folded} />
+              <Tools {...{ group, name, reserved, showBots, startSession }} />
               <Summary group={group} name={name} openChat={openChat} />
             </div>
           </div>

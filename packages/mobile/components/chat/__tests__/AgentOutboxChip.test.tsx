@@ -1,11 +1,13 @@
 import { act, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { Chat, Project } from '@qlan-ro/mainframe-types';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('../../../lib/api', () => ({ cancelAgentOutboxEntry: vi.fn() }));
 
 import { AgentOutboxChip } from '../AgentOutboxChip';
+import { useBots } from '../../../lib/bot-names';
+import { useProjectsStore } from '../../../store/projects';
 import { useChatsStore } from '../../../store/chats';
 import { routeEvent } from '../../../lib/event-router';
 
@@ -30,6 +32,16 @@ it('shows the held message, then drops the chip when the daemon delivers it and 
   });
 
   expect(screen.queryByTestId('chat-agent-outbox')).toBeNull();
+});
+
+it('names a bot that wrote with its project', () => {
+  const chats = useChatsStore.getState().chats.map((chat) => ({ ...chat, projectId: 'p' }));
+  useChatsStore.setState({ chats });
+  useBots.setState({ bots: new Map([['task', { name: 'Coordinator', coordinator: true }]]) });
+  useProjectsStore.setState({ projects: [{ id: 'p', name: 'Northwind' } as Project] });
+  render(<AgentOutboxChip chatId="parent" />);
+  expect(screen.getByText('1 message from "Northwind / Coordinator" after this turn')).toBeTruthy();
+  useBots.setState({ bots: new Map() });
 });
 
 it('says once that a task result was not delivered, and offers its retry at once', () => {

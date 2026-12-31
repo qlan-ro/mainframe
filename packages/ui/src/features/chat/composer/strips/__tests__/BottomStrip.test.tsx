@@ -107,7 +107,7 @@ it('identifies the remote worker after the first message', async () => {
   }
 });
 
-const bot = { id: 'b', chatId: 'chat-1', name: 'Atlas' } as ProjectBot;
+const bot = { id: 'b', chatId: 'chat-1', name: 'Coordinator' } as ProjectBot;
 
 /** The project of the session, as Cloud last listed it, with these members. */
 function shareWith(names: string[] | null) {
@@ -124,17 +124,17 @@ const STUDIO = {
   baseUrl: 'https://studio.example',
   token: 't',
 } as const;
-const ATLAS = { coordinator: true };
+const COORDINATOR = { coordinator: true };
 const ALONE = undefined;
 const TEAM = ['Ana', 'Olivia'];
 
 it.each<[string, Partial<ProjectBot>, string[] | null | undefined, boolean, string]>([
-  ['Atlas in a project only you use', ATLAS, ALONE, false, ''],
-  ['Atlas in a shared project nobody joined yet', ATLAS, ['Ana'], false, ''],
-  ['Atlas in a project with a teammate', ATLAS, TEAM, false, 'Private to you'],
-  ['Atlas in a shared project whose members are not known', ATLAS, null, false, 'Private to you'],
-  ['Atlas on another computer', ATLAS, ALONE, true, 'Studio'],
-  ['Atlas on another computer, with a teammate', ATLAS, TEAM, true, 'Private to you · Studio'],
+  ['Coordinator in a project only you use', COORDINATOR, ALONE, false, ''],
+  ['Coordinator in a shared project nobody joined yet', COORDINATOR, ['Ana'], false, ''],
+  ['Coordinator in a project with a teammate', COORDINATOR, TEAM, false, 'Private to you'],
+  ['Coordinator in a shared project whose members are not known', COORDINATOR, null, false, 'Private to you'],
+  ['Coordinator on another computer', COORDINATOR, ALONE, true, 'Studio'],
+  ['Coordinator on another computer, with a teammate', COORDINATOR, TEAM, true, 'Private to you · Studio'],
   ['a private specialist only you use', {}, ALONE, false, 'Your folder·feat/quota'],
   ['a private specialist, with a teammate', {}, TEAM, false, 'Private to youYour folder·feat/quota'],
   ['a shared bot', { shared: true }, TEAM, false, 'Shared with the projectYour folder·feat/quota'],

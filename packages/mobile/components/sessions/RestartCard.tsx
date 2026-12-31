@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { chatToThreadCustom } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { restartedSessions } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
+import { useChatName } from '../../lib/bot-names';
 import { continueChat } from '../../lib/api';
 import { useChatsStore } from '../../store/chats';
 import { useServersStore } from '../../store/servers';
@@ -25,14 +26,15 @@ export function RestartCard() {
   const computer = useServersStore((s) => s.activeId) ?? '';
   const settledAt = useSettledRestart((s) => s[computer] ?? 0);
   const chats = useChatsStore((s) => s.chats);
+  const nameOf = useChatName();
   const [sending, setSending] = useState(false);
   const { at, sessions } = useMemo(() => {
     const items = chats.map((chat) => {
       const status = chat.status === 'archived' ? ('archived' as const) : ('regular' as const);
-      return { id: chat.id, title: chat.title, status, custom: chatToThreadCustom(chat).custom };
+      return { id: chat.id, title: nameOf(chat), status, custom: chatToThreadCustom(chat).custom };
     });
     return restartedSessions(items, settledAt);
-  }, [chats, settledAt]);
+  }, [chats, settledAt, nameOf]);
   if (!sessions.length) return null;
   const settle = () => useSettledRestart.setState({ [computer]: at });
 

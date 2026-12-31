@@ -124,17 +124,20 @@ async fn removing_a_personal_specialist_takes_it_out_of_every_project() {
 #[tokio::test]
 async fn a_coordinator_is_replaced_and_never_removed() {
     let bots = Bots::start("bot-remove-coordinator").await;
-    let atlas = bots.coordinator().await;
+    let coordinator = bots.coordinator().await;
     let error = "A project needs a coordinator. Replace it instead.";
     bots.client
-        .assert_refused(400, &format!("DELETE {}/{atlas} | | {error}", bots.base))
+        .assert_refused(
+            400,
+            &format!("DELETE {}/{coordinator} | | {error}", bots.base),
+        )
         .await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_new_coordinator_starts_afresh_under_the_same_project_instructions() {
     let bots = Bots::start("bot-replace").await;
-    let (atlas, home) = (bots.coordinator().await, bots.home().await);
+    let (coordinator, home) = (bots.coordinator().await, bots.home().await);
     let rules = json!({ "revision": 0, "projectInstructions": "Use British English.", "myInstructions": "Be brief." });
     let route = format!("PUT {}/instructions", bots.base);
     bots.client.data(&route, rules).await;
@@ -147,7 +150,7 @@ async fn a_new_coordinator_starts_afresh_under_the_same_project_instructions() {
         .await
         .unwrap();
 
-    let body = json!({ "previousId": atlas, "name": " Scout ", "cloudRevision": 1 });
+    let body = json!({ "previousId": coordinator, "name": " Scout ", "cloudRevision": 1 });
     let (status, replaced) = bots.replace(body.clone()).await;
     assert_eq!(status, StatusCode::OK, "{replaced}");
     let scout = &replaced["data"];
@@ -164,7 +167,7 @@ async fn a_new_coordinator_starts_afresh_under_the_same_project_instructions() {
         .data(&format!("GET /api/chats/{home}"), "")
         .await;
     assert_eq!(old["status"], "archived");
-    bots.refuses(&home, "Atlas").await;
+    bots.refuses(&home, "Coordinator").await;
     manager
         .send_message(&next, "New plan", None, None)
         .await
@@ -176,7 +179,7 @@ async fn a_new_coordinator_starts_afresh_under_the_same_project_instructions() {
     let directory = bots.directory().await;
     assert_eq!(directory["coordinatorRevision"], 1);
     assert_eq!(directory["bots"].as_array().unwrap().len(), 1);
-    assert_eq!(directory["removed"][0]["id"], json!(atlas));
+    assert_eq!(directory["removed"][0]["id"], json!(coordinator));
 
     bots.save_transcript(&bots.sent_to(&home)[0]);
     let history = bots.history(&home).await;
@@ -186,9 +189,15 @@ async fn a_new_coordinator_starts_afresh_under_the_same_project_instructions() {
 #[tokio::test]
 async fn a_replacement_applies_each_cloud_revision_once_and_refuses_a_stale_one() {
     let bots = Bots::start("bot-replace-revision").await;
-    let atlas = bots.coordinator().await;
+    let coordinator = bots.coordinator().await;
     let body = |previous: &str, name: &str, revision: i64| json!({ "previousId": previous, "name": name, "cloudRevision": revision });
-    let first = bots.replace(body(&atlas, "Scout", 1)).await.1["data"].take();
+    let unnamed = "This project already has a new coordinator. Reload the project and try again.";
+    let route = format!("POST {}/coordinator", bots.base);
+    let early = body("someone-before", "Nova", 1);
+    bots.client
+        .assert_refused(409, &format!("{route} | {early} | {unnamed}"))
+        .await;
+    let first = bots.replace(body(&coordinator, "Scout", 1)).await.1["data"].take();
     let scout = first["id"].as_str().unwrap();
     let applied = bots.replace(body(scout, "Scout", 1)).await.1["data"].take();
     assert_eq!(applied, first);
@@ -198,8 +207,7 @@ async fn a_replacement_applies_each_cloud_revision_once_and_refuses_a_stale_one(
 
     let stale = "Scout is already this project's coordinator. Reload the project and try again.";
     let nameless = "A coordinator needs a name of 1 to 200 characters";
-    let route = format!("POST {}/coordinator", bots.base);
-    let late = body(&atlas, "Nova", 3);
+    let late = body(&coordinator, "Nova", 3);
     bots.client
         .assert_refused(409, &format!("{route} | {late} | {stale}"))
         .await;

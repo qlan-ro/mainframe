@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useChatName } from '../lib/bot-names';
 import { searchFiles, resolveSessionTranscripts } from '../lib/api';
 import { DRAFT_CHAT_ID } from '../store/draft-session';
 import { usePickerLists } from './usePickerLists';
@@ -15,6 +16,7 @@ import {
   nextFreeLabel,
   prependSessionReferences,
   sanitizeReferenceLabel,
+  UNTITLED_SESSION_LABEL,
 } from '../lib/session-reference';
 
 export type PickerItem =
@@ -30,7 +32,7 @@ export type PickerItem =
   | { type: 'command'; name: string; description: string; source: string }
   | { type: 'file'; name: string; path: string }
   | { type: 'agent'; name: string; description: string; scope: string }
-  | { type: 'chat'; name: string; chatId: string; path: string; description: string };
+  | { type: 'chat'; name: string; title: string; chatId: string; path: string; description: string };
 
 export type FilterMode = 'skills' | 'agents-files' | null;
 
@@ -69,6 +71,7 @@ export function useContextPicker({
   const [dismissed, setDismissed] = useState(false);
   const chats = useChatsStore((s) => s.chats);
   const projects = useProjectsStore((s) => s.projects);
+  const nameOf = useChatName();
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
   const [transcriptPaths, setTranscriptPaths] = useState<ReadonlyMap<string, string>>(new Map());
   /** Chats the daemon was already asked about, so a keystroke never repeats a lookup. */
@@ -127,14 +130,14 @@ export function useContextPicker({
     const listedIds = new Set(withoutTaskChats(chats.map(chatToSessionItem)).map(({ id }) => id));
     return chats
       .filter((c) => c.id !== chatId && c.status !== 'archived' && listedIds.has(c.id) && c.claudeSessionId)
-      .filter((c) => (c.title ?? '').toLowerCase().includes(q))
+      .filter((c) => (nameOf(c) ?? '').toLowerCase().includes(q))
       .sort(
         (a, b) =>
           Number(b.projectId === projectId) - Number(a.projectId === projectId) ||
           new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
       )
       .slice(0, MAX_CHAT_RESULTS);
-  }, [filterMode, triggerQuery, chats, chatId, projectId]);
+  }, [filterMode, triggerQuery, chats, chatId, projectId, nameOf]);
 
   const unaskedKey = chatMatches
     .filter((c) => !askedRef.current.has(c.id))
@@ -217,7 +220,8 @@ export function useContextPicker({
         return [
           {
             type: 'chat' as const,
-            name: sanitizeReferenceLabel(c.title),
+            name: sanitizeReferenceLabel(nameOf(c)),
+            title: nameOf(c) ?? UNTITLED_SESSION_LABEL,
             chatId: c.id,
             path,
             description: `${projectNames.get(c.projectId) ?? 'Session'} · ${provider}`,
@@ -228,7 +232,7 @@ export function useContextPicker({
     }
 
     return [];
-  }, [filterMode, triggerQuery, slash, agents, fileResults, chatMatches, transcriptPaths, projectNames]);
+  }, [filterMode, triggerQuery, slash, agents, fileResults, chatMatches, transcriptPaths, projectNames, nameOf]);
 
   const selectItem = useCallback(
     (item: PickerItem): string => {

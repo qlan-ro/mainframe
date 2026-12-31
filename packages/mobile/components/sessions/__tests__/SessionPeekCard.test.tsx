@@ -20,6 +20,14 @@ it('names the key a session waits for, not its last answer', async () => {
   expect(screen.queryByText('All tests pass')).toBeNull();
 });
 
+it('adds nothing to the time when the title says what the bot is', async () => {
+  api.getPendingRequest.mockResolvedValue(null);
+  api.getEnvKeys.mockResolvedValue([]);
+  const session = { id: 'c1', title: 'Northwind / Coordinator', project: '', time: '2m' };
+  render(<SessionPeekCard session={session} onOpen={vi.fn()} />);
+  expect(await screen.findByText('2m')).toBeVisible();
+});
+
 it('names the key a task of the session waits for, and the task', async () => {
   const task = {
     id: 'c2',

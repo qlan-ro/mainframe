@@ -143,6 +143,9 @@ impl AdapterSession for StubSession {
     fn is_spawned(&self) -> bool {
         self.spawned.load(Ordering::SeqCst)
     }
+    fn last_activity_at(&self) -> Option<i64> {
+        Some(mainframe_types::time::now_ms())
+    }
     fn spawn(
         &self,
         options: Option<SessionSpawnOptions>,

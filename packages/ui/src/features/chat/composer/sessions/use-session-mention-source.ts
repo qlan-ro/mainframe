@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNamedSessions } from '@/features/projects/placed-name';
 import { useSessionHistory } from '@/features/sessions/runtime/use-session-history';
 import { useSessionListLoadState } from '@/features/sessions/runtime/list-load-state';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
@@ -31,9 +32,11 @@ export function useSessionMentionSource(args: {
   const [opened, setOpened] = useState(0);
   const more = useSessionListLoadState((s) => s.more);
   const history = useSessionHistory(port, opened > 0 && more, opened);
-  const sessions = useMemo(
-    () => history?.filter((s) => s.status === 'regular') ?? listedThreadItemsToSessionItems(threadItems),
-    [threadItems, history],
+  const sessions = useNamedSessions(
+    useMemo(
+      () => history?.filter((s) => s.status === 'regular') ?? listedThreadItemsToSessionItems(threadItems),
+      [threadItems, history],
+    ),
   );
   const projects = useProjectsStore((s) => s.projects);
   const projectNames = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects]);

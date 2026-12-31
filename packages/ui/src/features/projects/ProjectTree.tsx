@@ -160,6 +160,7 @@ function TreeLine({ line, end, mark, colorOf }: Pick<Props, 'colorOf'> & { line:
           row={row}
           projectName={project?.name}
           colorOf={colorOf}
+          alone={mark}
           inOpenProject={!mark && !group.folded}
           fork={fork}
         />

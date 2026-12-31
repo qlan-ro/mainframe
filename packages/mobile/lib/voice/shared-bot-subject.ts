@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import { SharedBotVoiceTarget } from '@qlan-ro/mainframe-client-core/voice/shared-bot-target';
 import type { Account } from '../cloud/account';
 import type { SharedProject } from '../shared-bots/directory';
@@ -11,7 +12,8 @@ export function sharedBotSubject(account: Account, entry: SharedProject, bot: Sh
   const { id: projectId, membershipId } = entry.project;
   return {
     id: bot.id,
-    name: bot.name,
+    name: placedName(bot.name, entry.project.name),
+    speaker: bot.name,
     workerId: null,
     workerName: bot.workerName,
     shared: true,

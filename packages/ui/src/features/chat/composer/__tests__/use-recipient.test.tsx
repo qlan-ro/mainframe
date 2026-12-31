@@ -19,19 +19,19 @@ afterEach(() => {
 });
 
 it.each([
-  ['the personal assistant', { id: 'home', projectId: 'scratch', noProject: true }, 'Message Atlas'],
-  ['a project’s coordinator', { id: 'main', projectId: 'p1' }, 'Message Atlas'],
+  ['the personal assistant', { id: 'home', projectId: 'scratch', noProject: true }, 'Message Personal assistant'],
+  ['a project’s coordinator', { id: 'main', projectId: 'p1' }, 'Message Coordinator'],
   ['another bot', { id: 'review', projectId: 'p1' }, 'Message Reviewer'],
   ['an ordinary session', { id: 'work', projectId: 'p1' }, undefined],
 ])('asks %s by name', (_, now, ask) => {
   chat.now = now;
   useDirectory.setState({
     entries: new Map([
-      [MY_WORK, listing({ id: 'b0', name: 'Atlas', coordinator: true, chatId: 'home' })],
+      [MY_WORK, listing({ id: 'b0', name: 'Personal assistant', coordinator: true, chatId: 'home' })],
       [
         'p1',
         listing(
-          { id: 'b1', name: 'Atlas', coordinator: true, chatId: 'main' },
+          { id: 'b1', name: 'Coordinator', coordinator: true, chatId: 'main' },
           { id: 'b2', name: 'Reviewer', coordinator: false, chatId: 'review' },
         ),
       ],

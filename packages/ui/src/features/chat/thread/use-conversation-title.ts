@@ -5,9 +5,9 @@ import { useDirectBot } from '@/features/projects/bot-directory';
 import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
 
 export interface ConversationTitle {
-  kind: 'home' | 'project' | 'bot' | 'session';
+  kind: 'bot' | 'session';
   name: string;
-  /** Shown before the name, unless the name is the project's own. */
+  /** Shown before the name. */
   projectName?: string;
   projectId?: string;
   chatId?: string;
@@ -21,8 +21,7 @@ export function useConversationTitle(): ConversationTitle {
   const projectName = projects.find((project) => project.id === projectId)?.name;
   const place = { projectId, chatId };
 
-  if (bot?.coordinator && noProject) return { kind: 'home', name: 'Home', chatId };
-  if (bot?.coordinator && projectName) return { kind: 'project', name: projectName, ...place };
+  if (bot?.coordinator && noProject) return { kind: 'bot', name: bot.name, projectName: 'Home', chatId };
   if (bot) return { kind: 'bot', name: bot.name, projectName, ...place };
   return { kind: 'session', name: title ?? (chatId ? 'Untitled session' : 'New session'), projectName, ...place };
 }

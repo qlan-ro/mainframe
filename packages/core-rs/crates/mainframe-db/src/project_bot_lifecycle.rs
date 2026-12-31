@@ -13,6 +13,8 @@ use crate::DbError;
 use crate::project_bots::ProjectBotsRepository;
 use crate::project_handoffs::UNSTARTED;
 
+/// What a coordinator is called where a specialist of every project already has its name.
+const COORDINATOR_NAME_TAKEN: &str = "Atlas";
 const CLOUD_REVISION: &str = "projectCoordinatorRevision";
 
 pub enum BotRemoval {
@@ -46,7 +48,18 @@ impl ProjectBotsRepository {
         let (name, instructions) = if project_id == NO_PROJECT_ID {
             (PERSONAL_ASSISTANT_NAME, PERSONAL_ASSISTANT_INSTRUCTIONS)
         } else {
-            (COORDINATOR_NAME, COORDINATOR_INSTRUCTIONS)
+            let taken: bool = self.connection().query_row(
+                "SELECT EXISTS (SELECT 1 FROM personal_bots WHERE removed_at IS NULL \
+                 AND name = ? COLLATE NOCASE)",
+                [COORDINATOR_NAME],
+                |row| row.get(0),
+            )?;
+            let name = if taken {
+                COORDINATOR_NAME_TAKEN
+            } else {
+                COORDINATOR_NAME
+            };
+            (name, COORDINATOR_INSTRUCTIONS)
         };
         self.connection().execute(
             "INSERT OR IGNORE INTO project_bots (id, project_id, name, coordinator, instructions, \

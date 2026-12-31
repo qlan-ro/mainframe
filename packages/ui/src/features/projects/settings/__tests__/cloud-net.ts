@@ -37,7 +37,7 @@ export const cloud = {
   offline: false,
   writes: [] as CloudRequest[],
   /** What a member reads of the coordinator right now. */
-  coordinator: { name: 'Atlas', revision: 4 },
+  coordinator: { name: 'Coordinator', revision: 4 },
   /** The project's settings in Cloud right now. */
   settings: { sharedBotVoice: false, revision: 1 },
   knowledge,
@@ -57,7 +57,7 @@ function sharedBot({ method, path, body }: CloudRequest) {
 
 /** Signs in as a member of the shared project that `p` is linked to, and reads the workspace once. */
 export async function signIn(role: 'owner' | 'member') {
-  Object.assign(cloud, { offline: false, writes: [], coordinator: { name: 'Atlas', revision: 4 }, knowledge });
+  Object.assign(cloud, { offline: false, writes: [], coordinator: { name: 'Coordinator', revision: 4 }, knowledge });
   cloud.bot = { ...designer, revision: 1, instructions: 'Follow the brand guide.' };
   cloud.settings = { sharedBotVoice: false, revision: 1 };
   const mine = members.find((m) => m.role === role)!;
@@ -66,7 +66,7 @@ export async function signIn(role: 'owner' | 'member') {
     name: 'Northwind',
     membershipId: mine.membershipId,
     role,
-    coordinatorName: 'Atlas',
+    coordinatorName: 'Coordinator',
     coordinatorRevision: 4,
   };
   const answers: [RegExp, unknown][] = [

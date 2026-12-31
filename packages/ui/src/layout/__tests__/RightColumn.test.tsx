@@ -192,7 +192,7 @@ describe('floating over a narrow window', () => {
 });
 
 it('stays closed on an Overview page, where it holds only Files', () => {
-  const data = { bots: [{ id: 'atlas', coordinator: true, chatId: 'chat-9' }] } as Listing['data'];
+  const data = { bots: [{ id: 'coordinator', coordinator: true, chatId: 'chat-9' }] } as Listing['data'];
   useDirectory.setState({ entries: new Map([['p', { data } as Listing]]) });
   show({ workspace: true });
   setWidth(2400);

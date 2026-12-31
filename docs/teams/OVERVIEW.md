@@ -154,7 +154,7 @@ The design draws on [Paradev Pages](research/upstream/paradev/pages.md). An agen
 
 ### First journey under review
 
-**A1 · From a working file to a private draft (proposed first step).** James asks Atlas to turn an existing project file into an artifact. He opens the draft, edits it and returns from another session on the same worker. Start on This Mac. Repeat on a remote worker when per-session worker selection is available. Neither case requires inviting a teammate.
+**A1 · From a working file to a private draft (proposed first step).** James asks the coordinator to turn an existing project file into an artifact. He opens the draft, edits it and returns from another session on the same worker. Start on This Mac. Repeat on a remote worker when per-session worker selection is available. Neither case requires inviting a teammate.
 
 **D16 · Confirmed.** [The creating worker keeps the draft](workers.md#remote-workers). A remote draft stays there when opened from the Mac. Reconnecting never publishes it.
 

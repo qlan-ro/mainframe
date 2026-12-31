@@ -91,6 +91,17 @@ it.each<[string, Row]>([
   },
 );
 
+it.each<[string, Partial<SessionCustom>, boolean, boolean]>([
+  ['runs', working, false, true],
+  ['ran on a computer that is offline now', working, true, false],
+  ['waits', { ...working, hasPending: true }, false, false],
+  ['is idle', {}, false, false],
+])('shimmers the title of a session only while it runs: it %s', (_, custom, offline, shimmers) => {
+  const row = { title: 'Fix', unread: false, offline, renameSlot: null, actionsSlot: null };
+  render(<RowBody item={rowItem('chat-1', custom)} {...row} />);
+  expect(screen.getByTestId('sessions-row-title').classList.contains('shimmer')).toBe(shimmers);
+});
+
 it('shows the last answer after restarting without a live chat controller', () => {
   const item = rowItem('unopened', { lastAnswer: 'The tests passed.' });
   render(<SessionActivity custom={item.custom} unread={false} />);

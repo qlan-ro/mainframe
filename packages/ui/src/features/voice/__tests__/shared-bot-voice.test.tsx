@@ -16,6 +16,7 @@ import { setDraft } from '@/features/shared-bots/drafts';
 import { connectBot } from '@/features/shared-bots/gateway';
 import { connectLive } from '../platform/live-connection';
 import { startRecording } from '../platform/recorder';
+import { sharedBotSubject } from '../shared-bot-subject';
 import { useSharedBotVoice } from '../SharedBotVoice';
 import { voiceApi } from '../voice-client';
 import { VOICE_DEFAULTS, useVoicePrefs } from '../voice-prefs';
@@ -245,4 +246,8 @@ it('ends voice when the person signs out of Cloud', async () => {
   await screen.findByTestId('voice-audience');
   await act(async () => useCloudAccount.setState({ account: null }));
   expect(voiceEngine.getSnapshot().phase).toBe('off');
+});
+
+it('shows the bot with its project while you talk', () => {
+  expect(sharedBotSubject(scope() as never, 'p1', bot).name).toBe('Northwind / Designer');
 });

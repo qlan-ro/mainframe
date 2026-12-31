@@ -33,7 +33,7 @@ fn for_project(world: &World, credential: &str, chat: &str) -> Change {
 async fn a_project_grant_for_a_bots_chat_is_refused_and_names_the_way_out() {
     let world = World::new().await;
     let id = world.credential("Example").await;
-    for chat in [&world.finch.1, &world.atlas.1] {
+    for chat in [&world.finch.1, &world.coordinator.1] {
         let refused = world
             .service
             .ask(for_project(&world, &id, chat), None)

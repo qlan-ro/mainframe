@@ -1,8 +1,13 @@
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import type { Worker } from '../hooks/useWorkers';
 import type { SharedProject } from './shared-bots/directory';
 import type { Conversation, WorkerListing } from './worker-projects';
+
+/** What a conversation is called away from its project's own list. */
+export const placedTitle = ({ kind, title }: Conversation, project: string) =>
+  kind === 'coordinator' || kind === 'bot' ? placedName(title, project) : title;
 
 export type ProjectRow = { worker: Worker; conversation: Conversation };
 export type ProjectGroup = {

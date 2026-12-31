@@ -68,6 +68,7 @@ pub(crate) fn stored_orchestration(
         has_running_delegated_task,
         owed_result,
         awaits_report: false,
+        owes_result: false,
     }
 }
 

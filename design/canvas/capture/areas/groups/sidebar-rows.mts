@@ -41,7 +41,7 @@ export const rows: CaptureGroup = {
     ),
     rowState(
       'row-running',
-      '**Running**, or sub-agents still running after the turn: the same spinner, no count.',
+      '**Running**, or sub-agents still running after the turn: its title shimmers, no count.',
       'Review the statement totals',
     ),
     rowState('row-needs-you', '**Needs you.** A permission, question or plan waits.', 'Trim the bundle below'),

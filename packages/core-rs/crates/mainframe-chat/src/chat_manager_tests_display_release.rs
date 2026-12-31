@@ -165,9 +165,7 @@ fn fixture() -> Fixture {
 /// One production scan pass: the real offloader, then the real releaser.
 async fn scan(mgr: &ChatManager) {
     let offloader = Arc::new(ChatOffload::new(
-        mgr.shared.active_chats.clone(),
-        mgr.shared.permissions.clone(),
-        mgr.shared.queued_refs.clone(),
+        mgr.shared.clone(),
         mgr.lifecycle.clone(),
         mgr.teardown.clone(),
     ));
