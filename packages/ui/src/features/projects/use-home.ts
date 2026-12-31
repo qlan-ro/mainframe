@@ -3,7 +3,7 @@
  * a shared project worker, so from one it opens on the person's own worker.
  */
 import { useAuiState } from '@assistant-ui/react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { mfToast } from '@/lib/toast';
 import { useAdapters } from '@/store/adapters';
@@ -26,7 +26,7 @@ function useOpenFromSharedWorker() {
     const isCurrent = takeTurn();
     try {
       await openHome({
-        projectId: MY_WORK,
+        projectId: NO_PROJECT,
         originName: 'Home',
         adapterId: resolveDefaultAdapterId(defaultId, adapters),
         openHere: refuseHere,
@@ -44,7 +44,7 @@ function useOpenFromSharedWorker() {
 export function useHome() {
   const shared = isWorkspace(useActiveWorkerId());
   const active = useAuiState((s) => s.threadListItem?.remoteId);
-  const { data } = useBotDirectory(shared ? undefined : MY_WORK);
+  const { data } = useBotDirectory(shared ? undefined : NO_PROJECT);
   const elsewhere = useIsSelectionElsewhere(active);
   const openHere = useOpenProjectHome();
   const openFromSharedWorker = useOpenFromSharedWorker();

@@ -60,8 +60,7 @@ pub struct ProjectBot {
     pub model: Option<String>,
     pub chat_id: Option<String>,
     pub shared: bool,
-    /// Its project, or `NO_PROJECT_ID`. Callers already know it, so it never leaves the worker.
-    #[serde(skip)]
+    /// Its project, or `NO_PROJECT_ID`.
     pub project_id: String,
     /// What the bot remembers. Only its own turns may read it.
     #[serde(default)]

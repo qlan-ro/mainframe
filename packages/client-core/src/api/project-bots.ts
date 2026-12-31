@@ -17,7 +17,7 @@ import type {
 import type { createHttpClient } from './http';
 
 /** In place of a project: the personal assistant and the person's bots without a project. */
-export const MY_WORK = 'mainframe-no-project';
+export const NO_PROJECT = 'mainframe-no-project';
 
 /** Undecided, or approved without the bot having started. */
 export const isOpenHandoff = ({ status, chatId }: HandoffProposal) =>

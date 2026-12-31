@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { EmbeddedChat } from '../components/chat/embed/EmbeddedChat';
 import { ConversationNotice } from '../components/conversations/ConversationNotice';
 import { OpenedConversation } from '../components/conversations/OpenedConversation';
 import { useWorkers, type Worker } from '../hooks/useWorkers';
-import {
-  assertWorker,
-  openFailure,
-  readWorkerChat,
-  resolveChat,
-  type Conversation,
-  type OpenFailure,
-} from '../lib/worker-projects';
+import { assertWorker, readWorkerChat, resolveChat, type Conversation } from '../lib/worker-projects';
+import { openFailure, type OpenFailure } from '../lib/worker-failures';
 import { placedTitle } from '../lib/project-groups';
 import { connectWorker, switchServer } from '../lib/switch-server';
 import { getActiveServerEpoch, useServersStore } from '../store/servers';
@@ -83,7 +77,7 @@ function Thread({
     !bot && !task && connected
       ? { project, projectId: conversation.projectId, worker: server.label, chatId }
       : undefined;
-  const place = bot && conversation.projectId !== MY_WORK ? project : undefined;
+  const place = bot && conversation.projectId !== NO_PROJECT ? project : undefined;
   const subtitle = [!place && project, server.label, bot?.shared && 'Shared with the project']
     .filter(Boolean)
     .join(' · ');

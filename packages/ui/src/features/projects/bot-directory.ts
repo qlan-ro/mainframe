@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useDirectory, directBot, type Listing } from './bot-listings';
 import type { BotDirectory, NewProjectBot, ProjectBot, ProjectInstructions } from '@qlan-ro/mainframe-types';
 import { projectBots } from '@/lib/api/project-bots';
@@ -72,7 +72,7 @@ export function useBotDirectory(id?: string) {
 
 /** The active worker's bots without a project. A project worker has none. */
 export function useProjectlessBots(): ProjectBot[] {
-  const { data } = useBotDirectory(isWorkspace(getActiveDaemon().id) ? undefined : MY_WORK);
+  const { data } = useBotDirectory(isWorkspace(getActiveDaemon().id) ? undefined : NO_PROJECT);
   return useMemo(() => data?.bots.filter((bot) => !bot.coordinator) ?? [], [data]);
 }
 

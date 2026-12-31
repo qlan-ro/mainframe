@@ -1,8 +1,14 @@
 import { directBot, isSharedConversation, useDirectory } from './bot-listings';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { fitTurnContext, NotSentError, turnContextBytes, utf8Bytes } from '@qlan-ro/mainframe-client-core';
-import { carriesContext, readSharedRules, type TurnTarget } from '@qlan-ro/mainframe-client-core/projects/turn-context';
+import {
+  carriesContext,
+  projectFollowed,
+  readSharedRules,
+  type TurnTarget,
+} from '@qlan-ro/mainframe-client-core/projects/turn-context';
 import { TURN_CONTEXT_MAX_BYTES, type ProjectContext, type TurnContext } from '@qlan-ro/mainframe-types';
+import { getChat } from '@/lib/api/chats';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { notesOwner, useCloudAccount } from '../cloud/account';
@@ -51,7 +57,7 @@ export function setRulesSource(source: RulesSource) {
 
 /** The bot's own worker has no copy of the project to read these from. */
 function storedRules(asking: Origin, bot?: Origin): ProjectContext {
-  if (bot?.projectId !== MY_WORK) return {};
+  if (bot?.projectId !== NO_PROJECT) return {};
   const projectInstructions = useDirectory.getState().entries.get(asking.projectId)?.data?.projectInstructions;
   return projectInstructions ? { projectInstructions } : {};
 }
@@ -94,12 +100,13 @@ export async function getTurnContext(chatId: string, chat?: TurnTarget | null): 
   const workerId = getActiveDaemon().id;
   const account = useCloudAccount.getState().account;
   if (isSharedConversation(chatId)) return;
-  const project = chat.noProject ? undefined : chat.projectId;
+  const own = chat.noProject ? undefined : chat.projectId;
+  const project = await projectFollowed(chat, (id) => getChat(0, id));
   const rules = project ? await currentRules([{ workerId, projectId: project }]) : {};
-  const elsewhere = project ? await remoteSpecialists(chatId, { workerId, projectId: project }) : {};
+  const elsewhere = own ? await remoteSpecialists(chatId, { workerId, projectId: own }) : {};
   if (workerId !== getActiveDaemon().id || account !== useCloudAccount.getState().account)
     throw new NotSentError('The account or worker changed. Reopen the session before sending.');
-  const known = isWorkspace(workerId) ? rules : { ...rules, ...personal(notesOwner(), project) };
+  const known = isWorkspace(workerId) ? rules : { ...rules, ...personal(notesOwner(), own) };
   const context = {
     ...withOwnNotes(fitted(known, [project ?? null]), project ? readLocalKnowledge(project) : []),
     ...elsewhere,

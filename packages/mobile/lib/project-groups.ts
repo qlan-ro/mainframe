@@ -1,5 +1,5 @@
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import type { Worker } from '../hooks/useWorkers';
 import type { SharedProject } from './shared-bots/directory';
@@ -7,7 +7,7 @@ import type { Conversation, WorkerListing } from './worker-projects';
 
 /** What a conversation is called away from its project's own list. */
 export const placedTitle = ({ kind, title, projectId }: Conversation, project: string) =>
-  kind === 'session' || projectId === MY_WORK ? title : placedName(title, project);
+  kind === 'session' || projectId === NO_PROJECT ? title : placedName(title, project);
 
 export type ProjectRow = { worker: Worker; conversation: Conversation };
 export type ProjectGroup = {
@@ -98,7 +98,7 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
     const conversations = Object.values(bots).flat();
     const listed = new Set(conversations.map(({ chatId }) => chatId));
     for (const conversation of [...conversations, ...sessions.filter(({ chatId }) => !listed.has(chatId))]) {
-      const personal = conversation.projectId === MY_WORK && conversation.kind !== 'session';
+      const personal = conversation.projectId === NO_PROJECT && conversation.kind !== 'session';
       const target =
         own.get(conversation.projectId) ?? (personal ? group(PERSONAL, 'Personal') : group(OTHER, 'Other sessions'));
       target.rows.push({ worker, conversation });

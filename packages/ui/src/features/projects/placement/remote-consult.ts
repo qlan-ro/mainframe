@@ -3,7 +3,7 @@
  * Only the question and the project's rules travel; the consult runs there or not at all.
  */
 import { workerInSentence } from '@/lib/daemon/local-target';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ConsultDraft, HomeConsult } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
@@ -54,7 +54,7 @@ async function refusing<T>(request: () => Promise<T>): Promise<T> {
 async function remoteHomeFor(api: WorkerApi, home: HomeRef, bot: RemoteBot): Promise<string> {
   const origin = { workerId: home.workerId, projectId: home.projectId };
   const isThere = async () =>
-    bot.projectId === MY_WORK || (await api.projects()).some((p) => p.id === bot.projectId && p.available !== false);
+    bot.projectId === NO_PROJECT || (await api.projects()).some((p) => p.id === bot.projectId && p.available !== false);
   if (!isLinked(bot, origin) || !(await isThere()))
     throw new ConsultRefused(
       `${bot.name}’s project on ${workerInSentence(api.label)} isn’t linked to this one. Nothing was sent.`,

@@ -2,7 +2,7 @@ import { FieldMessage } from '@/components/ui/field-feedback';
 import { StateRow } from '@/features/shared/StateRow';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { isWorkspace } from '@/lib/daemon/workspace';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { BotEdit } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { useBotNavigation } from '@/features/projects/settings/use-bot-navigation';
@@ -73,7 +73,7 @@ function fixedReason(row: BotRow, started: boolean) {
 }
 
 function RunsOn({ row, edit }: { row: BotRow; edit: Edit }) {
-  const choices = useWorkerChoices().filter(({ id }) => row.place?.projectId !== MY_WORK || !isWorkspace(id));
+  const choices = useWorkerChoices().filter(({ id }) => row.place?.projectId !== NO_PROJECT || !isWorkspace(id));
   const reason = fixedReason(row, !!edit.bot?.chatId);
   return (
     <div className="grid gap-1.5">

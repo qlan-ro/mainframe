@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAui } from '@assistant-ui/react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { messageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { isDraftSessionId } from '@/store/layout-persist';
@@ -19,10 +19,10 @@ function useProject(conversation: string, threadId?: string): string | null | un
     const config = extras?.state.chatConfig;
     if (config?.id !== conversation) return;
     if (config.temporary) return null;
-    return config.noProject ? MY_WORK : config.projectId;
+    return config.projectId;
   });
   const draft = useDraftConfig(isDraftSessionId(conversation) ? conversation : null);
-  const known = chat !== undefined ? chat : draft && (draft.temporary ? null : draft.projectId);
+  const known = chat !== undefined ? chat : draft && (draft.temporary ? null : (draft.projectId ?? NO_PROJECT));
   const [last, setLast] = useState<{ threadId?: string; project: string | null }>();
   if (known !== undefined && (last?.threadId !== threadId || last?.project !== known))
     setLast({ threadId, project: known });

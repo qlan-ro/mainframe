@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Brain, ChevronDown, ChevronRight, Cpu, Search, Settings, Shield } from 'lucide-react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -78,7 +78,7 @@ function ConfigItems({
 
 /** A bot's name in the header, and behind it what belongs to its chat. */
 export function BotMenu({ bot, projectId }: { bot: ProjectBot; projectId?: string }) {
-  const settingsIn = projectId ?? (bot.coordinator ? undefined : MY_WORK);
+  const settingsIn = projectId ?? (bot.coordinator ? undefined : NO_PROJECT);
   const accountId = useNotesOwner();
   const showBot = useProjectSettings((s) => s.showBot);
   const find = useFindInChatStore((s) => s.open);

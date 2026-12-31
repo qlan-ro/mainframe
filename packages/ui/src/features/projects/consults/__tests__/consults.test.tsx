@@ -115,11 +115,22 @@ it('leads from the answer back to the session that asked, by its title when it i
   fake.askedBy = 'ordinary';
   const untitled = render(app());
   expect(screen.getByText('Private question from another session')).toBeVisible();
-  fake.threads = [{ id: 'ordinary', title: 'Launch plan' }];
+  fake.threads = [{ id: 'ordinary', title: 'Launch plan', custom: { projectId: 'p' } }];
   untitled.unmount();
   render(app());
   expect(screen.getByText('Private question from “Launch plan”')).toBeVisible();
   vi.stubGlobal('fetch', async () => Response.json({ success: true, data: { id: 'ordinary', projectId: 'p' } }));
   fireEvent.click(screen.getByRole('button', { name: 'Back to session' }));
+  await waitFor(() => expect(fake.openOn).toHaveBeenCalledWith(getActiveDaemon().id, 'ordinary', expect.any(Function)));
+});
+
+it.each([
+  ['listed', [{ id: 'ordinary', title: 'Launch plan', custom: { projectId: 'p' } }]],
+  ['not listed', []],
+])('leads from the answer of a bot without a project back to a session in a project that is %s', async (_, threads) => {
+  Object.assign(fake, { chat: 'scratch-answer', askedBy: 'ordinary', threads });
+  vi.stubGlobal('fetch', async () => Response.json({ success: true, data: { id: 'ordinary', projectId: 'p' } }));
+  render(app());
+  fireEvent.click(await screen.findByRole('button', { name: 'Back to session' }));
   await waitFor(() => expect(fake.openOn).toHaveBeenCalledWith(getActiveDaemon().id, 'ordinary', expect.any(Function)));
 });

@@ -1,5 +1,6 @@
 /** What decides whether a message is taken in a chat, and who reads it: moves, removed bots and live shares. */
 import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { BotDirectory, Chat, ChatShareStatus } from '@qlan-ro/mainframe-types';
 import { useServersStore } from '../store/servers';
@@ -68,13 +69,13 @@ async function readBots({ id, projectId }: ChatRef, report: Report) {
   report((last) => ({ ...last, bots, readOnly: last.readOnly ?? removedNote(bots, id) }));
 }
 
-async function readShare({ id, projectId, noProject }: ChatRef, report: Report) {
-  if (noProject) return;
+async function readShare({ id, projectId }: ChatRef, report: Report) {
+  if (projectId === NO_PROJECT) return;
   const share = await getChatShare(projectId, id);
   report((last) => ({ ...last, readers: readersOf(share) }));
 }
 
-type ChatRef = Pick<Chat, 'id' | 'projectId'> & Partial<Pick<Chat, 'noProject'>>;
+type ChatRef = Pick<Chat, 'id' | 'projectId'>;
 
 /**
  * Reports each part as it arrives. A move and a removal are final. A part that can't be read changes nothing:

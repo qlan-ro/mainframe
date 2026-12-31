@@ -1,7 +1,7 @@
 import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
@@ -142,7 +142,7 @@ export function BotList({ id, close }: { id: string; close: () => void }) {
       {hasProjectless && (
         <>
           <Heading>No project</Heading>
-          <OwnBots id={MY_WORK} label="No project" remote={projectless} close={close} />
+          <OwnBots id={NO_PROJECT} label="No project" remote={projectless} close={close} />
         </>
       )}
       {shared > 0 && (

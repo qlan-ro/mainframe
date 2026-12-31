@@ -1,7 +1,8 @@
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useState } from 'react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
+import type { NewProjectBot } from '@qlan-ro/mainframe-types';
 import { projectBots } from '@/lib/api/project-bots';
 import { mfToast } from '@/lib/toast';
 import { isWorkspace } from '@/lib/daemon/workspace';
@@ -41,24 +42,28 @@ function useProvider(wanted?: string | null) {
   return { adapters, adapter, setAdapter, loading: !known.length };
 }
 
-interface SkillsAt {
-  projectId: string;
-  projectName: string;
+interface Place {
+  /** The project, or `NO_PROJECT`. */
+  id: string;
+  name: string;
   worker: string;
   here: string;
+}
+
+interface SkillsAt extends Place {
   adapter: string;
   first: readonly string[];
 }
 
 /** The selected provider's skills on `worker`, for the project there. */
-function useWorkerSkills({ projectId, projectName, worker, here, adapter, first }: SkillsAt) {
+function useWorkerSkills({ id, name, worker, here, adapter, first }: SkillsAt) {
   const port = useDaemonPort();
   const [selected, setSelected] = useState(() => [...first]);
   const available = useAvailableSkills(
-    `${worker}|${projectId}|${adapter}`,
+    `${worker}|${id}|${adapter}`,
     async () => {
-      if (worker === here) return projectBots.skills(port, projectId, adapter);
-      const remote = await workerProject(worker, { workerId: here, projectId }, projectName);
+      if (worker === here) return projectBots.skills(port, id, adapter);
+      const remote = await workerProject(worker, { workerId: here, projectId: id }, name);
       if (!remote) throw new Error(`Choose a project on ${workerInSentence(workerLabel(worker))} to list its skills.`);
       return (await workerApi(worker)).skills(remote, adapter);
     },
@@ -95,6 +100,16 @@ function useText(template?: CloudBotTemplate) {
   return { name, setName, instructions, setInstructions, purpose, setPurpose, changed: changed || !!purpose.trim() };
 }
 
+/** Creates a private bot on its worker. One without a project shows up in no list beside the form, so a toast says it worked. */
+async function createPrivate(port: number, { id, name, worker, here }: Place, input: NewProjectBot) {
+  const made =
+    worker === here
+      ? await addSpecialist(port, id, input)
+      : await createOnWorker(worker, { workerId: here, projectId: id }, name, input);
+  if (made && id === NO_PROJECT) mfToast.success(`Created ${made.name}`);
+  return made;
+}
+
 /** Everything the New bot form holds, and how it becomes a private or a shared bot. */
 export function useNewBot(id: string, template: CloudBotTemplate | undefined, close: () => void) {
   const port = useDaemonPort();
@@ -111,15 +126,8 @@ export function useNewBot(id: string, template: CloudBotTemplate | undefined, cl
   // The app can't read what a project worker has, so a shared bot's skills are picked from this project here.
   const worker = everyone ? here : runsOn.worker;
   const canReuse = !everyone && !isWorkspace(worker) && !isWorkspace(here);
-  const place = projectless && canReuse ? MY_WORK : id;
-  const skills = useWorkerSkills({
-    projectId: place,
-    projectName,
-    worker,
-    here,
-    adapter,
-    first: template?.skills ?? [],
-  });
+  const place = { id: projectless && canReuse ? NO_PROJECT : id, name: projectName, worker, here };
+  const skills = useWorkerSkills({ ...place, adapter, first: template?.skills ?? [] });
   const known = provider.adapters.some((a) => a.id === adapter) && skillsReady(skills.selected, skills.available);
   const ready = !!text.name.trim() && known && (!everyone || !!everyone.worker);
 
@@ -132,17 +140,8 @@ export function useNewBot(id: string, template: CloudBotTemplate | undefined, cl
       skills: skills.selected,
     };
     if (everyone) return everyone.create({ ...bot, purpose: text.purpose.trim() || undefined, model: model ?? null });
-    const input = {
-      ...bot,
-      ...(model && { model }),
-      ...(template && { delegation: template.delegation }),
-    };
-    const made =
-      worker === here
-        ? await addSpecialist(port, place, input)
-        : await createOnWorker(worker, { workerId: here, projectId: place }, projectName, input);
-    if (made && place === MY_WORK) mfToast.success(`Created ${made.name}`);
-    return made;
+    const delegation = template?.delegation;
+    return createPrivate(port, place, { ...bot, ...(model && { model }), ...(delegation && { delegation }) });
   }
   const { busy, error, submit } = useSubmit(create, close, (e) => {
     if (!everyone && e instanceof WorkerUnavailable) runsOn.refuse();

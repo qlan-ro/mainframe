@@ -2,7 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BotDirectory } from '@qlan-ro/mainframe-types';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { buildLocalTarget } from '@/lib/daemon/local-target';
 import { resetBotDirectories } from '../bot-directory';
@@ -64,8 +64,8 @@ it('opens the personal assistant, and the same one again', async () => {
   await act(() => result.current.open());
   await act(() => result.current.open());
   expect(projectBots.open.mock.calls.map(([, project, bot]) => [project, bot])).toEqual([
-    [MY_WORK, 'assistant'],
-    [MY_WORK, 'assistant'],
+    [NO_PROJECT, 'assistant'],
+    [NO_PROJECT, 'assistant'],
   ]);
   expect(openSessionById.mock.calls).toEqual([
     ['chat-assistant', expect.any(Function)],
@@ -81,7 +81,7 @@ it.each([
   projectBots.list.mockResolvedValue({ bots: [...directory('chat-assistant').bots, finch] });
   aui.remoteId = open;
   const { result } = renderHook(useHome);
-  await waitFor(() => expect(projectBots.list).toHaveBeenCalledWith(31415, MY_WORK));
+  await waitFor(() => expect(projectBots.list).toHaveBeenCalledWith(31415, NO_PROJECT));
   await act(async () => {});
   expect(result.current.selected).toBe(selected);
 });

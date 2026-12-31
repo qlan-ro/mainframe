@@ -8,6 +8,8 @@ export type ProjectContext = Pick<TurnContext, 'projectInstructions' | 'projectK
 
 export interface ProjectBot {
   id: string;
+  /** Its project, or `mainframe-no-project` for a bot without one. */
+  projectId: string;
   name: string;
   coordinator: boolean;
   instructions: string;

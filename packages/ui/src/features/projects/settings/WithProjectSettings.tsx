@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { BotDirectory, Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import { loadOnOpen, usePreload } from '@/lib/load-on-open';
 import { useProjectSettings } from '../project-settings-store';
@@ -11,7 +11,7 @@ export const ProjectSettingsPage = loadOnOpen(
 
 const ProjectlessBotPage = loadOnOpen(
   () => import('./ProjectlessBotPage').then((m) => m.ProjectlessBotPage),
-  () => useProjectSettings.getState().close(MY_WORK),
+  () => useProjectSettings.getState().close(NO_PROJECT),
 );
 
 type Loaded = Pick<typeof ProjectSettingsPage, 'useReady'>;
@@ -47,7 +47,7 @@ export function WithProjectSettings({ project, children }: { project: Project; c
 /** The workspace of a bot without a project, with its own settings behind it. */
 export function WithBotSettings(props: { bot: ProjectBot; directory: BotDirectory; children: ReactNode }) {
   const { bot, directory, children } = props;
-  const shown = useShown(MY_WORK, ProjectlessBotPage);
+  const shown = useShown(NO_PROJECT, ProjectlessBotPage);
   usePreload(ProjectlessBotPage);
   return (
     <Covered page={shown && <ProjectlessBotPage key={bot.id} bot={bot} directory={directory} />}>{children}</Covered>

@@ -20,7 +20,7 @@ const fake = vi.hoisted(() => ({
   open: vi.fn(),
   openOn: vi.fn(),
   askedBy: undefined as string | undefined,
-  threads: [] as { id: string; title: string }[],
+  threads: [] as { id: string; title: string; custom: { projectId: string } }[],
   consults: vi.fn(),
   list: vi.fn(),
   drafts: vi.fn(),
@@ -67,7 +67,7 @@ vi.mock('@/features/chat/runtime/chat-extras', () => ({
         chatId: fake.chat,
         chatConfig: {
           id: fake.chat,
-          projectId: fake.project,
+          projectId: fake.chat.startsWith('scratch') ? 'mainframe-no-project' : fake.project,
           noProject: fake.chat.startsWith('scratch'),
           askedByChatId: fake.askedBy,
         },
@@ -126,6 +126,7 @@ vi.mock('@/features/sessions/runtime/use-chat-controller', () => ({
 
 const bot: ProjectBot = {
   id: 'finch',
+  projectId: 'p',
   chatId: 'specialist',
   name: 'Finch',
   coordinator: false,

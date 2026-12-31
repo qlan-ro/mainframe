@@ -32,9 +32,9 @@ export function useChatStanding(chat: Chat | undefined) {
   useEffect(() => {
     if (!id || !projectId || !ready) return;
     const controller = new AbortController();
-    readChatStanding({ id, projectId, noProject }, setStanding, controller.signal);
+    readChatStanding({ id, projectId }, setStanding, controller.signal);
     return () => controller.abort();
-  }, [id, projectId, noProject, ready, resumed]);
+  }, [id, projectId, ready, resumed]);
   const offer = useChatOffer(ready && !noProject ? id : undefined, resumed);
   return {
     readOnly: standing.readOnly ?? (offer?.resting ? offer.note : undefined) ?? (chat && missingFolder(chat)),

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { mfToast } from '@/lib/toast';
@@ -17,12 +17,18 @@ import { usePageFocus } from './use-page-focus';
 /** The settings of a bot without a project, over its own chat. */
 export function ProjectlessBotPage({ bot, directory }: { bot: ProjectBot; directory: BotDirectory }) {
   const port = useDaemonPort();
-  const { rows, origin } = useBotRows(MY_WORK, directory);
+  const { rows, origin } = useBotRows(NO_PROJECT, directory);
   const [asked, ask] = useState<Asked>();
   const { page, back } = usePageFocus();
-  const close = () => useProjectSettings.getState().close(MY_WORK);
   const row = rows.find(({ id }) => id === bot.id);
   if (!row) return null;
+  const reread = () => void refreshBots(port, NO_PROJECT);
+  const close = () => useProjectSettings.getState().close(NO_PROJECT);
+  function saved(name: string) {
+    reread();
+    close();
+    mfToast.success(`Saved ${name}`);
+  }
   return (
     <section
       ref={page}
@@ -38,24 +44,14 @@ export function ProjectlessBotPage({ bot, directory }: { bot: ProjectBot; direct
           </h1>
           <BotMenu row={row} ask={ask} />
         </div>
-        <PrivateBotPage
-          row={row}
-          origin={origin}
-          projectName="this bot"
-          close={close}
-          saved={() => {
-            void refreshBots(port, MY_WORK);
-            close();
-            mfToast.success(`Saved ${row.name}`);
-          }}
-        />
+        <PrivateBotPage row={row} origin={origin} projectName="this bot" close={close} saved={() => saved(row.name)} />
       </div>
       {asked && (
         <RemoveBot
           row={row}
           anchor={asked.anchor}
           origin={origin}
-          removed={() => void refreshBots(port, MY_WORK)}
+          removed={reread}
           close={() => {
             ask(undefined);
             close();

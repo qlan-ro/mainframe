@@ -11,7 +11,6 @@ use mainframe_orchestration::errors::{PortError, ToolError};
 use mainframe_orchestration::ports::{
     BoxFuture, HandoffProposals, HandoffRequest, ProposedHandoff,
 };
-use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::project_bots::{BotDelegation, ProjectBot, RemoteSpecialist};
 
 use crate::db::Db;
@@ -66,7 +65,6 @@ fn pick(
     name: &str,
     worker: Option<&str>,
 ) -> Result<Target, String> {
-    let here: Vec<ProjectBot> = here.into_iter().filter(|b| !b.coordinator).collect();
     let is = |id: &str, own: &str| id == name || own.eq_ignore_ascii_case(name);
     if worker.is_none()
         && let Some(bot) = here.iter().find(|b| is(&b.id, &b.name))
@@ -120,12 +118,8 @@ fn record(bots: &ProjectBotsRepository, request: &HandoffRequest) -> Result<Outc
             "Only the coordinator in a project's Home can propose a handoff.".into(),
         ));
     };
-    let mut here = bots.directory(&project)?.bots;
-    if project != NO_PROJECT_ID {
-        here.extend(bots.without_project()?);
-    }
     let target = match pick(
-        here,
+        bots.askable_bots(&project)?,
         bots.remote_specialists(home)?,
         &request.specialist,
         request.worker.as_deref(),

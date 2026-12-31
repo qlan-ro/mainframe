@@ -5,7 +5,6 @@ import type { UploadAttachmentItem } from '@/lib/api/attachments';
 import { projectBots } from '@/lib/api/project-bots';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
-import { homeOf } from '../bot-listings';
 import { questionContext } from '../turn-context';
 import type { ConsultRow } from './ConsultReceipt';
 
@@ -42,7 +41,7 @@ export function useLocalConsult({ projectId, bots, conversation }: Source) {
     const bot = bots.find((b) => b.id === botId);
     if (!bot || bot.shared || worker !== getActiveDaemon() || (draft && draft.projectId !== projectId))
       throw new Error('Choose an available private bot and draft.');
-    const fresh = await projectBots.list(port, homeOf(botId, projectId));
+    const fresh = await projectBots.list(port, bot.projectId);
     const target = fresh.bots.find((b) => b.id === botId);
     if (worker !== getActiveDaemon() || !target || target.coordinator || target.shared || target.name !== bot.name)
       throw new Error('Choose the bot again.');

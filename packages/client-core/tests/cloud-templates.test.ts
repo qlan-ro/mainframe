@@ -34,6 +34,7 @@ describe('cloud-templates API', () => {
 
     const fullBot: ProjectBot & { myInstructions: string; path: string } = {
       id: 'bot-local-1',
+      projectId: 'p',
       name: '  Designer  ',
       coordinator: false,
       instructions: 'Review layout hierarchy.',

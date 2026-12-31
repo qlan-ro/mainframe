@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { BotThreadName } from '../chat/messages/bot-thread-context';
@@ -48,13 +48,13 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
   const { projects } = useProjects();
   const bot = data?.bots.find((b) => b.chatId === conversation);
   const project = projects.find((p) => p.id === projectId);
-  if (projectId === MY_WORK && bot?.coordinator)
+  if (projectId === NO_PROJECT && bot?.coordinator)
     return (
       <Home name={bot.name} conversation={conversation}>
         {children}
       </Home>
     );
-  if (projectId === MY_WORK && data && bot)
+  if (projectId === NO_PROJECT && data && bot)
     return (
       <WithBotSettings bot={bot} directory={data}>
         <BotThread name={bot.name}>{children}</BotThread>
@@ -84,8 +84,7 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
 export function BotWorkspace({ conversation, children }: Props) {
   const projectId = useChatExtrasSelector((extras) => {
     const chat = extras?.state.chatConfig;
-    if (chat?.id !== conversation) return;
-    return chat.noProject ? MY_WORK : chat.projectId;
+    return chat?.id === conversation ? chat.projectId : undefined;
   });
   return (
     <>

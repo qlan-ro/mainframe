@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { coordinatorRole, placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import {
   BotMentionProvider,
@@ -31,7 +31,7 @@ function useCoordinators() {
 
 /** Where each message to a coordinator was sent from, as lines in Home's transcript. */
 function useSentLines(conversation: string) {
-  const key = homeKey({ workerId: getActiveDaemon().id, projectId: MY_WORK, chatId: conversation });
+  const key = homeKey({ workerId: getActiveDaemon().id, projectId: NO_PROJECT, chatId: conversation });
   const anchors = useExchangeAnchors((s) => s.bySession[key]);
   return useMemo(() => {
     const sent = Object.entries(anchors ?? {}).flatMap(([id, { to }]) => (to ? [{ id, to }] : []));
@@ -74,7 +74,7 @@ export function CoordinatorMentions({ conversation, children }: { conversation: 
     <BotMentionProvider
       {...asking}
       bots={[...(asking?.bots ?? []), ...leads]}
-      scope={{ workerId: getActiveDaemon().id, projectId: MY_WORK }}
+      scope={{ workerId: getActiveDaemon().id, projectId: NO_PROJECT }}
       {...toLead}
       note={(bot) => !isLead(bot.id) && asking?.note?.(bot)}
       onConsult={async (id, question, ...rest) => {

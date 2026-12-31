@@ -86,22 +86,22 @@ async fn edit(
         .call(move |db| db.project_bots.save_bot_edit(&id, &bot_id, &update))
         .await?;
     if name != bot.name && matches!(outcome, BotSettingsSave::Saved(_)) {
-        rename_conversations(&ctx, bot, &name).await?;
+        rename_conversation(&ctx, bot, &name).await?;
     }
     saved(outcome)
 }
 
 /// A conversation follows its bot's name until the person names it.
-async fn rename_conversations(ctx: &AppCtx, bot: ProjectBot, name: &str) -> Result<(), ApiError> {
-    let chats = ctx
+async fn rename_conversation(ctx: &AppCtx, bot: ProjectBot, name: &str) -> Result<(), ApiError> {
+    let chat = ctx
         .core
         .db
-        .call(move |db| db.project_bots.conversations_named(&bot.id, &bot.name))
+        .call(move |db| db.project_bots.conversation_named(&bot.id, &bot.name))
         .await?;
-    for chat_id in chats {
-        if let Err(error) = ctx.chat.chat_manager.rename_chat(&chat_id, name) {
-            tracing::warn!(chat_id, %error, "renaming a bot chat failed");
-        }
+    if let Some(chat_id) = chat
+        && let Err(error) = ctx.chat.chat_manager.rename_chat(&chat_id, name)
+    {
+        tracing::warn!(chat_id, %error, "renaming a bot chat failed");
     }
     Ok(())
 }

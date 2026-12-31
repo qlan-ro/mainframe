@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::project_bots::{COORDINATOR_INSTRUCTIONS, PERSONAL_ASSISTANT_INSTRUCTIONS};
 
 const OLD_COORDINATOR: &str = "You are this project's coordinator. Help the user plan and track the project's work, answer directly when you can, and suggest which specialist to ask when a question needs one.";
@@ -200,7 +201,7 @@ fn a_bot_of_every_project_becomes_one_bot_and_leaves_every_chat_readable() {
             "w1 p1 old removed",
         ]
     );
-    let [finch] = &db.project_bots.without_project().unwrap()[..] else {
+    let [finch] = &db.project_bots.askable_bots(NO_PROJECT_ID).unwrap()[..] else {
         panic!("one bot without a project")
     };
     assert_eq!(

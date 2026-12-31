@@ -66,13 +66,14 @@ impl ProjectBotsRepository {
     }
 
     /// The bot's own conversation, while it still carries `name`.
-    pub fn conversations_named(&self, bot_id: &str, name: &str) -> Result<Vec<String>, DbError> {
-        let mut stmt = self.connection().prepare(
+    pub fn conversation_named(&self, bot_id: &str, name: &str) -> Result<Option<String>, DbError> {
+        let chat = self.connection().query_row(
             "SELECT c.id FROM project_bots b JOIN chats c ON c.id = b.chat_id \
              WHERE b.id = ?1 AND c.title = ?2",
-        )?;
-        let rows = stmt.query_map([bot_id, name], |row| row.get(0))?;
-        Ok(rows.collect::<Result<_, _>>()?)
+            [bot_id, name],
+            |row| row.get(0),
+        );
+        Ok(chat.optional()?)
     }
 
     /// The bot whose own conversation `chat_id` is, with its project: `northwind / Coordinator`.

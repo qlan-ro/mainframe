@@ -2,6 +2,7 @@ import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
 
 export function makeBot(over: Partial<ProjectBot> & { id: string; name: string }): ProjectBot {
   return {
+    projectId: 'p',
     coordinator: false,
     instructions: '',
     skills: [],

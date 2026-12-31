@@ -2,10 +2,14 @@
 import type { Chat, ProjectContext } from '@qlan-ro/mainframe-types';
 import type { CloudProject, CloudTransport } from '../api/cloud';
 import { createCloudKnowledgeApi } from '../api/cloud-knowledge';
+import { ApiRequestError } from '../api/http';
 import { NotSentError } from '../not-sent-error';
 import type { ContextPart } from '../turn-context-budget';
 
-export type TurnTarget = Pick<Chat, 'id' | 'projectId' | 'noProject' | 'temporary' | 'automationRunId' | 'delegation'>;
+export type TurnTarget = Pick<
+  Chat,
+  'id' | 'projectId' | 'noProject' | 'temporary' | 'automationRunId' | 'delegation' | 'askedByChatId'
+>;
 
 export interface SharedAccess {
   account: { transport: CloudTransport; signal: AbortSignal };
@@ -14,6 +18,22 @@ export interface SharedAccess {
 
 /** Whether the person's own turns in this chat carry any context. */
 export const carriesContext = (chat: TurnTarget) => !chat.automationRunId && !chat.delegation && !chat.temporary;
+
+type Placed = Pick<Chat, 'projectId' | 'noProject'>;
+
+/** The project whose rules a turn follows. A bot without a project follows the one it was asked in, which `read` finds. */
+export async function projectFollowed(
+  chat: TurnTarget,
+  read: (chatId: string) => Promise<Placed>,
+): Promise<string | undefined> {
+  if (!chat.noProject) return chat.projectId;
+  if (!chat.askedByChatId) return;
+  const asking = await read(chat.askedByChatId).catch((error: unknown) => {
+    if (error instanceof ApiRequestError && error.status === 404) return undefined;
+    throw new NotSentError('Couldn’t read the session that asked. Reconnect and try again.');
+  });
+  return asking?.noProject ? undefined : asking?.projectId;
+}
 
 /**
  * The project's current instructions and knowledge. The instructions are there even when the team has none, so the

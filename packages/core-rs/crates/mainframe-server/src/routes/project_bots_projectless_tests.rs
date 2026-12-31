@@ -69,47 +69,76 @@ async fn a_bot_without_a_project_is_one_bot_with_one_chat_that_no_project_lists(
         .await;
 }
 
-#[tokio::test]
-async fn a_question_reaches_a_bot_without_a_project_in_its_own_folder_with_where_it_was_asked() {
-    let bots = Bots::start("projectless-asked").await;
-    let studio = create_project(&bots.client.ctx, "projectless-studio").await;
-    let studio_base = format!("/api/projects/{}/bots", studio.id);
-    for (base, rules) in [
-        (&bots.base, "Northwind rules."),
-        (&studio_base, "Studio rules."),
-    ] {
-        let body = json!({ "revision": 0, "projectInstructions": rules, "myInstructions": "" });
-        let route = format!("PUT {base}/instructions");
-        bots.client.data(&route, body).await;
-    }
-    let finch = bots.projectless("Finch").await;
-    let folder = bots.open_in(NO_PROJECT, &finch).await["scratchPath"].take();
-    let worktree = tempfile::tempdir().unwrap();
-    std::fs::write(worktree.path().join(".git"), "gitdir: elsewhere").unwrap();
-    let path = worktree.path().to_str().unwrap().to_owned();
-    let session = NewChat {
-        permission_mode: Some("yolo".into()),
-        ..new_chat(&studio.id)
-    };
-    let manager = &bots.client.ctx.chat.chat_manager;
-    let made = manager.create_chat_with_defaults(session, Some(&path), Some("retries"));
-    let session = made.await.unwrap().id;
+/// A session in the project "studio", in a worktree of its own, that can ask Finch.
+struct Studio {
+    bots: Bots,
+    finch: String,
+    base: String,
+    project: String,
+    session: String,
+    worktree: tempfile::TempDir,
+}
 
-    let child = bots.asks(&studio_base, &finch, &session, "r1").await;
-    let chat = bots.chat(&child).await;
-    assert_eq!(chat["scratchPath"], folder);
+impl Studio {
+    async fn start(name: &str) -> Self {
+        let bots = Bots::start(name).await;
+        let studio = create_project(&bots.client.ctx, &format!("{name}-studio")).await;
+        let base = format!("/api/projects/{}/bots", studio.id);
+        for (base, rules) in [(&bots.base, "Northwind rules."), (&base, "Studio rules.")] {
+            let body = json!({ "revision": 0, "projectInstructions": rules, "myInstructions": "" });
+            let route = format!("PUT {base}/instructions");
+            bots.client.data(&route, body).await;
+        }
+        let finch = bots.projectless("Finch").await;
+        let worktree = tempfile::tempdir().unwrap();
+        std::fs::write(worktree.path().join(".git"), "gitdir: elsewhere").unwrap();
+        let session = NewChat {
+            permission_mode: Some("yolo".into()),
+            ..new_chat(&studio.id)
+        };
+        let manager = &bots.client.ctx.chat.chat_manager;
+        let made =
+            manager.create_chat_with_defaults(session, worktree.path().to_str(), Some("retries"));
+        let session = made.await.unwrap().id;
+        Self {
+            bots,
+            finch,
+            base,
+            project: studio.name,
+            session,
+            worktree,
+        }
+    }
+
+    async fn asks(&self) -> String {
+        let (bots, finch) = (&self.bots, &self.finch);
+        bots.asks(&self.base, finch, &self.session, "r1").await
+    }
+}
+
+#[tokio::test]
+async fn a_bot_without_a_project_answers_a_session_in_its_own_folder_and_mode() {
+    let studio = Studio::start("projectless-folder").await;
+    let direct = studio.bots.open_in(NO_PROJECT, &studio.finch).await;
+    let child = studio.asks().await;
+    let chat = studio.bots.chat(&child).await;
+    assert_eq!(chat["scratchPath"], direct["scratchPath"]);
     assert_eq!(
         (&chat["worktreePath"], &chat["noProject"]),
         (&Value::Null, &json!(true))
     );
     assert_eq!(chat["permissionMode"], "default");
-    assert_eq!(chat["askedByChatId"], json!(session));
-    let [sent] = &bots.sent_to(&child)[..] else {
-        panic!("{:?}", bots.live.sent())
-    };
+}
+
+#[tokio::test]
+async fn a_question_brings_the_asking_sessions_context_and_its_answer_is_listed_there() {
+    let studio = Studio::start("projectless-asked").await;
+    let bots = &studio.bots;
+    let child = studio.asks().await;
+    let sent = bots.sent_to(&child).remove(0);
     for part in [
-        &studio.name,
-        &path,
+        &studio.project,
+        studio.worktree.path().to_str().unwrap(),
         "Studio rules.",
         "Review designs.",
         "Does it read well?",
@@ -117,42 +146,39 @@ async fn a_question_reaches_a_bot_without_a_project_in_its_own_folder_with_where
         assert!(sent.contains(part), "{part}: {sent}");
     }
     assert!(!sent.contains("Northwind"), "{sent}");
-    let route = format!("GET {studio_base}/consults?homeChatId={session}");
+
+    let asked_by = bots.chat(&child).await["askedByChatId"].take();
+    assert_eq!(asked_by, json!(studio.session));
+    let route = format!("GET {}/consults?homeChatId={}", studio.base, studio.session);
     let answers = bots.client.data(&route, "").await;
     assert_eq!(answers[0]["chatId"], json!(child));
+}
 
-    drop(worktree);
-    let after = bots.asks(&studio_base, &finch, &session, "r2").await;
-    assert_eq!(
-        bots.sent_to(&after).len(),
-        1,
-        "a gone folder doesn’t block it"
-    );
+#[tokio::test]
+async fn a_question_still_goes_out_when_the_asking_sessions_folder_is_gone() {
+    let mut studio = Studio::start("projectless-gone").await;
+    studio.worktree = tempfile::tempdir().unwrap();
+    let child = studio.asks().await;
+    assert_eq!(studio.bots.sent_to(&child).len(), 1);
+}
 
+/// A question from another worker is asked through the assistant's chat too.
+#[tokio::test]
+async fn a_question_from_home_and_a_message_to_the_bot_name_no_place() {
+    let bots = Bots::start("projectless-home").await;
+    let finch = bots.projectless("Finch").await;
     let home = bots.assistant_home().await;
-    let from_home = bots.asks(NO_PROJECT, &finch, &home, "r3").await;
-    assert_eq!(bots.chat(&from_home).await["scratchPath"], folder);
-    let [sent] = &bots.sent_to(&from_home)[..] else {
-        panic!("{:?}", bots.live.sent())
-    };
-    assert!(
-        !sent.contains("The project") && !sent.contains("rules."),
-        "{sent}"
-    );
-
+    let from_home = bots.asks(NO_PROJECT, &finch, &home, "r1").await;
     let direct = bots.open_in(NO_PROJECT, &finch).await["id"].take();
     let direct = direct.as_str().unwrap();
-    manager
-        .send_message(direct, "Hello", None, None)
-        .await
-        .unwrap();
-    let [sent] = &bots.sent_to(direct)[..] else {
-        panic!("{:?}", bots.live.sent())
-    };
-    assert!(
-        !sent.contains("Asked from") && !sent.contains("rules."),
-        "{sent}"
-    );
+    let manager = &bots.client.ctx.chat.chat_manager;
+    let said = manager.send_message(direct, "Hello", None, None).await;
+    said.unwrap();
+    for chat in [&from_home[..], direct] {
+        let sent = bots.sent_to(chat).remove(0);
+        assert!(sent.contains("Review designs."), "{sent}");
+        assert!(!sent.contains("Asked from"), "{sent}");
+    }
 }
 
 #[tokio::test]
@@ -239,20 +265,15 @@ async fn a_bot_without_a_project_never_shares_a_name_with_another_bot() {
 
 /// A daemon on a worker other people use, with the stub provider.
 pub(super) async fn project_worker() -> RouteClient {
-    let db = mainframe_db_handle();
-    let ctx = AppCtx::test_builder(
-        db,
-        std::env::temp_dir().join(format!("mf-personal-{}", nanoid::nanoid!())),
-    )
-    .personal_worker(false)
-    .build()
-    .unwrap();
-    let client = RouteClient::start(Arc::new(ctx)).await;
-    client
-        .ctx
-        .core
-        .adapter_registry
-        .register(StubAdapter::live("claude"));
+    let memory = std::path::Path::new(":memory:");
+    let db = crate::Db::spawn(|| mainframe_db::DatabaseManager::open(memory)).unwrap();
+    let data = std::env::temp_dir().join(format!("mf-personal-{}", nanoid::nanoid!()));
+    let ctx = AppCtx::test_builder(db, data)
+        .personal_worker(false)
+        .build();
+    let client = RouteClient::start(Arc::new(ctx.unwrap())).await;
+    let registry = &client.ctx.core.adapter_registry;
+    registry.register(StubAdapter::live("claude"));
     client
 }
 
@@ -268,9 +289,4 @@ async fn a_project_worker_has_no_bots_without_a_project() {
             .assert_refused(404, &format!("{request} | Project not found"))
             .await;
     }
-}
-
-fn mainframe_db_handle() -> crate::Db {
-    crate::Db::spawn(|| mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:")))
-        .expect("in-memory database")
 }

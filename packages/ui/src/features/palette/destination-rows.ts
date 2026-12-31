@@ -1,4 +1,4 @@
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import type { useDirectoryEntries } from '@/features/projects/bot-directory';
@@ -33,7 +33,7 @@ function projectRows({ projects, openProject }: Destinations): SpotlightRow[] {
 }
 
 function botRows({ projects, bots, openBot }: Destinations): SpotlightRow[] {
-  return [...projects, { id: MY_WORK, name: 'No project' }].flatMap((project) =>
+  return [...projects, { id: NO_PROJECT, name: 'No project' }].flatMap((project) =>
     (bots.get(project.id)?.data?.bots ?? [])
       // The project's own row opens its coordinator.
       .filter((bot) => !bot.coordinator)

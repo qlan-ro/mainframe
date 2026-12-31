@@ -24,6 +24,7 @@ interface BotDirectory {
 }
 interface ProjectBot {
   id: string
+  projectId: string
   name: string
   coordinator: boolean
   instructions: string
@@ -68,13 +69,13 @@ A shared bot's agent stays inside its own conversation. Of the `mainframe` MCP t
 
 A bot belongs to one project or to none. One without a project exists once on its worker: one bot, one direct chat and one memory, whichever screen opens it. Any of the person's chats on that worker can ask it, in a project or outside one, and a coordinator can propose it. A project lists it as a guest only where a bot is asked. The project's settings, sidebar group and overview leave it out. Projects lists it under **No project**, and Settings opens from its own menu.
 
-It always works in its own private folder, also when a project's chat asks. It never runs in the folder or worktree of the chat that asked. The question brings that chat's context as text and attachments:
+It always works in its own private folder, also when a project's chat asks. It never runs in the folder or worktree of the chat that asked. All its chats share that one folder, so a file it saves while answering one project can show up in its answer to another. The question brings that chat's context as text and attachments:
 
 - the typed text, quotes, notes, files and references
 - the project's instructions and knowledge
-- the project's name and the folder the asking chat works in
+- the project's name and the folder the asking chat works in, unless that chat is the personal assistant's
 
-The bot can open files there by their full path. It asks before it changes one, and Claude also asks before it reads outside the bot's folder. The answer appears in the chat that asked. A question still goes out when the asking chat's folder is gone.
+The bot can open files there by their full path. It asks before it changes one, and Claude also asks before it reads outside the bot's folder. The answer appears in the chat that asked. A question still goes out when the asking chat's folder is gone. Later messages in the answering chat follow the asking project's instructions and knowledge too, read from Cloud each time when the project is shared.
 
 The routes are the ones above, with `mainframe-no-project` as the project. `homeChatId` in a consult can be a chat of any project, and the request then goes to that project's path. On a project worker these routes return 404, because other people use that worker.
 

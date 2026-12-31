@@ -12,7 +12,7 @@ import { getTurnContext } from '../../turn-context';
 import { HandoffProposals } from '../../consults/HandoffProposals';
 import { useConsultLinks } from '../consult-links';
 import { readProjectless, useProjectless } from '../projectless-bots';
-import { addRemoteBot, originKey, usePlacement } from '../placement-store';
+import { addRemoteBot, originKey, readPlacement, usePlacement } from '../placement-store';
 import { approveRemoteHandoff, declineRemoteHandoff, isRemoteProposal, type RemoteProposal } from '../remote-handoff';
 
 vi.mock('@/lib/host', () => ({
@@ -225,12 +225,20 @@ it('declines an approved question only when its worker never got it', async () =
 it('tells a coordinator whom it can propose elsewhere, once each other worker answered', async () => {
   const bots = [{ id: 'coordinator', name: 'Coordinator', coordinator: true, chatId: 'home-here' }];
   useDirectory.setState({ entries: new Map([['p', { data: { bots } as never, loading: false }]]) });
+  // What an older app saved of a bot for all projects, whose copy in the project is gone since.
+  const copy = { workerId: 'studio', projectId: 'sp', botId: 'lint-copy', name: 'Linter', personal: true };
+  localStorage.setItem('mf:bot-placement', JSON.stringify({ remoteBots: { [originKey(HOME)]: [copy] } }));
+  usePlacement.setState(readPlacement(), true);
   addRemoteBot(HOME, { workerId: 'studio', projectId: 'sp', botId: 'finch', name: 'Finch' });
   addRemoteBot(HOME, { workerId: 'unpaired', projectId: 'x', botId: 'gone', name: 'Gone' });
   useProjectless.setState({}, true);
   const context = (id: string) => getTurnContext(id, { id, projectId: 'p', noProject: false, temporary: false });
   expect(await context('home-here')).toBeUndefined();
+  studio.online = false;
+  await readProjectless('studio');
+  expect(await context('home-here')).toBeUndefined();
 
+  studio.online = true;
   studio.projectless = [{ id: 'lint', name: 'Linter', coordinator: false, shared: false }];
   await readProjectless('studio');
   const there = { workerId: 'studio', workerName: 'Studio', projectId: 'sp' };
@@ -240,6 +248,9 @@ it('tells a coordinator whom it can propose elsewhere, once each other worker an
       { ...there, projectId: 'mainframe-no-project', botId: 'lint', name: 'Linter' },
     ],
   });
+  studio.online = false;
+  await readProjectless('studio');
+  expect((await context('home-here'))?.remoteSpecialists).toHaveLength(2);
   expect(await context('another-chat')).toBeUndefined();
   setActiveDaemon({ ...MAC, id: 'workspace:w1', kind: 'remote', label: 'Team server', token: 't' });
   expect(await context('home-here')).toBeUndefined();

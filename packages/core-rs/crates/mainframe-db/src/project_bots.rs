@@ -151,13 +151,13 @@ impl ProjectBotsRepository {
             .optional()?)
     }
 
-    /// The person's bots that belong to no project.
-    pub fn without_project(&self) -> Result<Vec<ProjectBot>, DbError> {
+    /// The specialists a chat of `project_id` can ask: the project's, then the ones without a project.
+    pub fn askable_bots(&self, project_id: &str) -> Result<Vec<ProjectBot>, DbError> {
         let mut stmt = self.db.prepare(&format!(
-            "{SELECT} WHERE project_id = ? AND coordinator = 0 AND removed_at IS NULL \
-             ORDER BY created_at, rowid"
+            "{SELECT} WHERE project_id IN (?1, ?2) AND coordinator = 0 AND removed_at IS NULL \
+             ORDER BY project_id <> ?1, created_at, rowid"
         ))?;
-        let rows = stmt.query_map([NO_PROJECT_ID], row_to_bot)?;
+        let rows = stmt.query_map([project_id, NO_PROJECT_ID], row_to_bot)?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 

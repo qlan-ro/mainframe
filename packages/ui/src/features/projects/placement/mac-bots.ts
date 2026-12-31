@@ -4,7 +4,7 @@
  * project to a project on This Mac; read live there, ids and names only.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { subscribeWorkerBindings } from '@/features/sessions/run-on/worker-bindings';
 import { askWorkerProject, boundProject } from './choose-project';
 import { LOCAL_WORKER, originKey, usePlacement, type Origin, type RemoteBot } from './placement-store';
@@ -89,7 +89,7 @@ export function useRemoteBots(origin: Origin): RemoteBot[] {
 /** Those of them that belong to the project. */
 export function useProjectBotsElsewhere(origin: Origin): RemoteBot[] {
   const bots = useRemoteBots(origin);
-  return useMemo(() => bots.filter((bot) => bot.projectId !== MY_WORK), [bots]);
+  return useMemo(() => bots.filter((bot) => bot.projectId !== NO_PROJECT), [bots]);
 }
 
 /** The same bots as last read. Undefined while a linked worker hasn't answered since the app started. */

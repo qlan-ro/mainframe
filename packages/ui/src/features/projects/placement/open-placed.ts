@@ -4,7 +4,7 @@
  * Nothing falls back to another worker, and nothing is copied.
  */
 import { workerInSentence } from '@/lib/daemon/local-target';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { Chat, NewProjectBot, ProjectBot } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -43,7 +43,7 @@ export interface Destination {
 }
 
 export const inProject = (chat: Chat, projectId: string) =>
-  projectId === MY_WORK ? chat.noProject : chat.projectId === projectId;
+  projectId === NO_PROJECT ? chat.noProject : chat.projectId === projectId;
 
 export const isPaired = (workerId: string) =>
   workerId === LOCAL_WORKER || peekRemoteDaemons().some((m) => m.id === workerId);
@@ -81,7 +81,7 @@ export async function openOnWorker(
 
 /** The confirmed project on `workerId` for `origin`, rechecked there; asks when there is none. */
 export async function workerProject(workerId: string, origin: Origin, originName: string, coordinator = false) {
-  if (origin.projectId === MY_WORK) return MY_WORK;
+  if (origin.projectId === NO_PROJECT) return NO_PROJECT;
   const bound = boundProject(workerId, origin) ?? bindSharedCopy(workerId, origin);
   if (bound) {
     const projects = await (await workerApi(workerId)).projects();
@@ -150,7 +150,7 @@ async function startedHere(slot: string, origin: Origin, args: HomeArgs): Promis
 /** The coordinator of a project, or the personal assistant for Home. */
 export async function openHome(args: HomeArgs): Promise<void> {
   const origin = { workerId: getActiveDaemon().id, projectId: args.projectId };
-  const myWork = args.projectId === MY_WORK;
+  const myWork = args.projectId === NO_PROJECT;
   const slot = myWork ? ASSISTANT : coordinatorSlot(origin);
   const placement = usePlacement.getState();
   const pin = placement.pins[slot];
@@ -161,7 +161,7 @@ export async function openHome(args: HomeArgs): Promise<void> {
   if (!isPaired(workerId))
     throw new WorkerUnavailable('The selected worker is no longer paired. Choose another in Account and workers.');
   if (await startedHere(slot, origin, args)) return;
-  const projectId = myWork ? MY_WORK : await workerProject(workerId, origin, args.originName, true);
+  const projectId = myWork ? NO_PROJECT : await workerProject(workerId, origin, args.originName, true);
   if (!projectId) {
     const choseHere = preferredWorker(usePlacement.getState(), origin) === origin.workerId;
     return choseHere ? args.openHere() : undefined;
@@ -207,7 +207,7 @@ export async function createOnWorker(
   const projectId = await workerProject(workerId, origin, originName);
   if (!projectId) return;
   const bot = await (await workerApi(workerId)).create(projectId, input);
-  if (projectId === MY_WORK) void readProjectless(workerId);
+  if (projectId === NO_PROJECT) void readProjectless(workerId);
   else addRemoteBot(origin, { workerId, projectId, botId: bot.id, name: bot.name });
   return bot;
 }
