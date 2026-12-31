@@ -58,10 +58,8 @@ describe('request toast sync', () => {
     source.items = [session('background')];
     controller('background', request('tool'));
   });
-  afterEach(async () => {
+  afterEach(() => {
     cleanup();
-    // Let Sonner’s exit timer finish before teardown.
-    await new Promise((resolve) => setTimeout(resolve, 250));
     vi.restoreAllMocks();
     source.controllers.clear();
     forgetFailures();

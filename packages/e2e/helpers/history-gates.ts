@@ -19,7 +19,7 @@ const open = (runs: Runs) => median(runs.map((run) => run.openMs));
 const openWithoutDaemon = (runs: Runs) => median(runs.map((run) => run.openMs - run.historyLoadMs));
 const switched = (runs: Runs) => median(runs.map((run) => run.switchMs));
 
-/** The shares lie above all 74 measurements GitHub made in December 2026. The ceiling is for a slow legacy path. */
+/** Both limits lie above all 88 measurements GitHub made in December 2026. Only the ceiling sees a slowdown of both. */
 export function historyGates(measurements: Record<string, Runs>): HistoryGate[] {
   const memory = measurements['windowed-memory']!;
   const cold = measurements['windowed-jsonl']!;
@@ -31,10 +31,10 @@ export function historyGates(measurements: Record<string, Runs>): HistoryGate[] 
     limit: Math.min(relative, ceiling),
   });
   return [
-    gate('open', open(memory), 0.155 * open(legacy), 500),
-    gate('cold open without the daemon', openWithoutDaemon(cold), 0.125 * openWithoutDaemon(legacyCold), 400),
-    gate('switch', switched(memory), 0.335 * switched(legacy), 225),
-    gate('earlier page', median(memory.map((run) => run.pageMs!)), 0.34 * switched(legacy), 300),
+    gate('open', open(memory), 0.155 * open(legacy), 400),
+    gate('cold open without the daemon', openWithoutDaemon(cold), 0.125 * openWithoutDaemon(legacyCold), 300),
+    gate('switch', switched(memory), 0.335 * switched(legacy), 190),
+    gate('earlier page', median(memory.map((run) => run.pageMs!)), 0.34 * switched(legacy), 200),
     // One or two frames: too short to follow the machine's speed.
     gate('key press', median(memory.map((run) => run.keypressMs!)), 50, 50),
   ];

@@ -71,8 +71,11 @@ afterEach(() => {
 const LABELS: Record<string, string> = { default: 'Interactive', acceptEdits: 'Auto-edits', yolo: 'Unattended' };
 /** Until the app and its worker have nothing more to tell each other. */
 async function settled() {
-  do await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
-  while (daemon.underway > 0);
+  const deadline = Date.now() + 3_000;
+  do {
+    if (Date.now() > deadline) throw new Error(`${daemon.underway} worker frames still on their way after 3 s`);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+  } while (daemon.underway > 0);
 }
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
 const write = (text: string) => {
