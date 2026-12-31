@@ -19,7 +19,12 @@ const vitest =
   ({ root, base, changed, notes }) => {
     const dir = `packages/${name}`;
     const args = ['exec', 'vitest', 'list', '--filesOnly', '--changed', base];
-    const tests = execFileSync('pnpm', args, { cwd: join(root, dir), encoding: 'utf8', maxBuffer: 1 << 26 })
+    const tests = execFileSync('pnpm', args, {
+      cwd: join(root, dir),
+      encoding: 'utf8',
+      maxBuffer: 1 << 26,
+      stdio: 'pipe',
+    })
       .split('\n')
       .map((line) => line.replace(/^\[\w+\] /, ''))
       .filter((line) => /\.test\.tsx?$/.test(line))
