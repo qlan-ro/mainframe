@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { FromAnotherWorker } from '../links/another-worker';
 import { RowAction } from '../messages/turn/RowDisclosure';
 import { ConversationVisibility } from '../runtime/conversation-visibility';
+import { useIntentPath } from '../tools/chat-file-bases';
 import { useOpenFile } from '../tools/chat-tool-context';
 import { usePreviewVisibility } from '../tools/html-preview/use-preview-visibility';
 import { ChatFileView } from './ChatFileView';
@@ -16,10 +17,11 @@ import { useChatFile } from './use-chat-file';
 /** One file, read once it is on screen. One that can't be read shows nothing: the reply still names it. */
 function MentionedFile({ path }: { path: string }) {
   const { openFile } = useOpenFile();
+  const intentPath = useIntentPath();
   const slot = useRef<HTMLDivElement>(null);
   const visible = usePreviewVisibility(slot);
   const shown = useContext(ConversationVisibility) && visible;
-  const { file } = useChatFile(path, shown);
+  const { file } = useChatFile(intentPath(path), shown);
   const [failed, setFailed] = useState(false);
   const title = fileName(path);
   return (

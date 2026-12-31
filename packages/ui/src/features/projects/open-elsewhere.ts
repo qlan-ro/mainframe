@@ -6,7 +6,7 @@ import { endOpening, takeTurn } from '../sessions/navigation-turn';
 import { isHere, type ProjectPlace, type SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import { useSwitchToWorker } from '../daemon/use-switch-to-worker';
 import { useOpenBot, useOpenProjectPage } from './bot-directory';
-import { NO_PROJECT } from './no-project';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { openOnWorker } from './placement/open-placed';
 import { useProjectSettings } from './project-settings-store';
 import { ASSISTANT, coordinatorSlot, preferredWorker, usePlacement, type Origin } from './placement/placement-store';

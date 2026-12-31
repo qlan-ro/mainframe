@@ -1,9 +1,11 @@
 /** What decides whether a message is taken in a chat, and who reads it: moves, removed bots and live shares. */
 import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { BotDirectory, Chat, ChatShareStatus } from '@qlan-ro/mainframe-types';
 import { useServersStore } from '../store/servers';
-import { getChatShare, getMoveLink, getProjectBots } from './api';
+import { getChatShare, getMoveLink } from './api';
+import { readAskableBots } from './askable-bots';
 import { takenOverNote } from './chat-offer';
 import { workerIdentity } from './worker-projects';
 
@@ -63,11 +65,12 @@ async function readMove(chatId: string, report: Report, signal: AbortSignal) {
 }
 
 async function readBots({ id, projectId }: ChatRef, report: Report) {
-  const bots = await getProjectBots(projectId);
+  const bots = await readAskableBots(projectId);
   report((last) => ({ ...last, bots, readOnly: last.readOnly ?? removedNote(bots, id) }));
 }
 
 async function readShare({ id, projectId }: ChatRef, report: Report) {
+  if (projectId === NO_PROJECT) return;
   const share = await getChatShare(projectId, id);
   report((last) => ({ ...last, readers: readersOf(share) }));
 }

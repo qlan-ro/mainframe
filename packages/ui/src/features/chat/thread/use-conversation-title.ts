@@ -22,6 +22,7 @@ export function useConversationTitle(): ConversationTitle {
   const place = { projectId, chatId };
 
   if (bot?.coordinator && noProject) return { kind: 'bot', name: bot.name, projectName: 'Home', chatId };
+  if (bot && noProject) return { kind: 'bot', name: bot.name, projectName: 'No project', chatId };
   if (bot) return { kind: 'bot', name: bot.name, projectName, ...place };
   return { kind: 'session', name: title ?? (chatId ? 'Untitled session' : 'New session'), projectName, ...place };
 }

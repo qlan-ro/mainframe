@@ -2,7 +2,7 @@ import { useRowMatch } from '../../settings-search';
 import { SearchItem } from '../shared/SearchItem';
 import { SettingRow } from '../shared/SettingRow';
 import { workerInSentence } from '@/lib/daemon/local-target';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useDirectoryEntries } from '@/features/projects/bot-directory';
 import {
   ASSISTANT,
@@ -18,9 +18,9 @@ import { choiceLabel, useWorkerChoices, WorkerSelect } from '@/features/projects
 function useAssistantLock() {
   const workerId = useActiveWorkerId();
   const home = useDirectoryEntries()
-    .get(MY_WORK)
+    .get(NO_PROJECT)
     ?.data?.bots.find((b) => b.coordinator);
-  return useStartedLock(ASSISTANT, { workerId, projectId: MY_WORK }, home?.chatId);
+  return useStartedLock(ASSISTANT, { workerId, projectId: NO_PROJECT }, home?.chatId);
 }
 
 function usePlacements() {

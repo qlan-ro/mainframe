@@ -14,6 +14,7 @@ use crate::tokens::render;
 
 use super::agent::{AgentVerb, WaitKey};
 use super::expects::build_output_contract;
+use super::report_note::report_note;
 use super::{StepOutcome, VerbContext};
 
 /// How many chats are starting right now, per run.
@@ -83,11 +84,17 @@ impl AgentVerb {
     /// (`AutomationCheckpoint::park_step`).
     pub(crate) async fn start_chat(self: &Arc<Self>, start: ChatStart) -> StepOutcome {
         let ChatStart {
-            request,
+            mut request,
             key,
             step_id,
             timeout_minutes,
         } = start;
+        match report_note(&self.store, &key.run_id).await {
+            Ok(note) => request.prompt.push_str(&note),
+            Err(err) => {
+                tracing::warn!(run_id = key.run_id, error = %err, "failed to read what the last run said")
+            }
+        }
         let chat_id = match self.port.start(request).await {
             Ok(handle) => handle.chat_id,
             Err(AgentStartError::Held) => return StepOutcome::Held,

@@ -1,5 +1,4 @@
-//! What a member edits on a private bot, saved only over the values they last
-//! read. A personal specialist's edits reach every project that lists it.
+//! What a member edits on a private bot, saved only over the values they last read.
 
 use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::project_bots::{
@@ -23,19 +22,6 @@ pub enum BotSettingsSave {
 }
 
 impl ProjectBotsRepository {
-    /// The personal definition behind a project's row, if it has one.
-    pub(crate) fn personal_id(&self, bot_id: &str) -> Result<Option<String>, DbError> {
-        Ok(self
-            .connection()
-            .query_row(
-                "SELECT personal_id FROM project_bots WHERE id = ?",
-                [bot_id],
-                |row| row.get(0),
-            )
-            .optional()?
-            .flatten())
-    }
-
     /// Saves a bot's name, instructions, skills and memory together.
     pub fn save_bot_edit(
         &self,
@@ -58,61 +44,36 @@ impl ProjectBotsRepository {
             return Ok(BotSettingsSave::Stale(bot));
         }
         let next = &update.next;
-        if next.name != bot.name {
-            let own = self.personal_id(bot_id)?;
-            if let Some(holder) = self.name_holder(&next.name, bot.personal, own.as_deref())? {
-                let name = next.name.clone();
-                return Ok(BotSettingsSave::NameTaken { name, holder });
-            }
+        if next.name != bot.name
+            && let Some(holder) = self.name_holder(&next.name, project_id, Some(bot_id))?
+        {
+            let name = next.name.clone();
+            return Ok(BotSettingsSave::NameTaken { name, holder });
         }
-        self.write(
-            bot_id,
-            "name = ?2, instructions = ?3, skills = ?4, memory = ?5",
-            &[
-                &next.name,
-                &next.instructions,
-                &serde_json::to_string(&next.skills)?,
-                &next.memory,
+        tx.execute(
+            "UPDATE project_bots SET name = ?2, instructions = ?3, skills = ?4, memory = ?5 \
+             WHERE id = ?1",
+            params![
+                bot_id,
+                next.name,
+                next.instructions,
+                serde_json::to_string(&next.skills)?,
+                next.memory
             ],
         )?;
         tx.commit()?;
         self.saved(project_id, bot_id)
     }
 
-    /// Runs `SET {columns}` on the bot, or on its personal definition and
-    /// every project's row of it. `values` fill the columns from `?2` on.
-    fn write(
-        &self,
-        bot_id: &str,
-        columns: &str,
-        values: &[&dyn rusqlite::ToSql],
-    ) -> Result<(), DbError> {
-        let personal = self.personal_id(bot_id)?;
-        let rows: &[(&str, &str)] = match personal {
-            Some(_) => &[("personal_bots", "id"), ("project_bots", "personal_id")],
-            None => &[("project_bots", "id")],
-        };
-        let id = personal.as_deref().unwrap_or(bot_id);
-        let mut bound: Vec<&dyn rusqlite::ToSql> = vec![&id];
-        bound.extend_from_slice(values);
-        for (table, key) in rows {
-            self.connection().execute(
-                &format!("UPDATE {table} SET {columns} WHERE {key} = ?1"),
-                &bound[..],
-            )?;
-        }
-        Ok(())
-    }
-
-    /// The bot's own conversations, a personal one's in every project, that still carry `name`.
-    pub fn conversations_named(&self, bot_id: &str, name: &str) -> Result<Vec<String>, DbError> {
-        let mut stmt = self.connection().prepare(
+    /// The bot's own conversation, while it still carries `name`.
+    pub fn conversation_named(&self, bot_id: &str, name: &str) -> Result<Option<String>, DbError> {
+        let chat = self.connection().query_row(
             "SELECT c.id FROM project_bots b JOIN chats c ON c.id = b.chat_id \
-             WHERE (b.id = ?1 OR b.personal_id = (SELECT personal_id FROM project_bots \
-             WHERE id = ?1)) AND c.title = ?2",
-        )?;
-        let rows = stmt.query_map([bot_id, name], |row| row.get(0))?;
-        Ok(rows.collect::<Result<_, _>>()?)
+             WHERE b.id = ?1 AND c.title = ?2",
+            [bot_id, name],
+            |row| row.get(0),
+        );
+        Ok(chat.optional()?)
     }
 
     /// The bot whose own conversation `chat_id` is, with its project: `northwind / Coordinator`.

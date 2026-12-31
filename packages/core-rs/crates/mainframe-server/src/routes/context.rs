@@ -13,6 +13,7 @@ use mainframe_types::context::{MentionKind, MentionSource, SessionMention};
 use mainframe_types::time::now_iso8601;
 
 use crate::ctx::AppCtx;
+use crate::fs_utils::path_resolve;
 use crate::path_utils::resolve_readable_path;
 use crate::respond::{ApiError, fail, ok};
 use crate::routes::body::parse_body;
@@ -22,13 +23,22 @@ async fn context(
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
     let chat = ctx.require_chat(&id).await?;
+    let cm = &ctx.chat.chat_manager;
+    if let Some(folder) = chat.directory_override().filter(|_| chat.no_project) {
+        let mut context = cm.get_session_context(&id, folder).await?;
+        let mentions = context.mentions.iter_mut().filter_map(|m| m.path.as_mut());
+        let memory = context.project_files.iter_mut().map(|file| &mut file.path);
+        for path in mentions.chain(memory).chain(&mut context.modified_files) {
+            *path = path_resolve(folder, path);
+        }
+        return Ok(ok(context));
+    }
     // The path only shortens names here, so a deleted folder must not hide the rest.
     let path = match ctx.resolve_scope(&chat.project_id, Some(&id)).await {
         Ok(scope) | Err(ScopeError::WorktreeMissing(scope)) => scope.path,
         Err(ScopeError::FolderMissing(path)) => path,
         Err(error) => return Err(error.into()),
     };
-    let cm = &ctx.chat.chat_manager;
     Ok(ok(cm.get_session_context(&id, &path).await?))
 }
 

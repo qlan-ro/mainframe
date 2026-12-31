@@ -2,6 +2,7 @@
 import { fitTurnContext, NotSentError, type ContextPart } from '@qlan-ro/mainframe-client-core';
 import {
   carriesContext,
+  projectFollowed,
   readSharedRules,
   shortenedNote,
   type TurnTarget,
@@ -10,7 +11,7 @@ import type { ProjectContext, TurnContext } from '@qlan-ro/mainframe-types';
 import type { Server } from '../store/servers';
 import { showToast } from '../store/toast';
 import { useCloudAccount, type Account } from './cloud/account';
-import { cloudProjectOf } from './worker-projects';
+import { cloudProjectOf, readChatOn } from './worker-projects';
 
 /** The shared project behind this one: null when there is none, undefined when Cloud can't say. */
 async function sharedProject(account: Account | null, server: Server, projectId: string) {
@@ -49,8 +50,10 @@ function tellShortened(projectId: string, shortened: readonly ContextPart[]) {
 
 /** For a prompt the phone writes itself: a session's first one, and what is said in voice. */
 export async function turnContext(server: Server, chat: TurnTarget): Promise<TurnContext | undefined> {
-  if (!carriesContext(chat) || chat.noProject) return undefined;
-  const { context, shortened } = fitTurnContext(await projectRules(server, chat.projectId));
-  tellShortened(chat.projectId, shortened);
+  if (!carriesContext(chat)) return undefined;
+  const projectId = await projectFollowed(chat, (id) => readChatOn(server, id));
+  if (!projectId) return undefined;
+  const { context, shortened } = fitTurnContext(await projectRules(server, projectId));
+  tellShortened(projectId, shortened);
   return Object.keys(context).length ? context : undefined;
 }

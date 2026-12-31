@@ -1,7 +1,7 @@
 import { fetch } from 'expo/fetch';
 import { createAutomationsApi } from '@qlan-ro/mainframe-client-core/api/automations';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
-import { createProjectBotsApi, isOpenHandoff, MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { createProjectBotsApi, isOpenHandoff, NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createSessionMovesApi } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
@@ -12,6 +12,7 @@ import { getActiveServerEpoch, useServersStore, type Server } from '../store/ser
 import { getToken, normalizeUrl } from './auth';
 import { listedMobileSessions } from './session-list';
 import { useTokenRevisions } from './token-store';
+import { ConversationUnavailableError, directoryDenied, PairingChangedError, pairingRejected } from './worker-failures';
 
 export type Conversation = {
   chatId: string;
@@ -23,9 +24,6 @@ export type Conversation = {
   | { kind: 'assistant' | 'coordinator' | 'bot'; botId: string; name: string; shared: boolean; status?: SessionStatus }
   | { kind: 'session'; status: SessionStatus; updatedAt: number }
 );
-
-class PairingChangedError extends Error {}
-class ConversationUnavailableError extends Error {}
 
 const RECENT = 100;
 
@@ -109,6 +107,12 @@ export async function workerHas(server: Server, what: 'chat' | 'run', id: string
   }
 }
 
+/** Any chat of a paired worker, whichever one the app is connected to. */
+export async function readChatOn(server: Server, chatId: string) {
+  const { http } = await ownWorker(server, new AbortController().signal);
+  return chatsApi(http).getChat(0, chatId);
+}
+
 /** The id a push or a move link names this worker by, kept so a push finds its worker without asking. */
 export async function workerIdentity(server: Server, signal: AbortSignal): Promise<string> {
   const { http } = await ownWorker(server, signal);
@@ -128,29 +132,13 @@ export async function cloudProjectOf(server: Server, projectId: string): Promise
   }
 }
 
-export function pairingRejected(error: unknown) {
-  return error instanceof ApiRequestError && error.status === 401;
-}
-
-export function directoryDenied(error: unknown) {
-  return error instanceof ApiRequestError && [403, 404].includes(error.status);
-}
-
-export type OpenFailure = 'offline' | 'unavailable' | 'repair';
-
-export function openFailure(error: unknown): OpenFailure {
-  if (error instanceof PairingChangedError || pairingRejected(error)) return 'repair';
-  if (error instanceof ConversationUnavailableError || directoryDenied(error)) return 'unavailable';
-  return 'offline';
-}
-
 function botConversation(projectId: string, bot: ProjectBot): Conversation[] {
   const { id: botId, chatId, name, shared } = bot;
   if (!chatId) return [];
   const base = { chatId, projectId, botId, name, shared };
-  if (projectId === MY_WORK) return [{ ...base, kind: 'assistant', title: 'Personal assistant' }];
-  if (bot.coordinator) return [{ ...base, kind: 'coordinator', title: name }];
-  return [{ ...base, kind: 'bot', title: name }];
+  if (!bot.coordinator) return [{ ...base, kind: 'bot', title: name }];
+  if (projectId === NO_PROJECT) return [{ ...base, kind: 'assistant', title: 'Personal assistant' }];
+  return [{ ...base, kind: 'coordinator', title: name }];
 }
 
 type BotsApi = ReturnType<typeof createProjectBotsApi>;
@@ -246,7 +234,7 @@ export async function listWorker(
   const api = createProjectBotsApi(http);
   const bots: WorkerListing['bots'] = {};
   let incomplete = listed === null;
-  for (const id of [MY_WORK, ...projects.map((project) => project.id)]) {
+  for (const id of [NO_PROJECT, ...projects.map((project) => project.id)]) {
     check();
     const found = await part(listBots(api, id, listed?.sessions ?? []), []);
     if (!found) incomplete = true;

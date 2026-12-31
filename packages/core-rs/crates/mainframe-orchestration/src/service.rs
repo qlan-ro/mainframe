@@ -15,8 +15,9 @@ use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outbox::Outbox;
 use crate::policy::{CreationLimiter, MAX_DEPTH, SystemClock};
 use crate::ports::{
-    ChatView, CredentialUse, DraftCapture, HandoffProposals, MoveRequests, NoCredentials,
-    NoHandoffs, NoMoveRequests, OrchestrationPort, PreviewStore, TaskStore,
+    AssistantAutomations, ChatView, CredentialUse, DraftCapture, HandoffProposals, MoveRequests,
+    NoCredentials, NoHandoffs, NoMoveRequests, NoSessionFiles, OrchestrationPort, PreviewStore,
+    SessionFiles, TaskStore,
 };
 use crate::state::{ChatState, derive_state};
 use crate::tracking::TrackedTask;
@@ -32,6 +33,7 @@ pub struct OrchestrationService {
     pub(crate) handoffs: Arc<dyn HandoffProposals>,
     pub(crate) move_requests: Arc<dyn MoveRequests>,
     pub(crate) stored_credentials: Arc<dyn CredentialUse>,
+    pub(crate) session_files: Arc<dyn SessionFiles>,
     credentials: CredentialRegistry,
     pub(crate) limiter: CreationLimiter,
     pub(crate) outbox: Outbox,
@@ -61,6 +63,7 @@ pub struct OrchestrationService {
     /// Steers whose provider transcript failed to read, and when to retry.
     pub(crate) steer_backoff: crate::steer_backoff::SteerBackoff,
     pub(crate) computer: OnceLock<Arc<ComputerUse>>,
+    pub(crate) automations: OnceLock<Arc<dyn AssistantAutomations>>,
     /// Chats that heard why the chosen Computer Use model can't run.
     pub(crate) told_fallbacks: Mutex<HashSet<(String, ComputerModel)>>,
     version: String,
@@ -89,6 +92,7 @@ impl OrchestrationService {
             handoffs: Arc::new(NoHandoffs),
             move_requests: Arc::new(NoMoveRequests),
             stored_credentials: Arc::new(NoCredentials),
+            session_files: Arc::new(NoSessionFiles),
             credentials: CredentialRegistry::default(),
             limiter: CreationLimiter::new(Box::new(SystemClock)),
             outbox,
@@ -102,6 +106,7 @@ impl OrchestrationService {
             delivering: Mutex::new(None),
             steer_backoff: crate::steer_backoff::SteerBackoff::default(),
             computer: OnceLock::new(),
+            automations: OnceLock::new(),
             told_fallbacks: Mutex::default(),
             version: version.to_string(),
             // The daemon binds 127.0.0.1 only, so loopback is always right.

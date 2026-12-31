@@ -21,13 +21,11 @@ afterEach(() => {
   resetBotDirectories();
 });
 
-it('offers a specialist in an already open second project only when explicitly made personal', async () => {
+it('creates a bot without a project when asked to, and adds it to no project', async () => {
   const close = vi.fn();
   fake.list.mockResolvedValue({ ...directory, bots: [] });
   fake.create.mockImplementation(async (_port, _id, input) => {
-    const made = { ...bot, ...input, id: 'finch' };
-    if (input.personal) fake.list.mockResolvedValue({ ...directory, bots: [{ ...made, id: 'studio-finch' }] });
-    return made;
+    return { ...bot, ...input, id: 'finch' };
   });
   render(
     <DaemonPortProvider port={42231}>
@@ -37,12 +35,13 @@ it('offers a specialist in an already open second project only when explicitly m
   );
   await screen.findByText('No bots');
   fireEvent.change(screen.getByTestId('bot-name'), { target: { value: 'Finch' } });
-  fireEvent.click(screen.getByTestId('bot-setup'));
   expect(screen.getByRole('radio', { name: 'This project' })).toBeChecked();
-  fireEvent.click(screen.getByRole('radio', { name: 'All my projects' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'No project' }));
   fireEvent.click(screen.getByTestId('bot-create'));
-  await waitFor(() => expect(screen.getByTestId('studio')).toHaveTextContent('Finch'));
-  expect(close).toHaveBeenCalledOnce();
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  const input = expect.objectContaining({ name: 'Finch' });
+  expect(fake.create).toHaveBeenCalledWith(42231, 'mainframe-no-project', input);
+  expect(screen.getByTestId('studio')).toHaveTextContent('No bots');
 });
 
 it('dismisses the private draft when the active worker changes', () => {

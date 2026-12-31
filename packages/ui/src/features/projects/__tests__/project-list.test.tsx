@@ -18,7 +18,8 @@ vi.mock('../bot-directory', () => ({
 
 import { list, row } from '../../sessions/__tests__/session-rows-fixture';
 import type { SessionCustom } from '../../sessions/view-model/chat-to-thread-custom';
-import { NO_PROJECT, type LinkedTreeRow } from '../project-tree';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { type LinkedTreeRow } from '../project-tree';
 import { listed, measureRows, sendFirst, show, showBots } from './project-list-harness';
 
 const prefs = useSidebarPrefs.getState;

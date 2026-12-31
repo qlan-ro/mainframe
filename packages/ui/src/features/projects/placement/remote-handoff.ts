@@ -9,7 +9,7 @@ import type { HandoffElsewhere, HandoffProposal } from '@qlan-ro/mainframe-types
 import { ApiRequestError } from '@/lib/api/http';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
 import { questionContext } from '../turn-context';
-import { boundProject } from './choose-project';
+import { isLinked } from './choose-project';
 import type { ConsultLink, HomeRef } from './consult-links';
 import type { RemoteBot } from './placement-store';
 import { linkConsult, reachConsultHome, type RemoteConsult } from './remote-consult';
@@ -29,8 +29,7 @@ const botOf = ({ botId, name, elsewhere }: RemoteProposal): RemoteBot => ({
 });
 
 /** Another device knows that worker by another ID, or not at all. */
-const isKnownHere = (home: HomeRef, { elsewhere }: RemoteProposal) =>
-  boundProject(elsewhere.workerId, home) === elsewhere.projectId;
+const isKnownHere = (home: HomeRef, { elsewhere }: RemoteProposal) => isLinked(elsewhere, home);
 
 /** A proposal that runs, as this session's question to that bot. */
 export function remoteHandoffConsult(home: HomeRef, row: HandoffProposal): RemoteConsult | undefined {

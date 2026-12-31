@@ -255,17 +255,20 @@ async fn a_consult_runs_once_per_request_in_its_own_chat() {
 #[tokio::test]
 async fn my_work_uses_a_private_scratch_conversation_and_rejects_project_bot_ids() {
     let bots = Bots::start("my-work").await;
-    let directory = bots.client.data("GET /api/my-work", "").await;
+    let directory = bots
+        .client
+        .data("GET /api/projects/mainframe-no-project/bots", "")
+        .await;
     let assistant = &directory["bots"][0];
     assert_eq!(assistant["name"], "Personal assistant");
     assert_eq!(bots.chat_count().await, 0);
     let id = assistant["id"].as_str().unwrap();
-    let route = format!("POST /api/my-work/{id}/conversation");
+    let route = format!("POST /api/projects/mainframe-no-project/bots/{id}/conversation");
     let chat = bots.client.data(&route, json!({})).await;
     assert_eq!(chat["noProject"], true);
     assert_eq!(bots.client.data(&route, json!({})).await["id"], chat["id"]);
     let finch = bots.finch().await;
-    let other = format!("POST /api/my-work/{finch}/conversation");
+    let other = format!("POST /api/projects/mainframe-no-project/bots/{finch}/conversation");
     assert_eq!(
         bots.client.send(&other, json!({})).await.0,
         StatusCode::NOT_FOUND
@@ -281,8 +284,8 @@ mod consults;
 mod edits;
 #[path = "project_bot_lifecycle_tests.rs"]
 mod lifecycle;
-#[path = "project_bots_personal_tests.rs"]
-mod personal;
+#[path = "project_bots_projectless_tests.rs"]
+mod projectless;
 #[path = "project_bot_handoffs_tests.rs"]
 mod proposals;
 #[path = "project_bot_skills_tests.rs"]

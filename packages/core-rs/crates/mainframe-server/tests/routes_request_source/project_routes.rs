@@ -8,7 +8,7 @@ use serde_json::json;
 
 /// A route of each area that projects and teams use. The server has none of these projects.
 const PROJECT_ROUTES: [&str; 21] = [
-    "GET /api/my-work",
+    "GET /api/projects/mainframe-no-project/bots",
     "GET /api/projects/p1/bots",
     "GET /api/projects/p1/bots/consults",
     "GET /api/projects/p1/bots/handoffs",

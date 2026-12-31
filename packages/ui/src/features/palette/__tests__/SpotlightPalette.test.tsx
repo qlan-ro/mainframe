@@ -202,16 +202,16 @@ const BOTS = [
 ];
 const listing = (bots: object[]) => ({ loading: false, data: { bots } as never });
 
-it('lists a bot once, under its project, and its chat under no other name', () => {
+it('lists a bot under its project or “No project”, and its chat under no other name', () => {
   act(() =>
     useDirectory.setState({
       entries: new Map([
         ['p', listing(BOTS)],
-        ['q', listing([BOTS[1]!])],
+        ['mainframe-no-project', listing([{ id: 'finch', name: 'Finch' }])],
       ]),
     }),
   );
-  expect(rows()).toEqual(['Build paletteAlpha', 'Alpha', 'Beta', 'QA reviewerAlpha']);
+  expect(rows()).toEqual(['Build paletteAlpha', 'Alpha', 'Beta', 'QA reviewerAlpha', 'FinchNo project']);
 });
 
 it.each([

@@ -8,6 +8,7 @@ mod checkpoint_mutation;
 pub(crate) use checkpoint_mutation::StepTransition;
 pub mod db;
 pub mod interaction_store;
+mod run_reports;
 pub(crate) mod run_rows;
 pub mod run_store;
 pub mod webhook_state;

@@ -1,12 +1,10 @@
 /** The sidebar's project list as data: which projects show, in what order, and which chats each one lists. */
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import type { SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import type { SessionGroupResult } from '../sessions/view-model/group-sessions';
 import { sessionStatus } from '../sessions/view-model/session-status';
-import { NO_PROJECT } from './no-project';
-
-export { NO_PROJECT };
 
 export type ChatState = 'needs-you' | 'running' | 'unread' | 'idle';
 
@@ -171,7 +169,8 @@ function collect(input: TreeInput): Map<string, Members> {
     for (const item of items) {
       const bot = direct.get(chatIdOf(item));
       const loose = item.custom.noProject || !known.has(item.custom.projectId);
-      if (bot && loose) continue;
+      // Home has its own entry above the projects.
+      if (bot?.coordinator && loose) continue;
       const id = loose ? NO_PROJECT : item.custom.projectId;
       const row: SessionTreeRow = {
         kind: 'session',
@@ -185,7 +184,8 @@ function collect(input: TreeInput): Map<string, Members> {
       };
       const group = members.get(id) ?? { sessions: [], bots: [] };
       members.set(id, group);
-      if (!bot) group.sessions.push(row);
+      // This list is the only place in the sidebar for a bot without a project.
+      if (!bot || loose) group.sessions.push(row);
       else if (bot.coordinator) group.home = row;
       else group.bots.push(row);
     }

@@ -34,6 +34,7 @@ describe('cloud-templates API', () => {
 
     const fullBot: ProjectBot & { myInstructions: string; path: string } = {
       id: 'bot-local-1',
+      projectId: 'p',
       name: '  Designer  ',
       coordinator: false,
       instructions: 'Review layout hierarchy.',
@@ -43,7 +44,6 @@ describe('cloud-templates API', () => {
       model: 'claude-sonnet-4-5',
       chatId: 'chat-private-99',
       shared: false,
-      personal: false,
       memory: 'secret memory',
       removedAt: null,
       myInstructions: 'personal pref',

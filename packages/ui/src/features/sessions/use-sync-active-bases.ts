@@ -11,7 +11,7 @@ export function useSyncActiveBases(port: number, identity: ActiveIdentity): void
   const setActiveBases = useActiveBasesStore((s) => s.setActiveBases);
   useEffect(() => {
     setActiveBases(
-      { worktreePath, projectPath },
+      projectId ? { worktreePath, projectPath } : {},
       activeLaunchScope(projectId, worktreePath, projectPath),
       projectId ? { projectId, chatId, draftFolder, daemonId, port } : null,
     );

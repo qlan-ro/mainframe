@@ -113,7 +113,7 @@ function useChanged(projectId: string, reload: () => void) {
   const port = useDaemonPort();
   return (row: BotRow) => {
     if (row.shared) return void refreshSharedBots(projectId);
-    void refreshBots(port, projectId, row.everywhere);
+    void refreshBots(port, projectId);
     reload();
   };
 }

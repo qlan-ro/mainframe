@@ -35,6 +35,7 @@ export const writes = () => net.sent.filter((r) => r.method !== 'GET');
 function respond(request: Sent) {
   const data = (value: unknown) => Response.json({ success: true, data: value });
   const { path, worker } = request;
+  if (path === '/api/projects/mainframe-no-project/bots') return data(listing());
   if (path.endsWith('/bots')) return data(net.bots[worker]);
   if (path.endsWith('/skills') || path === '/api/relay/unverified') return data([]);
   if (path.startsWith('/api/chats/'))

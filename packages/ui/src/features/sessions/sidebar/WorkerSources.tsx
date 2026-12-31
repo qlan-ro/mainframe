@@ -3,7 +3,7 @@ import { unreadSessions } from '../use-read-state';
 /** Publishes the sessions of the person's other workers to the sidebar, each under its project. Draws nothing. */
 import { useMemo } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { NO_PROJECT } from '../../projects/no-project';
+import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useWithoutConsults } from '../../projects/consults/consult-chats';
 import type { LinkedTreeRow } from '../../projects/project-tree';
 import type { SessionRef } from '../navigation-turn';

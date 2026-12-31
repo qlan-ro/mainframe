@@ -12,13 +12,13 @@
  *
  * File loading is daemon-only (worktree-aware): project files are fetched via
  * the daemon REST API, which owns the filesystem. There is no local-disk
- * fallback — a path with no active project context resolves to an error, so the
- * viewer works unchanged against a remote daemon.
+ * fallback, so the viewer works unchanged against a remote daemon. Without a
+ * project only an absolute path can be read.
  */
 import { CenteredState } from '@/features/shared/CenteredState';
 import { type ReactNode, useEffect, useState } from 'react';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
-import { getFileForView } from '@/lib/api/files';
+import { getExternalFile, getFileForView, type ViewFileResult } from '@/lib/api/files';
 import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
 import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -92,10 +92,9 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
         }
 
         // File reads are daemon-only (worktree-aware): there is no local-disk
-        // fallback. Under a remote daemon the file lives on the server, so a
-        // path with no active project context cannot be read here.
-        if (!projectId) {
-          setState(reportFileLoadError(fileKey, path, 'No project context for this file'));
+        // fallback. Under a remote daemon the file lives on the server.
+        if (!projectId && !path.startsWith('/')) {
+          setState(reportFileLoadError(fileKey, path, 'Mainframe can’t tell where this file is.'));
           return;
         }
 
@@ -106,7 +105,9 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
         const isBinary = kind === 'image' || kind === 'pdf';
 
         const place = folderScope(chatId, draftFolder);
-        const { content: raw, keptAt } = await getFileForView(port, projectId, path, place, { base64: isBinary });
+        const { content: raw, keptAt }: Pick<ViewFileResult, 'content' | 'keptAt'> = projectId
+          ? await getFileForView(port, projectId, path, place, { base64: isBinary })
+          : { content: await getExternalFile(port, path, isBinary ? 'base64' : undefined) };
 
         if (cancelled) return;
 

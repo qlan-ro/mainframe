@@ -21,6 +21,7 @@ export const memberProject: CloudProject = {
 
 export const designerBot: ProjectBot = {
   id: 'bot-designer-1',
+  projectId: 'p',
   name: 'Designer',
   coordinator: false,
   instructions: 'Review layout hierarchy and contrast.',
@@ -30,7 +31,6 @@ export const designerBot: ProjectBot = {
   model: 'claude-sonnet-4-5',
   chatId: 'chat-james-private-1',
   shared: false,
-  personal: false,
   memory: '',
   removedAt: null,
 };

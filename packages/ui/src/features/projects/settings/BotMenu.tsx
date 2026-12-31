@@ -78,11 +78,15 @@ export function CoordinatorMenu({ row, role, ask }: MenuProps) {
   );
 }
 
-function Actions({ row, role, ask, share }: MenuProps & { share: (bot: ProjectBot) => void }) {
+interface BotMenuProps extends MenuProps {
+  share?: (bot: ProjectBot) => void;
+}
+
+function Actions({ row, role, ask, share }: BotMenuProps) {
   const { id, bot, blocked } = row;
   return (
     <>
-      {role === 'owner' && bot && (
+      {role === 'owner' && bot && share && (
         <Action icon={<ShareIcon />} testId={`bot-share-${id}`} onSelect={() => share(bot)}>
           Share template…
         </Action>
@@ -100,7 +104,7 @@ function Actions({ row, role, ask, share }: MenuProps & { share: (bot: ProjectBo
   );
 }
 
-export function BotMenu(props: MenuProps & { share: (bot: ProjectBot) => void }) {
+export function BotMenu(props: BotMenuProps) {
   const { id, name } = props.row;
   if (props.row.shared && props.role !== 'owner') return null;
   return (

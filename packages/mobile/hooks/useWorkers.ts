@@ -3,7 +3,8 @@ import { AppState } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { create } from 'zustand';
 import type { Project } from '@qlan-ro/mainframe-types';
-import { directoryDenied, listWorker, pairingRejected, workerKey, type WorkerListing } from '../lib/worker-projects';
+import { directoryDenied, pairingRejected } from '../lib/worker-failures';
+import { listWorker, workerKey, type WorkerListing } from '../lib/worker-projects';
 import { useTokenRevisions } from '../lib/token-store';
 import { useServersStore, type Server } from '../store/servers';
 

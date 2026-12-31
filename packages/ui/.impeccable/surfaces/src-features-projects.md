@@ -43,8 +43,8 @@ Most projects have a bot called Coordinator. Outside a list that stands under th
 
 ## Bots
 
-- New bot asks for a name and instructions. One line below says what the bot gets, such as “Claude Code · This Mac · This project · No skills”. A press opens Provider, Runs on, Available in and Skills, and it opens by itself while one of them stops Create, such as a worker that didn’t answer. It stays open once the person works in it. A worker known to be offline says so in the line. “Who can use it” stays in sight for the owner of a shared project.
-- The Bots button opens a menu beside the project: Your bots, then Shared bots, then Bot settings, which opens the project's settings on Bots. A row only says what differs: another worker, Offline, or In all projects. A shared bot's one-line purpose is its tooltip. New bot starts private to the person.
+- New bot asks for a name and instructions. It also asks where the bot belongs: This project or No project. One line below says what else the bot gets, such as “Claude Code · This Mac · No skills”. A press opens Provider, Runs on and Skills, and it opens by itself while one of them stops Create, such as a worker that didn’t answer. It stays open once the person works in it. A worker known to be offline says so in the line. “Who can use it” stays in sight for the owner of a shared project.
+- The Bots button opens a menu beside the project: Your bots, then No project, then Shared bots, then New bot and Bot settings, which opens the project's settings on Bots. A row only says what differs: another worker or Offline. A shared bot's one-line purpose is its tooltip. New bot starts private to the person.
 - Each bot has one conversation per person. The open conversation has its own row even when the project is folded.
 - A bot's chat stays on its worker, so Hand off is off there and says so.
 - A shared bot's conversation is read by everyone in its audience. Name the readers before Send. Only the person who started a conversation can write in it, answer its requests and stop it. Others read along.

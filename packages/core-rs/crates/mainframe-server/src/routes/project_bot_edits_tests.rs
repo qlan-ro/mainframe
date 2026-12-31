@@ -3,11 +3,11 @@
 
 use super::*;
 
-fn edit(instructions: &str, skills: &[&str], memory: &str) -> Value {
+pub(super) fn edit(instructions: &str, skills: &[&str], memory: &str) -> Value {
     json!({ "name": "Finch", "instructions": instructions, "skills": skills, "memory": memory })
 }
 
-fn named(name: &str, mut edit: Value) -> Value {
+pub(super) fn named(name: &str, mut edit: Value) -> Value {
     edit["name"] = json!(name);
     edit
 }
@@ -168,7 +168,7 @@ async fn a_renamed_bot_answers_to_its_new_name_and_its_chat_follows_until_the_pe
 
 #[tokio::test]
 async fn a_worker_other_people_use_keeps_no_bot_memory() {
-    let client = personal::project_worker().await;
+    let client = projectless::project_worker().await;
     let project = create_project(&client.ctx, "bot-memory-worker").await;
     let base = format!("/api/projects/{}/bots", project.id);
     let body = json!({ "name": "Finch", "instructions": "Review.", "adapterId": "claude" });
@@ -182,34 +182,4 @@ async fn a_worker_other_people_use_keeps_no_bot_memory() {
         .await;
     let saved = client.data(&route, save("Review copy.", "")).await;
     assert_eq!(saved["instructions"], "Review copy.");
-}
-
-#[tokio::test]
-async fn a_personal_specialists_edit_reaches_every_project_it_is_listed_in() {
-    let bots = Bots::start("bot-edit-personal").await;
-    let body = json!({ "name": "Finch", "instructions": "Review.", "adapterId": "claude", "personal": true });
-    let finch = bots.client.data(&format!("POST {}", bots.base), body).await;
-    let before = create_project(&bots.client.ctx, "bot-edit-personal-before").await;
-    let list = |id: String| format!("GET /api/projects/{id}/bots");
-    bots.client.data(&list(before.id.clone()), "").await;
-    let next = named("Wren", edit("Review copy.", &[], "Prefers navy."));
-    let id = finch["id"].as_str().unwrap();
-    let read = edit("Review.", &[], "");
-    let taken = json!({ "name": "Robin", "instructions": "", "adapterId": "claude" });
-    bots.client
-        .data(&format!("POST /api/projects/{}/bots", before.id), taken)
-        .await;
-    let (status, error) = bots
-        .save(id, read.clone(), named("robin", read.clone()))
-        .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{error}");
-    let (status, _) = bots.save(id, read, next).await;
-    assert_eq!(status, StatusCode::OK);
-    let after = create_project(&bots.client.ctx, "bot-edit-personal-after").await;
-    for project in [before.id, after.id] {
-        let listed = bots.client.data(&list(project), "").await;
-        let listed = listed["bots"].as_array().unwrap();
-        let shown = |bot: &&Value| bot["name"] == "Wren" && bot["memory"] == "Prefers navy.";
-        assert_eq!(listed.iter().filter(shown).count(), 1, "{listed:?}");
-    }
 }

@@ -30,6 +30,9 @@ const PlacedContext = createContext<Placed>(new Map());
 
 export const BotExchangesProvider = SourceContext.Provider;
 
+/** What a provider further out shows, for one that adds to it. */
+export const useBotExchanges = () => useContext(SourceContext);
+
 function usePlaced(exchanges: readonly BotExchangeEntry[]): Placed {
   const messages = useThreadMessages();
   const slices = useTurnSelector(({ model }) => model.slices, undefined);

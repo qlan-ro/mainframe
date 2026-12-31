@@ -31,7 +31,7 @@ function homesOn([workerId, { online, items, bots, projects }]: [string, WorkerE
   if (!online) return [];
   return items.flatMap(({ id, custom }) => {
     const bot = bots[id];
-    if (!bot?.coordinator || custom.noProject) return [];
+    if (!bot?.coordinator) return [];
     const running = custom.isRunning === true || custom.displayStatus === 'working';
     return [
       {
