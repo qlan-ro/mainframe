@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BotDirectory } from '@qlan-ro/mainframe-types';
 import { useRemoteDaemons } from '@/features/daemon/use-daemon-registry';
 import { useAdapters } from '@/store/adapters';
@@ -36,26 +36,25 @@ async function readPlace(place: Origin): Promise<WorkerRead> {
 /** The bot lists of other workers, read there again whenever a bot joins or leaves. */
 function useWorkerReads(remote: RemoteBot[]) {
   const [reads, setReads] = useState<Record<string, WorkerRead>>({});
-  const [round, setRound] = useState(0);
+  const round = useRef(0);
   const keys = JSON.stringify([...new Set(remote.map(placeKey))].sort());
   const bots = remote.map((b) => b.botId).join();
   const paired = useRemoteDaemons();
-  useEffect(() => {
-    let live = true;
-    for (const key of JSON.parse(keys) as string[]) {
+  /** Resolves once the rows show what every worker answered. */
+  const reload = useCallback(async () => {
+    const mine = ++round.current;
+    const readKey = async (key: string) => {
       const [workerId, projectId] = JSON.parse(key) as [string, string];
-      void readPlace({ workerId, projectId }).then((read) => {
-        if (live) setReads((all) => ({ ...all, [key]: { ...read, bots } }));
-      });
-    }
-    return () => {
-      live = false;
+      const read = await readPlace({ workerId, projectId });
+      if (round.current === mine) setReads((all) => ({ ...all, [key]: { ...read, bots } }));
     };
-  }, [keys, bots, round, paired]);
+    await Promise.all((JSON.parse(keys) as string[]).map(readKey));
+  }, [keys, bots]);
+  useEffect(() => void reload(), [reload, paired]);
   const current = Object.fromEntries(
     Object.entries(reads).map(([key, read]) => [key, { ...read, stale: read.bots !== bots }]),
   );
-  return { reads: current, reload: () => setRound((n) => n + 1) };
+  return { reads: current, reload };
 }
 
 export function useBotRows(projectId: string, directory: BotDirectory, audience?: Audience) {

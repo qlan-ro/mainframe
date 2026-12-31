@@ -1,7 +1,7 @@
 /**
  * Private specialists on This Mac that a Home on another worker can ask (J42).
  * Listed only through a Run on binding a person confirmed from that Home's
- * project to a project on This Mac; read live there, ids and names only.
+ * project to a project on This Mac; read live there, ids, names and faces only.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { NO_PROJECT } from '@qlan-ro/mainframe-client-core/api/project-bots';
@@ -41,6 +41,7 @@ export async function macSpecialists(origin: Origin): Promise<RemoteBot[]> {
       projectId,
       botId: b.id,
       name: b.name,
+      face: b.face,
     }));
 }
 

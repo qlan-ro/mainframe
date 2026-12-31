@@ -18,7 +18,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import type { DirectiveChipProps } from '@assistant-ui/react-lexical';
 import type { BotFace as Face } from '@qlan-ro/mainframe-types';
 import { AtSignIcon, FileIcon, FolderIcon, KeyRound, MessageSquare, Wrench } from 'lucide-react';
-import { mentionedBot, SHARED_BOT } from '../bot-mention-items';
+import { isBotMentionType, mentionedBot, SHARED_BOT } from '../bot-mention-items';
 import { useBotMentions } from '../bot-mentions';
 import { nameInToken } from '@/features/credentials/key-token';
 import { cn } from '@/lib/utils';
@@ -60,7 +60,11 @@ export function ChipLabel({
         TINT[directiveType] ?? 'text-accent-ink',
       )}
     >
-      {face ? <BotFace face={face} size={16} /> : <Icon size={12} className="shrink-0" aria-hidden />}
+      {isBotMentionType(directiveType) ? (
+        <BotFace face={face} size={16} />
+      ) : (
+        <Icon size={12} className="shrink-0" aria-hidden />
+      )}
       <FadeLabel tabIndex={-1}>{directiveType === 'credential' ? nameInToken(label) : label}</FadeLabel>
       {directiveType === SHARED_BOT && <span className="shrink-0 text-muted-foreground">Shared</span>}
     </span>

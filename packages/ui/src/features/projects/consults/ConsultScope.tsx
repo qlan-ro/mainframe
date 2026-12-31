@@ -94,7 +94,7 @@ export function ConsultScope({ conversation, children }: { conversation: string;
   );
   const transcript = useExchanges(
     home,
-    [...consults.history, ...shared.history],
+    [...remote.withFaces(consults.history), ...shared.history],
     <>
       {proposals}
       <Unavailable failed={consults.failed} workers={consults.unavailable} retry={consults.retry} />

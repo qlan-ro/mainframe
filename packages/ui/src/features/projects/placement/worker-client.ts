@@ -2,7 +2,6 @@
  * Requests to one of this person's workers without switching to it, through
  * the pairing it already has. Nothing here pairs, signs in or falls back.
  */
-import { rememberFace, rememberFaces } from '../known-faces';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { createRelayDevice, type TrustedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
@@ -53,7 +52,7 @@ import { isWorkspace } from '@/lib/daemon/workspace';
 import { daemonTarget, peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
 import { knownWorkspace } from '@/features/project-workers/known-workspaces';
 import { dropTicket, workspaceTarget } from '@/features/project-workers/workspace-target';
-import { LOCAL_WORKER } from './placement-store';
+import { LOCAL_WORKER, noteRemoteBots } from './placement-store';
 import { workerSessionsApi, type WorkerSessionsApi } from './worker-sessions-api';
 
 const TIMEOUT_MS = 8000;
@@ -238,13 +237,17 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     projectFolders: (projectId) => call(projects.getProjectFolders(0, projectId)),
     clones: createSessionMovesApi(http, 0),
     createProject: (name, folders = []) => change(projects.createNamedProject(0, name, folders)),
-    directory: (projectId) => call(bots.list(0, projectId)).then(rememberFaces),
-    create: (projectId, input) => call(bots.create(0, projectId, input)).then(rememberFace),
+    directory: async (projectId) => {
+      const directory = await call(bots.list(0, projectId));
+      noteRemoteBots(workerId, directory.bots);
+      return directory;
+    },
+    create: (projectId, input) => call(bots.create(0, projectId, input)),
     skills: (projectId, adapterId) => call(bots.skills(0, projectId, adapterId)),
     changes: {
       edit: (projectId, botId, input) => change(bots.edit(0, projectId, botId, input)),
       remove: (projectId, botId) => change(bots.remove(0, projectId, botId)),
-      setFace: (projectId, botId, face) => change(bots.setFace(0, projectId, botId, face)).then(rememberFace),
+      setFace: (projectId, botId, face) => change(bots.setFace(0, projectId, botId, face)),
       setDelegation: (projectId, input) => change(bots.setDelegation(0, projectId, input)),
       replaceCoordinator: (projectId, input) => change(bots.replaceCoordinator(0, projectId, input)),
     },

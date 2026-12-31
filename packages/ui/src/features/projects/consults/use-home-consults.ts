@@ -5,7 +5,6 @@ import { projectBots } from '@/lib/api/project-bots';
 import type { BotMention } from '@/features/chat/composer/bot-mentions';
 import { rememberConsults } from './consult-chats';
 import { consultKey, type ConsultRow } from './ConsultReceipt';
-import { useFaceOf } from '../known-faces';
 import { homeKey, type HomeRef } from '../placement/consult-links';
 import { loadRemoteConsults } from '../placement/remote-consult';
 import type { RemoteBot } from '../placement/placement-store';
@@ -93,17 +92,19 @@ export const remoteMentionId = ({ workerId, projectId, botId }: RemoteBot) =>
 /** Private specialists this project placed on other workers, as @mention choices. */
 export function useRemoteSpecialists(home: HomeRef) {
   const bots = useRemoteBots(home);
-  const faceOf = useFaceOf();
   const mentions = useMemo<BotMention[]>(
     () =>
       bots.map((bot) => ({
         id: remoteMentionId(bot),
         name: bot.name,
         shared: false,
-        face: faceOf(bot.botId),
+        face: bot.face,
         worker: workerLabel(bot.workerId),
       })),
-    [bots, faceOf],
+    [bots],
   );
-  return { bots, mentions };
+  /** A proposal for a bot on another worker doesn't say its face. */
+  const withFaces = (rows: ConsultRow[]) =>
+    rows.map((row) => (row.face ? row : { ...row, face: bots.find(({ botId }) => botId === row.botId)?.face }));
+  return { bots, mentions, withFaces };
 }

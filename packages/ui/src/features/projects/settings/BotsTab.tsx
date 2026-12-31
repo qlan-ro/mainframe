@@ -109,12 +109,11 @@ function useOpenRow(projectId: string) {
   };
 }
 
-function useChanged(projectId: string, reload: () => void) {
+function useChanged(projectId: string, reload: () => Promise<void>) {
   const port = useDaemonPort();
-  return (row: BotRow) => {
-    if (row.shared) return void refreshSharedBots(projectId);
-    void refreshBots(port, projectId);
-    reload();
+  return async (row: BotRow) => {
+    if (row.shared) return refreshSharedBots(projectId);
+    await Promise.all([refreshBots(port, projectId), reload()]);
   };
 }
 
@@ -233,7 +232,7 @@ function Bots(props: BotProps) {
         origin={origin}
         close={() => ask(undefined)}
         changed={(row) => {
-          changed(row);
+          void changed(row);
           back();
         }}
       />

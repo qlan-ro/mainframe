@@ -208,6 +208,6 @@ export async function createOnWorker(
   if (!projectId) return;
   const bot = await (await workerApi(workerId)).create(projectId, input);
   if (projectId === NO_PROJECT) void readProjectless(workerId);
-  else addRemoteBot(origin, { workerId, projectId, botId: bot.id, name: bot.name });
+  else addRemoteBot(origin, { workerId, projectId, botId: bot.id, name: bot.name, face: bot.face });
   return bot;
 }

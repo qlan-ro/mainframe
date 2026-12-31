@@ -10,6 +10,8 @@ import { SaveError } from './SaveError';
 
 interface SettingRowProps {
   label: string;
+  /** Stands before the text. */
+  icon?: ReactNode;
   /** The control's id, when it is one a label can point at. */
   htmlFor?: string;
   description?: ReactNode;
@@ -76,6 +78,7 @@ export function SettingRow(props: SettingRowProps) {
         onOpen ? OPENS : props.htmlFor && SWITCHES,
       )}
     >
+      {props.icon && <div className="-mr-1">{props.icon}</div>}
       <div className="min-w-0 flex-1 basis-40">
         <RowLabel {...props} />
         {!error && description && (

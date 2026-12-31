@@ -14,7 +14,6 @@ import { useControllerState } from '../../chat/runtime/use-chat-thread-runtime';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { useChatController } from '../../sessions/runtime/use-chat-controller';
 import type { ConsultLink } from '../placement/consult-links';
-import { useBotFace } from '../known-faces';
 import { useRemoteAnswer } from '../placement/remote-answer';
 import { workerLabel } from '../placement/worker-client';
 import { BuildRevision, creditOf, useOpenConsult, type ConsultRow } from './ConsultReceipt';
@@ -74,8 +73,7 @@ function SentFiles({ chatId }: { chatId: string }) {
 }
 
 function Credit({ consult, onOpen }: { consult: ConsultRow; onOpen: () => void }) {
-  const { botId, name, link, shared } = consult;
-  const face = useBotFace(botId);
+  const { name, face, link, shared } = consult;
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-body">
       <BotFace face={face} size={20} />
