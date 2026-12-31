@@ -1,12 +1,22 @@
 #!/usr/bin/env node
 // `pnpm heavy <command>`: one heavy job at a time on this machine, across worktrees, at low priority.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { once } from 'node:events';
+import {
+  closeSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const LOCK = process.env.MAINFRAME_HEAVY_LOCK ?? `/tmp/mainframe-heavy-${process.getuid?.() ?? 0}.lock`;
+const LOCK = process.env.MAINFRAME_HEAVY_LOCK ?? `/tmp/mainframe-heavy-${process.getuid?.() ?? 0}.lock`;
 /** Shorter than the ten minutes after which an agent's command is cut. */
 const WAIT_SECONDS = 540;
 const BUSY = 75;
@@ -20,9 +30,8 @@ const LIMITS = {
   VITEST_MAX_WORKERS: '3',
 };
 
-// The command inherits descriptor 9, so the lock ends with the command, however either of them dies.
-const SCRIPT = `exec 9>>"$1"; "$2" ${process.platform === 'darwin' ? '-s -t' : '-w'} "$3" 9 || exit ${BUSY}
-printf %s "$4" > "$1"; : > "$5"; shift 5; exec "$@"`;
+const MAC = process.platform === 'darwin';
+const SLOW = MAC ? ['taskpolicy', '-c', 'utility', 'nice', '-n', '10'] : ['nice', '-n', '10'];
 
 function holder() {
   try {
@@ -33,55 +42,49 @@ function holder() {
   }
 }
 
-function start(command, seconds, marker, options) {
-  const branch = spawnSync('git', ['branch', '--show-current'], { cwd: options.cwd, encoding: 'utf8' }).stdout?.trim();
-  const since = new Date().toTimeString().slice(0, 5);
-  const note = JSON.stringify({ branch: branch || 'no branch', tool: basename(command[0]), since });
-  const mac = process.platform === 'darwin';
-  const slow = mac ? ['taskpolicy', '-c', 'utility', 'nice', '-n', '10'] : ['nice', '-n', '10'];
-  const child = spawn(
-    '/bin/sh',
-    ['-c', SCRIPT, 'sh', LOCK, mac ? 'lockf' : 'flock', seconds, note, marker, ...slow, ...command],
-    {
-      stdio: 'inherit',
-      ...options,
-    },
-  );
-  const forward = (signal) => child.kill(signal);
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, forward);
-  return new Promise((resolve, reject) => {
-    child.once('error', reject);
-    child.once('close', (code) => {
-      for (const name of ['SIGINT', 'SIGTERM']) process.off(name, forward);
-      const began = statSync(marker, { throwIfNoEntry: false })?.mtimeMs;
-      resolve({ status: code ?? 1, ran: began !== undefined, began });
-    });
-  });
+/** Locks the open file itself, so the lock outlives this helper and ends with the last process that holds `fd`. */
+async function locked(fd, seconds) {
+  const args = [...(MAC ? ['-s', '-t'] : ['-w']), String(seconds), '3'];
+  const child = spawn(MAC ? 'lockf' : 'flock', args, { stdio: ['ignore', 'ignore', 'ignore', fd] });
+  const [code] = await once(child, 'close');
+  return code === 0;
 }
 
-/** Runs `command` under the lock. `ran` is false when the wait was too long; `waited` is in milliseconds. */
-export async function heavy(command, { env = {}, ...options } = {}) {
-  const own = mkdtempSync(join(tmpdir(), 'mainframe-heavy-'));
-  const dataDir = join(own, 'data');
-  mkdirSync(dataDir);
-  const settings = {
-    ...options,
-    env: { ...LIMITS, MAINFRAME_DATA_DIR: dataDir, ...process.env, MAINFRAME_HEAVY: '1', ...env },
-  };
+/** Waits for the machine. Undefined when that took too long; `waited` is in milliseconds. */
+export async function takeLock(tool, { cwd, seconds = WAIT_SECONDS } = {}) {
+  if (process.env.MAINFRAME_HEAVY) return { waited: 0, release() {} };
   const asked = Date.now();
+  const fd = openSync(LOCK, 'a');
+  if (!(await locked(fd, 0))) {
+    process.stderr.write(`Waiting for ${holder()} to finish.\n`);
+    if (!(await locked(fd, seconds))) return void closeSync(fd);
+  }
+  const branch = spawnSync('git', ['branch', '--show-current'], { cwd, encoding: 'utf8' }).stdout?.trim();
+  const since = new Date().toTimeString().slice(0, 5);
+  writeFileSync(LOCK, JSON.stringify({ branch: branch || 'no branch', tool, since }));
+  const release = () => {
+    truncateSync(LOCK);
+    closeSync(fd);
+  };
+  return { fd, waited: Date.now() - asked, release };
+}
+
+/** Runs `command` at low priority under a lock from `takeLock`, which it also holds, and returns its exit status. */
+export async function run(command, lock, { env = {}, stdio = ['inherit', 'inherit', 'inherit'], cwd } = {}) {
+  const dataDir = mkdtempSync(join(tmpdir(), 'mainframe-heavy-'));
+  const child = spawn(SLOW[0], [...SLOW.slice(1), ...command], {
+    cwd,
+    env: { ...LIMITS, MAINFRAME_DATA_DIR: dataDir, ...process.env, MAINFRAME_HEAVY: '1', ...env },
+    stdio: lock.fd === undefined ? stdio : [...stdio, lock.fd],
+  });
+  const forward = (signal) => child.kill(signal);
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, forward);
   try {
-    if (process.env.MAINFRAME_HEAVY) {
-      const { status } = spawnSync(command[0], command.slice(1), { stdio: 'inherit', ...settings });
-      return { status: status ?? 1, ran: true, waited: 0 };
-    }
-    let result = await start(command, '0', join(own, 'began'), settings);
-    if (!result.ran) {
-      process.stderr.write(`Waiting for ${holder()} to finish.\n`);
-      result = await start(command, String(WAIT_SECONDS), join(own, 'began'), settings);
-    }
-    return { ...result, waited: Math.max(0, (result.began ?? Date.now()) - asked) };
+    const [code] = await once(child, 'close');
+    return code ?? 1;
   } finally {
-    rmSync(own, { recursive: true, force: true });
+    for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, forward);
+    rmSync(dataDir, { recursive: true, force: true });
   }
 }
 
@@ -92,7 +95,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     process.exit(2);
   }
   // pnpm runs scripts at the package root; the command belongs where it was typed.
-  const { status, ran } = await heavy(command, { cwd: process.env.INIT_CWD ?? process.cwd() });
-  if (!ran) process.stderr.write(`Still waiting for ${holder()}. Run the same command again.\n`);
-  process.exitCode = status;
+  const cwd = process.env.INIT_CWD ?? process.cwd();
+  const lock = await takeLock(basename(command[0]), { cwd });
+  if (lock) {
+    process.exitCode = await run(command, lock, { cwd });
+    lock.release();
+  } else {
+    process.stderr.write(`Still waiting for ${holder()}. Run the same command again.\n`);
+    process.exitCode = BUSY;
+  }
 }

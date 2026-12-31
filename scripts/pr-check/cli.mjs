@@ -16,12 +16,7 @@ const say = (line) => process.stdout.write(`${line}\n`);
 function table(rows) {
   const width = Math.max(...rows.map(({ id }) => id.length));
   const result = Math.max(...rows.map((row) => row.result.length));
-  return rows
-    .map(
-      (row) =>
-        `  ${row.id.padEnd(width)}  ${row.result.padEnd(result)}  ${row.seconds} s${row.waited ? ` after waiting ${row.waited} s` : ''}`,
-    )
-    .join('\n');
+  return rows.map((row) => `  ${row.id.padEnd(width)}  ${row.result.padEnd(result)}  ${row.seconds} s`).join('\n');
 }
 
 async function prepare(root) {
@@ -135,7 +130,9 @@ try {
   await main();
 } catch (error) {
   const waiting = error instanceof StillWaiting;
-  const message = error.message || 'Another job holds the machine. Run pnpm pr:check again; what passed is remembered.';
+  const message =
+    error.message ||
+    'Stopped before the ten-minute limit of an agent. Run pnpm pr:check again; what passed is remembered.';
   process.stderr.write(`${message}\n`);
   process.exitCode = waiting ? 75 : 1;
 }

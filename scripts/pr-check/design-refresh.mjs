@@ -9,10 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { github } from './github.mjs';
 import { isRefreshed, repository } from './repo.mjs';
-
-/** An agent's command is cut after ten minutes, so this one ends by itself first. */
-const LIMIT_SECONDS = 570;
-export const outOfTime = () => !process.stdout.isTTY && process.uptime() > LIMIT_SECONDS;
+import { outOfTime } from './time.mjs';
 
 async function appeared(list, pause, known = []) {
   for (let tries = 0; tries < 12; tries++) {
