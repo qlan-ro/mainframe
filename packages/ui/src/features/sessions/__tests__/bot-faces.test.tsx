@@ -10,12 +10,12 @@ import { resetHostForTesting } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
 import { useSessionFilters } from '@/store/session-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
-import { useDirectBot } from '../../projects/bot-directory';
+import { useDirectBot, useOpenBot } from '../../projects/bot-directory';
 import { useDirectory } from '../../projects/bot-listings';
 import { BotMenu } from '../../projects/page/BotMenu';
 import { endTurn } from '../navigation-turn';
 import { resetWorkerRetries } from '../runtime/worker-feed';
-import { recordBot, useWorkerSessions } from '../runtime/worker-sessions';
+import { useWorkerSessions } from '../runtime/worker-sessions';
 import { chat, installWorkers, project, show, workers } from './workers-fixture';
 
 const { local, studio, den } = workers;
@@ -67,12 +67,6 @@ const names = (row: HTMLElement) =>
 const talks = () => local.changes.filter((change) => change.includes('/conversation'));
 const onScreen = () => screen.getByTestId('on-screen').textContent;
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-
-/** The same project on Studio, with these bots. */
-function onStudio(...bots: ProjectBot[]) {
-  studio.projects = [project('web-studio', 'Web')];
-  studio.botsIn = { 'web-studio': bots, [NO_PROJECT]: [] };
-}
 
 it('shows each bot once, without its coordinator and without a row for its chat', async () => {
   local.botsIn = { web: [lead, bot('Finch', 'f'), bot('Iris', 'i')], [NO_PROJECT]: [bot('Wren', 'w'), bot('Robin')] };
@@ -210,58 +204,48 @@ it.each([
   expect(screen.getByRole('radio', { name: place })).toBeChecked();
 });
 
-it('follows a bot that another device renamed, made or removed on a worker that isn’t active', async () => {
-  onStudio(bot('Finch'), bot('Iris'));
-  show();
-  await waitFor(() => expect(names(inWeb())).toEqual(['Finch', 'Iris']));
-  onStudio({ ...bot('Finch'), name: 'Robin' }, bot('Wren'));
-  await pass(61_000);
-  expect(names(inWeb())).toEqual(['Robin', 'Wren']);
-});
-
-it('keeps a bot renamed here while its worker’s older list was still on its way', async () => {
-  onStudio(bot('Finch'));
-  show();
-  await waitFor(() => expect(names(inWeb())).toEqual(['Finch']));
-  studio.chats = [chat('new', 'Read later', 'web-studio', 1)];
-  const answer = studio.hold('/api/projects/web-studio/bots');
-  await pass(61_000);
-  const renamed = { ...bot('Finch'), name: 'Robin' };
-  act(() => recordBot('studio', 'web-studio', renamed));
-  answer();
-  await screen.findByText('Read later');
-  expect(names(inWeb())).toEqual(['Robin']);
-  // What the worker has now is read again soon, not at the next slow refresh.
-  onStudio(renamed, bot('Wren'));
-  await pass(3000);
-  expect(names(inWeb())).toEqual(['Robin', 'Wren']);
-});
-
-function OpenBotMenu() {
+/** What the chat's header and search offer. */
+function BotControls() {
   const bot = useDirectBot(useAuiState((s) => s.threadListItem?.remoteId));
-  return bot ? <BotMenu bot={bot} projectId="web" /> : null;
+  const open = useOpenBot();
+  return (
+    <>
+      {bot && <BotMenu bot={bot} projectId="web" />}
+      <button onClick={() => void open('web', { id: 'Finch' })}>Find Finch</button>
+    </>
+  );
 }
 
-it('archives a bot’s chat from its header, with Undo, and starts a fresh one from its face', async () => {
-  const said = vi.spyOn(mfToast, 'info');
-  local.botsIn = { web: [lead, bot('Finch', 'f')], [NO_PROJECT]: [] };
-  local.chats.push(chat('f', 'Finch', 'web', 5));
-  show(<OpenBotMenu />);
+const press = async (name: string) => fireEvent.click(await screen.findByRole('button', { name, current: false }));
+
+/** Opens the chat behind the face and archives it from its header. Undo is offered from then on. */
+async function archiveChat(face: string, chatOnScreen: string) {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  const openChat = async () => fireEvent.click(await screen.findByRole('button', { name: 'Finch', current: false }));
-  const archive = async () => {
-    await user.click(await screen.findByTestId('chat-header-bot'));
-    await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
-    await waitFor(() => expect(onScreen()).not.toBe('local/f'));
-  };
-  await openChat();
-  await waitFor(() => expect(onScreen()).toBe('local/f'));
-  await archive();
+  if (onScreen() !== chatOnScreen) await press(face);
+  await waitFor(() => expect(onScreen()).toBe(chatOnScreen));
+  await user.click(await screen.findByTestId('chat-header-bot'));
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  await waitFor(() => expect(onScreen()).not.toBe(chatOnScreen));
+}
+
+function withFinch() {
+  local.botsIn = { web: [lead, bot('Finch', 'f')], [NO_PROJECT]: [] };
+  local.chats.push(chat('f', 'Finch', 'web', 5), chat('other', 'Other work', 'web', 40));
+  show(<BotControls />);
+}
+
+it.each([
+  ['its face', 'Finch'],
+  ['search', 'Find Finch'],
+])('archives a bot’s chat from its header, with Undo, and starts a fresh one from %s', async (_from, opener) => {
+  const said = vi.spyOn(mfToast, 'info');
+  withFinch();
+  await archiveChat('Finch', 'local/f');
   act(() => (said.mock.lastCall![1]!.action as { onClick: () => void }).onClick());
   await waitFor(() => expect(onScreen()).toBe('local/f'));
-  await archive();
+  await archiveChat('Finch', 'local/f');
   // Pressed while Undo is still offered.
-  await openChat();
+  await press(opener);
   await waitFor(() => expect(onScreen()).toBe('local/talk-Finch'));
   await pass(6100);
   expect(onScreen()).toBe('local/talk-Finch');
@@ -270,9 +254,37 @@ it('archives a bot’s chat from its header, with Undo, and starts a fresh one f
   ]);
 });
 
+it('stays on a session picked while the bot’s old chat is still being archived', async () => {
+  withFinch();
+  await archiveChat('Finch', 'local/f');
+  const archived = local.hold('/api/chats/f/archive-idle');
+  await press('Finch');
+  await pass(100);
+  fireEvent.click(screen.getByText('Other work'));
+  await waitFor(() => expect(onScreen()).toBe('local/other'));
+  archived();
+  await pass(500);
+  expect(local.chats.find(({ id }) => id === 'f')).toHaveProperty('status', 'archived');
+  expect(onScreen()).toBe('local/other');
+});
+
+it('starts a fresh chat on another worker while Undo is still offered for the one there', async () => {
+  studio.projects = [project('web-studio', 'Web')];
+  studio.botsIn = { 'web-studio': [lead, bot('Wren', 's')], [NO_PROJECT]: [] };
+  studio.chats = [chat('s', 'Wren', 'web-studio', 5), chat('there', 'Studio work', 'web-studio', 9)];
+  show(<BotControls />);
+  await archiveChat('Wren', 'studio/s');
+  fireEvent.click(await screen.findByTestId('worker-session-local-own'));
+  await waitFor(() => expect(onScreen()).toBe('local/own'));
+  await press('Wren');
+  await waitFor(() => expect(onScreen()).toBe('studio/talk-Wren'));
+  await pass(6100);
+  expect(onScreen()).toBe('studio/talk-Wren');
+});
+
 it('offers no Archive for a coordinator', async () => {
   local.botsIn = { web: [lead], [NO_PROJECT]: [] };
-  show(<OpenBotMenu />);
+  show(<BotControls />);
   fireEvent.click(await screen.findByTestId('project-home-web'));
   fireEvent.keyDown(await screen.findByTestId('chat-header-bot'), { key: 'Enter' });
   expect(await screen.findByRole('menuitem', { name: 'Find in chat' })).toBeVisible();

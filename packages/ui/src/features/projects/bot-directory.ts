@@ -13,6 +13,7 @@ import { mfToast } from '@/lib/toast';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { resolveDefaultAdapterId } from '../sessions/new-thread/default-adapter';
 import { endOpening, takeTurn } from '../sessions/navigation-turn';
+import { finishArchive } from '../sessions/sidebar/undo-archive';
 import { useSwitchToWorker } from '../daemon/use-switch-to-worker';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { coordinatorHome, openHome, openRemoteBot } from './placement/open-placed';
@@ -112,6 +113,8 @@ export function refreshBots(port: number, id: string) {
 
 /** The bot's conversation on this worker, started when it has none. Undefined once `isCurrent` is false. */
 async function conversationOf(port: number, id: string, bot: ProjectBot, adapterId: string, isCurrent: () => boolean) {
+  if (bot.chatId) await finishArchive(getActiveDaemon().id, bot.chatId);
+  if (!isCurrent()) return;
   const chat = await projectBots.open(port, id, bot.id, { adapterId: bot.adapterId ?? adapterId });
   if (!isCurrent()) return;
   const current = useDirectory.getState().entries.get(id)?.data;

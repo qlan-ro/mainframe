@@ -6,9 +6,8 @@ import { useIsSelectionElsewhere, useOpening } from '../sessions/navigation-turn
 import { useColumnGuest, workerRowKey } from '../sessions/new-thread/column-guest';
 import { unseenFailure, useReadMarks } from '../sessions/read-marks';
 import { useOwnListReady, useSessionWorkerIds } from '../sessions/runtime/use-worker-index';
-import { useWorkerSessions, type WorkerBot } from '../sessions/runtime/worker-sessions';
+import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
 import type { SidebarProject } from '../sessions/sidebar/sidebar-projects';
-import { finishArchive } from '../sessions/sidebar/undo-archive';
 import { unreadSessions } from '../sessions/use-read-state';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { useOpenBotThere } from './open-elsewhere';
@@ -55,10 +54,6 @@ export function useSidebarBots(projects: readonly SidebarProject[]): ReadonlyMap
   const openBot = useOpenBotThere();
   const shared = useSharedFaces();
   return useMemo(() => {
-    const open = async (workerId: string, bot: WorkerBot) => {
-      if (bot.chatId) await finishArchive(workerId, bot.chatId);
-      await openBot(workerId, bot);
-    };
     const bots = sidebarBots(projects, {
       workers,
       order,
@@ -66,7 +61,7 @@ export function useSidebarBots(projects: readonly SidebarProject[]): ReadonlyMap
       isOpen,
       isUnread,
       labelOf: workerLabel,
-      open,
+      open: (workerId, bot) => void openBot(workerId, bot),
     });
     for (const [id, faces] of shared) bots.set(id, [...(bots.get(id) ?? []), ...faces]);
     return bots;

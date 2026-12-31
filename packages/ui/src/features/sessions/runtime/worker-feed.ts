@@ -22,13 +22,13 @@ import {
   patchWorkerItem,
   recordWorker,
   useWorkerSessions,
-  type WorkerBot,
   type WorkerBots,
 } from './worker-sessions';
 
 const RECENT = 200;
 const COALESCE_MS = 1500;
-const WITH_EVENTS_MS = 60_000;
+/** No event says that a bot changed, so every project's bots are read this often. */
+const ALL_MS = 60_000;
 const WITHOUT_EVENTS_MS = 30_000;
 const RETRY_MS = 5000;
 const RETRY_MAX_MS = 60_000;
@@ -56,6 +56,8 @@ class WorkerFeed {
   private events: WorkerEvents | undefined;
   /** Every chat the last read returned, listed or not. */
   private known: ReadonlySet<string> | undefined;
+  /** When every project's bots were last read. 0 has the next read do it. */
+  private allReadAt = 0;
   private reading = false;
   private stale = false;
   private stopped = false;
@@ -92,21 +94,41 @@ class WorkerFeed {
     const retry = retries.get(this.workerId);
     if (retry) this.plan(retry.at - Date.now());
     else if (this.stale) this.plan(COALESCE_MS);
-    else this.plan(this.events?.connected ? WITH_EVENTS_MS : WITHOUT_EVENTS_MS);
+    else {
+      const allDue = Math.max(COALESCE_MS, this.allReadAt + ALL_MS - Date.now());
+      this.plan(this.events?.connected ? allDue : Math.min(allDue, WITHOUT_EVENTS_MS));
+    }
   }
+
+  private stored = () => useWorkerSessions.getState().workers[this.workerId];
 
   private async read(): Promise<void> {
     const api = await workerApi(this.workerId);
-    const kept = recentIds(this.workerId).filter((id) => !isDraftSessionId(id));
     const asked = performance.now();
-    const [chats, projects] = await Promise.all([api.sessions.list(RECENT, kept), api.projects()]);
+    const projects = await api.projects();
     if (this.stopped) return;
-    const bots = await this.readBots(api, projects);
+    const before = this.stored();
+    const had = new Set(before?.projects.map(({ id }) => id));
+    const all = Date.now() - this.allReadAt >= ALL_MS || projects.some(({ id }) => !had.has(id));
+    if (all) this.allReadAt = Date.now();
+    const bots = await this.readBots(api, projects, all, before?.bots);
     if (this.stopped) return;
+    // Last: the lists of bots take a while, and sessions change meanwhile.
+    const kept = recentIds(this.workerId).filter((id) => !isDraftSessionId(id));
+    const chats = await api.sessions.list(RECENT, kept);
+    if (this.stopped) return;
+    if (!all && chats.some(({ id }) => !this.known?.has(id))) {
+      // It may be the chat of a bot whose list was not read.
+      this.allReadAt = 0;
+      return this.read();
+    }
     this.known = new Set(chats.map((chat) => chat.id));
-    const items = listed(chats);
     takeProjectChoices(this.workerId, projects, asked);
-    recordWorker(this.workerId, { items, projects, bots });
+    recordWorker(this.workerId, { items: listed(chats), projects, bots: this.unlessChanged(bots, before?.bots) });
+    this.listen(api);
+  }
+
+  private listen(api: WorkerApi): void {
     if (this.events?.connected) return;
     this.events?.close();
     this.events = openWorkerEvents(api.endpoint, {
@@ -116,29 +138,34 @@ class WorkerFeed {
     });
   }
 
-  /** No event says that a bot changed. A list that can't be read stays as it was. */
-  private async readBots(api: WorkerApi, projects: readonly Project[]): Promise<WorkerBots> {
-    const stored = () => useWorkerSessions.getState().workers[this.workerId]?.bots;
-    const before = stored();
+  /** Those without a project, and with `all` those of every project. A list that isn't or can't be read stays as it was. */
+  private async readBots(api: WorkerApi, projects: readonly Project[], all: boolean, before: WorkerBots = {}) {
+    const kept = (id: string) => Object.values(before).filter((bot) => bot.projectId === id);
     const read = (id: string) =>
       api.directory(id).then(
         (directory) => botsIn(id, directory),
-        () => Object.values(before ?? {}).filter((bot) => bot.projectId === id),
+        () => kept(id),
       );
-    const ids = [...projects.map(({ id }) => id), NO_PROJECT];
-    const bots: WorkerBot[] = [];
+    const bots = all ? [] : projects.flatMap(({ id }) => kept(id));
+    const ids = [...(all ? projects.map(({ id }) => id) : []), NO_PROJECT];
     for (let start = 0; start < ids.length && !this.stopped; start += AT_ONCE)
       bots.push(...(await Promise.all(ids.slice(start, start + AT_ONCE).map(read))).flat());
-    const now = stored();
-    if (!now || now === before) return byId(bots);
+    return byId(bots);
+  }
+
+  private unlessChanged(read: WorkerBots, before: WorkerBots | undefined): WorkerBots {
+    const now = this.stored()?.bots;
+    if (!now || now === before) return read;
     // A bot was changed here meanwhile, which these lists may not know yet.
     this.stale = true;
+    this.allReadAt = 0;
     return now;
   }
 
   private lose(): void {
     this.events?.close();
     this.events = undefined;
+    this.allReadAt = 0;
     failed(this.workerId);
     markOffline(this.workerId);
   }
@@ -148,6 +175,7 @@ class WorkerFeed {
       void tellAttention(this.workerId, event.chatId, event.title, event.body);
     if (event.type === 'project.changed') return this.reload();
     if (!sessionListNeedsReload(event)) return;
+    if ('chat' in event && !isSideChat(event.chat) && !this.known?.has(event.chat.id)) this.allReadAt = 0;
     if (event.type !== 'chat.updated' || !this.known?.has(event.chat.id)) return this.reload();
     this.patch(event.chat);
     // The read under way may be older than this.

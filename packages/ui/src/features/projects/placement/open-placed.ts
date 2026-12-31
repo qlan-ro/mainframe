@@ -11,6 +11,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { openSessionOn } from '@/lib/session-nav';
 import { useOpening } from '@/features/sessions/navigation-turn';
+import { finishArchive } from '@/features/sessions/sidebar/undo-archive';
 import { peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
 import { askWorkerProject, bindSharedCopy, boundProject, forgetBoundProject, isLinked } from './choose-project';
 import {
@@ -60,6 +61,7 @@ export async function openOnWorker(
   const { bots } = await api.directory(dest.projectId);
   const bot = bots.find((b) => (dest.botId ? b.id === dest.botId : b.coordinator));
   if (!bot) throw new Error(`This bot is no longer on ${workerInSentence(api.label)}.`);
+  if (bot.chatId) await finishArchive(dest.workerId, bot.chatId);
   superseded();
   const opened = await api.open(dest.projectId, bot.id, bot.adapterId ?? dest.adapterId);
   superseded();
