@@ -38,7 +38,7 @@ function labelFor(item: PickerItem): string {
     case 'agent':
       return `@${item.name}`;
     case 'chat':
-      return `@${item.name}`;
+      return `@${item.title}`;
   }
 }
 

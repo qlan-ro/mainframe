@@ -13,6 +13,7 @@ fn every_name_resolves_to_its_own_tool() {
 #[test]
 fn every_tool_is_listed_once_with_closed_schemas_and_annotations() {
     let mut tools = list(true, None, ComputerTools::Own);
+    tools.push(Tool::ResultShow.definition().to_json(Tool::ResultShow));
     tools.push(Tool::ComputerRun.definition().to_json(Tool::ComputerRun));
     let names: HashSet<_> = tools.iter().map(|t| t["name"].as_str()).collect();
     assert_eq!(names.len(), tools.len());

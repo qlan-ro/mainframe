@@ -29,7 +29,7 @@ import { useColumnGuest, workerRowKey } from './new-thread/column-guest';
 import { sessionRef } from './runtime/worker-sessions';
 import { RowHoverActions } from './SessionRowHoverActions';
 import { SessionRowRename } from './SessionRowRename';
-import { SessionRowTrailing } from './SessionRowStatus';
+import { runningTitle, SessionRowTrailing } from './SessionRowStatus';
 import { archiveWorkerSession, pinWorkerSession, renameWorkerSession } from './sidebar/worker-session-actions';
 import { useIsUnsent } from './sidebar/unsent-chats';
 import { useTagPopoverTarget } from './tags/use-tag-popover-target';
@@ -157,6 +157,7 @@ interface RowProps {
   session: Session;
   row: LinkedTreeRow;
   state: LinkedTreeRow['state'];
+  move: ReturnType<typeof moveMark>;
   renaming: boolean;
 }
 
@@ -166,7 +167,9 @@ function WorkerTitle({
   renaming,
   setRenaming,
   state,
-}: RowProps & { setRenaming: (value: boolean) => void }) {
+  move,
+  label,
+}: RowProps & { setRenaming: (value: boolean) => void; label: string }) {
   const { workerId, item } = session;
   return renaming ? (
     <SessionRowRename
@@ -182,31 +185,26 @@ function WorkerTitle({
       tooltip={null}
       className={cn(
         'flex-1 text-body',
+        runningTitle({ state, offline: row.offline, move }),
         row.offline && 'text-muted-foreground',
         !row.offline &&
           (state === 'unread' || state === 'needs-you' ? 'text-sidebar-foreground' : 'text-ink-secondary'),
         !row.offline && 'group-data-active/menu-item:text-sidebar-foreground',
       )}
     >
-      {row.title}
+      {label}
     </FadeLabel>
   );
 }
 
-function WorkerStatus({
-  session,
-  row,
-  state,
-  move,
-  renaming,
-  showActions,
-}: RowProps & { move: ReturnType<typeof moveMark>; showActions: boolean }) {
+function WorkerStatus({ session, row, state, move, renaming, showActions }: RowProps & { showActions: boolean }) {
   const { workerId, item } = session;
   const failed = useReadMarks((marks) => unseenFailure(marks, item, workerId));
   const actions = actionsOf(session);
   const unsent = useIsUnsent(item.id, workerId);
   return (
     <SessionRowTrailing
+      runsInTitle
       actions={
         row.offline ? undefined : showActions && !renaming ? (
           <RowHoverActions
@@ -233,7 +231,7 @@ function WorkerStatus({
   );
 }
 
-export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session: Session }) {
+export function WorkerSessionRow({ row, session, title }: { row: LinkedTreeRow; session: Session; title: string }) {
   const { item, workerId } = session;
   const label = useWorkerLabel(workerId);
   const [focused, setFocused] = useState(false);
@@ -264,7 +262,7 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
               data-testid={`worker-session-${workerId}-${item.id}`}
               onClick={row.open}
             >
-              <WorkerTitle {...{ session, row, renaming, setRenaming, state }} />
+              <WorkerTitle {...{ session, row, renaming, setRenaming, state, move }} label={title} />
               <span className="sr-only">{`, ${where},`}</span>
               <WorkerStatus
                 {...{ session, row, state, move, renaming }}
@@ -273,7 +271,7 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
             </SidebarMenuButton>
           </HoverCardTrigger>
           <HoverCardContent side="right" align="start">
-            <p className="line-clamp-2 break-words text-body">{row.title}</p>
+            <p className="line-clamp-2 break-words text-body">{title}</p>
             {row.offline ? (
               <p className="text-meta text-muted-foreground">{label} is offline</p>
             ) : (

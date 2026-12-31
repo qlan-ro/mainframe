@@ -33,6 +33,7 @@ mod env_key_request;
 mod handoff_propose;
 mod html_render;
 mod launch_common;
+mod result_show;
 mod task_status;
 
 pub(crate) use catalogue::{Tool, list};

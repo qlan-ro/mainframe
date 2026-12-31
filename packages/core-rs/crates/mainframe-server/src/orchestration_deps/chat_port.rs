@@ -280,6 +280,10 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         self.broadcast.subscribe()
     }
 
+    fn session_name(&self, chat_id: &str) -> String {
+        self.chats.session_name(chat_id)
+    }
+
     fn notice(&self, chat_id: &str, text: &str) {
         self.chats.notice(chat_id, text);
     }

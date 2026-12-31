@@ -14,6 +14,7 @@ describe('toolKind', () => {
 
   it('draws only Mainframe’s own artifact_create as a private draft', () => {
     expect(toolKind('mcp__mainframe__artifact_create')).toBe('artifact-draft');
+    expect(toolKind('mcp__mainframe__result_show')).toBe('shown-result');
     expect(toolKind('mcp__other__artifact_create')).toBe('mcp');
   });
 

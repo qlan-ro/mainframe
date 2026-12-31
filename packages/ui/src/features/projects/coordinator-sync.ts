@@ -4,6 +4,7 @@
  */
 import { useEffect } from 'react';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
+import { coordinatorRole } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
 import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -72,8 +73,10 @@ async function applyOn({ workerId, projectId }: Origin, account: Account, projec
 
 function announce(project: CloudProject, { replaced, name }: Outcome) {
   if (!replaced?.chatId) return;
-  mfToast.info(`${project.name} has a new coordinator, ${name}`, {
-    description: `The project owner replaced ${replaced.name}. Your chats with it are in the archive.`,
+  const called = name && coordinatorRole(name) ? `, ${name}` : '';
+  const old = coordinatorRole(replaced.name) ? replaced.name : 'the old one';
+  mfToast.info(`${project.name} has a new coordinator${called}`, {
+    description: `The project owner replaced ${old}. Your chats with it are in the archive.`,
   });
 }
 

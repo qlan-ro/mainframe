@@ -5,7 +5,7 @@ import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/t
 import { argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
-import { AutomationCard } from '@/features/assistant-automations/AutomationCard';
+import { LazyAutomationCard } from '@/features/assistant-automations/LazyAutomationCard';
 import { parseLaunchedChat } from '../../orchestration/launched-chat';
 import { useDelegatedTask, useOpenChild } from '../../orchestration/use-delegated-task';
 import { resolveResultText } from '../../tools/shared';
@@ -93,6 +93,6 @@ function LaunchedCard({ part }: { part: ToolPart }) {
 
 /** What the bot set going: a session it started, or an automation it proposes. */
 export function WorkCard({ unit, part }: { unit: TurnUnit; part: ToolPart }) {
-  if (toolKind(part.toolName) === 'automation-proposal') return <AutomationCard part={part} />;
+  if (toolKind(part.toolName) === 'automation-proposal') return <LazyAutomationCard part={part} />;
   return part.toolName === LAUNCH_TOOL ? <LaunchedCard part={part} /> : <DelegatedCard unit={unit} part={part} />;
 }

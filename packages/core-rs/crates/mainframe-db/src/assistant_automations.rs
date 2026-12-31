@@ -1,4 +1,4 @@
-//! `automation_proposals` and `automation_reports` (migration 116): what an assistant proposed to
+//! `automation_proposals` and `automation_reports` (migration 117): what an assistant proposed to
 //! do with automations, and which runs were told to its chat. Accepting is the caller's to carry out.
 
 use std::collections::HashSet;

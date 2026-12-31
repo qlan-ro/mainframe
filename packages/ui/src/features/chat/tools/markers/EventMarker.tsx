@@ -28,7 +28,7 @@ import { wasCancelled } from '@qlan-ro/mainframe-client-core/transcript/view-mod
 import { isQuestionTool, toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import { toolRowFacts } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
 import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
-import { AutomationCard } from '@/features/assistant-automations/AutomationCard';
+import { LazyAutomationCard } from '@/features/assistant-automations/LazyAutomationCard';
 import { proposedAutomation } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 import { MarkerBodyView } from './MarkerBodyView';
 import { MarkerPill } from './MarkerPill';
@@ -141,7 +141,11 @@ function ToolMarker({ unit, part, listed }: MarkerProps) {
 export function EventMarker({ unit, part, listed }: MarkerProps) {
   if (toolKind(part.toolName) === 'move-request') return <MoveRequestRow unit={unit} part={part} />;
   if (toolKind(part.toolName) === 'automation-proposal')
-    return listed || !proposedAutomation(part) ? <ToolRow unit={unit} part={part} /> : <AutomationCard part={part} />;
+    return listed || !proposedAutomation(part) ? (
+      <ToolRow unit={unit} part={part} />
+    ) : (
+      <LazyAutomationCard part={part} />
+    );
   return isQuestionTool(part.toolName) ? (
     <QuestionCard unit={unit} part={part} />
   ) : (

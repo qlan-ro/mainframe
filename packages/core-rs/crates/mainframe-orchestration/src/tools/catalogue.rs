@@ -8,7 +8,7 @@ use super::{
     ToolDef, artifact_create, artifact_read, artifact_update, automation, capabilities,
     chat_interrupt, chat_launch, chat_list, chat_move_propose, chat_read, chat_send, chat_wait,
     computer, computer_run, computer_use, credential_list, credential_request, delegate_task,
-    env_key_request, handoff_propose, html_render, task_status,
+    env_key_request, handoff_propose, html_render, result_show, task_status,
 };
 use crate::calls::CallCtx;
 use crate::computer_access::ComputerTools;
@@ -30,6 +30,7 @@ pub(crate) enum Tool {
     TaskStatus,
     TaskCancel,
     HtmlRender,
+    ResultShow,
     ArtifactCreate,
     ArtifactRead,
     ArtifactUpdate,
@@ -49,7 +50,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ALL: [Self; 27] = [
+    pub(crate) const ALL: [Self; 28] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -61,6 +62,7 @@ impl Tool {
         Self::TaskStatus,
         Self::TaskCancel,
         Self::HtmlRender,
+        Self::ResultShow,
         Self::ArtifactCreate,
         Self::ArtifactRead,
         Self::ArtifactUpdate,
@@ -92,6 +94,7 @@ impl Tool {
             Self::TaskStatus => "task_status",
             Self::TaskCancel => "task_cancel",
             Self::HtmlRender => "html_render",
+            Self::ResultShow => "result_show",
             Self::ArtifactCreate => "artifact_create",
             Self::ArtifactRead => "artifact_read",
             Self::ArtifactUpdate => "artifact_update",
@@ -176,6 +179,7 @@ impl Tool {
             Self::TaskStatus => task_status::status_definition(),
             Self::TaskCancel => task_status::cancel_definition(),
             Self::HtmlRender => html_render::definition(),
+            Self::ResultShow => result_show::definition(),
             Self::ArtifactCreate => artifact_create::definition(),
             Self::ArtifactRead => artifact_read::definition(),
             Self::ArtifactUpdate => artifact_update::definition(),
@@ -213,6 +217,7 @@ impl Tool {
             Self::TaskStatus => task_status::run_status(svc, ctx, args).await,
             Self::TaskCancel => task_status::run_cancel(svc, ctx, args).await,
             Self::HtmlRender => html_render::run(svc, ctx, args).await,
+            Self::ResultShow => result_show::run(svc, ctx, args).await,
             Self::ArtifactCreate => artifact_create::run(svc, ctx, args).await,
             Self::ArtifactRead => artifact_read::run(svc, ctx, args).await,
             Self::ArtifactUpdate => artifact_update::run(svc, ctx, args).await,
@@ -234,14 +239,15 @@ impl Tool {
 }
 
 /// The catalogue a caller sees: `handoff_propose` and the automation tools only in a Home,
-/// `chat_move_propose` anywhere but a bot's conversation, of the computer tools
-/// those of `computer`, and in a shared bot's only what
-/// [`Tool::open_to_shared_bots`] allows.
+/// `result_show` only for an assistant, `chat_move_propose` anywhere but a
+/// bot's conversation, of the computer tools those of `computer`, and in a
+/// shared bot's only what [`Tool::open_to_shared_bots`] allows.
 #[must_use]
 pub(crate) fn list(home: bool, bot: Option<BotKind>, computer: ComputerTools) -> Vec<Value> {
     Tool::ALL
         .into_iter()
         .filter(|tool| home || !tool.is_for_assistants())
+        .filter(|tool| bot == Some(BotKind::Assistant) || *tool != Tool::ResultShow)
         .filter(|tool| bot.is_none() || *tool != Tool::ChatMovePropose)
         .filter(|tool| tool.shown_with(computer))
         .filter(|tool| bot != Some(BotKind::Shared) || tool.open_to_shared_bots())

@@ -30,7 +30,7 @@ vi.mock('@/features/daemon/use-daemon-registry', () => ({
   peekRemoteDaemons: () => [{ id: 'studio', kind: 'remote', label: 'Studio', host: 'studio.example' }],
 }));
 
-const HOME = { workerId: 'studio', projectId: 'sp', chatId: 'atlas-home' };
+const HOME = { workerId: 'studio', projectId: 'sp', chatId: 'coordinator-home' };
 const FINCH = { workerId: 'local', projectId: 'p', botId: 'finch', name: 'Finch' };
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -43,7 +43,7 @@ const checkout = (commit: string, uncommitted = 0): GitCheckoutStatus => ({
   uncommitted,
 });
 const bots = [
-  { id: 'atlas', name: 'Atlas', coordinator: true, shared: false },
+  { id: 'coordinator', name: 'Coordinator', coordinator: true, shared: false },
   { id: 'finch', name: 'Finch', coordinator: false, shared: false },
   { id: 'designer', name: 'Designer', coordinator: false, shared: true },
 ];
@@ -67,7 +67,7 @@ function reply(data: unknown, status = 200) {
 function onMac(method: string, path: string, body: unknown): Response {
   if (path === '/api/projects') return reply([{ id: 'p', name: 'Northwind', available: true }]);
   if (path === '/api/projects/p/bots') return reply({ bots });
-  if (path === '/api/projects/p/bots/atlas/conversation') return reply({ id: 'mac-home' });
+  if (path === '/api/projects/p/bots/coordinator/conversation') return reply({ id: 'mac-home' });
   if (path === '/api/projects/p/git/checkout') return reply(mac.checkout);
   if (path === '/api/projects/p/bots/consults')
     return reply([...mac.children.values()].map((chatId) => ({ botId: 'finch', name: 'Finch', chatId, question })));

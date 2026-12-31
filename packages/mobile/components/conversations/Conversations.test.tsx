@@ -15,7 +15,7 @@ it('lists every worker without switching and opens only the selected one', async
   await screen.findByText('Garden north');
   fireEvent.click(await screen.findByText('Garden south'));
   view.rerender(<ProjectScreen />);
-  const row = await screen.findByRole('button', { name: /Garden south, Home/ });
+  const row = await screen.findByRole('button', { name: /Garden south, Coordinator/ });
   expect(screen.queryByText('No thread')).toBeNull();
   expect(useServersStore.getState().activeId).toBe('north');
   fireEvent.click(row);
@@ -24,7 +24,7 @@ it('lists every worker without switching and opens only the selected one', async
   expect(screen.queryByText('Transcript home')).toBeNull();
   await waitFor(() => expect(useServersStore.getState().activeId).toBe('south'));
   await status('south', 'connected');
-  expect(await screen.findByText('Garden south · south')).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Garden south / Coordinator' })).toBeVisible();
   expect(screen.getByText('Transcript home')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Session menu' }));
   expect(screen.getByText('Find in chat')).toBeVisible();
@@ -64,7 +64,7 @@ it('refuses to open a replacement thread when the directory changes', async () =
   const view = render(<ProjectsScreen />);
   fireEvent.click(await screen.findByText('Garden north'));
   view.rerender(<ProjectScreen />);
-  const row = await screen.findByRole('button', { name: /Garden north, Home/ });
+  const row = await screen.findByRole('button', { name: /Garden north, Coordinator/ });
   world.home = 'replacement';
   fireEvent.click(row);
   view.rerender(<ConversationScreen />);
@@ -120,7 +120,7 @@ it('keeps known conversations visible offline while another worker remains usabl
   const row = await screen.findByRole('button', { name: /Garden north, Iris, Offline/ });
   fireEvent.click(row);
   next.rerender(<ConversationScreen />);
-  expect(await screen.findByText('north is offline. Iris opens when it reconnects.')).toBeVisible();
+  expect(await screen.findByText('north is offline. Garden north / Iris opens when it reconnects.')).toBeVisible();
   expect(screen.queryByText('Transcript ideas')).toBeNull();
   expect(useServersStore.getState().activeId).toBe('north');
   world.offline = null;
@@ -137,7 +137,7 @@ it('opens an offline conversation when the active worker reconnects, without goi
   await status('north', 'unreachable');
   fireEvent.click(row);
   view.rerender(<ConversationScreen />);
-  expect(await screen.findByText('north is offline. Iris opens when it reconnects.')).toBeVisible();
+  expect(await screen.findByText('north is offline. Garden north / Iris opens when it reconnects.')).toBeVisible();
   await waitFor(() => expect(fetchWorker.mock.calls.some(([url]) => url.includes('north.example'))).toBe(true));
   world.offline = null;
   await status('north', 'connected');
@@ -152,7 +152,7 @@ it.each([
     expectResult: async () => {
       await waitFor(() => expect(useServersStore.getState().activeId).toBe('south'));
       await status('south', 'connected');
-      expect(await screen.findByText('Garden south · south')).toBeVisible();
+      expect(await screen.findByRole('heading', { name: 'Garden south / Coordinator' })).toBeVisible();
       expect(screen.getByText('Transcript home')).toBeVisible();
     },
   },
@@ -170,7 +170,7 @@ it.each([
   const view = render(<ProjectsScreen />);
   fireEvent.click(await screen.findByText('Garden south'));
   view.rerender(<ProjectScreen />);
-  const row = await screen.findByRole('button', { name: /Garden south, Home/ });
+  const row = await screen.findByRole('button', { name: /Garden south, Coordinator/ });
   world.offline = 'south';
   fireEvent.click(row);
   view.rerender(<ConversationScreen />);

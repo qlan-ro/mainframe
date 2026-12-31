@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { cancelAgentOutboxEntry } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
+import { useSessionName } from '@/features/projects/placed-name';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { activeSessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { outboxHeadline } from '@/features/sessions/view-model/agent-provenance';
@@ -38,11 +39,15 @@ export function AgentOutboxChip() {
   const custom = useAuiState((s) => activeSessionCustom(s.threadListItem, s.threads.threadItems));
   const chatId = useAuiState((s) => s.threadListItem?.remoteId ?? null);
   const items = useSessionItems();
+  const nameOf = useSessionName();
   const { pending, cancel } = useCancel(chatId);
   const messages = custom?.agentOutbox?.filter((entry) => !entry.systemOriginated) ?? [];
   if (chatId == null || messages.length === 0) return null;
 
-  const titleOf = (id: string) => `"${findSession(items, id)?.title ?? 'another session'}"`;
+  const titleOf = (id: string) => {
+    const sender = findSession(items, id);
+    return `"${(sender && nameOf(sender)) ?? 'another session'}"`;
+  };
   return (
     <div
       data-testid="chat-composer-agent-outbox-chip"

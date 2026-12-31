@@ -12,6 +12,7 @@ import {
   type Conversation,
   type OpenFailure,
 } from '../lib/worker-projects';
+import { placedTitle } from '../lib/project-groups';
 import { connectWorker, switchServer } from '../lib/switch-server';
 import { getActiveServerEpoch, useServersStore } from '../store/servers';
 import { useChatsStore } from '../store/chats';
@@ -48,7 +49,8 @@ function Thread({
   onOpen,
 }: Selection & { connected: boolean; onFailure: (failure: OpenFailure) => void; onOpen: () => void }) {
   const [open, setOpen] = useState(false);
-  const { chatId, title, kind } = conversation;
+  const { chatId, kind } = conversation;
+  const title = placedTitle(conversation, project);
   const params = { workerId: server.id, origin, chatId, project };
   const reopen = () => router.push({ pathname: '/conversation', params });
   const task = useChatsStore((s) => s.chats.find((chat) => chat.id === chatId)?.delegation != null);
@@ -80,9 +82,14 @@ function Thread({
     !bot && !task && connected
       ? { project, projectId: conversation.projectId, worker: server.label, chatId }
       : undefined;
-  const subtitle = [project, server.label, bot?.shared && 'Shared with the project'].filter(Boolean).join(' · ');
+  const place = bot && kind !== 'assistant' ? project : undefined;
+  const subtitle = [!place && project, server.label, bot?.shared && 'Shared with the project']
+    .filter(Boolean)
+    .join(' · ');
   return (
-    <OpenedConversation.Provider value={{ name: bot?.name, title: bot?.title, subtitle, reopen, session }}>
+    <OpenedConversation.Provider
+      value={{ name: bot?.name, project: place, title: bot && title, subtitle, reopen, session }}
+    >
       <EmbeddedChat chatId={chatId} readOnly={task} />
     </OpenedConversation.Provider>
   );
@@ -161,7 +168,8 @@ function Opening(selection: Selection) {
       <ConversationNotice message={`This session is unavailable on ${server.label}. Go back and refresh Projects.`} />
     );
   }
-  const next = active ? `${selection.conversation.title} opens when it reconnects.` : 'Retry when it is back online.';
+  const title = placedTitle(selection.conversation, selection.project);
+  const next = active ? `${title} opens when it reconnects.` : 'Retry when it is back online.';
   const offline = `${server.label} is offline. ${next}`;
   if (!opened && (failure === 'offline' || (active && status === 'unreachable')))
     return <ConversationNotice message={offline} onAction={retry} />;
@@ -190,7 +198,8 @@ export default function ConversationScreen() {
     return <ConversationNotice message={repairCopy(label)} />;
   }
   if (worker.state === 'disconnected') {
-    const message = `${label} is disconnected from this phone. Connect it to open ${selection.conversation.title}.`;
+    const title = placedTitle(selection.conversation, selection.project);
+    const message = `${label} is disconnected from this phone. Connect it to open ${title}.`;
     return <ConversationNotice message={message} action="Connect" onAction={() => connectWorker(id)} />;
   }
   return <Opening {...selection} />;

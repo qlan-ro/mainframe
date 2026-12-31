@@ -7,7 +7,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 import { moveMark, useMove } from '../session-moves/moves';
 import { sessionKey } from '../projects/project-tree';
-import { SessionRowTrailing } from './SessionRowStatus';
+import { runningTitle, SessionRowTrailing } from './SessionRowStatus';
 import type { SessionCustom, SessionItem } from './view-model/chat-to-thread-custom';
 import { sessionStatus } from './view-model/session-status';
 
@@ -51,6 +51,7 @@ export function RowBody(props: RowBodyProps) {
           data-unread={unread || undefined}
           className={cn(
             'flex-1',
+            runningTitle({ state: status, offline, move }),
             fork ? 'text-meta' : 'text-body',
             offline && 'text-muted-foreground',
             !offline &&
@@ -67,6 +68,7 @@ export function RowBody(props: RowBodyProps) {
       )}
       <span className="sr-only">{`, ${[project ?? 'No project', ...rowFlags(custom, unread)].join(', ')},`}</span>
       <SessionRowTrailing
+        runsInTitle
         actions={actionsSlot}
         rowKey={sessionKey(item)}
         waitingReason={custom.waitingReason}

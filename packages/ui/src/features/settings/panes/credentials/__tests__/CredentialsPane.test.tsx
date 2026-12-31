@@ -126,7 +126,7 @@ describe('changes', () => {
   });
 
   it.each<[string, CredentialGrant, string]>([
-    ['Finch', grant, 'Read only in “Fix login”'],
+    ['Website / Finch', grant, 'Read only in “Fix login”'],
     [
       'Every session',
       { ...grant, grantee: { kind: 'every_session', id: 'cred-1' }, duration: 'always', chatId: null },

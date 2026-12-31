@@ -42,7 +42,7 @@ const directory = {
   projectInstructions: '',
   myInstructions: '',
   bots: [
-    { ...bot, id: 'atlas', name: 'Atlas', chatId: 'home', coordinator: true, removedAt: null },
+    { ...bot, id: 'coordinator', name: 'Coordinator', chatId: 'home', coordinator: true, removedAt: null },
     { ...bot, id: 'finch', name: 'Finch', chatId: null, coordinator: false, removedAt: null },
   ],
 } as unknown as BotDirectory;

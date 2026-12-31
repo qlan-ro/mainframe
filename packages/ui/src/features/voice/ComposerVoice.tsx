@@ -3,6 +3,7 @@ import { useAui, useAuiState } from '@assistant-ui/react';
 import { SendButton } from '@/features/chat/composer/send/SendButton';
 import { readLiveComposerState } from '@/features/chat/composer/read-live-composer-state';
 import { BotThreadName } from '@/features/chat/messages/bot-thread-context';
+import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { chatSubject } from './chat-subject';
@@ -54,6 +55,7 @@ export function ComposerVoicePanel() {
 export function ComposerVoiceButton({ live = false }: { live?: boolean }) {
   const aui = useAui();
   const { controller, name, botName, here } = useVoiceChat();
+  const listed = useChatTitle(controller?.getDaemonId() ?? '') ?? name;
   const dictating = useDictating();
   if (!controller || (here && live)) return live ? <SendButton ready={false} /> : null;
   if (here && dictating) return null;
@@ -64,7 +66,7 @@ export function ComposerVoiceButton({ live = false }: { live?: boolean }) {
       off={here ? 'End voice before dictating a message' : undefined}
       name={botName ?? 'the agent'}
       testId={live ? 'chat-composer-live' : 'chat-composer-voice'}
-      start={() => void askForVoice({ ...chatSubject(controller, name, create), dictate: !live })}
+      start={() => void askForVoice({ ...chatSubject(controller, listed, create), dictate: !live })}
     />
   );
 }

@@ -84,14 +84,14 @@ async fn the_personal_assistant_works_in_every_project_but_names_it() {
 async fn a_run_cannot_touch_automations() {
     let desk = Desk::start("schedule-run").await;
     let id = desk.created().await;
-    let atlas = desk.bots.coordinator().await;
+    let coordinator = desk.bots.coordinator().await;
     let (chat, token) = desk.bots.working_session().await;
     let as_run = desk.bots.client.ctx.core.db.call(move |db| {
         let db = db.connection();
         let run = "UPDATE chats SET automation_run_id = 'run' WHERE id = ?";
         db.execute(run, [&chat])?;
         let bound = "UPDATE project_bots SET chat_id = ? WHERE id = ?";
-        Ok(db.execute(bound, [&chat, &atlas])?)
+        Ok(db.execute(bound, [&chat, &coordinator])?)
     });
     as_run.await.unwrap();
     let off = json!({ "action": "turn_off", "automationId": id });

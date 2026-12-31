@@ -81,6 +81,8 @@ export const session =
   });
 const defaults = {
   home: 'home',
+  /** What each project's coordinator is called. */
+  coordinator: 'Coordinator',
   sameName: false,
   /** A second project, with nothing in it. */
   empty: null as string | null,
@@ -125,7 +127,7 @@ export const fetchWorker = vi.fn(async (url: string, init: RequestInit) => {
   if (pathname === `/api/projects/p-${worker}/bots`)
     return ok({
       bots: [
-        { id: 'atlas', name: 'Atlas', coordinator: true, chatId: world.home },
+        { id: 'coordinator', name: world.coordinator, coordinator: true, chatId: world.home },
         { id: 'iris', name: 'Iris', chatId: 'ideas' },
         { id: 'new', name: 'No thread', chatId: null },
       ],

@@ -5,7 +5,7 @@ use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::model_choice::CliDefaults;
-use mainframe_types::orchestration::{DelegatedTask, QueuedTaskResult};
+use mainframe_types::orchestration::QueuedTaskResult;
 use mainframe_types::settings::ExecutionMode;
 use tokio::sync::broadcast;
 
@@ -20,6 +20,8 @@ mod handoffs;
 mod launch;
 mod move_requests;
 mod previews;
+mod session_files;
+mod tasks;
 
 pub use automations::{
     AssistantAutomations, AutomationRequest, AutomationView, ProposedAutomation,
@@ -41,6 +43,9 @@ pub use mainframe_types::BoxFuture;
 pub(crate) use move_requests::NoMoveRequests;
 pub use move_requests::{BotKind, MoveRequests};
 pub use previews::{PreviewPublish, PreviewStore};
+pub(crate) use session_files::NoSessionFiles;
+pub use session_files::{PictureRequest, SessionFiles};
+pub use tasks::TaskStore;
 
 /// A pending permission or question gate, as `chat_wait` reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,56 +124,6 @@ impl ChatView {
     pub fn is_agent_addressable(&self) -> bool {
         !self.temporary && !self.automation
     }
-}
-
-/// Persistence for `delegated_tasks`. Only `awaited` and the reads by id or
-/// delivery see started chats' reports (`reports.rs`). Every failure is internal: the tools
-/// never expose storage errors to the model. A failed read is an error, never
-/// "nothing there": read as empty it would finish a task that still has open
-/// subtasks, lift the task limits, or start a retried task twice.
-pub trait TaskStore: Send + Sync {
-    fn insert(&self, task: DelegatedTask) -> BoxFuture<'_, Result<(), PortError>>;
-    fn update(&self, task: DelegatedTask) -> BoxFuture<'_, Result<(), PortError>>;
-    fn get<'a>(
-        &'a self,
-        task_id: &'a str,
-    ) -> BoxFuture<'a, Result<Option<DelegatedTask>, PortError>>;
-    fn by_child<'a>(
-        &'a self,
-        child_chat_id: &'a str,
-    ) -> BoxFuture<'a, Result<Option<DelegatedTask>, PortError>>;
-    fn by_request<'a>(
-        &'a self,
-        parent_chat_id: &'a str,
-        client_request_id: &'a str,
-    ) -> BoxFuture<'a, Result<Option<DelegatedTask>, PortError>>;
-    /// The parent's tasks, newest first.
-    fn by_parent<'a>(
-        &'a self,
-        parent_chat_id: &'a str,
-        limit: u32,
-    ) -> BoxFuture<'a, Result<Vec<DelegatedTask>, PortError>>;
-    fn nonterminal(&self) -> BoxFuture<'_, Result<Vec<DelegatedTask>, PortError>>;
-    /// The tasks and started chats' reports the parent still waits for, oldest
-    /// first: unfinished, or finished and not yet with it.
-    fn awaited<'a>(
-        &'a self,
-        parent_chat_id: &'a str,
-    ) -> BoxFuture<'a, Result<Vec<DelegatedTask>, PortError>>;
-    fn owed(&self) -> BoxFuture<'_, Result<Vec<DelegatedTask>, PortError>>;
-    /// Boot: marks every unfinished task interrupted (its CLI died with the
-    /// previous daemon), and a started chat's report owed. Returns how many.
-    fn interrupt_unfinished(&self) -> BoxFuture<'_, Result<usize, PortError>>;
-    /// Records (or with `None` clears) the provider input a steer of these
-    /// tasks' results went out as, before the steer is sent. Writing a
-    /// delivery other than owed clears it too.
-    fn set_steer_attempt<'a>(
-        &'a self,
-        task_ids: &'a [String],
-        input_id: Option<&'a str>,
-    ) -> BoxFuture<'a, Result<(), PortError>>;
-    /// Every owed task's recorded steer input, as `(task_id, input_id)`.
-    fn owed_steer_attempts(&self) -> BoxFuture<'_, Result<Vec<(String, String)>, PortError>>;
 }
 
 /// How a task result's steer reached the parent's provider.
@@ -291,6 +246,8 @@ pub trait OrchestrationPort: Send + Sync {
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent>;
     fn emit(&self, event: DaemonEvent);
     fn notice(&self, chat_id: &str, text: &str);
+    /// What the person is told the chat is called. A bot's has its project in front.
+    fn session_name(&self, chat_id: &str) -> String;
     /// `chat_id`'s derived orchestration state changed (its task, its
     /// children's tasks, or the messages held for it): refresh the chat and
     /// re-announce it with `chat.updated`.

@@ -37,7 +37,7 @@ const show = (chat: object) =>
       version: 1,
       requestId: 'r1',
       type: 'show-bot-chat',
-      chat: { id: 's1', name: 'Atlas', running: false, rows, ...chat },
+      chat: { id: 's1', name: 'Coordinator', running: false, rows, ...chat },
       display: { theme: 'light', fontScale: 1, showRunningSteps: false },
     }),
   );

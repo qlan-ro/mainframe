@@ -16,7 +16,8 @@ use crate::outbox::Outbox;
 use crate::policy::{CreationLimiter, MAX_DEPTH, SystemClock};
 use crate::ports::{
     AssistantAutomations, ChatView, CredentialUse, DraftCapture, HandoffProposals, MoveRequests,
-    NoCredentials, NoHandoffs, NoMoveRequests, OrchestrationPort, PreviewStore, TaskStore,
+    NoCredentials, NoHandoffs, NoMoveRequests, NoSessionFiles, OrchestrationPort, PreviewStore,
+    SessionFiles, TaskStore,
 };
 use crate::state::{ChatState, derive_state};
 use crate::tracking::TrackedTask;
@@ -32,6 +33,7 @@ pub struct OrchestrationService {
     pub(crate) handoffs: Arc<dyn HandoffProposals>,
     pub(crate) move_requests: Arc<dyn MoveRequests>,
     pub(crate) stored_credentials: Arc<dyn CredentialUse>,
+    pub(crate) session_files: Arc<dyn SessionFiles>,
     credentials: CredentialRegistry,
     pub(crate) limiter: CreationLimiter,
     pub(crate) outbox: Outbox,
@@ -90,6 +92,7 @@ impl OrchestrationService {
             handoffs: Arc::new(NoHandoffs),
             move_requests: Arc::new(NoMoveRequests),
             stored_credentials: Arc::new(NoCredentials),
+            session_files: Arc::new(NoSessionFiles),
             credentials: CredentialRegistry::default(),
             limiter: CreationLimiter::new(Box::new(SystemClock)),
             outbox,

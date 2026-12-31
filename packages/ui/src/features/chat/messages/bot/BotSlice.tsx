@@ -2,7 +2,11 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { Check, X } from 'lucide-react';
-import type { MessageSlice, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import type {
+  MessageSlice,
+  TurnModel,
+  TurnUnit,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { useLongPress } from '@/lib/ui/use-long-press';
 import { cn } from '@/lib/utils';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -21,8 +25,9 @@ import { TranscriptScopeProvider, useTranscriptScope } from '../turn/transcript-
 import { useTurnActions, useTurnSelector } from '../turn/turn-context';
 import { useAnsweredRequests, type AnsweredRequest } from './answered-requests';
 import { BotFooter, TurnEnd, useHeldAnswer } from './BotFooter';
-import { botTurns, readsAsAnswer, standsOut, unitsOf, workingTurn } from './bot-turns';
+import { belowAnswer, botTurns, readsAsAnswer, standsOut, unitsOf, workingTurn } from './bot-turns';
 import { WorkCard } from './SessionCard';
+import { ShownResult } from '../../results/ShownResult';
 
 const NONE: readonly AnsweredRequest[] = [];
 
@@ -53,23 +58,31 @@ function Answered({ request }: { request: AnsweredRequest }) {
   );
 }
 
-/** What a finished turn set going stands under its answer. */
-function useCards(slice: MessageSlice, running: boolean): readonly TurnUnit[] {
+/** What a finished turn shows and what it set going stand under its answer. */
+function useBelow(slice: MessageSlice, running: boolean): readonly TurnUnit[] {
   const { model } = useTurnActions();
+  const below = (turns: TurnModel) => {
+    const turn = botTurns(turns).get(slice.turnKey);
+    return turn && belowAnswer(turn);
+  };
   const keys = useTurnSelector(
     (state) =>
       slice.footer && !running
-        ? botTurns(state.model)
-            .get(slice.turnKey)
-            ?.cards.map(({ key, part }) => `${key} ${part.type === 'tool-call' && part.result !== undefined}`)
+        ? below(state.model)
+            ?.map(({ key, part }) => `${key} ${part.type === 'tool-call' && part.result !== undefined}`)
             .join('\n')
         : undefined,
     undefined,
   );
-  return useMemo(
-    () => (keys ? botTurns(model()).get(slice.turnKey)?.cards : undefined) ?? [],
-    [keys, model, slice.turnKey],
-  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `keys` says when the model holds other units
+  return useMemo(() => (keys ? below(model()) : undefined) ?? [], [keys, model, slice.turnKey]);
+}
+
+function Below({ unit }: { unit: TurnUnit }) {
+  const { part } = unit;
+  if (part.type !== 'tool-call') return null;
+  if (standsOut(unit) === 'shown') return <ShownResult part={part} />;
+  return <WorkCard unit={unit} part={part} />;
 }
 
 interface Shown {
@@ -90,7 +103,7 @@ function entryOf(unit: TurnUnit, { running, answers, asking, turnKey }: Shown): 
   if (kind === 'picture') return <TextUnit key={key} unit={unit} />;
   if (part.type !== 'tool-call') return null;
   if (kind === 'event') return <EventMarker key={key} unit={unit} part={part} />;
-  if (kind === 'card') return running && <WorkCard key={key} unit={unit} part={part} />;
+  if (kind === 'card' || kind === 'shown') return running && <Below key={key} unit={unit} />;
   if (kind === 'result') return <StepEntry key={key} step={{ type: 'single', key, unit }} turnKey={turnKey} />;
   return null;
 }
@@ -104,7 +117,7 @@ function BotSliceBody({ slice }: { slice: MessageSlice }) {
     undefined,
   );
   const answered = useAnsweredRequests((s) => s.byMessage[slice.messageId]) ?? NONE;
-  const cards = useCards(slice, running);
+  const below = useBelow(slice, running);
   const texts = useAnsweredRequests((s) => s.texts);
   const asking = useMemo(() => new Set(texts).add(waitingText ?? ''), [texts, waitingText]);
   const shown: Shown = {
@@ -130,7 +143,9 @@ function BotSliceBody({ slice }: { slice: MessageSlice }) {
       {answered.map((request) => (
         <Answered key={request.id} request={request} />
       ))}
-      {cards.map((unit) => unit.part.type === 'tool-call' && <WorkCard key={unit.key} unit={unit} part={unit.part} />)}
+      {below.map((unit) => (
+        <Below key={unit.key} unit={unit} />
+      ))}
       {slice.footer && !running && (
         <>
           <MentionedFiles units={slice.answer} />

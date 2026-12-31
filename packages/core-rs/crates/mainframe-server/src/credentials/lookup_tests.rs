@@ -70,14 +70,17 @@ async fn a_bots_grant_is_for_that_bot_and_not_for_its_coordinator_or_children() 
     let (parent, child) = (world.finch.1.clone(), world.chat.clone());
     world.delegate(parent, child).await;
 
-    let (finch, atlas) = (&world.finch.0, &world.atlas);
+    let (finch, coordinator) = (&world.finch.0, &world.coordinator);
     for (lookup, expected) in [
         (world.by_finch(), secret()),
         (
-            world.lookup(&atlas.1, Some(&atlas.0)),
+            world.lookup(&coordinator.1, Some(&coordinator.0)),
             Err(Refusal::NeedsApproval),
         ),
-        (world.lookup(&atlas.1, Some(finch)), Err(Refusal::NoGrant)),
+        (
+            world.lookup(&coordinator.1, Some(finch)),
+            Err(Refusal::NoGrant),
+        ),
         (
             world.lookup(&world.chat, Some(finch)),
             Err(Refusal::NoGrant),

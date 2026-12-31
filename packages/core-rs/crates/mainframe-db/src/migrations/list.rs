@@ -246,7 +246,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     column!(112, "chats", "outcome", "TEXT"),
     Migration::new(113, v113_started_chats::up),
     Migration::new(114, v114_assistant_instructions::up),
-    // Holds the number that #686 takes for its own change.
-    Migration::new(115, |_| Ok(())),
-    Migration::new(116, v116_assistant_automations::up),
+    Migration::new(115, v115_coordinator_name::up),
+    Migration::new(116, v116_assistant_results::up),
+    Migration::new(117, v117_assistant_automations::up),
 ];

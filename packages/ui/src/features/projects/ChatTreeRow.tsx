@@ -7,14 +7,18 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui
 import { cn } from '@/lib/utils';
 import { SessionRow } from '../sessions/SessionRow';
 import { useColumnGuest } from '../sessions/new-thread/column-guest';
-import { SessionRowTrailing } from '../sessions/SessionRowStatus';
+import { runningTitle, SessionRowTrailing } from '../sessions/SessionRowStatus';
 import { WorkerSessionRow } from '../sessions/WorkerSessionRow';
-import { isPinned, type ChatRow, type LinkedTreeRow } from './project-tree';
+import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/placed-name';
+import { isPinned, type ChatRow, type ChatState, type LinkedTreeRow } from './project-tree';
 import type { ForkLine } from './session-sections';
 
-function LinkedRow({ row }: { row: LinkedTreeRow }) {
+/** The label replaces what the row's mark says. */
+const STATES: Partial<Record<ChatState, string>> = { running: 'running', 'needs-you': 'needs you' };
+
+function LinkedRow({ row, title }: { row: LinkedTreeRow; title: string }) {
   const selected = useColumnGuest()?.row === row.key;
-  const says = [row.person, row.offline ? 'offline' : undefined].filter(Boolean).join(', ');
+  const says = row.offline ? 'offline' : STATES[row.state];
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -22,19 +26,21 @@ function LinkedRow({ row }: { row: LinkedTreeRow }) {
         isActive={selected}
         aria-current={selected || undefined}
         className="py-0 pr-2! pl-2 font-normal! hover:bg-sidebar-accent data-active:bg-chrome-selected data-active:hover:bg-chrome-selected"
-        aria-label={says ? `${row.title}, ${says}` : row.title}
+        aria-label={[title, row.person, says].filter(Boolean).join(', ')}
         data-testid={`linked-chat-${row.key}`}
         onClick={row.open}
       >
         <FadeLabel
           className={cn(
             'flex-1 text-body',
+            runningTitle(row),
             row.offline ? 'text-muted-foreground' : selected ? 'text-sidebar-foreground' : 'text-ink-secondary',
           )}
         >
-          {row.title}
+          {title}
         </FadeLabel>
         <SessionRowTrailing
+          runsInTitle
           rowKey={row.key}
           state={row.state}
           offline={row.offline}
@@ -50,6 +56,8 @@ interface Props {
   row: ChatRow;
   projectName?: string;
   colorOf: (name: string) => TagColor;
+  /** Listed away from its project's name. */
+  alone?: boolean;
   /** Listed in an open project, along whose sessions a line runs. */
   inOpenProject?: boolean;
   fork?: ForkLine;
@@ -83,7 +91,8 @@ function ForkLines({ fork: { first, more, outer }, deep }: { fork: ForkLine; dee
   );
 }
 
-export const ChatTreeRow = memo(function ChatTreeRow({ row, projectName, colorOf, inOpenProject, fork }: Props) {
+export const ChatTreeRow = memo(function ChatTreeRow({ row, projectName, colorOf, alone, inOpenProject, fork }: Props) {
+  const title = alone && row.bot ? placedName(row.title, projectName) : row.title;
   return (
     <div className="relative pl-6.5">
       {inOpenProject && <ProjectLine pinned={isPinned(row)} />}
@@ -95,12 +104,13 @@ export const ChatTreeRow = memo(function ChatTreeRow({ row, projectName, colorOf
         />
       )}
       <SidebarMenu className="gap-0">
-        {row.kind === 'linked' && row.session && <WorkerSessionRow row={row} session={row.session} />}
-        {row.kind === 'linked' && !row.session && <LinkedRow row={row} />}
+        {row.kind === 'linked' && row.session && <WorkerSessionRow row={row} session={row.session} title={title} />}
+        {row.kind === 'linked' && !row.session && <LinkedRow row={row} title={title} />}
         {row.kind === 'session' && (
           <SessionRow
             item={row.item}
             title={row.title}
+            shownTitle={title}
             offline={row.offline}
             depth={row.depth}
             colorOf={colorOf}

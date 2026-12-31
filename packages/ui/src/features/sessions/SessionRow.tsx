@@ -49,6 +49,8 @@ interface SessionRowProps {
   projectName?: string;
   /** Shown in place of the chat's own title. */
   title?: string;
+  /** The title as the list shows it, when that says more than the one Rename changes. */
+  shownTitle?: string;
   /** Its worker can't be reached. */
   offline?: boolean;
   /** This row's indent depth from the group's `nestForks` pass — 0 when not nested. */
@@ -60,6 +62,7 @@ function SessionRowInner({
   colorOf = DEFAULT_COLOR_OF,
   projectName,
   title: name,
+  shownTitle,
   offline = false,
   depth = 0,
 }: SessionRowProps) {
@@ -198,7 +201,7 @@ function SessionRowInner({
                 >
                   <RowBody
                     item={item}
-                    title={title}
+                    title={shownTitle ?? title}
                     fork={lineage.depth > 0}
                     unread={unread}
                     unsent={unsent}

@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use super::OrchestrationService;
-use crate::ports::{AssistantAutomations, CredentialUse, HandoffProposals, MoveRequests};
+use crate::ports::{
+    AssistantAutomations, CredentialUse, HandoffProposals, MoveRequests, SessionFiles,
+};
 
 impl OrchestrationService {
     /// Lets a project's Home propose handoffs through `handoffs`.
@@ -17,6 +19,13 @@ impl OrchestrationService {
     #[must_use]
     pub fn with_move_requests(mut self, requests: Arc<dyn MoveRequests>) -> Self {
         self.move_requests = requests;
+        self
+    }
+
+    /// Lets an assistant show pictures and code from the sessions it started.
+    #[must_use]
+    pub fn with_session_files(mut self, files: Arc<dyn SessionFiles>) -> Self {
+        self.session_files = files;
         self
     }
 

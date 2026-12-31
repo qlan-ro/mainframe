@@ -48,7 +48,7 @@ it('gives a member the details of a shared bot, and no way to edit it or replace
   expect(within(about).queryByRole('textbox')).toBeNull();
   fireEvent.click(screen.getByTestId('bots-back'));
 
-  await openMenu('atlas');
+  await openMenu('coordinator');
   const replace = screen.getByRole('menuitem', { name: 'Replace…' });
   expect(replace).toHaveAttribute('aria-disabled', 'true');
   expect(replace).toHaveAccessibleDescription(/Only the project owner/);
@@ -163,7 +163,7 @@ it.each([
   for (const [tab, ready] of [
     ['members', 'cloud-team-member-mem-olivia'],
     ['workers', 'project-workers-row-w'],
-    ['bots', 'bot-row-atlas'],
+    ['bots', 'bot-row-coordinator'],
   ] as const) {
     act(() => useProjectSettings.getState().open('p', tab));
     await screen.findByTestId(ready, {}, { timeout: 5_000 });
@@ -176,7 +176,7 @@ it('names a new coordinator in Cloud before replacing it here, and only once whe
   await signIn('owner');
   net.answer = ({ path }) => (path.endsWith('/coordinator') ? refuse(500, 'Disk is full.') : undefined);
   showSettings();
-  await openMenu('atlas');
+  await openMenu('coordinator');
   await userEvent.click(screen.getByTestId('coordinator-replace-open'));
   fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Ada' } });
   fireEvent.click(screen.getByTestId('coordinator-replace-confirm'));
@@ -189,7 +189,7 @@ it('names a new coordinator in Cloud before replacing it here, and only once whe
   fireEvent.click(screen.getByTestId('coordinator-replace-confirm'));
   await waitFor(() => expect(useProjectSettings.getState().projectId).toBeUndefined());
   expect(cloud.writes).toHaveLength(1);
-  const replacement = { previousId: 'atlas', name: 'Ada', adapterId: 'claude', cloudRevision: 5 };
+  const replacement = { previousId: 'coordinator', name: 'Ada', adapterId: 'claude', cloudRevision: 5 };
   const sent = writes().filter((r) => r.path.endsWith('/coordinator'));
   expect(sent.map((r) => r.body)).toEqual([replacement, replacement]);
 });
@@ -223,7 +223,7 @@ it.each<[string, () => Promise<void>, string]>([
   act(() => useProjectSettings.getState().open('p', 'bots'));
   expect(await screen.findByTestId('bot-row-iris')).toBeVisible();
   expect(screen.getByTestId('shared-bots-waiting')).toBeVisible();
-  await openMenu('atlas');
+  await openMenu('coordinator');
   expect(screen.getByRole('menuitem', { name: /Replace/ })).toHaveAttribute('aria-disabled', 'true');
 });
 

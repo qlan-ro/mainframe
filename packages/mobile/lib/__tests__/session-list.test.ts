@@ -150,8 +150,8 @@ it('leaves out the original of a finished move, and says where an unfinished or 
 
 it('names the project of a session whose title is used in another project too', () => {
   const chats = [
-    chat('one', { title: 'Atlas' }),
-    chat('two', { title: 'Atlas', projectId: 'nursery' }),
+    chat('one', { title: 'Coordinator' }),
+    chat('two', { title: 'Coordinator', projectId: 'nursery' }),
     chat('three', { title: 'Plan' }),
     chat('four', { title: 'Plan' }),
   ];
@@ -194,4 +194,48 @@ it('names a server left running without calling its session at work', () => {
     ['Answered', false, 'pnpm preview, port 4173'],
     ['Builds', true, undefined],
   ]);
+});
+
+it('names a bot with its project except in that project’s own group', () => {
+  const chats = [
+    chat('lead', { title: 'Coordinator' }),
+    chat('qa', { title: 'Finch', projectId: 'nursery' }),
+    chat('asks', { title: 'Nova', projectId: 'nursery', displayStatus: 'waiting' }),
+    chat('mine', { title: 'Personal assistant', noProject: true, projectId: 'home' }),
+    chat('plan', { title: 'Plan' }),
+  ];
+  const bot = (name: string, coordinator = true) => ({ name, coordinator });
+  const bots = new Map([
+    ['lead', bot('Coordinator')],
+    ['qa', bot('Finch', false)],
+    ['asks', bot('Nova')],
+    ['mine', bot('Personal assistant')],
+  ]);
+  const projects = [
+    { id: 'orchard', name: 'Orchard' },
+    { id: 'nursery', name: 'Nursery' },
+  ] as Project[];
+  const filters = {
+    filterProjectIds: new Set<string>(),
+    statusFilter: 'all' as const,
+    selectedTags: new Set<string>(),
+    selectedSynthetic: new Set<never>(),
+  };
+  const names = (sort: 'recent' | 'project') =>
+    Object.fromEntries(
+      mobileSessionGroups(listedMobileSessions(chats), projects, filters, sort, { now, bots })
+        .flatMap(({ rows }) => rows)
+        .map(({ id, title, project }) => [id, [title, project]]),
+    );
+  const anywhere = {
+    asks: ['Nursery / Nova', 'Coordinator'],
+    mine: ['Personal assistant', 'No project'],
+    plan: ['Plan', 'Orchard'],
+  };
+  expect(names('recent')).toEqual({
+    ...anywhere,
+    lead: ['Orchard / Coordinator', ''],
+    qa: ['Nursery / Finch', 'Bot'],
+  });
+  expect(names('project')).toEqual({ ...anywhere, lead: ['Coordinator', ''], qa: ['Finch', 'Bot'] });
 });

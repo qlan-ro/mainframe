@@ -72,6 +72,11 @@ pub trait ChatStore: Send + Sync {
         Ok(None)
     }
 
+    /// What a notice calls the bot whose own chat this is; `None` for any other chat.
+    fn placed_bot(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
+        Ok(None)
+    }
+
     /// Why this chat takes no more input; `None` while it does.
     fn read_only(&self, chat_id: &str) -> Result<Option<ReadOnly>, SeamError> {
         if self.session_move(chat_id)?.is_some() {

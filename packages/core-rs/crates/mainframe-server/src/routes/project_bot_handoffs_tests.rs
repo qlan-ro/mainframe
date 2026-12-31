@@ -102,9 +102,9 @@ fn listed(tools: &Value) -> bool {
 #[tokio::test]
 async fn a_proposal_runs_only_after_one_approval_and_retries_reuse_it() {
     let bots = Bots::start("handoff-approve").await;
-    let atlas = bots.coordinator().await;
+    let coordinator = bots.coordinator().await;
     let finch = bots.finch().await;
-    let (home, token) = bots.working(&atlas).await;
+    let (home, token) = bots.working(&coordinator).await;
     let (direct, direct_token) = bots.working(&finch).await;
     let chats = bots.chat_count().await;
     assert!(listed(&bots.mcp(&token, "tools/list", json!({})).await));
@@ -171,12 +171,12 @@ async fn a_proposal_runs_only_after_one_approval_and_retries_reuse_it() {
 #[tokio::test]
 async fn declined_refused_and_misaddressed_proposals_run_nothing() {
     let bots = Bots::start("handoff-decline").await;
-    let atlas = bots.directory().await["bots"][0]["id"]
+    let coordinator = bots.directory().await["bots"][0]["id"]
         .as_str()
         .unwrap()
         .to_owned();
     let finch = bots.finch().await;
-    let (home, token) = bots.working(&atlas).await;
+    let (home, token) = bots.working(&coordinator).await;
     let (_, direct_token) = bots.working(&finch).await;
 
     let unknown = bots.propose(&token, "Wren", "Q").await;
@@ -206,8 +206,8 @@ async fn declined_refused_and_misaddressed_proposals_run_nothing() {
 #[tokio::test]
 async fn an_approved_handoff_that_never_started_can_be_declined() {
     let bots = Bots::start("handoff-unstarted").await;
-    let (atlas, _) = (bots.coordinator().await, bots.finch().await);
-    let (home, token) = bots.working(&atlas).await;
+    let (coordinator, _) = (bots.coordinator().await, bots.finch().await);
+    let (home, token) = bots.working(&coordinator).await;
     let proposed = bots.propose(&token, "Finch", "Check the dates").await;
     let id = proposed["structuredContent"]["proposalId"]
         .as_str()
@@ -226,8 +226,8 @@ async fn an_approved_handoff_that_never_started_can_be_declined() {
 #[tokio::test]
 async fn removing_a_bot_declines_what_was_proposed_to_it() {
     let bots = Bots::start("handoff-removed").await;
-    let (atlas, finch) = (bots.coordinator().await, bots.finch().await);
-    let (home, token) = bots.working(&atlas).await;
+    let (coordinator, finch) = (bots.coordinator().await, bots.finch().await);
+    let (home, token) = bots.working(&coordinator).await;
     bots.propose(&token, "Finch", "Check the dates").await;
     for (question, started) in [("Never started", false), ("Started", true)] {
         let proposed = bots.propose(&token, "Finch", question).await;
@@ -252,12 +252,12 @@ async fn removing_a_bot_declines_what_was_proposed_to_it() {
 #[tokio::test]
 async fn manual_delegation_blocks_every_proposal_but_not_a_direct_request() {
     let bots = Bots::start("handoff-manual-later").await;
-    let atlas = bots.directory().await["bots"][0]["id"]
+    let coordinator = bots.directory().await["bots"][0]["id"]
         .as_str()
         .unwrap()
         .to_owned();
     let finch = bots.finch().await;
-    let (home, token) = bots.working(&atlas).await;
+    let (home, token) = bots.working(&coordinator).await;
     let proposed = bots.propose(&token, "Finch", "Check the dates").await;
     let id = proposed["structuredContent"]["proposalId"]
         .as_str()
@@ -266,7 +266,7 @@ async fn manual_delegation_blocks_every_proposal_but_not_a_direct_request() {
     assert_eq!(status, StatusCode::OK, "{saved}");
     assert_eq!(
         (&saved["data"]["id"], &saved["data"]["delegation"]),
-        (&json!(atlas), &json!("manual"))
+        (&json!(coordinator), &json!("manual"))
     );
     assert_eq!(
         bots.delegate("ask", "ask").await.0,
