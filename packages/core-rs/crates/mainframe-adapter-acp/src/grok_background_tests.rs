@@ -17,8 +17,8 @@ async fn a_turn_grok_starts_by_itself_is_shown_and_ends() {
     let grok = Grok::new(json!({}));
     let (s, mut rx) = grok.start(json!({})).await;
     let seen = turn(s.as_ref(), &mut rx, "background", allow).await;
-    // Its agent's request is asked, but its agent's call and words are not the chat's.
-    assert_eq!(gates(&seen), ["theirs"]);
+    // Its agents' requests are asked, but their calls and words are not the chat's.
+    assert_eq!(gates(&seen), ["theirs", "theirs"]);
     assert!(
         seen.iter()
             .all(|e| e["type"] != "tool_use" && e["text"] != "not ours")
@@ -30,6 +30,20 @@ async fn a_turn_grok_starts_by_itself_is_shown_and_ends() {
     assert_eq!(s.input_quiescence(), InputQuiescence::Quiet);
     let seen = turn(s.as_ref(), &mut rx, "edits", allow).await;
     assert_eq!(seen.last().unwrap(), "success");
+    s.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn starting_an_agent_is_asked_with_what_the_agent_will_do() {
+    let grok = Grok::new(json!({}));
+    let (s, mut rx) = grok.start(json!({})).await;
+    let seen = turn(s.as_ref(), &mut rx, "tools", allow).await;
+    let gate = seen
+        .iter()
+        .find(|e| e["toolUseId"] == "other" && e["requestId"].is_string())
+        .unwrap();
+    assert_eq!(gate["toolName"], "Subagent");
+    assert_eq!(gate["input"], json!({"description":"Look around"}));
     s.kill().await.unwrap();
 }
 

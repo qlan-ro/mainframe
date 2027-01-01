@@ -52,6 +52,8 @@ pub struct Dialect {
     pub refuse: fn(&mut Value, &ControlResponse),
     /// What an error of the agent's own means.
     pub error: fn(&Value) -> Option<&'static str>,
+    /// The agent's commands that would undo the chat's permission mode.
+    pub withheld: &'static [&'static str],
 }
 
 impl Dialect {
@@ -60,6 +62,7 @@ impl Dialect {
             login_hint,
             refuse: |_, _| {},
             error: |_| None,
+            withheld: &[],
         }
     }
 }
@@ -68,6 +71,7 @@ pub struct Provider {
     pub id: &'static str,
     pub name: &'static str,
     pub args: &'static [&'static str],
+    pub env: &'static [(&'static str, &'static str)],
     pub catalog: Option<Catalog>,
     pub quota: Option<Arc<dyn mainframe_adapter_api::QuotaSource>>,
     pub mode: Option<ModeSelector>,
@@ -152,7 +156,9 @@ impl Adapter for AcpAdapter {
     fn get_tool_categories(&self) -> Option<ToolCategories> {
         self.provider.plan_handler.as_ref()?;
         Some(ToolCategories {
-            hidden: [grok::plan::ENTER_TOOL.to_owned()].into(),
+            hidden: [grok::plan::ENTER_TOOL, "TodoWrite"]
+                .map(String::from)
+                .into(),
             explore: Default::default(),
             progress: Default::default(),
             subagent: Default::default(),

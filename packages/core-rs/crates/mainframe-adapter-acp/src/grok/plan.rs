@@ -23,7 +23,7 @@ pub fn request(p: &Value) -> ControlRequest {
         input: [
             (
                 "plan".into(),
-                json!(p["planContent"].as_str().unwrap_or_default()),
+                json!(body(p["planContent"].as_str().unwrap_or_default())),
             ),
             ("allowedPrompts".into(), json!([])),
         ]
@@ -32,6 +32,14 @@ pub fn request(p: &Value) -> ControlRequest {
         decision_reason: None,
         options: None,
     }
+}
+
+/// The plan without the front matter Grok keeps its own notes in.
+fn body(plan: &str) -> &str {
+    let fenced = plan.strip_prefix("---\n");
+    fenced
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map_or(plan, |(_, body)| body.trim_start())
 }
 
 /// Grok revises at once on a bare refusal, so one says to wait.

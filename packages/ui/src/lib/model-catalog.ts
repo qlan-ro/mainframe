@@ -30,7 +30,7 @@ export function modelDisplayLabel(model: AdapterModel): string {
         ? 1_000_000
         : undefined;
   if (model.id === 'default' || !window || window < 0) return model.label;
-  const size = window >= 1_000_000 ? `${window / 1_000_000}M` : `${window / 1_000}K`;
+  const size = window >= 1_000_000 ? `${Number((window / 1_000_000).toFixed(1))}M` : `${window / 1_000}K`;
   if (model.label.endsWith(` · ${size}`)) return model.label;
   return `${withoutContextLabel(model.label)} · ${size}`;
 }

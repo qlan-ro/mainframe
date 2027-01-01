@@ -197,6 +197,7 @@ async fn a_plain_agent_needs_no_google_model_or_session_mode() {
             id: "plain",
             name: "Test peer",
             args: &["serve"],
+            env: &[],
             catalog: None,
             quota: None,
             mode: None,

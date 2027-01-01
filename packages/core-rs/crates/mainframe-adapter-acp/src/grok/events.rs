@@ -15,10 +15,10 @@ pub fn receive(wire: &Wire, method: &str, p: &Value) {
         return wire.stream.lock_recover().windows(p);
     }
     let session = wire.stream.lock_recover().session.clone();
-    if session.is_none() || session.as_deref() != p["sessionId"].as_str() {
-        return;
-    }
     let u = &p["update"];
+    if session.is_none() || session.as_deref() != p["sessionId"].as_str() {
+        return of_an_agent(wire, &p["sessionId"], u);
+    }
     match method {
         "queue/changed" => match p["runningPromptId"].as_str() {
             Some(name) => wire.turn_runs(name),
@@ -32,6 +32,17 @@ pub fn receive(wire: &Wire, method: &str, p: &Value) {
         "task_completed" => ended(wire, &u["task_snapshot"]["task_id"], u),
         "session_notification" => notification(wire, u),
         _ => {}
+    }
+}
+
+/// An agent's own agents ask the person too.
+fn of_an_agent(wire: &Wire, session: &Value, u: &Value) {
+    let mut background = wire.background.lock_recover();
+    if u["sessionUpdate"] == "subagent_spawned"
+        && background.holds_agent(session)
+        && let Some(id) = u["subagent_id"].as_str()
+    {
+        background.nested_started(id);
     }
 }
 

@@ -183,6 +183,7 @@ impl AdapterSession for Session {
     ) -> Reply<'_, ()> {
         Box::pin(async move {
             let l = self.active()?;
+            crate::commands::allowed(&message, l.connection.wire.dialect.withheld)?;
             if !images.is_empty() && !l.images {
                 return Err(AdapterError::Unsupported("send images with this ACP agent"));
             }

@@ -6,7 +6,7 @@ use crate::{
     AdapterError, Result,
     connection::Wire,
     forms::Form,
-    grok::{answers, plan, question, question::Questions},
+    grok::{plan, question, question::Questions},
     permission::{self, Approves},
 };
 use kind::Kind;
@@ -69,10 +69,11 @@ impl Gates {
             return;
         }
         let agent = (kind == Kind::Permission)
-            .then(|| crate::tool::asking_agent(p))
+            .then(|| wire.asking_agent(p))
             .flatten();
         let apart = between_turns || (agent.is_some() && !wire.busy());
-        let valid = wire.sink.is_some() && wire.stream.lock_recover().accepts(p);
+        let valid =
+            wire.sink.is_some() && (agent.is_some() || wire.stream.lock_recover().accepts(p));
         if valid
             && (apart || wire.accepts_gate())
             && let Some((request, choice)) = build(wire, kind, p)
@@ -172,7 +173,10 @@ impl Gates {
             Choice::Plan => (plan::answer(&r), false),
         };
         let (id, tool) = (gate.id.clone(), gate.tool.clone());
-        let told = matches!(gate.choice, Choice::Questions(_)).then(|| answers::given(&r));
+        let told = match &gate.choice {
+            Choice::Questions(questions) => Some(questions.kept(&r)),
+            _ => None,
+        };
         let answered = pending.remove(&r.request_id);
         drop(pending);
         // Marked first: the agent may report the call's end before the write returns.

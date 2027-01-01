@@ -43,6 +43,19 @@ impl Wire {
         *turn = Some(Turn::new(id, false));
         Ok(())
     }
+    /// The one of the agent's own agents that asks, whose calls are not part of the chat.
+    pub fn asking_agent<'a>(&self, request: &'a Value) -> Option<&'a str> {
+        let stream = self.stream.lock_recover();
+        let named = &request["toolCall"]["_meta"]["x.ai/requestingSessionId"];
+        let asking = named.as_str().or(request["sessionId"].as_str())?;
+        let ours = stream.accepts(request)
+            || (stream.live
+                && self
+                    .background
+                    .lock_recover()
+                    .holds_agent(&request["sessionId"]));
+        (ours && stream.session.as_deref() != Some(asking)).then_some(asking)
+    }
     pub fn accepts_gate(&self) -> bool {
         self.turn
             .lock_recover()

@@ -1,3 +1,4 @@
+use crate::{AdapterError, Result};
 use mainframe_types::command::ProviderCommand;
 use serde_json::Value;
 
@@ -19,4 +20,17 @@ pub fn provider_commands(update: &Value) -> Vec<ProviderCommand> {
             })
         })
         .collect()
+}
+
+/// Refuses a message that runs one of the `withheld` commands.
+pub fn allowed(message: &str, withheld: &[&str]) -> Result<()> {
+    let typed = message.trim_start().strip_prefix('/');
+    let command = typed.and_then(|typed| typed.split_whitespace().next());
+    if command.is_some_and(|command| withheld.contains(&command)) {
+        return Err(AdapterError::DeliveryRejected(
+            "Mainframe decides what runs without asking. Pick Unattended under Permissions instead."
+                .into(),
+        ));
+    }
+    Ok(())
 }

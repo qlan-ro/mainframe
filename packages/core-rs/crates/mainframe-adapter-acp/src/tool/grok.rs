@@ -11,7 +11,12 @@ fn meta(fields: &Map<String, Value>) -> Option<&Value> {
 }
 
 fn name(fields: &Map<String, Value>) -> Option<&str> {
-    meta(fields)?["name"].as_str()
+    meta(fields).map_or_else(|| planner(fields), |m| m["name"].as_str())
+}
+
+/// The unified CLI plans with a tool it tells only the title of.
+fn planner(fields: &Map<String, Value>) -> Option<&'static str> {
+    (fields.get("title")? == "CreatePlan").then_some(plan::METHOD)
 }
 
 /// The plan arrives with the request to leave plan mode, not with the call.
@@ -21,6 +26,9 @@ pub fn waits(fields: &Map<String, Value>) -> bool {
 
 pub fn shape(fields: &Map<String, Value>) -> Option<Shape> {
     let tool = name(fields)?;
+    if meta(fields).is_none() {
+        return Some(kept_plan(fields));
+    }
     Some(known(tool, fields.get("rawInput")?).unwrap_or_else(|| {
         let label = meta(fields).and_then(|m| m["label"].as_str());
         let mut input = object(fields.get("rawInput"));
@@ -29,9 +37,19 @@ pub fn shape(fields: &Map<String, Value>) -> Option<Shape> {
             name: label.unwrap_or(tool).into(),
             input,
             reads: Reads::Other,
-            generic: true,
+            generic: false,
         }
     }))
+}
+
+/// The plan of a reopened chat, which the finished call holds.
+fn kept_plan(fields: &Map<String, Value>) -> Shape {
+    Shape {
+        name: plan::TOOL.into(),
+        input: HashMap::from([("plan".into(), output::text(fields).into())]),
+        reads: Reads::Other,
+        generic: false,
+    }
 }
 
 /// A card's fields with Grok's names for them. The card is about the first.
@@ -68,7 +86,7 @@ fn card(tool: &str) -> Option<(&'static str, Reads, Fields)> {
                 ("replace_all", "replace_all"),
             ],
         ),
-        "list_dir" => ("LS", Reads::Other, &[("path", "target_directory")]),
+        "list_dir" | "glob" => ("LS", Reads::Other, &[("path", "target_directory")]),
         "grep" => (
             "Grep",
             Reads::Other,
@@ -76,6 +94,7 @@ fn card(tool: &str) -> Option<(&'static str, Reads, Fields)> {
         ),
         "web_search" => ("WebSearch", Reads::Other, &[("query", "query")]),
         "web_fetch" => ("WebFetch", Reads::Other, &[("url", "url")]),
+        "todo_write" => ("TodoWrite", Reads::Other, &[("todos", "todos")]),
         question::METHOD => (question::TOOL, Reads::Answer, &[("questions", "questions")]),
         plan::METHOD => (plan::TOOL, Reads::Other, &[("plan", "plan")]),
         plan::ENTER_METHOD => (plan::ENTER_TOOL, Reads::Other, &[]),
@@ -167,10 +186,4 @@ fn placed(edit: &Value) -> Option<Vec<DiffHunk>> {
         hunk.new_start += edit["new_line"].as_i64()? - 1;
     }
     Some(hunks)
-}
-
-/// The one of Grok's own agents that asks, whose calls are not part of the chat.
-pub fn asking_agent(request: &Value) -> Option<&str> {
-    let asking = request["toolCall"]["_meta"]["x.ai/requestingSessionId"].as_str()?;
-    (request["sessionId"] != asking).then_some(asking)
 }

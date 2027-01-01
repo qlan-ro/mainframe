@@ -188,7 +188,7 @@ async fn each_kind_of_call_gets_its_own_card() {
     let (s, mut rx) = grok.start(json!({})).await;
     let seen = turn(s.as_ref(), &mut rx, "tools", allow).await;
     assert!(seen.iter().any(|e| e["thinking"] == "Thinking"));
-    assert_eq!(gates(&seen), ["cmd"]);
+    assert_eq!(gates(&seen), ["cmd", "other"]);
     for (id, name, input) in [
         (
             "cmd",
@@ -196,6 +196,8 @@ async fn each_kind_of_call_gets_its_own_card() {
             json!({"command":"printf 'é\\n'","description":"Say it"}),
         ),
         ("mcp", "mcp__fruit__lookup", json!({"name":"kiwi"})),
+        ("list", "LS", json!({"path":"src"})),
+        ("todo", "TodoWrite", json!({"todos":[{"content":"Ship"}]})),
         ("other", "Subagent", json!({"description":"Look around"})),
     ] {
         assert_eq!(call(&seen, id)["name"], name);
@@ -261,7 +263,9 @@ async fn a_reopened_chat_has_its_history_and_the_plan_left_unanswered() {
         .iter()
         .map(|m| json!(m.content)[0].clone())
         .collect();
-    assert_eq!(blocks.len(), 5, "{blocks:#?}");
+    assert_eq!(blocks.len(), 7, "{blocks:#?}");
+    let times = history[..2].iter().map(|m| m.timestamp.as_str());
+    assert!(times.eq(["2027-01-01T10:40:00+00:00", "2027-01-01T10:41:00+00:00"]));
     assert_eq!(
         (&blocks[0]["text"], &blocks[1]["text"]),
         (&json!("Hi"), &json!("Hello"))
@@ -272,6 +276,8 @@ async fn a_reopened_chat_has_its_history_and_the_plan_left_unanswered() {
     assert_ne!(turn(1), turn(2));
     assert_eq!(blocks[3]["name"], "Bash");
     assert_eq!(blocks[4]["content"], "old\n");
+    assert_eq!(blocks[5]["name"], "ExitPlanMode");
+    assert_eq!(blocks[5]["input"]["plan"], "# Plan");
 
     let mut rx = spawn(s.as_ref(), json!({})).await.unwrap();
     assert_eq!(event(&mut rx).await["name"], "ExitPlanMode");

@@ -1,5 +1,6 @@
 /** What the model and permission controls show and do, in the message box and behind a bot's name. */
 import type { AdapterInfo, Chat, ExecutionMode } from '@qlan-ro/mainframe-types';
+import { supportsCliModel } from '@/lib/cli-model';
 import { useChatExtras } from '../../runtime/chat-extras';
 import type { ModelMenuProps, PermissionControl } from './model-picker/picker-props';
 import { currentPermission, permissionDisplay } from './PermissionSelect';
@@ -44,7 +45,7 @@ function menuProps(input: MenuInput): ModelMenuProps {
     model: tuning.model,
     nextModel: tuning.nextModel,
     runningModel: tuning.runningModel,
-    showCurrentModel: chat.processState != null || tuning.disabled,
+    showCurrentModel: supportsCliModel(chat.adapterId) && (chat.processState != null || tuning.disabled),
     locked: tuning.hasMessages,
     providerDefaults: tuning.providerDefaults,
     setAdapter: tuning.setAdapter,

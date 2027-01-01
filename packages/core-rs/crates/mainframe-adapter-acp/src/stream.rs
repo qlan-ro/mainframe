@@ -1,6 +1,7 @@
 mod usage;
 
 use crate::tool::{Call, Shape};
+use chrono::{DateTime, Utc};
 use mainframe_adapter_api::SessionSink;
 use mainframe_types::{
     adapter::{MessageMetadata, SessionOptions},
@@ -10,6 +11,10 @@ use mainframe_types::{
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+
+fn said(update: &Value) -> Option<DateTime<Utc>> {
+    DateTime::from_timestamp_millis(update["_meta"]["agentTimestampMs"].as_i64()?)
+}
 
 pub struct Stream {
     pub live: bool,
@@ -30,10 +35,13 @@ pub struct Stream {
     windows: HashMap<String, i64>,
     /// Changes when the agent starts a turn by itself, so its reply stands apart.
     group: String,
+    /// When the message now being replayed was first said, if the agent tells.
+    said: Option<DateTime<Utc>>,
+    withheld: &'static [&'static str],
 }
 
 impl Stream {
-    pub fn new(options: &SessionOptions) -> Self {
+    pub fn new(options: &SessionOptions, withheld: &'static [&'static str]) -> Self {
         Self {
             live: false,
             session: options.chat_id.clone(),
@@ -49,6 +57,8 @@ impl Stream {
             mode: None,
             windows: HashMap::new(),
             group: nanoid::nanoid!(),
+            said: None,
+            withheld,
         }
     }
     pub fn accepts(&self, p: &Value) -> bool {
@@ -75,9 +85,11 @@ impl Stream {
                     return;
                 }
                 self.chunk(kind, &u["content"], sink);
+                self.said = said(p);
             }
             Some("tool_call" | "tool_call_update") => {
                 self.flush_text(sink);
+                self.said = said(p);
                 self.tool(u, sink);
             }
             Some("usage_update") => usage::report(sink, u["used"].as_i64(), u["size"].as_i64()),
@@ -104,7 +116,9 @@ impl Stream {
             .as_deref()
             .is_none_or(|session| p["sessionId"].as_str() == Some(session));
         if let (true, Some(s)) = (ours, sink) {
-            s.on_available_commands(crate::commands::provider_commands(&p["update"]));
+            let mut commands = crate::commands::provider_commands(&p["update"]);
+            commands.retain(|c| !self.withheld.contains(&c.name.as_str()));
+            s.on_available_commands(commands);
         }
     }
     fn chunk(&mut self, kind: &str, c: &Value, sink: Option<&dyn SessionSink>) {
@@ -189,7 +203,7 @@ impl Stream {
                 chat_id: self.chat.clone(),
                 r#type: role,
                 content: vec![block],
-                timestamp: chrono::Utc::now().to_rfc3339(),
+                timestamp: self.said.unwrap_or_else(Utc::now).to_rfc3339(),
                 metadata: Some([(TURN_GROUP_KEY.into(), self.group.clone().into())].into()),
             });
         }

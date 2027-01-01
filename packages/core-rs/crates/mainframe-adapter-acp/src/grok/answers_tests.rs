@@ -21,7 +21,7 @@ fn a_reopened_chat_reads_both_of_groks_wordings() {
         let read: Value = serde_json::from_str(&recorded(&asked, told).unwrap()).unwrap();
         assert_eq!(
             read,
-            json!({"answers":{"q0":["Small"],"q1":which,"q2":["Tiny. Or not"]}}),
+            json!({"answers":{"Size?":["Small"],"Which?":which,"Else?":["Tiny. Or not"]}}),
             "{told}"
         );
     }

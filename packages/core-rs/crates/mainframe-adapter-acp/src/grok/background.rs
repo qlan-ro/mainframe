@@ -1,4 +1,5 @@
 use mainframe_adapter_api::adapter::InputQuiescence;
+use serde_json::Value;
 use std::{
     collections::HashSet,
     time::{Duration, Instant},
@@ -11,6 +12,8 @@ const WAKE: Duration = Duration::from_secs(3);
 #[derive(Default)]
 pub struct Background {
     agents: HashSet<String>,
+    /// The agents those started, which only their own agent waits for.
+    nested: HashSet<String>,
     commands: HashSet<String>,
     wakes_by: Option<Instant>,
 }
@@ -18,6 +21,13 @@ pub struct Background {
 impl Background {
     pub fn agent_started(&mut self, id: &str) {
         self.agents.insert(id.into());
+    }
+    pub fn holds_agent(&self, id: &Value) -> bool {
+        id.as_str()
+            .is_some_and(|id| self.agents.contains(id) || self.nested.contains(id))
+    }
+    pub fn nested_started(&mut self, id: &str) {
+        self.nested.insert(id.into());
     }
     pub fn command_started(&mut self, id: &str) {
         self.commands.insert(id.into());

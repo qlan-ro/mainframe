@@ -22,8 +22,12 @@ def tools():
     call.done(**diff)
     Call("mcp", "use_tool", "other", "Use Tool", "MCPTool", "fruit__lookup",
          {"tool_name": "fruit__lookup", "tool_input": {"name": "kiwi"}}).done(content=said("green"))
-    Call("other", "spawn_subagent", "other", "Subagent", "Task", "Look around", {"description": "Look around"}).done(
-        content=said("Started"))
+    other = Call("other", "spawn_subagent", "other", "Subagent", "Task", "Look around", {"description": "Look around"})
+    assert allowed(other.permission())
+    other.done(content=said("Started"))
+    Call("list", "glob", "other", "List Files", "ListDir", "List `src`", {"target_directory": "src"}).done(
+        content=said("- a.js"))
+    Call("todo", "todo_write", "think", "Plan", "TodoWrite", "Updating plan", {"todos": [{"content": "Ship"}]}).done()
     update("plan", entries=[{"content": "Ship", "priority": "high", "status": "in_progress"}])
 
 
@@ -39,7 +43,7 @@ def edits():
 def plan():
     update("current_mode_update", currentModeId="plan")
     call = Call("plan-1", "exit_plan_mode", "other", "Exit Plan Mode", "ExitPlanMode", "Plan", {})
-    answer = ask("_x.ai/exit_plan_mode", toolCallId=call.id, planContent="# Plan\n\n1. Ship it")
+    answer = ask("_x.ai/exit_plan_mode", toolCallId=call.id, planContent="---\nname: Plan\nisProject: false\n---\n\n# Plan\n\n1. Ship it")
     call.done(content=said(answer["outcome"]))
     if answer["outcome"] == "approved":
         update("current_mode_update", currentModeId="default")
@@ -52,7 +56,8 @@ def questions():
     options = [{"id": "a", "label": "Small", "description": "One"}, {"id": "b", "label": "Large", "description": "Two"}]
     asked = [{"id": f"q{i}", "question": text, "multiSelect": multi, "options": options}
              for i, (text, multi) in enumerate((("Size?", False), ("Which?", True), ("Else?", False), ("Skip?", False)))]
-    call = Call("ask", "ask_user_question", "other", "Ask User", "AskUserQuestion", "Ask", {"questions": asked})
+    call = Call("ask", "ask_user_question", "other", "Ask User", "AskUserQuestion", "Ask",
+                {"questions": [{k: v for k, v in q.items() if k != "id"} for q in asked]})
     told = ask("_x.ai/ask_user_question", toolCallId=call.id, mode="default", questions=asked)
     call.done(content=said("Told"))
     chunk("agent_message_chunk", json.dumps(told))
@@ -122,9 +127,12 @@ def run_turn(text):
         chunk("agent_message_chunk", "I started an agent")
         update("agent_message_chunk", "child", content={"type": "text", "text": "not ours"})
         assert allowed(child_call().permission(asking="child"))
+        note("_x.ai/session_notification", "child", update={"sessionUpdate": "subagent_spawned", "subagent_id": "deep"})
+        assert allowed(child_call().permission(asking="deep"))
     elif text in ("asks later", "promise"):
         event("subagent_spawned", subagent_id="child", child_session_id="child")
     elif text == "still asks":
+        event("subagent_spawned", subagent_id="child", child_session_id="child")
         child_call().request(asking="child")
     elif text == "deaf":
         plan_then_deaf()

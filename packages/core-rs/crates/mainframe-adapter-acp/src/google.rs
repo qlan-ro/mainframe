@@ -8,6 +8,7 @@ pub fn google(path: ResolvedPath) -> AcpAdapter {
             id: "agy",
             name: "Google Antigravity",
             args: &["acp"],
+            env: &[],
             catalog: Some(Catalog::Command(&["models"], models)),
             quota: Some(Arc::new(quota::Source)),
             mode: Some(mode),

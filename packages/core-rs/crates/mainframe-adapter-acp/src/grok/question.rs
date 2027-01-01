@@ -1,5 +1,6 @@
 //! Grok's own question request, shown on the question card.
 
+use super::answers;
 use mainframe_types::adapter::{ControlBehavior, ControlRequest, ControlResponse};
 use serde_json::{Map, Value, json};
 
@@ -27,6 +28,19 @@ impl Questions {
         }
     }
 
+    /// The answers as the chat keeps them: by text, because the call names no ids.
+    pub fn kept(&self, r: &ControlResponse) -> String {
+        let given = r.updated_input.as_ref().and_then(|i| i.get("answers"));
+        let Some(given) = given.filter(|_| r.behavior == ControlBehavior::Allow) else {
+            return answers::SKIPPED.into();
+        };
+        let asked = self.0.iter();
+        let answers: Map<String, Value> = asked
+            .filter_map(|q| Some((q["question"].as_str()?.into(), given_to(q, given)?.clone())))
+            .collect();
+        json!({ "answers": answers }).to_string()
+    }
+
     /// Grok reads answers by the question's text, and a typed one as `Other` with a note.
     pub fn answer(&self, r: &ControlResponse) -> Value {
         if r.behavior == ControlBehavior::Deny {
@@ -38,8 +52,7 @@ impl Questions {
             let Some(text) = q["question"].as_str() else {
                 continue;
             };
-            let by_id = q["id"].as_str().and_then(|id| given?.get(id));
-            let Some(value) = by_id.or_else(|| given?.get(text)) else {
+            let Some(value) = given.and_then(|given| given_to(q, given)) else {
                 continue;
             };
             let (picked, typed) = split(q, value);
@@ -61,6 +74,12 @@ impl Questions {
             json!({"outcome":"accepted","answers":answers,"annotations":notes})
         }
     }
+}
+
+/// The card answers by a question's id, or by its text when it has none.
+fn given_to<'a>(question: &Value, given: &'a Value) -> Option<&'a Value> {
+    let by = |key: &str| given.get(question[key].as_str()?);
+    by("id").or_else(|| by("question"))
 }
 
 fn split<'a>(question: &Value, value: &'a Value) -> (Vec<&'a str>, Option<&'a str>) {

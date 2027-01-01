@@ -143,7 +143,10 @@ async fn answers_reach_grok_by_question_and_typed_ones_as_notes() {
     );
     let kept: Value =
         serde_json::from_str(result(&seen, "ask")["content"].as_str().unwrap()).unwrap();
-    assert_eq!(kept, given);
+    assert_eq!(
+        kept,
+        json!({"answers":{"Size?":"Large","Which?":["Small","Huge"],"Else?":"Tiny"}})
+    );
     assert_eq!(
         shown_answers(&grok.adapter, &seen),
         json!([["Large"], ["Small", "Huge"], ["Tiny"]])
@@ -224,5 +227,24 @@ async fn an_approval_that_does_not_reach_grok_leaves_the_plan_waiting() {
     std::fs::write(grok.root.path().join("go"), "").unwrap();
     assert_eq!(event(&mut rx).await["name"], "Write");
     assert_eq!(event(&mut rx).await["toolUseId"], "in");
+    s.kill().await.unwrap();
+}
+
+/// It would make Grok stop asking while the chat still says Interactive.
+#[tokio::test]
+async fn a_command_that_ends_all_questions_is_neither_offered_nor_sent() {
+    let grok = Grok::new(json!({"commands":true}));
+    let s = grok.session(false);
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    s.spawn(None, Some(Arc::new(Sink(tx, false))))
+        .await
+        .unwrap();
+    let offered = event(&mut rx).await;
+    assert_eq!(offered["commands"], json!([["compact", "compact", null]]));
+    for typed in ["/always-approve on", " /always-approve"] {
+        let refused = s.send_message(typed.into(), vec![], None).await;
+        assert!(refused.unwrap_err().to_string().contains("Unattended"));
+    }
+    assert!(grok.asked("session/prompt").is_empty());
     s.kill().await.unwrap();
 }

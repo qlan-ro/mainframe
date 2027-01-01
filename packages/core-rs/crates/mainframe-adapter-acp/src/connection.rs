@@ -47,6 +47,7 @@ impl Connection {
     ) -> Result<Self> {
         let mut child = cli_command(exe, path)
             .args(provider.args)
+            .envs(provider.env.iter().copied())
             .current_dir(&options.project_path)
             .stderr(std::process::Stdio::null())
             .spawn()?;
@@ -65,7 +66,7 @@ impl Connection {
             turn: Mutex::default(),
             background: Mutex::default(),
             gate_order: Mutex::default(),
-            stream: Mutex::new(Stream::new(options)),
+            stream: Mutex::new(Stream::new(options, provider.dialect.withheld)),
             gates: Gates::default(),
             sink,
             project: PathBuf::from(&options.project_path),

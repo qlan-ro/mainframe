@@ -97,6 +97,13 @@ it.each<[string, AdapterInfo, string, Partial<AdapterModel>, string[][]]>([
     { label: 'GPT 6 · 400K' },
     [['gpt-6-2026-09-01', 'GPT 6 · 400K']],
   ],
+  [
+    'a context of 2^20 tokens reads as 1M',
+    { id: 'grok', models: [{ id: 'kimi-k3', label: 'Kimi K3', contextWindow: 1_048_576 }] } as AdapterInfo,
+    'kimi-k3',
+    { label: 'Kimi K3 · 1M' },
+    [['kimi-k3', 'Kimi K3 · 1M']],
+  ],
   ...['opus', 'opus[1m]'].map((savedId): [string, AdapterInfo, string, Partial<AdapterModel>, string[][]] => [
     `equivalent native-1M variants merge under the saved ${savedId}`,
     claude(cliDefault, opus1M, opusNative1M),

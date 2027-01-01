@@ -30,6 +30,8 @@ pub fn grok(path: ResolvedPath) -> AcpAdapter {
                 "--no-leader",
                 "stdio",
             ],
+            // `defaultMode: auto` in the person's Claude settings outranks the argument above.
+            env: &[("GROK_AUTO_PERMISSION_MODE", "0")],
             catalog: Some(Catalog::Handshake(models)),
             quota: None,
             mode: Some(mode),
@@ -41,6 +43,7 @@ pub fn grok(path: ResolvedPath) -> AcpAdapter {
                 login_hint: LOGIN,
                 refuse,
                 error,
+                withheld: &["always-approve", "yolo", "auto", "auto-review"],
             },
             supported,
             rules: true,
@@ -118,9 +121,12 @@ fn models(init: &Value) -> Vec<AdapterModel> {
     }
     let state = &init["_meta"]["modelState"];
     let listed = state["availableModels"].as_array().into_iter().flatten();
-    listed
+    let mut models: Vec<_> = listed
         .filter_map(|entry| model(entry, &state["currentModelId"]))
-        .collect()
+        .collect();
+    // An account may list dozens of other companies' models between Grok's own.
+    models.sort_by_key(|m| !m.id.starts_with("grok-"));
+    models
 }
 
 fn model(entry: &Value, current: &Value) -> Option<AdapterModel> {

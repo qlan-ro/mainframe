@@ -8,6 +8,8 @@ import time
 
 HOME = os.path.dirname(os.path.abspath(sys.argv[0]))
 SESSION = "grok-session"
+# A person's Claude settings can start Grok in its Auto mode, which only this turns off.
+AUTO = os.environ.get("GROK_AUTO_PERMISSION_MODE") != "0"
 
 
 def state(key, default=None):
@@ -29,6 +31,11 @@ def note(method, session=SESSION, /, **params):
 
 def update(name, session=SESSION, /, **fields):
     note("session/update", session, update={"sessionUpdate": name, **fields})
+
+
+def replay(at, name, /, **fields):
+    note("session/update", update={"sessionUpdate": name, **fields},
+         _meta={"isReplay": True, "agentTimestampMs": at})
 
 
 def event(name, /, **fields):
@@ -79,12 +86,16 @@ class Call:
                _meta=self.meta, **seen)
 
     def permission(self, always="always-allow", asking=SESSION):
+        if AUTO:
+            return {"outcome": {"optionId": "allow-once"}}
         return answered(self.request(always, asking))
 
     def request(self, always="always-allow", asking=SESSION):
         tool = {"toolCallId": self.id, "kind": self.kind, "title": self.title, "rawInput": self.raw,
                 "_meta": {**self.meta, "x.ai/requestingSessionId": asking}}
-        return put("session/request_permission", toolCall=tool, options=[
+        if self.meta["x.ai/tool"]["name"] == "spawn_subagent":
+            del tool["rawInput"]
+        return put("session/request_permission", sessionId=asking, toolCall=tool, options=[
             {"optionId": always, "name": "always allow", "kind": "allow_always"},
             {"optionId": "allow-once", "name": "allow once", "kind": "allow_once"},
             {"optionId": "reject-once", "name": "reject once", "kind": "reject_once"}])
@@ -119,8 +130,8 @@ MODELS = [
     {"modelId": "grok-5-beta", "name": "Grok 5 Beta", "_meta": {
         "totalContextTokens": 256000, "reasoningEfforts": [
             {"id": e, "value": e, "label": e, "default": e == "medium"} for e in reversed(EFFORTS)]}},
-    {"modelId": "grok-4.7", "name": "Grok 4.7", "_meta": {"totalContextTokens": 200000, "reasoningEfforts": ["low", "high"]}},
-    {"modelId": "plain", "name": "Plain", "_meta": {"totalContextTokens": 100000}}]
+    {"modelId": "plain", "name": "Plain", "_meta": {"totalContextTokens": 100000}},
+    {"modelId": "grok-4.7", "name": "Grok 4.7", "_meta": {"totalContextTokens": 200000, "reasoningEfforts": ["low", "high"]}}]
 config = {"model": "grok-5-beta", "reasoning_effort": "medium"}
 
 
@@ -161,11 +172,16 @@ def handle(method, p):
     if method in ("session/new", "session/resume", "session/load"):
         assert os.path.samefile(os.getcwd(), p["cwd"])
         if method == "session/load":
-            chunk("user_message_chunk", "Hi")
-            chunk("agent_message_chunk", "Hello")
+            replay(1798800000000, "user_message_chunk", content={"type": "text", "text": "Hi"})
+            replay(1798800060000, "agent_message_chunk", content={"type": "text", "text": "Hello"})
             chunk("user_message_chunk", "<system_notification>", _meta={"hideFromScrollback": True})
             chunk("agent_message_chunk", "The agent is done")
             command("old", "ls").done(**output("old\n"))
+            replay(1798800120000, "tool_call", toolCallId="planned", title="CreatePlan", kind="think",
+                   status="completed", rawInput={"name": "Plan"}, content=said("# Plan"))
+        if state("commands"):
+            update("available_commands_update", availableCommands=[
+                {"name": name, "description": name} for name in ("compact", "always-approve")])
         return {"sessionId": SESSION, "models": models(), "configOptions": options(),
                 "modes": {"currentModeId": "default"}}
     if method == "session/set_config_option":
