@@ -78,6 +78,7 @@ fn card(tool: &str) -> Option<(&'static str, Reads, Fields)> {
         "web_fetch" => ("WebFetch", Reads::Other, &[("url", "url")]),
         question::METHOD => (question::TOOL, Reads::Answer, &[("questions", "questions")]),
         plan::METHOD => (plan::TOOL, Reads::Other, &[("plan", "plan")]),
+        plan::ENTER_METHOD => (plan::ENTER_TOOL, Reads::Other, &[]),
         _ => return None,
     })
 }
@@ -99,7 +100,10 @@ fn known(tool: &str, raw: &Value) -> Option<Shape> {
             Some(((*to).to_owned(), value.clone()))
         })
         .collect();
-    input.contains_key(keys.first()?.0).then(|| Shape {
+    let told = keys
+        .first()
+        .is_none_or(|(about, _)| input.contains_key(*about));
+    told.then(|| Shape {
         name: name.into(),
         input,
         reads,
@@ -165,8 +169,8 @@ fn placed(edit: &Value) -> Option<Vec<DiffHunk>> {
     Some(hunks)
 }
 
-/// Asked for by one of Grok's own agents, whose calls are not part of the chat.
-pub fn of_subagent(tool: &Value, session: &Value) -> bool {
-    let asking = &tool["_meta"]["x.ai/requestingSessionId"];
-    asking.is_string() && asking != session
+/// The one of Grok's own agents that asks, whose calls are not part of the chat.
+pub fn asking_agent(request: &Value) -> Option<&str> {
+    let asking = request["toolCall"]["_meta"]["x.ai/requestingSessionId"].as_str()?;
+    (request["sessionId"] != asking).then_some(asking)
 }

@@ -11,7 +11,7 @@ async fn google_unattended_approves_tools_and_keeps_forms_and_plan_gated() {
             serde_json::from_value::<SessionSpawnOptions>(json!({"permissionMode":"yolo"}))
                 .unwrap(),
         ),
-        Some(Arc::new(Sink(tx))),
+        Some(Arc::new(Sink(tx, false))),
     )
     .await
     .unwrap();

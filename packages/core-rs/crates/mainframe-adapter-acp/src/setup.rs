@@ -60,6 +60,7 @@ impl Wire {
         let mut stream = self.stream.lock_recover();
         stream.session = Some(session.clone());
         stream.windows(&options["models"]);
+        stream.mode = options["modes"]["currentModeId"].as_str().map(String::from);
         stream.flush(None);
         if !history {
             stream.history.clear()

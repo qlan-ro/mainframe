@@ -7,8 +7,14 @@ pub(crate) mod plan;
 pub(crate) mod question;
 
 use super::*;
-use mainframe_types::{adapter::EffortLevel, model_choice};
-use serde_json::Value;
+use mainframe_types::{
+    adapter::{ControlBehavior, EffortLevel},
+    model_choice,
+};
+use serde_json::json;
+
+const LOGIN: &str =
+    "Grok is not signed in. Run grok login in a terminal, then send your message again.";
 
 pub fn grok(path: ResolvedPath) -> AcpAdapter {
     AcpAdapter::new(
@@ -31,7 +37,11 @@ pub fn grok(path: ResolvedPath) -> AcpAdapter {
                 plan_mode: true,
                 ..Default::default()
             },
-            login_hint: "Grok is not signed in. Run grok login in a terminal, then send your message again.",
+            dialect: Dialect {
+                login_hint: LOGIN,
+                refuse,
+                error,
+            },
             supported,
             rules: true,
             plan_handler: Some(Arc::new(plan::Handler)),
@@ -52,6 +62,38 @@ fn mode(mode: ExecutionMode, plan: bool) -> Result<(&'static str, Approves)> {
         ExecutionMode::Yolo => Approves::Everything,
     };
     Ok(("default", approves))
+}
+
+/// Grok goes on after a refusal that says why, and ends its turn after one that doesn't.
+fn refuse(reply: &mut Value, r: &ControlResponse) {
+    if r.behavior == ControlBehavior::Deny
+        && let Some(reason) = r.message.as_deref().filter(|m| !m.trim().is_empty())
+    {
+        reply["_meta"] = json!({"followup_message":reason});
+    }
+}
+
+fn error(error: &Value) -> Option<&'static str> {
+    let data = &error["data"];
+    if data["http_status"] == 401 {
+        Some(LOGIN)
+    } else if data["code"] == "FS_NOT_FOUND" {
+        Some("This session is unavailable in the ACP agent.")
+    } else if error["code"] == -32003 {
+        Some(
+            "The agent reached a usage limit. Try again later, or check the plan of the signed-in account.",
+        )
+    } else {
+        None
+    }
+}
+
+/// An edit Grok asks about whatever was allowed before: of a file that can run code
+/// later, or held back by one of the person's hooks.
+pub(crate) fn guarded(request: &Value) -> bool {
+    ["kind", "hookAsk"]
+        .iter()
+        .any(|key| !request["_meta"][key].is_null())
 }
 
 fn supported(init: &Value) -> Result<()> {

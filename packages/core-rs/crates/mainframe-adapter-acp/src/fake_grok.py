@@ -39,16 +39,24 @@ def chunk(kind, text, **fields):
     update(kind, content={"type": "text", "text": text}, **fields)
 
 
-def ask(method, **params):
+def put(method, **params):
     """Ids start at 0, as Grok's do."""
-    ask.last += 1
-    send(id=ask.last, method=method, params={"sessionId": SESSION, **params})
+    put.last += 1
+    send(id=put.last, method=method, params={"sessionId": SESSION, **params})
+    return put.last
+
+
+put.last = -1
+
+
+def answered(request):
     answer = read()
-    assert answer["id"] == ask.last, answer
+    assert answer["id"] == request, answer
     return answer["result"]
 
 
-ask.last = -1
+def ask(method, **params):
+    return answered(put(method, **params))
 
 
 def said(text):
@@ -71,9 +79,12 @@ class Call:
                _meta=self.meta, **seen)
 
     def permission(self, always="always-allow", asking=SESSION):
+        return answered(self.request(always, asking))
+
+    def request(self, always="always-allow", asking=SESSION):
         tool = {"toolCallId": self.id, "kind": self.kind, "title": self.title, "rawInput": self.raw,
                 "_meta": {**self.meta, "x.ai/requestingSessionId": asking}}
-        return ask("session/request_permission", toolCall=tool, options=[
+        return put("session/request_permission", toolCall=tool, options=[
             {"optionId": always, "name": "always allow", "kind": "allow_always"},
             {"optionId": "allow-once", "name": "allow once", "kind": "allow_once"},
             {"optionId": "reject-once", "name": "reject once", "kind": "reject_once"}])
@@ -168,9 +179,35 @@ def own_turn():
     note("_x.ai/queue/changed", entries=[])
 
 
+def child_call():
+    child = Call.__new__(Call)
+    child.id, child.kind, child.title, child.raw = "theirs", "execute", "Execute `ls`", {"command": "ls"}
+    child.meta = {"x.ai/tool": {"name": "run_terminal_command"}}
+    return child
+
+
+def own_plan():
+    """Grok plans without being asked to, then asks for a command and for its plan."""
+    Call("enter", "enter_plan_mode", "other", "Enter Plan Mode", "EnterPlanMode", "Plan: Enter",
+         {"target_mode_id": "plan"}).done(content=said("Planning"))
+    update("current_mode_update", currentModeId="plan")
+    command("look", "ls").permission()
+    plan()
+
+
 def turn(text):
     Call.turn = f"-{turn.count}" if turn.count else ""
     turn.count += 1
+    turn.id = f"prompt-{turn.count}"
+    note("_x.ai/queue/changed", entries=[], runningPromptId=turn.id)
+    try:
+        return run_turn(text)
+    finally:
+        event("turn_completed", prompt_id=turn.id, stop_reason="end_turn")
+        note("_x.ai/queue/changed", entries=[], **({"runningPromptId": "overlap"} if text == "overlap" else {}))
+
+
+def run_turn(text):
     if text == "deny":
         run = command("cmd", "ls")
         answer = run.permission()
@@ -181,17 +218,41 @@ def turn(text):
     elif text == "background":
         event("subagent_spawned", subagent_id="child", child_session_id="child")
         update("agent_message_chunk", "child", content={"type": "text", "text": "not ours"})
-        child = Call.__new__(Call)
-        child.id, child.kind, child.title, child.raw = "theirs", "execute", "Execute `ls`", {"command": "ls"}
-        child.meta = {"x.ai/tool": {"name": "run_terminal_command"}}
-        assert allowed(child.permission(asking="child"))
+        assert allowed(child_call().permission(asking="child"))
+    elif text in ("asks later", "promise"):
+        event("subagent_spawned", subagent_id="child", child_session_id="child")
+    elif text == "still asks":
+        child_call().request(asking="child")
+    elif text == "server":
+        note("_x.ai/task_backgrounded", update={"task_id": "server"})
+    elif text in ("overlap", "server ends"):
+        pass
     elif text == "wait":
         command("cmd", "sleep 15")
         assert read()["method"] == "session/cancel"
         return {"stopReason": "cancelled"}
     else:
-        {"tools": tools, "edits": edits, "plan": plan, "questions": questions}[text]()
-    return {"stopReason": "end_turn", "_meta": {"totalTokens": 64000, "modelId": config["model"]}}
+        {"tools": tools, "edits": edits, "plan": plan, "own plan": own_plan, "questions": questions}[text]()
+    return {"stopReason": "end_turn",
+            "_meta": {"promptId": turn.id, "totalTokens": 64000, "modelId": config["model"]}}
+
+
+def after(text):
+    """What Grok goes on with once it has answered the prompt."""
+    if text == "asks later":
+        assert allowed(child_call().permission(asking="child"))
+    if text == "still asks":
+        assert allowed(read()["result"])
+    if text in ("background", "asks later", "still asks"):
+        own_turn()
+    elif text == "overlap":
+        chunk("agent_message_chunk", "Right after")
+        event("turn_completed", prompt_id="other", stop_reason="end_turn")
+        note("_x.ai/queue/changed", entries=[])
+    elif text == "promise":
+        event("subagent_finished", subagent_id="child", status="completed", will_wake=True)
+    elif text == "server ends":
+        note("_x.ai/task_completed", update={"task_snapshot": {"task_id": "server"}, "will_wake": False})
 
 
 turn.count = 0
@@ -267,6 +328,8 @@ for request in sys.stdin:
     frame = json.loads(request)
     if "method" not in frame:
         assert frame["id"] == "again"
+        if state("takenBack"):
+            continue
         note("_x.ai/queue/changed", entries=[], runningPromptId="remote-turn-2")
         chunk("agent_message_chunk", frame["result"]["outcome"])
         event("turn_completed", prompt_id="plan", stop_reason="end_turn")
@@ -277,8 +340,12 @@ for request in sys.stdin:
     if state("limit") and frame["method"] == "session/prompt":
         send(id=frame["id"], error={"code": -32003, "message": "Too many requests"})
         continue
-    send(id=frame["id"], result=handle(frame["method"], frame["params"]))
-    if frame["method"] in ("session/resume", "session/load") and state("reissue"):
+    reopens = frame["method"] in ("session/resume", "session/load")
+    if reopens and state("takenBack"):
         reissue()
-    if frame["method"] == "session/prompt" and frame["params"]["prompt"][0]["text"] == "background":
-        own_turn()
+        send(method="$/cancel_request", params={"requestId": "again"})
+    send(id=frame["id"], result=handle(frame["method"], frame["params"]))
+    if reopens and state("reissue"):
+        reissue()
+    if frame["method"] == "session/prompt":
+        after(frame["params"]["prompt"][0]["text"])

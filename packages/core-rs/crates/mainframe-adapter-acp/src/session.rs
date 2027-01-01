@@ -128,7 +128,7 @@ impl Session {
         let l = self.active()?;
         let mut cfg = l.config.lock().await;
         let mode = mode.unwrap_or(cfg.mode);
-        let plan = plan.unwrap_or(cfg.plan);
+        let plan = plan.unwrap_or_else(|| cfg.plans(&l.connection.wire));
         cfg.set_mode(&l.connection.wire, &self.provider, mode, plan)
             .await
     }

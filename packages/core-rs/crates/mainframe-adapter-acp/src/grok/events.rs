@@ -22,7 +22,10 @@ pub fn receive(wire: &Wire, method: &str, p: &Value) {
     match method {
         "queue/changed" => match p["runningPromptId"].as_str() {
             Some(id) => wire.begin_own_turn(id),
-            None => wire.end_own_turn(json!({"stopReason":"end_turn"})),
+            None => {
+                wire.running.lock_recover().take();
+                wire.end_own_turn(json!({"stopReason":"end_turn"}))
+            }
         },
         "task_backgrounded" => {
             if let Some(id) = u["task_id"].as_str() {
@@ -65,10 +68,11 @@ fn ended(wire: &Wire, id: &Value, u: &Value) {
     let Some(id) = id.as_str() else {
         return;
     };
-    let wakes = u["will_wake"] == true;
-    wire.background.lock_recover().ended(id, wakes);
-    if !wakes
-        && !wire.busy()
+    let mut background = wire.background.lock_recover();
+    background.ended(id, u["will_wake"] == true);
+    drop(background);
+    // Also when Grok says it will go on: only that lets the chat notice if it never does.
+    if !wire.busy()
         && let Some(sink) = &wire.sink
     {
         sink.on_quiescent();

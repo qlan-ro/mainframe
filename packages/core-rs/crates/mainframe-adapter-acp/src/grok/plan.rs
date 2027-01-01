@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 
 pub const METHOD: &str = "exit_plan_mode";
 pub const TOOL: &str = "ExitPlanMode";
+pub const ENTER_METHOD: &str = "enter_plan_mode";
+pub const ENTER_TOOL: &str = "EnterPlanMode";
 
 pub fn request(p: &Value) -> ControlRequest {
     ControlRequest {
@@ -38,9 +40,13 @@ pub fn answer(r: &ControlResponse) -> Value {
         return json!({"outcome":"approved"});
     }
     let feedback = r.message.as_deref().filter(|m| !m.trim().is_empty());
-    json!({"outcome":"cancelled","feedback":feedback.unwrap_or(
+    feedback.map_or_else(cancelled, |f| json!({"outcome":"cancelled","feedback":f}))
+}
+
+pub fn cancelled() -> Value {
+    json!({"outcome":"cancelled","feedback":
         "The user rejected this plan. Do not revise it or start any work. Wait for their next message."
-    )})
+    })
 }
 
 pub struct Handler;

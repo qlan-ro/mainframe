@@ -61,7 +61,7 @@ impl Config {
         let (target, approves) = select(mode, plan)?;
         // Before the call, so leaving Unattended never approves while the agent answers.
         wire.gates.set_approves(approves);
-        if self.agent_mode(wire).as_deref() != Some(target) {
+        if wire.stream.lock_recover().mode.as_deref() != Some(target) {
             wire.call(
                 "session/set_mode",
                 json!({"sessionId":self.session,"modeId":target}),
@@ -75,10 +75,9 @@ impl Config {
         Ok(())
     }
 
-    /// The mode the agent is in, which it may change by itself.
-    fn agent_mode(&self, wire: &Wire) -> Option<String> {
-        let told = wire.stream.lock_recover().mode.clone();
-        told.or_else(|| Some(self.options["modes"]["currentModeId"].as_str()?.into()))
+    /// Whether the agent plans, which it may start by itself.
+    pub fn plans(&self, wire: &Wire) -> bool {
+        self.plan || wire.stream.lock_recover().plans()
     }
 
     /// An approved plan: the agent leaves plan mode by itself and goes on in `mode`.

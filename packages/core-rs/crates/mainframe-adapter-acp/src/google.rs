@@ -16,11 +16,11 @@ pub fn google(path: ResolvedPath) -> AcpAdapter {
                 auto_mode: true,
                 ..Default::default()
             },
-            login_hint: if cfg!(target_os = "macos") {
+            dialect: Dialect::plain(if cfg!(target_os = "macos") {
                 "Sign in with agy in Terminal, then send your message again. For Gemini for Mac, run Gemini.app/Contents/Helpers/agy from the Applications folder."
             } else {
                 "Sign in with agy in a terminal, then send your message again."
-            },
+            }),
             supported: |_| Ok(()),
             rules: false,
             plan_handler: None,

@@ -2,6 +2,7 @@
 
 use crate::{
     connection::Wire,
+    grok,
     tool::{Call, Shape},
 };
 use mainframe_types::{
@@ -26,12 +27,28 @@ pub enum Approves {
 }
 
 impl Approves {
-    pub fn covers(self, tool: &Value, project: &Path) -> bool {
-        match self {
-            Self::Nothing => false,
-            Self::Everything => true,
-            Self::Edits => tool["kind"] == "edit" && edits_inside(tool, project),
-        }
+    /// The option that lets the call run, when nobody has to be asked.
+    pub fn option<'a>(
+        self,
+        request: &Value,
+        options: &'a [PermissionOption],
+        project: &Path,
+    ) -> Option<&'a PermissionOption> {
+        let tool = &request["toolCall"];
+        let kinds: &[Kind] = match self {
+            Self::Everything => &[Kind::AllowOnce, Kind::AllowAlways],
+            Self::Edits
+                if tool["kind"] == "edit"
+                    && !grok::guarded(request)
+                    && edits_inside(tool, project) =>
+            {
+                &[Kind::AllowOnce]
+            }
+            Self::Edits | Self::Nothing => &[],
+        };
+        kinds
+            .iter()
+            .find_map(|kind| options.iter().find(|o| o.kind == *kind))
     }
 }
 
@@ -50,6 +67,11 @@ fn edits_inside(tool: &Value, project: &Path) -> bool {
 
 /// Follows links, also those of a folder that a new file goes into.
 fn inside(path: &str, project: &Path) -> bool {
+    // An agent may expand or trim these before it opens the file.
+    let altered = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`');
+    if path.starts_with('~') || path.starts_with(altered) || path.ends_with(altered) {
+        return false;
+    }
     let path = project.join(path);
     if path.components().any(|c| c == Component::ParentDir) {
         return false;
@@ -76,7 +98,7 @@ pub fn build(wire: &Wire, p: &Value) -> Option<(ControlRequest, Vec<PermissionOp
     }
     let tool_use_id = tool["toolCallId"].as_str()?.to_owned();
     let title = tool["title"].as_str().unwrap_or("Tool request");
-    let shape = if crate::tool::of_subagent(tool, &p["sessionId"]) {
+    let shape = if crate::tool::asking_agent(p).is_some() {
         Some(Call::of(tool).shape())
     } else {
         wire.stream.lock_recover().gate(tool, wire.sink.as_deref())
@@ -108,13 +130,6 @@ pub fn build(wire: &Wire, p: &Value) -> Option<(ControlRequest, Vec<PermissionOp
     Some((request, options))
 }
 
-/// The option that lets the call run, when `approves` covers it.
-pub fn allow_option(options: &[PermissionOption]) -> Option<&PermissionOption> {
-    [Kind::AllowOnce, Kind::AllowAlways]
-        .into_iter()
-        .find_map(|kind| options.iter().find(|o| o.kind == kind))
-}
-
 pub fn selected(option: &PermissionOption) -> Value {
     json!({"outcome":{"outcome":"selected","optionId":option.option_id}})
 }
@@ -140,19 +155,9 @@ pub fn answer(options: &[PermissionOption], r: &ControlResponse) -> Value {
         candidates.next().filter(|_| candidates.next().is_none())
     };
     match choice {
-        Some(o) => with_reason(selected(o), r),
+        Some(o) => selected(o),
         None => json!({"outcome":{"outcome":"cancelled"}}),
     }
-}
-
-/// Grok goes on after a refusal that says why, and ends its turn after one that doesn't.
-fn with_reason(mut result: Value, r: &ControlResponse) -> Value {
-    if r.behavior == ControlBehavior::Deny
-        && let Some(reason) = r.message.as_deref().filter(|m| !m.trim().is_empty())
-    {
-        result["_meta"] = json!({"followup_message":reason});
-    }
-    result
 }
 
 #[cfg(test)]

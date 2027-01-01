@@ -1,0 +1,90 @@
+//! What Grok does outside the turn the person started.
+use super::*;
+
+async fn says(rx: &mut UnboundedReceiver<Value>, text: &str) {
+    assert_eq!(event(rx).await["partial"], text);
+    assert_eq!(event(rx).await["text"], text);
+    assert_eq!(event(rx).await, "success");
+}
+
+#[tokio::test]
+async fn a_turn_grok_starts_by_itself_is_shown_and_ends() {
+    let grok = Grok::new(json!({}));
+    let (s, mut rx) = grok.start(json!({})).await;
+    let seen = turn(s.as_ref(), &mut rx, "background", allow).await;
+    // Its agent's request is asked, but its agent's call and words are not the chat's.
+    assert_eq!(gates(&seen), ["theirs"]);
+    assert!(
+        seen.iter()
+            .all(|e| e["type"] != "tool_use" && e["text"] != "not ours")
+    );
+    assert_eq!(event(&mut rx).await["partial"], "The agent is done");
+    assert_eq!(event(&mut rx).await["text"], "The agent is done");
+    assert_eq!(event(&mut rx).await, "success");
+    assert_eq!(s.input_quiescence(), InputQuiescence::Quiet);
+    let seen = turn(s.as_ref(), &mut rx, "edits", allow).await;
+    assert_eq!(seen.last().unwrap(), "success");
+    s.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_agent_s_request_is_asked_after_the_turn_and_survives_its_end() {
+    for text in ["asks later", "still asks"] {
+        let grok = Grok::new(json!({}));
+        let (s, mut rx) = grok.start(json!({})).await;
+        say(s.as_ref(), text).await;
+        let mut seen = vec![];
+        while seen.len() < 3 {
+            seen.push(event(&mut rx).await);
+        }
+        assert!(seen.iter().any(|e| e == "success"), "{text}: {seen:#?}");
+        let gate = seen.iter().find(|e| e["requestId"].is_string()).unwrap();
+        assert_eq!(gate["apart"], "child");
+        s.respond_to_permission(allow(gate)).await.unwrap();
+        says(&mut rx, "The agent is done").await;
+        s.kill().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn unattended_approves_an_agent_s_request_after_the_turn() {
+    let grok = Grok::new(json!({}));
+    let (s, mut rx) = grok.start(json!({"permissionMode":"yolo"})).await;
+    let seen = turn(s.as_ref(), &mut rx, "asks later", allow).await;
+    assert!(gates(&seen).is_empty());
+    says(&mut rx, "The agent is done").await;
+    s.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_turn_that_starts_while_another_ends_is_not_lost() {
+    let grok = Grok::new(json!({}));
+    let (s, mut rx) = grok.start(json!({})).await;
+    turn(s.as_ref(), &mut rx, "overlap", allow).await;
+    says(&mut rx, "Right after").await;
+    assert_eq!(s.input_quiescence(), InputQuiescence::Quiet);
+    s.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_chat_hears_when_background_work_ends_even_if_no_turn_follows() {
+    let grok = Grok::new(json!({}));
+    let s = grok.session(false);
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let sink = Arc::new(Sink(tx, true));
+    s.spawn(None, Some(sink)).await.unwrap();
+    assert_eq!(event(&mut rx).await, "grok-session");
+
+    turn(s.as_ref(), &mut rx, "server", allow).await;
+    assert_eq!(event(&mut rx).await, "settled");
+    assert_eq!(s.input_quiescence(), InputQuiescence::Quiet);
+    assert_eq!(s.work_quiescence(), InputQuiescence::Busy);
+    for (text, goes_on) in [("server ends", false), ("promise", true)] {
+        turn(s.as_ref(), &mut rx, text, allow).await;
+        assert_eq!(event(&mut rx).await, "settled");
+        assert_eq!(event(&mut rx).await, "settled", "{text}");
+        let waits = matches!(s.work_quiescence(), InputQuiescence::Settling(_));
+        assert_eq!(waits, goes_on, "{text}");
+    }
+    s.kill().await.unwrap();
+}

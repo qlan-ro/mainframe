@@ -46,10 +46,12 @@ impl Questions {
             if let Some(typed) = typed {
                 notes.insert(text.into(), json!({"notes":typed}));
             }
-            let value = if q["multiSelect"] == true || notes.contains_key(text) {
+            let value = if q["multiSelect"] == true || typed.is_some() {
                 json!(picked)
+            } else if let Some(one) = picked.first() {
+                json!(one)
             } else {
-                json!(picked.first())
+                continue;
             };
             answers.insert(text.into(), value);
         }

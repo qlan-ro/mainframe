@@ -47,7 +47,8 @@ impl Grok {
 async fn spawn(s: &dyn AdapterSession, options: Value) -> Result<UnboundedReceiver<Value>> {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let options = serde_json::from_value::<SessionSpawnOptions>(options).unwrap();
-    s.spawn(Some(options), Some(Arc::new(Sink(tx)))).await?;
+    s.spawn(Some(options), Some(Arc::new(Sink(tx, false))))
+        .await?;
     assert_eq!(event(&mut rx).await, "grok-session");
     Ok(rx)
 }
@@ -214,40 +215,24 @@ async fn each_kind_of_call_gets_its_own_card() {
         assert_eq!(result(&seen, id)["content"], content);
         assert_eq!(result(&seen, id)["isError"], failed, "{id}");
     }
-    let hunk = &result(&seen, "edit")["structuredPatch"][0];
-    assert_eq!(
-        (&hunk["oldStart"], &hunk["newStart"]),
-        (&json!(7), &json!(7))
-    );
-    assert_eq!(hunk["lines"], json!(["-  old", "+  new"]));
-    assert_eq!(
-        result(&seen, "write")["structuredPatch"][0]["lines"],
-        json!(["+hi"])
-    );
+    shows_changes(&seen);
     assert!(seen.iter().any(|e| e["todos"][0]["content"] == "Ship"));
     assert!(seen.contains(&json!({"context":[64_000, 256_000]})));
     assert_eq!(seen.last().unwrap(), "success");
     s.kill().await.unwrap();
 }
 
-#[tokio::test]
-async fn a_turn_grok_starts_by_itself_is_shown_and_ends() {
-    let grok = Grok::new(json!({}));
-    let (s, mut rx) = grok.start(json!({})).await;
-    let seen = turn(s.as_ref(), &mut rx, "background", allow).await;
-    // Its agent's request is asked, but its agent's call and words are not the chat's.
-    assert_eq!(gates(&seen), ["theirs"]);
-    assert!(
-        seen.iter()
-            .all(|e| e["type"] != "tool_use" && e["text"] != "not ours")
+fn shows_changes(seen: &[Value]) {
+    let hunk = &result(seen, "edit")["structuredPatch"][0];
+    assert_eq!(
+        (&hunk["oldStart"], &hunk["newStart"]),
+        (&json!(7), &json!(7))
     );
-    assert_eq!(event(&mut rx).await["partial"], "The agent is done");
-    assert_eq!(event(&mut rx).await["text"], "The agent is done");
-    assert_eq!(event(&mut rx).await, "success");
-    assert_eq!(s.input_quiescence(), InputQuiescence::Quiet);
-    let seen = turn(s.as_ref(), &mut rx, "edits", allow).await;
-    assert_eq!(seen.last().unwrap(), "success");
-    s.kill().await.unwrap();
+    assert_eq!(hunk["lines"], json!(["-  old", "+  new"]));
+    assert_eq!(
+        result(seen, "write")["structuredPatch"][0]["lines"],
+        json!(["+hi"])
+    );
 }
 
 #[tokio::test]
@@ -292,3 +277,6 @@ async fn a_reopened_chat_has_its_history_and_the_plan_left_unanswered() {
 
 #[path = "grok_gate_tests.rs"]
 mod gate_tests;
+
+#[path = "grok_background_tests.rs"]
+mod background_tests;

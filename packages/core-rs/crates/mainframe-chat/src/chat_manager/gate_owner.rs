@@ -3,7 +3,8 @@
 //! request does when a tool call it is nested under launched a task that the
 //! chat runs apart from its turn. A workflow's agents never appear in the
 //! chat's history, so while a workflow runs, a request for a call the history
-//! does not hold is taken as its own. Such a request outlives the turn's Stop
+//! does not hold is taken as its own. An adapter that shows none of its
+//! agents' calls names the agent with the request. Such a request outlives the turn's Stop
 //! and its end, and the turn does not wait on it.
 
 use std::collections::{HashMap, HashSet};
@@ -28,10 +29,12 @@ impl ChatShared {
         if requests.is_empty() {
             return HashMap::new();
         }
+        let mut lanes = self.permissions.lock_recover().apart(chat_id);
+        lanes.retain(|id, _| requests.iter().any(|request| &request.request_id == id));
         let mut apart = self.deps.tracker_list_live(chat_id);
         apart.retain(|task| !task.foreground);
         if apart.is_empty() {
-            return HashMap::new();
+            return lanes;
         }
         let launches: HashSet<&str> = apart.iter().map(|t| t.tool_use_id.as_str()).collect();
         let workflow = apart
@@ -44,15 +47,18 @@ impl ChatShared {
             .filter_map(|(id, parent)| Some((id, parent?)))
             .collect();
         let held = |call: &str| tool_calls(history).any(|(id, _)| id == call);
-        requests
+        let nested = requests
             .iter()
+            .filter(|request| !lanes.contains_key(&request.request_id))
             .filter_map(|request| {
                 let call = request.tool_use_id.as_str();
                 let launch = launched_by(&parents, call, &launches)
                     .or_else(|| workflow.filter(|_| !held(call)))?;
                 Some((request.request_id.clone(), launch.to_string()))
-            })
-            .collect()
+            });
+        let nested: Vec<_> = nested.collect();
+        lanes.extend(nested);
+        lanes
     }
 
     /// The ids of the requests waiting on `chat_id` that its turn waits on.

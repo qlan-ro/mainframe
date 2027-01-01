@@ -82,6 +82,10 @@ impl Stream {
         }
     }
 
+    pub fn plans(&self) -> bool {
+        self.mode.as_deref() == Some("plan")
+    }
+
     /// How much context each listed model takes.
     pub fn windows(&mut self, models: &Value) {
         for model in models["availableModels"].as_array().into_iter().flatten() {

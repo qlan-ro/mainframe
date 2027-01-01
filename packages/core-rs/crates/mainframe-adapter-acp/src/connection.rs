@@ -34,7 +34,9 @@ pub struct Wire {
     pub gates: Gates,
     pub sink: Option<Arc<dyn SessionSink>>,
     pub project: PathBuf,
-    pub(crate) login_hint: &'static str,
+    /// The turn the agent last said is running, by its own name for it.
+    pub(crate) running: Mutex<Option<String>>,
+    pub(crate) dialect: crate::Dialect,
 }
 
 impl Connection {
@@ -69,27 +71,14 @@ impl Connection {
             gates: Gates::default(),
             sink,
             project: PathBuf::from(&options.project_path),
-            login_hint: provider.login_hint,
+            running: Mutex::default(),
+            dialect: provider.dialect,
         });
         let reader = wire.clone();
         let span = tracing::info_span!("adapter_session",adapter=provider.id,session_id=%options.mainframe_chat_id);
         let pump = spawn_line_pump(stdout, move |line| span.in_scope(|| reader.receive(&line)));
         let process = ManagedProcess::spawn(child, vec![pump]);
-        let exit = process.exit();
-        let observer = wire.clone();
-        tokio::spawn(
-            async move {
-                let code = exit.wait().await;
-                observer.pending.lock_recover().clear();
-                observer.cancel_gates();
-                if let Some(s) = &observer.sink
-                    && observer.stream.lock_recover().live
-                {
-                    s.on_exit(code)
-                }
-            }
-            .in_current_span(),
-        );
+        tokio::spawn(wire.clone().end_with(process.exit()).in_current_span());
         Ok(Self { pid, process, wire })
     }
     pub async fn shutdown(&self) -> Result<()> {
@@ -108,6 +97,16 @@ impl Connection {
 }
 
 impl Wire {
+    async fn end_with(self: Arc<Self>, exit: ExitLatch) {
+        let code = exit.wait().await;
+        self.pending.lock_recover().clear();
+        self.gates.cancel_all(&self);
+        if let Some(s) = &self.sink
+            && self.stream.lock_recover().live
+        {
+            s.on_exit(code)
+        }
+    }
     pub fn write(&self, frame: Value) -> Result<()> {
         let mut bytes = serde_json::to_vec(&frame)?;
         bytes.push(b'\n');
@@ -131,9 +130,6 @@ impl Wire {
         self.pending.lock_recover().remove(&id);
         result
     }
-    pub(crate) fn cancel_gates(&self) {
-        self.gates.cancel(self, None);
-    }
     pub fn answer(&self, response: ControlResponse) -> Result<()> {
         self.gates.answer(self, response)
     }
@@ -143,7 +139,7 @@ impl Wire {
         };
         let p = &frame["params"];
         match frame["method"].as_str() {
-            Some("$/cancel_request") => self.gates.cancel(self, Some(&p["requestId"])),
+            Some("$/cancel_request") => self.gates.withdraw(self, &p["requestId"]),
             Some("session/update") => self.stream.lock_recover().update(p, self.sink.as_deref()),
             Some(method) if frame.get("id").is_some() => {
                 let _order = self.gate_order.lock_recover();

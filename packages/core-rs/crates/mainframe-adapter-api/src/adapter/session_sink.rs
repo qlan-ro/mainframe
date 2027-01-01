@@ -53,6 +53,11 @@ pub trait SessionSink: Send + Sync {
     /// `ChatMessage.id` in place of a minted nanoid.
     fn on_tool_result(&self, content: Vec<MessageContent>, vendor_id: Option<String>);
     fn on_permission(&self, request: ControlRequest);
+    /// A request from `agent`, which runs apart from the turn and outlives it, for an
+    /// adapter that shows none of that agent's calls.
+    fn on_background_permission(&self, request: ControlRequest, _agent: &str) {
+        self.on_permission(request);
+    }
     /// The CLI withdrew a control request it already sent
     /// (`control_cancel_request`). Implementations remove the named pending
     /// permission and must never treat it as an answer. Default no-op: adapters

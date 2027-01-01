@@ -137,7 +137,10 @@ impl SessionSink for SessionSinkImpl {
         self.handle_tool_result(content, vendor_id);
     }
     fn on_permission(&self, request: ControlRequest) {
-        self.handle_permission(request);
+        self.handle_permission(request, None);
+    }
+    fn on_background_permission(&self, request: ControlRequest, agent: &str) {
+        self.handle_permission(request, Some(agent));
     }
     fn on_permission_cancelled(&self, request_id: &str) {
         self.handle_permission_cancelled(request_id);

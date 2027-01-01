@@ -11,6 +11,16 @@ pub struct Turn {
     own: bool,
 }
 
+impl Turn {
+    fn own(id: String) -> Self {
+        Self {
+            id,
+            stopping: false,
+            own: true,
+        }
+    }
+}
+
 impl Wire {
     pub fn busy(&self) -> bool {
         self.turn.lock_recover().is_some()
@@ -50,7 +60,7 @@ impl Wire {
             let id = active.id.clone();
             drop(turn);
             self.stream.lock_recover().stopping = true;
-            self.cancel_gates();
+            self.gates.cancel_all(self);
             return Ok(Some(id));
         }
         Ok(None)
@@ -77,20 +87,21 @@ impl Wire {
         self.gates.release_parked(self);
     }
 
+    /// A turn that starts while another still ends begins once that one has ended.
     pub fn begin_own_turn(&self, id: &str) {
+        *self.running.lock_recover() = Some(id.into());
         let mut turn = self.turn.lock_recover();
         if turn.is_none() {
-            *turn = Some(Turn {
-                id: id.into(),
-                stopping: false,
-                own: true,
-            });
+            *turn = Some(Turn::own(id.into()));
             self.background.lock_recover().turn_started();
         }
     }
     pub fn end_own_turn(&self, result: Value) {
-        if self.turn.lock_recover().as_ref().is_some_and(|t| t.own) {
-            self.end_turn(Ok(result));
+        let turn = self.turn.lock_recover();
+        let own = turn.as_ref().filter(|t| t.own).map(|t| t.id.clone());
+        drop(turn);
+        if let Some(id) = own {
+            self.end_turn(Ok(result), Some(&id));
         }
     }
 
@@ -115,32 +126,39 @@ impl Wire {
         if self.turn.lock_recover().as_ref().map(|t| t.id.as_str()) != Some(id) {
             return;
         }
-        self.end_turn(result);
+        let prompt = result.as_ref().ok().map(|r| r["_meta"]["promptId"].clone());
+        self.end_turn(result, prompt.as_ref().and_then(Value::as_str));
     }
 
     fn refusal(&self, error: &Value) -> &'static str {
-        let data = &error["data"];
+        if let Some(known) = (self.dialect.error)(error) {
+            return known;
+        }
         match error["code"].as_i64() {
-            Some(-32000) => self.login_hint,
-            _ if data["http_status"] == 401 => self.login_hint,
+            Some(-32000) => self.dialect.login_hint,
             Some(-32002) => "This session is unavailable in the ACP agent.",
-            _ if data["code"] == "FS_NOT_FOUND" => "This session is unavailable in the ACP agent.",
-            Some(-32003) => {
-                "The agent reached a usage limit. Try again later, or check the plan of the signed-in account."
-            }
             _ => "The ACP agent rejected the request. Check the selected model and mode.",
         }
     }
 
-    fn end_turn(&self, result: Result<Value>) {
-        self.cancel_gates();
+    /// `ended` is the agent's own name for the turn: a different one that runs by now follows it.
+    fn end_turn(&self, result: Result<Value>, ended: Option<&str>) {
+        self.gates.end_turn(self);
         let mut stream = self.stream.lock_recover();
         stream.end_turn(self.sink.as_deref());
         if let Ok(reply) = &result {
             stream.context(&reply["_meta"], self.sink.as_deref());
         }
         drop(stream);
-        *self.turn.lock_recover() = None;
+        let next = self
+            .running
+            .lock_recover()
+            .take()
+            .filter(|running| ended.is_some_and(|ended| ended != running));
+        if next.is_some() {
+            self.background.lock_recover().turn_started();
+        }
+        *self.turn.lock_recover() = next.map(Turn::own);
         if let Some(sink) = &self.sink {
             sink.on_result(turn_result(result));
             sink.on_quiescent();

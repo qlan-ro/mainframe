@@ -29,11 +29,13 @@ use mainframe_adapter_api::{
 };
 use mainframe_runtime::ResolvedPath;
 use mainframe_types::{
-    adapter::{AdapterCapabilities, AdapterModel, SessionOptions},
+    adapter::{AdapterCapabilities, AdapterModel, ControlResponse, SessionOptions},
+    display::ToolCategories,
     settings::ExecutionMode,
     sync::LockExt,
 };
 pub use permission::Approves;
+use serde_json::Value;
 use std::sync::{Arc, Mutex, Weak};
 
 type Result<T> = std::result::Result<T, AdapterError>;
@@ -41,6 +43,26 @@ type Reply<'a, T> = BoxFuture<'a, Result<T>>;
 
 /// The agent's own mode for a Mainframe mode, and the requests Mainframe answers for it.
 pub type ModeSelector = fn(ExecutionMode, bool) -> Result<(&'static str, Approves)>;
+
+/// What an agent adds to ACP's replies and errors.
+#[derive(Clone, Copy)]
+pub struct Dialect {
+    pub login_hint: &'static str,
+    /// Adds the person's reason to the reply that refuses a call.
+    pub refuse: fn(&mut Value, &ControlResponse),
+    /// What an error of the agent's own means.
+    pub error: fn(&Value) -> Option<&'static str>,
+}
+
+impl Dialect {
+    pub fn plain(login_hint: &'static str) -> Self {
+        Self {
+            login_hint,
+            refuse: |_, _| {},
+            error: |_| None,
+        }
+    }
+}
 
 pub struct Provider {
     pub id: &'static str,
@@ -50,9 +72,9 @@ pub struct Provider {
     pub quota: Option<Arc<dyn mainframe_adapter_api::QuotaSource>>,
     pub mode: Option<ModeSelector>,
     pub capabilities: AdapterCapabilities,
-    pub login_hint: &'static str,
+    pub dialect: Dialect,
     /// Refuses an agent whose `initialize` reply shows a version Mainframe can't drive.
-    pub supported: fn(&serde_json::Value) -> Result<()>,
+    pub supported: fn(&Value) -> Result<()>,
     /// Takes instructions for its system prompt in `_meta.rules`.
     pub rules: bool,
     pub plan_handler: Option<Arc<dyn PlanModeActionHandler>>,
@@ -125,6 +147,15 @@ impl Adapter for AcpAdapter {
             Ok(version_stdout(&exe, &self.path)
                 .await
                 .map(|s| version_number(&s).to_owned()))
+        })
+    }
+    fn get_tool_categories(&self) -> Option<ToolCategories> {
+        self.provider.plan_handler.as_ref()?;
+        Some(ToolCategories {
+            hidden: [grok::plan::ENTER_TOOL.to_owned()].into(),
+            explore: Default::default(),
+            progress: Default::default(),
+            subagent: Default::default(),
         })
     }
     fn create_plan_mode_handler(&self) -> Option<Arc<dyn PlanModeActionHandler>> {

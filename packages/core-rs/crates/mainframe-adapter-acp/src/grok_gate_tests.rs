@@ -74,6 +74,32 @@ async fn a_plan_waits_for_its_answer_in_every_mode() {
 }
 
 #[tokio::test]
+async fn a_plan_grok_starts_itself_stops_unattended_until_it_is_approved() {
+    let grok = Grok::new(json!({}));
+    let (s, mut rx) = grok.start(json!({"permissionMode":"yolo"})).await;
+    let seen = turn(s.as_ref(), &mut rx, "own plan", |gate| {
+        let mut reply = allow(gate);
+        reply.execution_mode = Some(ExecutionMode::Yolo);
+        reply
+    })
+    .await;
+    assert_eq!(call(&seen, "enter")["name"], "EnterPlanMode");
+    assert_eq!(gates(&seen), ["look", "plan-1"]);
+    assert_eq!(seen.last().unwrap(), "success");
+    s.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_plan_grok_takes_back_while_its_chat_reopens_is_not_asked() {
+    let grok = Grok::new(json!({"takenBack":true}));
+    let s = grok.session(true);
+    let mut rx = spawn(s.as_ref(), json!({})).await.unwrap();
+    let seen = turn(s.as_ref(), &mut rx, "edits", allow).await;
+    assert_eq!(gates(&seen), ["in", "out", "cmd"]);
+    s.kill().await.unwrap();
+}
+
+#[tokio::test]
 async fn answers_reach_grok_by_question_and_typed_ones_as_notes() {
     let grok = Grok::new(json!({}));
     let (s, mut rx) = grok.start(json!({"permissionMode":"yolo"})).await;

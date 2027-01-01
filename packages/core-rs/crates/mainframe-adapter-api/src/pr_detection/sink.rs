@@ -123,6 +123,10 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_permission(request);
     }
 
+    fn on_background_permission(&self, request: ControlRequest, agent: &str) {
+        self.inner.on_background_permission(request, agent);
+    }
+
     fn on_permission_cancelled(&self, request_id: &str) {
         self.inner.on_permission_cancelled(request_id);
     }
