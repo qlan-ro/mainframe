@@ -81,8 +81,8 @@ def child_call():
 
 def plan_then_deaf():
     """Grok stops listening with its plan unanswered, and later asks to edit a file."""
-    put("_x.ai/exit_plan_mode", toolCallId="plan-1", planContent="# Plan")
     os.close(0)
+    put("_x.ai/exit_plan_mode", toolCallId="plan-1", planContent="# Plan")
     while not os.path.exists(os.path.join(HOME, "go")):
         time.sleep(0.01)
     write("in", at("hello.txt"))[0].request()
