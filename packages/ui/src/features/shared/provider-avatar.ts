@@ -7,7 +7,7 @@
  * brand. Providers without a brand mark fall back to the muted ink at the
  * call site (`null` here), which is also how the unknown provider reads.
  */
-export type ProviderAvatarId = 'claude' | 'openai' | 'gemini' | 'opencode' | 'unknown';
+export type ProviderAvatarId = 'claude' | 'openai' | 'gemini' | 'grok' | 'opencode' | 'unknown';
 
 export interface ProviderAvatarMeta {
   background: string;
@@ -36,6 +36,8 @@ export function providerAvatarId(adapterId: string): ProviderAvatarId {
     case 'agy':
     case 'gemini':
       return 'gemini';
+    case 'grok':
+      return 'grok';
     case 'opencode':
       return 'opencode';
     default:
@@ -43,7 +45,7 @@ export function providerAvatarId(adapterId: string): ProviderAvatarId {
   }
 }
 
-/** A bare mark's ink: brands whose mark is coloured keep it; a monochrome mark (OpenAI's) takes the muted ink. */
+/** A bare mark's ink: brands whose mark is coloured keep it; a monochrome mark (OpenAI's, xAI's) takes the muted ink. */
 export function providerMarkColor(adapterId: string): string | null {
   const id = providerAvatarId(adapterId);
   return id === 'openai' ? null : (PROVIDER_HUE[id] ?? null);

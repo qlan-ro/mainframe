@@ -8,8 +8,7 @@ classifies upstream changelog entries against these rows (risk / adoption
 opportunity / noise); `.claude/skills/{claude,codex}-protocol-debugger/`
 verify a suspected live change against the running CLI.
 
-One file per tool: `docs/research/adapters/claude/CONSUMED-SURFACE.md`,
-`docs/research/adapters/codex/CONSUMED-SURFACE.md`.
+One file per tool: `docs/research/adapters/{claude,codex,agy,grok}/CONSUMED-SURFACE.md`.
 
 ## Row schema
 
@@ -17,7 +16,7 @@ One file per tool: `docs/research/adapters/claude/CONSUMED-SURFACE.md`,
 ID | Surface | Upstream artifact | Mainframe consumer (file::symbol) | Coverage | Verified | Breakage symptom
 ```
 
-- **ID** — `<TOOL>-<CAT>-<NN>`, `TOOL ∈ {CLAUDE, CODEX}`,
+- **ID** — `<TOOL>-<CAT>-<NN>`, `TOOL ∈ {CLAUDE, CODEX, AGY, GROK}`,
   `CAT ∈ {FLAG, EVT, CTRL, RPC, ITEM, FILE, PROBE, IO, ENV}` (`IO` = stdio
   transport and log-line conventions, `ENV` = environment variables the child
   process is spawned with), `NN` zero-padded. IDs are permanent —
@@ -29,7 +28,8 @@ ID | Surface | Upstream artifact | Mainframe consumer (file::symbol) | Coverage 
   greps for the symbol. Two citation forms only, because the validator
   resolves exactly these: bare
   `src/…` or `tests/…` for files in the crate the checklist documents
-  (`mainframe-adapter-claude` or `mainframe-adapter-codex`), and a **full**
+  (`mainframe-adapter-claude`, `mainframe-adapter-codex`, or `mainframe-adapter-acp` for
+  AGY and GROK), and a **full**
   worktree-relative `packages/…` path for anything else — another crate, the
   types crate, a UI mirror. Never a shorthand like
   `mainframe-background-tasks/src/spool_root.rs`; it resolves against neither
@@ -57,7 +57,7 @@ Renaming or moving a cited symbol breaks CI, which runs
 node .claude/skills/changelog-watch/scripts/check-surface.mjs
 ```
 
-over both files: every row must cite a consumer, and every cited file and
+over every file: every row must cite a consumer, and every cited file and
 symbol must exist. `::{a, b}` checks each name. Fix the row, never the
 validator — a row whose citation no longer resolves is a row nothing
 consumes.

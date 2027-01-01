@@ -217,3 +217,20 @@ fn task_notification_groups_survive_the_live_display_and_encoder() {
     assert_eq!(notifications, ["first", "second"]);
     assert!(!items.iter().any(|item| item.id() == "tool:todo"));
 }
+
+#[test]
+fn a_reply_to_a_hidden_prompt_stands_apart_while_it_streams() {
+    let handler = handler();
+    let sink = handler.build_sink("c1", Some("session".into()));
+    let mut first = metadata("first").unwrap();
+    first.turn_group = Some("first".into());
+    sink.on_message(text("I started a helper."), Some(first));
+    for (group, containers) in [("first", 1), ("second", 2)] {
+        sink.on_message_partial_in_group("next", text("The helper is done."), group);
+        let mut messages = handler.messages.lock().unwrap().get("c1").unwrap().to_vec();
+        messages.extend(handler.display.overlays.message_for("c1"));
+        let display =
+            mainframe_display::display_pipeline::prepare_messages_for_client(&messages, None);
+        assert_eq!(display.len(), containers, "{group}");
+    }
+}

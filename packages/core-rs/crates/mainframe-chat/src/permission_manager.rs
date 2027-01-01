@@ -27,6 +27,9 @@ pub struct PermissionManager {
     raised: HashMap<String, HashMap<String, String>>,
     /// When each question shown goes on by itself; `None` waits for the person.
     clocks: HashMap<String, HashMap<String, Option<i64>>>,
+    /// The agent behind each request whose adapter names one that runs apart
+    /// from the turn.
+    apart: HashMap<String, HashMap<String, String>>,
     interrupted_chats: HashSet<String>,
     cancelled_requests: HashMap<String, VecDeque<String>>,
     /// Requests a Stop in flight took: neither answerable nor settled yet.
@@ -116,6 +119,7 @@ impl PermissionManager {
         self.pending_permissions.remove(chat_id);
         self.raised.remove(chat_id);
         self.clocks.remove(chat_id);
+        self.apart.remove(chat_id);
         self.interrupted_chats.remove(chat_id);
     }
 
@@ -199,6 +203,21 @@ impl PermissionManager {
             .entry(chat_id.to_string())
             .or_default();
         queue.push_back(request);
+    }
+
+    pub(crate) fn set_apart(&mut self, chat_id: &str, request_id: &str, agent: &str) {
+        let waiting: HashSet<String> = self
+            .pending(chat_id)
+            .into_iter()
+            .map(|request| request.request_id)
+            .collect();
+        let agents = self.apart.entry(chat_id.into()).or_default();
+        agents.retain(|id, _| waiting.contains(id));
+        agents.insert(request_id.into(), agent.into());
+    }
+
+    pub(crate) fn apart(&self, chat_id: &str) -> HashMap<String, String> {
+        self.apart.get(chat_id).cloned().unwrap_or_default()
     }
 
     /// True when the chat was not marked already.

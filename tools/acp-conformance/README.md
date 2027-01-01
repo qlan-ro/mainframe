@@ -129,7 +129,7 @@ For each fixture group it creates a marked root under the system temp dir with i
 
 - `HOME` points into the root, plus `MAINFRAME_DATA_DIR`, `DAEMON_PORT`, `E2E_MODE=mock`, `E2E_RECORDINGS_DIR`, `E2E_RECORDING_KEY=acp-conformance` and `E2E_MOCK_MAX_DELAY_MS`.
 - `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`. Only `SHELL`, `TERM`, `TMPDIR`, `TZ`, `LANG`, `LC_*` and `RUST_*` pass through.
-- In mock mode the daemon puts `$HOME/.local/bin`, `/usr/local/bin` and `/opt/homebrew/bin` in front of `PATH` and still probes provider CLIs for versions and quotas. The root's `home/.local/bin` therefore holds stubs for `claude`, `codex`, `agy` and `cloudflared` that log the call to `provider-stub-calls.log` and exit 127. `run` prints the refused calls. Against `0a572cd47` they are `claude --version` and `codex --version`.
+- In mock mode the daemon puts `$HOME/.local/bin`, `/usr/local/bin` and `/opt/homebrew/bin` in front of `PATH` and still probes provider CLIs for versions and quotas. The root's `home/.local/bin` therefore holds stubs for `claude`, `codex`, `agy`, `grok` and `cloudflared` that log the call to `provider-stub-calls.log` and exit 127. `run` prints the refused calls. Against `0a572cd47` they are `claude --version` and `codex --version`.
 
 It waits for a `101` upgrade, checks that no `cloudflared` child exists, and registers `workspace/primary` and `workspace/other` as projects with `POST /api/projects`. `workspace/unregistered` stays unregistered. Then it drives the `mock-cli` profile, stops the daemon and deletes the root. With `--keep`, or after a failure, it keeps the root and prints the path of `daemon.log`. The mock replays fictional recordings from the root: no provider, no credentials, no network.
 

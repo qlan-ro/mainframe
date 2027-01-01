@@ -137,7 +137,10 @@ impl SessionSink for SessionSinkImpl {
         self.handle_tool_result(content, vendor_id);
     }
     fn on_permission(&self, request: ControlRequest) {
-        self.handle_permission(request);
+        self.handle_permission(request, None);
+    }
+    fn on_background_permission(&self, request: ControlRequest, agent: &str) {
+        self.handle_permission(request, Some(agent));
     }
     fn on_permission_cancelled(&self, request_id: &str) {
         self.handle_permission_cancelled(request_id);
@@ -231,7 +234,19 @@ impl SessionSink for SessionSinkImpl {
         self.handle_api_retry(attempt, reason);
     }
     fn on_message_partial(&self, api_message_id: &str, content: Vec<MessageContent>) {
-        self.handle_message_partial(api_message_id, content);
+        self.handle_message_partial(api_message_id, content, HashMap::new());
+    }
+    fn on_message_partial_in_group(
+        &self,
+        api_message_id: &str,
+        content: Vec<MessageContent>,
+        turn_group: &str,
+    ) {
+        let stamps = HashMap::from([(
+            mainframe_types::transcript_presentation::TURN_GROUP_KEY.into(),
+            turn_group.into(),
+        )]);
+        self.handle_message_partial(api_message_id, content, stamps);
     }
     fn on_attention_request(&self, message: &str) {
         self.handle_attention_request(message);

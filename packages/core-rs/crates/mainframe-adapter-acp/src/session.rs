@@ -1,5 +1,5 @@
 use super::*;
-use crate::{connection::Connection, setup::Config};
+use crate::{config::Config, connection::Connection, grok::background::Background};
 use mainframe_adapter_api::{ContextFiles, ImageInput, SessionSink, adapter::InputQuiescence};
 use mainframe_runtime::process::Signal;
 use mainframe_types::{
@@ -67,7 +67,7 @@ impl Session {
             Connection::start(&exe, &self.path, &self.provider, &self.target, sink.clone())?;
         let mut config = connection
             .wire
-            .open(&self.target, options.as_ref(), false)
+            .open(&self.provider, &self.target, options.as_ref(), false)
             .await?;
         let models = self.models.lock_recover().clone();
         config
@@ -101,6 +101,7 @@ impl Session {
         if let Some(s) = sink {
             s.on_init(&id)
         }
+        live.connection.wire.release_parked();
         Ok(info)
     }
 
@@ -114,7 +115,10 @@ impl Session {
         }
         let exe = executable(&self.executable, self.adapter_id(), &self.path).await;
         let connection = Connection::start(&exe, &self.path, &self.provider, &target, None)?;
-        connection.wire.open(&target, None, true).await?;
+        connection
+            .wire
+            .open(&self.provider, &target, None, true)
+            .await?;
         connection.shutdown().await?;
         Ok(std::mem::take(
             &mut connection.wire.stream.lock_recover().history,
@@ -124,7 +128,7 @@ impl Session {
         let l = self.active()?;
         let mut cfg = l.config.lock().await;
         let mode = mode.unwrap_or(cfg.mode);
-        let plan = plan.unwrap_or(cfg.plan);
+        let plan = plan.unwrap_or_else(|| cfg.plans(&l.connection.wire));
         cfg.set_mode(&l.connection.wire, &self.provider, mode, plan)
             .await
     }
@@ -162,11 +166,14 @@ impl AdapterSession for Session {
         })
     }
     fn input_quiescence(&self) -> InputQuiescence {
-        if self.active().is_ok_and(|l| l.connection.wire.busy()) {
-            InputQuiescence::Busy
-        } else {
-            InputQuiescence::Quiet
-        }
+        self.active().map_or(InputQuiescence::Quiet, |l| {
+            l.connection.wire.quiescence(Background::input)
+        })
+    }
+    fn work_quiescence(&self) -> InputQuiescence {
+        self.active().map_or(InputQuiescence::Quiet, |l| {
+            l.connection.wire.quiescence(Background::work)
+        })
     }
     fn send_message(
         &self,
@@ -176,6 +183,7 @@ impl AdapterSession for Session {
     ) -> Reply<'_, ()> {
         Box::pin(async move {
             let l = self.active()?;
+            crate::commands::allowed(&message, l.connection.wire.dialect.withheld)?;
             if !images.is_empty() && !l.images {
                 return Err(AdapterError::Unsupported("send images with this ACP agent"));
             }
@@ -192,7 +200,16 @@ impl AdapterSession for Session {
         true
     }
     fn respond_to_permission(&self, response: ControlResponse) -> Reply<'_, ()> {
-        Box::pin(async move { self.active()?.connection.wire.answer(response) })
+        Box::pin(async move {
+            let l = self.active()?;
+            let wire = &l.connection.wire;
+            if wire.gates.approves_plan(&response) {
+                let mode = response.execution_mode.unwrap_or(ExecutionMode::Default);
+                let mut cfg = l.config.lock().await;
+                return cfg.approve_plan(wire, &self.provider, mode, response);
+            }
+            wire.answer(response)
+        })
     }
     fn interrupt(&self) -> Reply<'_, ()> {
         Box::pin(async {

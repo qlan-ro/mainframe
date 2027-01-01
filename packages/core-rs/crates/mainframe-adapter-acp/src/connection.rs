@@ -1,13 +1,17 @@
-use crate::{AdapterError, Result, gates::Gates, stream::Stream};
+use crate::{
+    AdapterError, Result,
+    gates::Gates,
+    grok::{background::Background, events},
+    stream::Stream,
+    turn::Turn,
+};
 use mainframe_adapter_api::SessionSink;
 use mainframe_runtime::{ResolvedPath, process::*};
-use mainframe_types::{
-    adapter::{ControlResponse, SessionResult},
-    sync::LockExt,
-};
+use mainframe_types::{adapter::ControlResponse, sync::LockExt};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -20,20 +24,17 @@ pub struct Connection {
     pub wire: Arc<Wire>,
 }
 
-struct Turn {
-    id: String,
-    stopping: bool,
-}
-
 pub struct Wire {
-    gate_order: Mutex<()>,
+    pub(crate) gate_order: Mutex<()>,
     stdin: StdinWriter,
-    pending: Mutex<HashMap<String, oneshot::Sender<Result<Value>>>>,
-    turn: Mutex<Option<Turn>>,
+    pub(crate) pending: Mutex<HashMap<String, oneshot::Sender<Result<Value>>>>,
+    pub(crate) turn: Mutex<Option<Turn>>,
+    pub background: Mutex<Background>,
     pub stream: Mutex<Stream>,
     pub gates: Gates,
     pub sink: Option<Arc<dyn SessionSink>>,
-    login_hint: &'static str,
+    pub project: PathBuf,
+    pub(crate) dialect: crate::Dialect,
 }
 
 impl Connection {
@@ -46,6 +47,7 @@ impl Connection {
     ) -> Result<Self> {
         let mut child = cli_command(exe, path)
             .args(provider.args)
+            .envs(provider.env.iter().copied())
             .current_dir(&options.project_path)
             .stderr(std::process::Stdio::null())
             .spawn()?;
@@ -62,31 +64,19 @@ impl Connection {
             stdin: spawn_stdin_writer(child.stdin.take()),
             pending: Mutex::default(),
             turn: Mutex::default(),
+            background: Mutex::default(),
             gate_order: Mutex::default(),
-            stream: Mutex::new(Stream::new(options)),
+            stream: Mutex::new(Stream::new(options, provider.dialect.withheld)),
             gates: Gates::default(),
             sink,
-            login_hint: provider.login_hint,
+            project: PathBuf::from(&options.project_path),
+            dialect: provider.dialect,
         });
         let reader = wire.clone();
         let span = tracing::info_span!("adapter_session",adapter=provider.id,session_id=%options.mainframe_chat_id);
         let pump = spawn_line_pump(stdout, move |line| span.in_scope(|| reader.receive(&line)));
         let process = ManagedProcess::spawn(child, vec![pump]);
-        let exit = process.exit();
-        let observer = wire.clone();
-        tokio::spawn(
-            async move {
-                let code = exit.wait().await;
-                observer.pending.lock_recover().clear();
-                observer.cancel_gates();
-                if let Some(s) = &observer.sink
-                    && observer.stream.lock_recover().live
-                {
-                    s.on_exit(code)
-                }
-            }
-            .in_current_span(),
-        );
+        tokio::spawn(wire.clone().end_with(process.exit()).in_current_span());
         Ok(Self { pid, process, wire })
     }
     pub async fn shutdown(&self) -> Result<()> {
@@ -105,6 +95,16 @@ impl Connection {
 }
 
 impl Wire {
+    async fn end_with(self: Arc<Self>, exit: ExitLatch) {
+        let code = exit.wait().await;
+        self.pending.lock_recover().clear();
+        self.gates.cancel_all(&self);
+        if let Some(s) = &self.sink
+            && self.stream.lock_recover().live
+        {
+            s.on_exit(code)
+        }
+    }
     pub fn write(&self, frame: Value) -> Result<()> {
         let mut bytes = serde_json::to_vec(&frame)?;
         bytes.push(b'\n');
@@ -128,60 +128,6 @@ impl Wire {
         self.pending.lock_recover().remove(&id);
         result
     }
-    pub fn busy(&self) -> bool {
-        self.turn.lock_recover().is_some()
-    }
-    pub fn prompt(&self, session: &str, prompt: Vec<Value>) -> Result<()> {
-        let mut turn = self.turn.lock_recover();
-        if turn.is_some() {
-            return Err(AdapterError::DeliveryRejected(
-                "The ACP agent is still working".into(),
-            ));
-        }
-        let id = nanoid::nanoid!();
-        self.write(json!({"jsonrpc":"2.0","method":"session/prompt","id":id,"params":{"sessionId":session,"prompt":prompt}}))?;
-        *turn = Some(Turn {
-            id,
-            stopping: false,
-        });
-        Ok(())
-    }
-    pub fn accepts_gate(&self) -> bool {
-        self.turn
-            .lock_recover()
-            .as_ref()
-            .is_some_and(|t| !t.stopping)
-    }
-    pub fn cancel(&self, session: &str) -> Result<Option<String>> {
-        let _order = self.gate_order.lock_recover();
-        let mut turn = self.turn.lock_recover();
-        if let Some(active) = turn.as_mut()
-            && !active.stopping
-        {
-            self.write(
-                json!({"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":session}}),
-            )?;
-            active.stopping = true;
-            let id = active.id.clone();
-            drop(turn);
-            self.stream.lock_recover().stopping = true;
-            self.cancel_gates();
-            return Ok(Some(id));
-        }
-        Ok(None)
-    }
-    pub fn stop_if_stuck(&self, id: &str, process: &ManagedProcess) {
-        let turn = self.turn.lock_recover();
-        if turn.as_ref().is_some_and(|t| t.id == id && t.stopping) {
-            if let Some(sink) = &self.sink {
-                sink.on_force_stopping();
-            }
-            process.signal(Signal::Kill);
-        }
-    }
-    fn cancel_gates(&self) {
-        self.gates.cancel(self, None);
-    }
     pub fn answer(&self, response: ControlResponse) -> Result<()> {
         self.gates.answer(self, response)
     }
@@ -191,71 +137,23 @@ impl Wire {
         };
         let p = &frame["params"];
         match frame["method"].as_str() {
-            Some("$/cancel_request") => self.gates.cancel(self, Some(&p["requestId"])),
+            Some("$/cancel_request") => {
+                let _order = self.gate_order.lock_recover();
+                if self.gates.withdraw(self, &p["requestId"]) && !self.busy() {
+                    self.settle(Ok(json!({"stopReason":"cancelled"})));
+                }
+            }
             Some("session/update") => self.stream.lock_recover().update(p, self.sink.as_deref()),
             Some(method) if frame.get("id").is_some() => {
                 let _order = self.gate_order.lock_recover();
                 self.gates.request(self, method, frame["id"].clone(), p)
             }
-            None => self.response(frame),
-            _ => {}
-        }
-    }
-    fn response(&self, frame: Value) {
-        let Some(id) = frame["id"].as_str() else {
-            return;
-        };
-        let result = if let Some(error) = frame.get("error") {
-            Err(AdapterError::Unavailable(match error["code"].as_i64() {
-                Some(-32000) => self.login_hint,
-                Some(-32002) => "This session is unavailable in the ACP agent.",
-                _ => "The ACP agent rejected the request. Check the selected model and mode.",
-            }))
-        } else {
-            frame
-                .get("result")
-                .cloned()
-                .ok_or(AdapterError::Invariant("Invalid ACP reply"))
-        };
-        if let Some(send) = self.pending.lock_recover().remove(id) {
-            if send.send(result).is_err() {
-                tracing::debug!("ACP reply arrived after its caller left");
+            Some(name) => {
+                if let Some(method) = events::method(name) {
+                    events::receive(self, method, p);
+                }
             }
-            return;
+            None => self.response(frame),
         }
-        if self.turn.lock_recover().as_ref().map(|t| t.id.as_str()) != Some(id) {
-            return;
-        }
-        self.cancel_gates();
-        self.stream.lock_recover().end_turn(self.sink.as_deref());
-        *self.turn.lock_recover() = None;
-        if let Some(sink) = &self.sink {
-            sink.on_result(turn_result(result));
-            sink.on_quiescent();
-        }
-    }
-}
-
-fn turn_result(result: Result<Value>) -> SessionResult {
-    let (subtype, error) = match result {
-        Ok(v) => match v["stopReason"].as_str() {
-            Some("end_turn") => ("success", None),
-            Some("cancelled") => ("interrupted", None),
-            Some("max_tokens") => ("error", Some("The agent reached its token limit.".into())),
-            _ => (
-                "error",
-                Some("The ACP agent stopped before completing the turn.".into()),
-            ),
-        },
-        Err(e) => ("error", Some(e.to_string())),
-    };
-    SessionResult {
-        cut_off: None,
-        total_cost_usd: None,
-        usage: None,
-        context_tokens: None,
-        subtype: Some(subtype.into()),
-        is_error: Some(error.is_some()),
-        result: error,
     }
 }

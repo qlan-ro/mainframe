@@ -99,6 +99,7 @@ export const MV_ADAPTERS: Record<string, MVAdapter> = {
   claude: { c: '#d97757', label: 'Claude' },
   codex: { c: '#0e9888', label: 'Codex' },
   gemini: { c: '#3574f0', label: 'Gemini' },
+  grok: { c: '#71767b', label: 'Grok' },
   opencode: { c: '#a855f7', label: 'opencode' },
 };
 

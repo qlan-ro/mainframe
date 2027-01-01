@@ -123,6 +123,10 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_permission(request);
     }
 
+    fn on_background_permission(&self, request: ControlRequest, agent: &str) {
+        self.inner.on_background_permission(request, agent);
+    }
+
     fn on_permission_cancelled(&self, request_id: &str) {
         self.inner.on_permission_cancelled(request_id);
     }
@@ -251,5 +255,15 @@ impl SessionSink for PrDetectionSink {
         // Pass through unscanned: partial text is a prefix of the completed
         // block `on_message` will scan — detecting on both would double-count.
         self.inner.on_message_partial(api_message_id, content);
+    }
+
+    fn on_message_partial_in_group(
+        &self,
+        api_message_id: &str,
+        content: Vec<MessageContent>,
+        turn_group: &str,
+    ) {
+        self.inner
+            .on_message_partial_in_group(api_message_id, content, turn_group);
     }
 }

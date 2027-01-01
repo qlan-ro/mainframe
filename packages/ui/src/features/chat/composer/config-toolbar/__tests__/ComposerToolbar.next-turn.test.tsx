@@ -216,3 +216,11 @@ describe('a live Codex chat on Sol that inherits its effort and switches to the 
     await waitFor(() => expect(label()).toBe(astra));
   });
 });
+
+it('does not say a report is missing for a provider whose model is never read', async () => {
+  seedCatalog({ ...codex, id: 'grok', name: 'Grok' });
+  renderToolbar({ ...live, adapterId: 'grok' });
+  await openModelMenu();
+  expect(modelRow('astra')).toHaveAccessibleName('Astra, selected');
+  expect(report()).toBeNull();
+});
