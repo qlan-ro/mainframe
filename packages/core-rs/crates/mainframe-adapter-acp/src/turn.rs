@@ -9,14 +9,20 @@ pub struct Turn {
     stopping: bool,
     /// The agent started it by itself, so no reply to a prompt will end it.
     own: bool,
+    /// The agent's own name for the turn a prompt started.
+    name: Option<String>,
+    /// How that turn ended, told before the reply to its prompt.
+    ended: Option<Value>,
 }
 
 impl Turn {
-    fn own(id: String) -> Self {
+    fn new(id: String, own: bool) -> Self {
         Self {
             id,
             stopping: false,
-            own: true,
+            own,
+            name: None,
+            ended: None,
         }
     }
 }
@@ -34,11 +40,7 @@ impl Wire {
         }
         let id = nanoid::nanoid!();
         self.write(json!({"jsonrpc":"2.0","method":"session/prompt","id":id,"params":{"sessionId":session,"prompt":prompt}}))?;
-        *turn = Some(Turn {
-            id,
-            stopping: false,
-            own: false,
-        });
+        *turn = Some(Turn::new(id, false));
         Ok(())
     }
     pub fn accepts_gate(&self) -> bool {
@@ -62,6 +64,15 @@ impl Wire {
             self.stream.lock_recover().stopping = true;
             self.gates.cancel_all(self);
             return Ok(Some(id));
+        }
+        if turn.is_none() && self.gates.asks_plan() {
+            drop(turn);
+            self.gates.cancel_all(self);
+            // Grok may go on from the refused plan at once.
+            self.write(
+                json!({"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":session}}),
+            )?;
+            self.settle(Ok(json!({"stopReason":"cancelled"})));
         }
         Ok(None)
     }
@@ -87,21 +98,43 @@ impl Wire {
         self.gates.release_parked(self);
     }
 
-    /// A turn that starts while another still ends begins once that one has ended.
-    pub fn begin_own_turn(&self, id: &str) {
-        *self.running.lock_recover() = Some(id.into());
+    /// The agent runs the turn it calls `name`: the prompt's own, or one it started by itself.
+    /// The latter can come before the reply to a prompt whose turn is over.
+    pub fn turn_runs(&self, name: &str) {
         let mut turn = self.turn.lock_recover();
-        if turn.is_none() {
-            *turn = Some(Turn::own(id.into()));
-            self.background.lock_recover().turn_started();
+        let ended = match turn.as_mut() {
+            None => None,
+            Some(t) if t.own => return,
+            Some(t) => {
+                let another = t.name.as_deref() != Some(name);
+                t.name = Some(name.into());
+                match t.ended.take_if(|_| another) {
+                    None => return,
+                    ended => ended,
+                }
+            }
+        };
+        let next = Turn::new(name.into(), true);
+        if let Some(result) = ended {
+            drop(turn);
+            self.end_turn(Ok(result), Some(next));
+        } else {
+            *turn = Some(next);
         }
+        self.background.lock_recover().turn_started();
     }
-    pub fn end_own_turn(&self, result: Value) {
-        let turn = self.turn.lock_recover();
-        let own = turn.as_ref().filter(|t| t.own).map(|t| t.id.clone());
-        drop(turn);
-        if let Some(id) = own {
-            self.end_turn(Ok(result), Some(&id));
+    /// The agent's turn `name` is over. Only a turn of its own ends here.
+    pub fn turn_ended(&self, name: &Value, result: Value) {
+        let mut turn = self.turn.lock_recover();
+        match turn.as_mut() {
+            Some(t) if t.own => {
+                drop(turn);
+                self.end_turn(Ok(result), None);
+            }
+            Some(t) if name.is_string() && t.name.as_deref() == name.as_str() => {
+                t.ended = Some(result);
+            }
+            _ => {}
         }
     }
 
@@ -124,10 +157,13 @@ impl Wire {
             return;
         }
         if self.turn.lock_recover().as_ref().map(|t| t.id.as_str()) != Some(id) {
+            if let Ok(late) = &result {
+                let stream = self.stream.lock_recover();
+                stream.context(&late["_meta"], self.sink.as_deref());
+            }
             return;
         }
-        let prompt = result.as_ref().ok().map(|r| r["_meta"]["promptId"].clone());
-        self.end_turn(result, prompt.as_ref().and_then(Value::as_str));
+        self.end_turn(result, None);
     }
 
     fn refusal(&self, error: &Value) -> &'static str {
@@ -141,8 +177,7 @@ impl Wire {
         }
     }
 
-    /// `ended` is the agent's own name for the turn: a different one that runs by now follows it.
-    fn end_turn(&self, result: Result<Value>, ended: Option<&str>) {
+    fn end_turn(&self, result: Result<Value>, next: Option<Turn>) {
         self.gates.end_turn(self);
         let mut stream = self.stream.lock_recover();
         stream.end_turn(self.sink.as_deref());
@@ -150,15 +185,11 @@ impl Wire {
             stream.context(&reply["_meta"], self.sink.as_deref());
         }
         drop(stream);
-        let next = self
-            .running
-            .lock_recover()
-            .take()
-            .filter(|running| ended.is_some_and(|ended| ended != running));
-        if next.is_some() {
-            self.background.lock_recover().turn_started();
-        }
-        *self.turn.lock_recover() = next.map(Turn::own);
+        *self.turn.lock_recover() = next;
+        self.settle(result);
+    }
+
+    fn settle(&self, result: Result<Value>) {
         if let Some(sink) = &self.sink {
             sink.on_result(turn_result(result));
             sink.on_quiescent();

@@ -150,3 +150,39 @@ async fn a_refusal_ends_the_turn_unless_it_says_why() {
     }
     s.kill().await.unwrap();
 }
+
+#[tokio::test]
+async fn stop_settles_a_plan_asked_between_turns() {
+    let grok = Grok::new(json!({"reissue":true}));
+    let s = grok.session(true);
+    let mut rx = spawn(s.as_ref(), json!({})).await.unwrap();
+    assert_eq!(event(&mut rx).await["name"], "ExitPlanMode");
+    let gate = event(&mut rx).await;
+    s.interrupt().await.unwrap();
+    assert_eq!(event(&mut rx).await["cancel"], gate["requestId"]);
+    assert_eq!(event(&mut rx).await, "interrupted");
+    assert_eq!(event(&mut rx).await["partial"], "Stopped");
+    s.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_approval_that_does_not_reach_grok_leaves_the_plan_waiting() {
+    let grok = Grok::new(json!({}));
+    let (s, mut rx) = grok.start(json!({"planMode":true})).await;
+    say(s.as_ref(), "deaf").await;
+    assert_eq!(event(&mut rx).await["name"], "ExitPlanMode");
+    let gate = event(&mut rx).await;
+    // The write that finds the pipe closed is accepted; those after it are not.
+    let lost = tokio::time::timeout(Duration::from_millis(500), s.set_model("plain".into()));
+    assert!(lost.await.is_err());
+    for _ in 0..2 {
+        let mut approval = allow(&gate);
+        approval.execution_mode = Some(ExecutionMode::Yolo);
+        let error = s.respond_to_permission(approval).await.unwrap_err();
+        assert!(error.to_string().contains("Cannot write"), "{error}");
+    }
+    std::fs::write(grok.root.path().join("go"), "").unwrap();
+    assert_eq!(event(&mut rx).await["name"], "Write");
+    assert_eq!(event(&mut rx).await["toolUseId"], "in");
+    s.kill().await.unwrap();
+}

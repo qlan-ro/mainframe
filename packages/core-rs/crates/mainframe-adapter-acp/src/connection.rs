@@ -34,8 +34,6 @@ pub struct Wire {
     pub gates: Gates,
     pub sink: Option<Arc<dyn SessionSink>>,
     pub project: PathBuf,
-    /// The turn the agent last said is running, by its own name for it.
-    pub(crate) running: Mutex<Option<String>>,
     pub(crate) dialect: crate::Dialect,
 }
 
@@ -71,7 +69,6 @@ impl Connection {
             gates: Gates::default(),
             sink,
             project: PathBuf::from(&options.project_path),
-            running: Mutex::default(),
             dialect: provider.dialect,
         });
         let reader = wire.clone();
@@ -139,7 +136,10 @@ impl Wire {
         };
         let p = &frame["params"];
         match frame["method"].as_str() {
-            Some("$/cancel_request") => self.gates.withdraw(self, &p["requestId"]),
+            Some("$/cancel_request") => {
+                let _order = self.gate_order.lock_recover();
+                self.gates.withdraw(self, &p["requestId"])
+            }
             Some("session/update") => self.stream.lock_recover().update(p, self.sink.as_deref()),
             Some(method) if frame.get("id").is_some() => {
                 let _order = self.gate_order.lock_recover();

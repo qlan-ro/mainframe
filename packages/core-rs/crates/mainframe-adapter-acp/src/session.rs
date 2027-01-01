@@ -205,7 +205,7 @@ impl AdapterSession for Session {
             if wire.gates.approves_plan(&response) {
                 let mode = response.execution_mode.unwrap_or(ExecutionMode::Default);
                 let mut cfg = l.config.lock().await;
-                cfg.leave_plan(wire, &self.provider, mode)?;
+                return cfg.approve_plan(wire, &self.provider, mode, response);
             }
             wire.answer(response)
         })

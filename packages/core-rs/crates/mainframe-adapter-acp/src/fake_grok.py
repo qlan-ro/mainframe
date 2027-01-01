@@ -1,10 +1,10 @@
-#!/usr/bin/env python3
 """xAI's Grok CLI over ACP, with the frames the unified 2.0 CLI sends, over a synthetic project.
 
 `state.json` beside it picks the account and version; `calls.json` keeps what the client set."""
 import json
 import os
 import sys
+import time
 
 HOME = os.path.dirname(os.path.abspath(sys.argv[0]))
 SESSION = "grok-session"
@@ -113,149 +113,6 @@ def allowed(answer):
     return answer["outcome"].get("optionId") in ("allow-once", "always-allow", "allow-edits-session")
 
 
-def tools():
-    chunk("agent_thought_chunk", "Thinking")
-    run = command("cmd", "printf 'é\\n'")
-    assert allowed(run.permission())
-    run.done("in_progress", **output(""))
-    run.done(**output("é\n"))
-    command("fail", "false").done(**output("no\n", 1))
-    notes = at("notes.txt")
-    shown = "1→first\n2→second\n"
-    Call("read", "read_file", "read", "Read", "ReadFile", f"Read `{notes}`", {"target_file": notes},
-         locations=[{"path": notes}]).done(content=said(shown), rawOutput={"type": "ReadFile"})
-    edit = {"file_path": notes, "old_string": "old", "new_string": "new"}
-    detail = {**edit, "old_line": 7, "new_line": 7, "line_prefix": "  ", "context_before": "", "context_after": ""}
-    Call("edit", "search_replace", "edit", "Edit", "SearchReplace", f"Edit `{notes}`", edit,
-         locations=[{"path": notes}]).done(
-        content=[{"type": "diff", "path": notes, "oldText": "old", "newText": "new"}],
-        rawOutput={"type": "SearchReplace", "EditsApplied": {**edit, "edits": {"details": [detail]}}})
-    call, diff = write("write", at("hello.txt"))
-    call.done(**diff)
-    Call("mcp", "use_tool", "other", "Use Tool", "MCPTool", "fruit__lookup",
-         {"tool_name": "fruit__lookup", "tool_input": {"name": "kiwi"}}).done(content=said("green"))
-    Call("other", "spawn_subagent", "other", "Subagent", "Task", "Look around", {"description": "Look around"}).done(
-        content=said("Started"))
-    update("plan", entries=[{"content": "Ship", "priority": "high", "status": "in_progress"}])
-
-
-def edits():
-    """One edit in the project, one outside it, one command; each says what it was told."""
-    for call_id, path in (("in", at("new/hello.txt")), ("out", "/grok-outside.txt")):
-        call, diff = write(call_id, path)
-        call.done(**diff) if allowed(call.permission("allow-edits-session")) else call.done("failed")
-    run = command("cmd", "ls")
-    run.done(**output("ok\n")) if allowed(run.permission()) else run.done("failed")
-
-
-def plan():
-    update("current_mode_update", currentModeId="plan")
-    call = Call("plan-1", "exit_plan_mode", "other", "Exit Plan Mode", "ExitPlanMode", "Plan", {})
-    answer = ask("_x.ai/exit_plan_mode", toolCallId=call.id, planContent="# Plan\n\n1. Ship it")
-    call.done(content=said(answer["outcome"]))
-    if answer["outcome"] == "approved":
-        update("current_mode_update", currentModeId="default")
-        edits()
-    else:
-        chunk("agent_message_chunk", answer["feedback"])
-
-
-def questions():
-    options = [{"id": "a", "label": "Small", "description": "One"}, {"id": "b", "label": "Large", "description": "Two"}]
-    asked = [{"id": f"q{i}", "question": text, "multiSelect": multi, "options": options}
-             for i, (text, multi) in enumerate((("Size?", False), ("Which?", True), ("Else?", False), ("Skip?", False)))]
-    call = Call("ask", "ask_user_question", "other", "Ask User", "AskUserQuestion", "Ask", {"questions": asked})
-    told = ask("_x.ai/ask_user_question", toolCallId=call.id, mode="default", questions=asked)
-    call.done(content=said("Told"))
-    chunk("agent_message_chunk", json.dumps(told))
-
-
-def own_turn():
-    event("subagent_finished", subagent_id="child", status="completed", will_wake=True)
-    note("_x.ai/queue/changed", entries=[], runningPromptId="remote-turn-1")
-    chunk("user_message_chunk", "<system_notification>", _meta={"hideFromScrollback": True})
-    chunk("agent_message_chunk", "The agent is done")
-    event("turn_completed", prompt_id="subagent-completed-1", stop_reason="end_turn")
-    note("_x.ai/queue/changed", entries=[])
-
-
-def child_call():
-    child = Call.__new__(Call)
-    child.id, child.kind, child.title, child.raw = "theirs", "execute", "Execute `ls`", {"command": "ls"}
-    child.meta = {"x.ai/tool": {"name": "run_terminal_command"}}
-    return child
-
-
-def own_plan():
-    """Grok plans without being asked to, then asks for a command and for its plan."""
-    Call("enter", "enter_plan_mode", "other", "Enter Plan Mode", "EnterPlanMode", "Plan: Enter",
-         {"target_mode_id": "plan"}).done(content=said("Planning"))
-    update("current_mode_update", currentModeId="plan")
-    command("look", "ls").permission()
-    plan()
-
-
-def turn(text):
-    Call.turn = f"-{turn.count}" if turn.count else ""
-    turn.count += 1
-    turn.id = f"prompt-{turn.count}"
-    note("_x.ai/queue/changed", entries=[], runningPromptId=turn.id)
-    try:
-        return run_turn(text)
-    finally:
-        event("turn_completed", prompt_id=turn.id, stop_reason="end_turn")
-        note("_x.ai/queue/changed", entries=[], **({"runningPromptId": "overlap"} if text == "overlap" else {}))
-
-
-def run_turn(text):
-    if text == "deny":
-        run = command("cmd", "ls")
-        answer = run.permission()
-        reason = answer.get("_meta", {}).get("followup_message")
-        run.done("failed", content=said(reason or "Refused"), rawOutput={"rejected": True})
-        if not reason:
-            return {"stopReason": "cancelled", "_meta": {"cancellationCategory": "PermissionRejected"}}
-    elif text == "background":
-        event("subagent_spawned", subagent_id="child", child_session_id="child")
-        update("agent_message_chunk", "child", content={"type": "text", "text": "not ours"})
-        assert allowed(child_call().permission(asking="child"))
-    elif text in ("asks later", "promise"):
-        event("subagent_spawned", subagent_id="child", child_session_id="child")
-    elif text == "still asks":
-        child_call().request(asking="child")
-    elif text == "server":
-        note("_x.ai/task_backgrounded", update={"task_id": "server"})
-    elif text in ("overlap", "server ends"):
-        pass
-    elif text == "wait":
-        command("cmd", "sleep 15")
-        assert read()["method"] == "session/cancel"
-        return {"stopReason": "cancelled"}
-    else:
-        {"tools": tools, "edits": edits, "plan": plan, "own plan": own_plan, "questions": questions}[text]()
-    return {"stopReason": "end_turn",
-            "_meta": {"promptId": turn.id, "totalTokens": 64000, "modelId": config["model"]}}
-
-
-def after(text):
-    """What Grok goes on with once it has answered the prompt."""
-    if text == "asks later":
-        assert allowed(child_call().permission(asking="child"))
-    if text == "still asks":
-        assert allowed(read()["result"])
-    if text in ("background", "asks later", "still asks"):
-        own_turn()
-    elif text == "overlap":
-        chunk("agent_message_chunk", "Right after")
-        event("turn_completed", prompt_id="other", stop_reason="end_turn")
-        note("_x.ai/queue/changed", entries=[])
-    elif text == "promise":
-        event("subagent_finished", subagent_id="child", status="completed", will_wake=True)
-    elif text == "server ends":
-        note("_x.ai/task_completed", update={"task_snapshot": {"task_id": "server"}, "will_wake": False})
-
-
-turn.count = 0
 EFFORTS = ["low", "medium", "high", "max"]
 MODELS = [
     {"modelId": "default", "name": "Auto"},
@@ -326,9 +183,12 @@ if sys.argv[1:] == ["--version"]:
 assert sys.argv[1:] == ["--no-auto-update", "--permission-mode", "default", "agent", "--no-leader", "stdio"]
 for request in sys.stdin:
     frame = json.loads(request)
+    if frame.get("method") == "session/cancel":
+        chunk("agent_message_chunk", "Stopped")
+        continue
     if "method" not in frame:
         assert frame["id"] == "again"
-        if state("takenBack"):
+        if state("takenBack") or frame["result"]["outcome"] == "cancelled":
             continue
         note("_x.ai/queue/changed", entries=[], runningPromptId="remote-turn-2")
         chunk("agent_message_chunk", frame["result"]["outcome"])

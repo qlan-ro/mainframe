@@ -13,7 +13,12 @@ impl Grok {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
         let exe = root.path().join("grok");
-        std::fs::write(&exe, include_str!("fake_grok.py")).unwrap();
+        let script = concat!(
+            "#!/usr/bin/env python3\n",
+            include_str!("fake_grok_turns.py"),
+            include_str!("fake_grok.py")
+        );
+        std::fs::write(&exe, script).unwrap();
         std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o700)).unwrap();
         std::fs::write(root.path().join("state.json"), state.to_string()).unwrap();
         std::fs::create_dir(root.path().join("project")).unwrap();

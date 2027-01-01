@@ -56,12 +56,22 @@ async fn unattended_approves_an_agent_s_request_after_the_turn() {
     s.kill().await.unwrap();
 }
 
+/// Its words and its request come before the reply to the prompt whose turn is over.
 #[tokio::test]
 async fn a_turn_that_starts_while_another_ends_is_not_lost() {
     let grok = Grok::new(json!({}));
     let (s, mut rx) = grok.start(json!({})).await;
-    turn(s.as_ref(), &mut rx, "overlap", allow).await;
-    says(&mut rx, "Right after").await;
+    say(s.as_ref(), "overlap").await;
+    assert_eq!(event(&mut rx).await, "success");
+    assert_eq!(event(&mut rx).await["partial"], "Right after");
+    assert_eq!(event(&mut rx).await["text"], "Right after");
+    assert_eq!(event(&mut rx).await["name"], "Bash");
+    let gate = event(&mut rx).await;
+    assert_eq!(gate["toolUseId"], "next");
+    assert_eq!(event(&mut rx).await["context"], json!([64_000, 256_000]));
+    assert_eq!(s.input_quiescence(), InputQuiescence::Busy);
+    s.respond_to_permission(allow(&gate)).await.unwrap();
+    assert_eq!(event(&mut rx).await, "success");
     assert_eq!(s.input_quiescence(), InputQuiescence::Quiet);
     s.kill().await.unwrap();
 }

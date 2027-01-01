@@ -165,6 +165,11 @@ impl Gates {
         }
     }
 
+    pub fn asks_plan(&self) -> bool {
+        let pending = self.pending.lock_recover();
+        pending.values().any(|g| matches!(g.choice, Choice::Plan))
+    }
+
     pub fn approves_plan(&self, r: &ControlResponse) -> bool {
         let pending = self.pending.lock_recover();
         let gate = pending.get(&r.request_id);

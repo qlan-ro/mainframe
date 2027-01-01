@@ -1,6 +1,8 @@
 use crate::{AdapterError, Approves, Provider, Result, connection::Wire};
 use mainframe_types::{
-    adapter::{AdapterModel, EffortLevel, SessionSpawnOptions, clamp_effort_to_supported},
+    adapter::{
+        AdapterModel, ControlResponse, EffortLevel, SessionSpawnOptions, clamp_effort_to_supported,
+    },
     model_choice::{SessionEffort, inherits_model},
     settings::ExecutionMode,
     sync::LockExt,
@@ -80,18 +82,25 @@ impl Config {
         self.plan || wire.stream.lock_recover().plans()
     }
 
-    /// An approved plan: the agent leaves plan mode by itself and goes on in `mode`.
-    pub fn leave_plan(
+    /// The agent leaves plan mode by itself once it hears, and goes on in `mode`.
+    pub fn approve_plan(
         &mut self,
         wire: &Wire,
         provider: &Provider,
         mode: ExecutionMode,
+        response: ControlResponse,
     ) -> Result<()> {
-        if let Some(select) = provider.mode {
-            let (target, approves) = select(mode, false)?;
-            wire.gates.set_approves(approves);
-            wire.stream.lock_recover().mode = Some(target.into());
-        }
+        let (target, approves) = match provider.mode {
+            Some(select) => select(mode, false)?,
+            None => return wire.answer(response),
+        };
+        // Before the answer, so the agent's first request already meets the new mode.
+        wire.gates.set_approves(approves);
+        let before = wire.stream.lock_recover().mode.replace(target.into());
+        wire.answer(response).inspect_err(|_| {
+            wire.stream.lock_recover().mode = before;
+            wire.gates.set_approves(Approves::Nothing);
+        })?;
         self.mode = mode;
         self.plan = false;
         Ok(())

@@ -21,11 +21,8 @@ pub fn receive(wire: &Wire, method: &str, p: &Value) {
     let u = &p["update"];
     match method {
         "queue/changed" => match p["runningPromptId"].as_str() {
-            Some(id) => wire.begin_own_turn(id),
-            None => {
-                wire.running.lock_recover().take();
-                wire.end_own_turn(json!({"stopReason":"end_turn"}))
-            }
+            Some(name) => wire.turn_runs(name),
+            None => wire.turn_ended(&Value::Null, json!({"stopReason":"end_turn"})),
         },
         "task_backgrounded" => {
             if let Some(id) = u["task_id"].as_str() {
@@ -40,7 +37,9 @@ pub fn receive(wire: &Wire, method: &str, p: &Value) {
 
 fn notification(wire: &Wire, u: &Value) {
     match u["sessionUpdate"].as_str() {
-        Some("turn_completed") => wire.end_own_turn(json!({"stopReason":u["stop_reason"]})),
+        Some("turn_completed") => {
+            wire.turn_ended(&u["prompt_id"], json!({"stopReason":u["stop_reason"]}))
+        }
         Some("subagent_spawned") => {
             if let Some(id) = u["subagent_id"].as_str() {
                 wire.background.lock_recover().agent_started(id);
