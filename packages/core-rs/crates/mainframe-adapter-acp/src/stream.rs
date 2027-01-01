@@ -124,7 +124,9 @@ impl Stream {
             self.flush(sink);
             self.chunk = kind.into()
         }
-        self.said = said(p);
+        if self.text.is_empty() {
+            self.said = said(p);
+        }
         if c["type"] == "text"
             && let Some(text) = c["text"].as_str()
         {

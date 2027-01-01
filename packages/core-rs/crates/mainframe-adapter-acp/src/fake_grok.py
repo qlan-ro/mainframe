@@ -173,7 +173,8 @@ def handle(method, p):
         assert os.path.samefile(os.getcwd(), p["cwd"])
         if method == "session/load":
             replay(1798800000000, "user_message_chunk", content={"type": "text", "text": "Hi"})
-            replay(1798800060000, "agent_message_chunk", content={"type": "text", "text": "Hello"})
+            replay(1798800060000, "agent_message_chunk", content={"type": "text", "text": "Hel"})
+            replay(1798800110000, "agent_message_chunk", content={"type": "text", "text": "lo"})
             chunk("user_message_chunk", "<system_notification>", _meta={"hideFromScrollback": True})
             chunk("agent_message_chunk", "The agent is done")
             command("old", "ls").done(**output("old\n"))
