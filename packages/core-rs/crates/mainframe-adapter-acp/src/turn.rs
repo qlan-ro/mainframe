@@ -189,7 +189,8 @@ impl Wire {
         self.settle(result);
     }
 
-    fn settle(&self, result: Result<Value>) {
+    /// The chat is at rest again, also after a plan that no turn asked for.
+    pub(crate) fn settle(&self, result: Result<Value>) {
         if let Some(sink) = &self.sink {
             sink.on_result(turn_result(result));
             sink.on_quiescent();

@@ -1,7 +1,9 @@
+mod usage;
+
 use crate::tool::{Call, Shape};
 use mainframe_adapter_api::SessionSink;
 use mainframe_types::{
-    adapter::{ContextUsage, MessageMetadata, SessionOptions},
+    adapter::{MessageMetadata, SessionOptions},
     chat::{ChatMessage, ChatMessageType as Role, MessageContent as Block},
     content::LeafContent,
 };
@@ -25,6 +27,10 @@ pub struct Stream {
     /// The mode the agent last said it is in.
     pub mode: Option<String>,
     windows: HashMap<String, i64>,
+    /// The last thing shown is the agent's own text, which more text would run on from.
+    spoke: bool,
+    /// The agent starts a turn by itself, so its text starts a paragraph.
+    apart: bool,
 }
 
 impl Stream {
@@ -43,6 +49,8 @@ impl Stream {
             stopping: false,
             mode: None,
             windows: HashMap::new(),
+            spoke: false,
+            apart: false,
         }
     }
     pub fn accepts(&self, p: &Value) -> bool {
@@ -60,7 +68,12 @@ impl Stream {
         match u["sessionUpdate"].as_str() {
             Some(kind @ ("agent_message_chunk" | "agent_thought_chunk" | "user_message_chunk")) => {
                 let hidden = u["_meta"]["hideFromScrollback"] == true;
-                if kind == "user_message_chunk" && (self.live || hidden) {
+                if kind == "user_message_chunk" && hidden {
+                    self.flush(sink);
+                    self.apart = self.spoke;
+                    return;
+                }
+                if kind == "user_message_chunk" && self.live {
                     return;
                 }
                 self.chunk(kind, &u["content"], sink);
@@ -69,7 +82,7 @@ impl Stream {
                 self.flush_text(sink);
                 self.tool(u, sink);
             }
-            Some("usage_update") => report(sink, u["used"].as_i64(), u["size"].as_i64()),
+            Some("usage_update") => usage::report(sink, u["used"].as_i64(), u["size"].as_i64()),
             Some("current_mode_update") => {
                 self.mode = u["currentModeId"].as_str().map(String::from);
             }
@@ -84,23 +97,6 @@ impl Stream {
 
     pub fn plans(&self) -> bool {
         self.mode.as_deref() == Some("plan")
-    }
-
-    /// How much context each listed model takes.
-    pub fn windows(&mut self, models: &Value) {
-        for model in models["availableModels"].as_array().into_iter().flatten() {
-            if let (Some(id), Some(size)) = (
-                model["modelId"].as_str(),
-                model["_meta"]["totalContextTokens"].as_i64(),
-            ) {
-                self.windows.insert(id.into(), size);
-            }
-        }
-    }
-    /// The context a finished turn left, which Grok tells in its reply to the prompt.
-    pub fn context(&self, reply: &Value, sink: Option<&dyn SessionSink>) {
-        let size = reply["modelId"].as_str().and_then(|m| self.windows.get(m));
-        report(sink, reply["totalTokens"].as_i64(), size.copied());
     }
 
     /// Agents advertise commands during setup, before its reply names the session.
@@ -122,6 +118,9 @@ impl Stream {
         if c["type"] == "text"
             && let Some(text) = c["text"].as_str()
         {
+            if std::mem::take(&mut self.apart) && kind == "agent_message_chunk" {
+                self.text.push_str("\n\n");
+            }
             self.text.push_str(text);
             if let Some(s) = sink {
                 s.on_message_partial(&self.id, vec![self.block(self.text.clone())]);
@@ -174,6 +173,8 @@ impl Stream {
     }
     fn emit(&mut self, role: Role, block: Block, sink: Option<&dyn SessionSink>) {
         let id = std::mem::replace(&mut self.id, nanoid::nanoid!());
+        self.spoke =
+            role == Role::Assistant && matches!(block, Block::Leaf(LeafContent::Text { .. }));
         if let Some(s) = sink {
             if role == Role::ToolResult {
                 s.on_tool_result(vec![block], Some(id))
@@ -279,18 +280,5 @@ impl Stream {
     pub fn end_turn(&mut self, sink: Option<&dyn SessionSink>) {
         self.flush(sink);
         self.stopping = false;
-    }
-}
-
-fn report(sink: Option<&dyn SessionSink>, used: Option<i64>, size: Option<i64>) {
-    if let (Some(s), Some(used), Some(size)) = (sink, used, size)
-        && size > 0
-    {
-        s.on_context_usage(ContextUsage {
-            percentage: 100. * used as f64 / size as f64,
-            total_tokens: used,
-            max_tokens: size,
-            ..Default::default()
-        });
     }
 }

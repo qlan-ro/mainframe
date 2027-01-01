@@ -119,6 +119,7 @@ def run_turn(text):
             return {"stopReason": "cancelled", "_meta": {"cancellationCategory": "PermissionRejected"}}
     elif text == "background":
         event("subagent_spawned", subagent_id="child", child_session_id="child")
+        chunk("agent_message_chunk", "I started an agent")
         update("agent_message_chunk", "child", content={"type": "text", "text": "not ours"})
         assert allowed(child_call().permission(asking="child"))
     elif text in ("asks later", "promise"):

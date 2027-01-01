@@ -164,11 +164,14 @@ def handle(method, p):
             chunk("user_message_chunk", "Hi")
             chunk("agent_message_chunk", "Hello")
             chunk("user_message_chunk", "<system_notification>", _meta={"hideFromScrollback": True})
+            chunk("agent_message_chunk", "The agent is done")
             command("old", "ls").done(**output("old\n"))
         return {"sessionId": SESSION, "models": models(), "configOptions": options(),
                 "modes": {"currentModeId": "default"}}
     if method == "session/set_config_option":
         config[p["configId"]] = p["value"]
+        if state("takenBackLate"):
+            send(method="$/cancel_request", params={"requestId": "again"})
         return {"configOptions": options()}
     if method == "session/set_mode":
         assert p["modeId"] in ("default", "plan", "ask")

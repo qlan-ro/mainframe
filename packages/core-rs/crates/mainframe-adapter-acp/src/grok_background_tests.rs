@@ -18,9 +18,7 @@ async fn a_turn_grok_starts_by_itself_is_shown_and_ends() {
         seen.iter()
             .all(|e| e["type"] != "tool_use" && e["text"] != "not ours")
     );
-    assert_eq!(event(&mut rx).await["partial"], "The agent is done");
-    assert_eq!(event(&mut rx).await["text"], "The agent is done");
-    assert_eq!(event(&mut rx).await, "success");
+    says(&mut rx, "\n\nThe agent is done").await;
     assert_eq!(s.input_quiescence(), InputQuiescence::Quiet);
     let seen = turn(s.as_ref(), &mut rx, "edits", allow).await;
     assert_eq!(seen.last().unwrap(), "success");

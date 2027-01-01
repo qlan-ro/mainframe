@@ -138,7 +138,9 @@ impl Wire {
         match frame["method"].as_str() {
             Some("$/cancel_request") => {
                 let _order = self.gate_order.lock_recover();
-                self.gates.withdraw(self, &p["requestId"])
+                if self.gates.withdraw(self, &p["requestId"]) && !self.busy() {
+                    self.settle(Ok(json!({"stopReason":"cancelled"})));
+                }
             }
             Some("session/update") => self.stream.lock_recover().update(p, self.sink.as_deref()),
             Some(method) if frame.get("id").is_some() => {

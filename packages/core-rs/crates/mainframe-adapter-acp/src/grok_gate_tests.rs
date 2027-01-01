@@ -152,6 +152,21 @@ async fn a_refusal_ends_the_turn_unless_it_says_why() {
 }
 
 #[tokio::test]
+async fn a_plan_grok_takes_back_between_turns_leaves_the_chat_at_rest() {
+    let grok = Grok::new(json!({"reissue":true,"takenBackLate":true}));
+    let s = grok.session(true);
+    let mut rx = spawn(s.as_ref(), json!({})).await.unwrap();
+    assert_eq!(event(&mut rx).await["name"], "ExitPlanMode");
+    let gate = event(&mut rx).await;
+    s.set_model("plain".into()).await.unwrap();
+    assert_eq!(event(&mut rx).await["cancel"], gate["requestId"]);
+    assert_eq!(event(&mut rx).await, "interrupted");
+    let late = s.respond_to_permission(allow(&gate)).await.unwrap_err();
+    assert!(late.to_string().contains("no longer pending"), "{late}");
+    s.kill().await.unwrap();
+}
+
+#[tokio::test]
 async fn stop_settles_a_plan_asked_between_turns() {
     let grok = Grok::new(json!({"reissue":true}));
     let s = grok.session(true);

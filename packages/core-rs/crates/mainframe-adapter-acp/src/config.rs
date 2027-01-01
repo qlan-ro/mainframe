@@ -94,6 +94,10 @@ impl Config {
             Some(select) => select(mode, false)?,
             None => return wire.answer(response),
         };
+        let _order = wire.gate_order.lock_recover();
+        if !wire.gates.approves_plan(&response) {
+            return wire.answer(response);
+        }
         // Before the answer, so the agent's first request already meets the new mode.
         wire.gates.set_approves(approves);
         let before = wire.stream.lock_recover().mode.replace(target.into());

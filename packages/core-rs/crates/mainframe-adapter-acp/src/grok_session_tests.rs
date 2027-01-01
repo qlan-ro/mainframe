@@ -261,13 +261,14 @@ async fn a_reopened_chat_has_its_history_and_the_plan_left_unanswered() {
         .iter()
         .map(|m| json!(m.content)[0].clone())
         .collect();
-    assert_eq!(blocks.len(), 4, "{blocks:#?}");
+    assert_eq!(blocks.len(), 5, "{blocks:#?}");
     assert_eq!(
         (&blocks[0]["text"], &blocks[1]["text"]),
         (&json!("Hi"), &json!("Hello"))
     );
-    assert_eq!(blocks[2]["name"], "Bash");
-    assert_eq!(blocks[3]["content"], "old\n");
+    assert_eq!(blocks[2]["text"], "\n\nThe agent is done");
+    assert_eq!(blocks[3]["name"], "Bash");
+    assert_eq!(blocks[4]["content"], "old\n");
 
     let mut rx = spawn(s.as_ref(), json!({})).await.unwrap();
     assert_eq!(event(&mut rx).await["name"], "ExitPlanMode");

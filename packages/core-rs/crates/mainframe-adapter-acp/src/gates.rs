@@ -1,12 +1,15 @@
 //! The requests an agent waits on, from the card they raise to the reply they get.
 
+mod kind;
+
 use crate::{
     AdapterError, Result,
     connection::Wire,
     forms::Form,
-    grok::{answers, events, plan, question, question::Questions},
+    grok::{answers, plan, question, question::Questions},
     permission::{self, Approves},
 };
+use kind::Kind;
 use mainframe_types::{
     acp::permission::PermissionOption,
     adapter::{ControlBehavior, ControlRequest, ControlResponse},
@@ -27,36 +30,6 @@ struct Pending {
     choice: Choice,
     /// Asked by work that runs apart from the turn, whose end does not settle it.
     apart: bool,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Kind {
-    Permission,
-    Form,
-    Questions,
-    Plan,
-}
-
-impl Kind {
-    fn of(method: &str) -> Option<Self> {
-        Some(match method {
-            "session/request_permission" => Self::Permission,
-            "elicitation/create" => Self::Form,
-            _ => match events::method(method)? {
-                question::METHOD => Self::Questions,
-                plan::METHOD => Self::Plan,
-                _ => return None,
-            },
-        })
-    }
-    fn cancelled(self) -> Value {
-        match self {
-            Self::Permission => json!({"outcome":{"outcome":"cancelled"}}),
-            Self::Form => json!({"action":"cancel"}),
-            Self::Questions => json!({"outcome":"cancelled"}),
-            Self::Plan => plan::cancelled(),
-        }
-    }
 }
 
 #[derive(Default)]
@@ -218,13 +191,15 @@ impl Gates {
         })
     }
 
-    /// The agent takes back its request `id`.
-    pub fn withdraw(&self, wire: &Wire, id: &Value) {
+    /// The agent takes back its request `id`. True when that was a plan the chat showed.
+    pub fn withdraw(&self, wire: &Wire, id: &Value) -> bool {
         let parked = self.parked.lock_recover().take_if(|p| &p.id == id);
         if let Some(parked) = parked {
             self.send(wire, reply(parked.id, Kind::Plan.cancelled()));
         }
+        let asked_plan = self.asks_plan();
         self.cancel(wire, |g| &g.id == id);
+        asked_plan && !self.asks_plan()
     }
     pub fn end_turn(&self, wire: &Wire) {
         self.cancel(wire, |g| !g.apart);
