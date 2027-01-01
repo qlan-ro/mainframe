@@ -123,7 +123,8 @@ impl Wire {
         }
         self.background.lock_recover().turn_started();
     }
-    /// The agent's turn `name` is over. Only a turn of its own ends here.
+    /// A turn is over. One of the agent's own ends here under any `name`: Grok completes it
+    /// under another name than it starts it.
     pub fn turn_ended(&self, name: &Value, result: Value) {
         let mut turn = self.turn.lock_recover();
         match turn.as_mut() {

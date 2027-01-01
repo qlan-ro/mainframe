@@ -41,6 +41,8 @@ Mainframe passes `--permission-mode default`, so a person's own always-approve s
 - **Auto-Edits** approves file edits inside the project. It follows links first, so a linked file outside the project still asks. Edits that Grok marks as protected, such as a Git hook, ask too, and so do commands and tools. It never gives lasting permission.
 - **Unattended** approves every permission request outside plan mode.
 
+A turn Grok starts itself has two names: `queue/changed` calls it `remote-turn-…`, and its `turn_completed` has another `prompt_id`. So any completion ends such a turn. Recordings show each turn's completion before the next turn's start.
+
 Questions and plans go to the person in every mode. In plan mode, every permission request does too, also when Grok starts planning by itself.
 
 A refusal without a reason stops the turn, which is how Grok treats it. A refusal with a reason is passed on, and Grok carries on from it.
