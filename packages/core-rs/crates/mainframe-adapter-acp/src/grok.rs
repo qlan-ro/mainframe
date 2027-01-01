@@ -1,5 +1,6 @@
 //! xAI's Grok Build, as the unified 2.x CLI serves it over ACP.
 
+pub(crate) mod answers;
 pub(crate) mod background;
 pub(crate) mod events;
 pub(crate) mod plan;

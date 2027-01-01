@@ -1,7 +1,7 @@
 //! Grok names a call's tool in `_meta`, beside the ACP fields.
 
 use super::{Reads, Shape, diff, object, output};
-use crate::grok::{plan, question};
+use crate::grok::{answers, plan, question};
 use mainframe_types::chat::DiffHunk;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -76,7 +76,7 @@ fn card(tool: &str) -> Option<(&'static str, Reads, Fields)> {
         ),
         "web_search" => ("WebSearch", Reads::Other, &[("query", "query")]),
         "web_fetch" => ("WebFetch", Reads::Other, &[("url", "url")]),
-        question::METHOD => (question::TOOL, Reads::Other, &[("questions", "questions")]),
+        question::METHOD => (question::TOOL, Reads::Answer, &[("questions", "questions")]),
         plan::METHOD => (plan::TOOL, Reads::Other, &[("plan", "plan")]),
         _ => return None,
     })
@@ -119,6 +119,15 @@ pub fn shell(raw: &Value) -> Option<(String, Option<i64>)> {
         .collect();
     let text = String::from_utf8_lossy(&bytes?).into_owned();
     Some(output::with_exit(text, raw["exit_code"].as_i64()))
+}
+
+/// What Grok was told, which is all a reopened chat has.
+pub fn answered(fields: &Map<String, Value>) -> String {
+    let text = output::text(fields);
+    let asked = fields.get("rawInput").map(|raw| &raw["questions"]);
+    asked
+        .and_then(|asked| answers::recorded(asked, &text))
+        .unwrap_or(text)
 }
 
 /// `1→text` lines, as the Read body numbers them.

@@ -153,8 +153,10 @@ def questions():
     options = [{"id": "a", "label": "Small", "description": "One"}, {"id": "b", "label": "Large", "description": "Two"}]
     asked = [{"id": f"q{i}", "question": text, "multiSelect": multi, "options": options}
              for i, (text, multi) in enumerate((("Size?", False), ("Which?", True), ("Else?", False), ("Skip?", False)))]
-    chunk("agent_message_chunk", json.dumps(ask("_x.ai/ask_user_question", toolCallId="ask", mode="default",
-                                                questions=asked)))
+    call = Call("ask", "ask_user_question", "other", "Ask User", "AskUserQuestion", "Ask", {"questions": asked})
+    told = ask("_x.ai/ask_user_question", toolCallId=call.id, mode="default", questions=asked)
+    call.done(content=said("Told"))
+    chunk("agent_message_chunk", json.dumps(told))
 
 
 def own_turn():

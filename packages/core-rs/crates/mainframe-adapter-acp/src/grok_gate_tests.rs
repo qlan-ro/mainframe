@@ -94,8 +94,15 @@ async fn answers_reach_grok_by_question_and_typed_ones_as_notes() {
             "answers":{"Size?":"Large","Which?":["Small","Other"],"Else?":["Other"]},
             "annotations":{"Which?":{"notes":"Huge"},"Else?":{"notes":"Tiny"}}})
     );
+    let kept: Value =
+        serde_json::from_str(result(&seen, "ask")["content"].as_str().unwrap()).unwrap();
+    assert_eq!(kept, given);
     let seen = turn(s.as_ref(), &mut rx, "questions", |gate| refuse(gate, None)).await;
     assert_eq!(told(&seen), json!({"outcome":"cancelled"}));
+    assert_eq!(
+        result(&seen, "ask-1")["content"],
+        "User skipped the question"
+    );
     s.kill().await.unwrap();
 }
 

@@ -4,7 +4,7 @@ use crate::{
     AdapterError, Result,
     connection::Wire,
     forms::Form,
-    grok::{events, plan, question, question::Questions},
+    grok::{answers, events, plan, question, question::Questions},
     permission::{self, Approves},
 };
 use mainframe_types::{
@@ -146,14 +146,21 @@ impl Gates {
             Choice::Questions(questions) => (questions.answer(&r), false),
             Choice::Plan => (plan::answer(&r), false),
         };
-        wire.write(reply(gate.id.clone(), result))?;
-        let tool = gate.tool.clone();
+        let (id, tool) = (gate.id.clone(), gate.tool.clone());
+        let told = matches!(gate.choice, Choice::Questions(_)).then(|| answers::given(&r));
         pending.remove(&r.request_id);
         drop(pending);
-        if refused {
-            wire.stream.lock_recover().deny(&tool);
+        // Marked first: the agent may report the call's end before the write returns.
+        {
+            let mut stream = wire.stream.lock_recover();
+            if refused {
+                stream.deny(&tool);
+            }
+            if let Some(told) = told {
+                stream.answer(&tool, told);
+            }
         }
-        Ok(())
+        wire.write(reply(id, result))
     }
 
     pub fn cancel(&self, wire: &Wire, id: Option<&Value>) {

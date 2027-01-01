@@ -14,6 +14,7 @@ pub enum Reads {
     Shell,
     File,
     Change,
+    Answer,
     Other,
 }
 
@@ -30,6 +31,8 @@ pub struct Call {
     fields: Map<String, Value>,
     reads: Option<Reads>,
     pub denied: bool,
+    /// The person's answer to a question, as the question card reads it.
+    pub answer: Option<String>,
 }
 
 impl Call {
@@ -103,6 +106,11 @@ impl Call {
                 output::text(fields),
                 grok::edits(fields).or_else(|| diff::change(fields)),
             ),
+            Reads::Answer => {
+                failed &= self.answer.is_none();
+                let told = || grok::answered(fields);
+                (self.answer.clone().unwrap_or_else(told), None)
+            }
             Reads::Other => (output::generic(fields), None),
         };
         let (structured_patch, original_file, modified_file) = change.unwrap_or_default();

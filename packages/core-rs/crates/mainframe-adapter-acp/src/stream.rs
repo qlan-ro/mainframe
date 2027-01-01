@@ -267,6 +267,11 @@ impl Stream {
             call.denied = true;
         }
     }
+    pub fn answer(&mut self, id: &str, answer: String) {
+        if let Some(call) = self.calls.get_mut(id) {
+            call.answer = Some(answer);
+        }
+    }
     pub fn end_turn(&mut self, sink: Option<&dyn SessionSink>) {
         self.flush(sink);
         self.stopping = false;
