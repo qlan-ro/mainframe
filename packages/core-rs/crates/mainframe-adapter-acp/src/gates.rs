@@ -1,77 +1,160 @@
-use crate::{AdapterError, Result, connection::Wire, forms::Form, tool::Shape};
+//! The requests an agent waits on, from the card they raise to the reply they get.
+
+mod kind;
+
+use crate::{
+    AdapterError, Result,
+    connection::Wire,
+    forms::Form,
+    grok::{plan, question, question::Questions},
+    permission::{self, Approves},
+    turn::Asking,
+};
+use kind::Kind;
 use mainframe_types::{
-    acp::permission::{PermissionOption, PermissionOptionKind as Kind},
-    adapter::{ControlBehavior, ControlRequest, ControlResponse, PermissionScope},
+    acp::permission::PermissionOption,
+    adapter::{ControlBehavior, ControlRequest, ControlResponse},
     sync::LockExt,
 };
 use serde_json::{Value, json};
-use std::{
-    collections::HashMap,
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
-};
+use std::{collections::HashMap, sync::Mutex};
 
 enum Choice {
     Permission(Vec<PermissionOption>),
     Form(Form),
+    Questions(Questions),
+    Plan,
 }
 struct Pending {
     id: Value,
     tool: String,
     choice: Choice,
+    /// Asked by work that runs apart from the turn, whose end does not settle it.
+    apart: bool,
 }
 
 #[derive(Default)]
 pub struct Gates {
     pending: Mutex<HashMap<String, Pending>>,
-    auto_approve: AtomicBool,
+    approves: Mutex<Approves>,
+    parked: Mutex<Option<Parked>>,
+}
+
+struct Parked {
+    method: String,
+    id: Value,
+    params: Value,
 }
 
 impl Gates {
-    pub fn set_auto_approve(&self, enabled: bool) {
-        self.auto_approve.store(enabled, Ordering::Relaxed);
+    pub fn set_approves(&self, approves: Approves) {
+        *self.approves.lock_recover() = approves;
     }
 
     pub fn request(&self, wire: &Wire, method: &str, id: Value, p: &Value) {
-        let auto_approve = self.auto_approve.load(Ordering::Relaxed);
-        if method == "elicitation/create" && p["mode"] != "form" {
-            self.send(wire,json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"Unsupported elicitation mode"}}));
-            return;
-        }
-        let Some(cancelled) = cancel_result(method) else {
+        let Some(kind) = Kind::of(method) else {
             self.send(wire,json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Unsupported ACP method"}}));
             return;
         };
-        let valid = wire.stream.lock_recover().accepts(p);
-        if valid
-            && wire.accepts_gate()
-            && let Some(sink) = &wire.sink
-            && let Some((mut request, choice)) = build(wire, method, p)
-        {
-            if auto_approve
-                && let Choice::Permission(options) = &choice
-                && let Some(option) = allow_option(options)
-            {
-                self.send(wire, reply(id, selected(option)));
-                return;
-            }
-            let request_id = nanoid::nanoid!();
-            request.request_id = request_id.clone();
-            if request.tool_use_id.is_empty() {
-                request.tool_use_id = request_id.clone();
-            }
-            let pending = Pending {
-                id,
-                tool: request.tool_use_id.clone(),
-                choice,
-            };
-            self.pending.lock_recover().insert(request_id, pending);
-            sink.on_permission(request);
-        } else {
-            self.send(wire, reply(id, cancelled));
+        if kind == Kind::Form && p["mode"] != "form" {
+            self.send(wire,json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"Unsupported elicitation mode"}}));
+            return;
         }
+        let between_turns = kind == Kind::Plan && !wire.busy();
+        if between_turns && !wire.stream.lock_recover().live {
+            *self.parked.lock_recover() = Some(Parked {
+                method: method.into(),
+                id,
+                params: p.clone(),
+            });
+            return;
+        }
+        let asking = wire.asking(p);
+        let agent = match asking {
+            Some(Asking::Agent(agent)) => Some(agent),
+            _ => None,
+        };
+        let apart = between_turns || (agent.is_some() && !wire.busy());
+        let may_ask = match kind {
+            Kind::Permission => asking.is_some(),
+            _ => asking == Some(Asking::Chat),
+        };
+        let valid = wire.sink.is_some() && may_ask;
+        if valid
+            && (apart || wire.accepts_gate())
+            && let Some((request, choice)) = build(wire, kind, p)
+        {
+            if let Some(result) = self.unasked(wire, p, &choice) {
+                self.send(wire, reply(id, result));
+            } else {
+                self.raise(wire, id, request, choice, agent);
+            }
+        } else {
+            self.send(wire, reply(id, kind.cancelled()));
+        }
+    }
+
+    /// The reply to a request the chat's mode lets through.
+    fn unasked(&self, wire: &Wire, p: &Value, choice: &Choice) -> Option<Value> {
+        let Choice::Permission(options) = choice else {
+            return None;
+        };
+        if wire.stream.lock_recover().plans() {
+            return None;
+        }
+        let approves = *self.approves.lock_recover();
+        let option = approves.option(p, options, &wire.project)?;
+        Some(permission::selected(option))
+    }
+
+    fn raise(
+        &self,
+        wire: &Wire,
+        id: Value,
+        mut request: ControlRequest,
+        choice: Choice,
+        agent: Option<&str>,
+    ) {
+        let Some(sink) = &wire.sink else {
+            return;
+        };
+        let request_id = nanoid::nanoid!();
+        request.request_id = request_id.clone();
+        if request.tool_use_id.is_empty() {
+            request.tool_use_id = request_id.clone();
+        }
+        let pending = Pending {
+            id,
+            tool: request.tool_use_id.clone(),
+            choice,
+            apart: agent.is_some(),
+        };
+        self.pending.lock_recover().insert(request_id, pending);
+        match agent {
+            Some(agent) => sink.on_background_permission(request, agent),
+            None => sink.on_permission(request),
+        }
+    }
+
+    /// A plan Grok asks about again when its session reopens, before the chat can show it.
+    /// A session opened only for its history leaves the question waiting.
+    pub fn release_parked(&self, wire: &Wire) {
+        let parked = self.parked.lock_recover().take();
+        if let Some(Parked { method, id, params }) = parked {
+            self.request(wire, &method, id, &params);
+        }
+    }
+
+    pub fn asks_plan(&self) -> bool {
+        let pending = self.pending.lock_recover();
+        pending.values().any(|g| matches!(g.choice, Choice::Plan))
+    }
+
+    pub fn approves_plan(&self, r: &ControlResponse) -> bool {
+        let pending = self.pending.lock_recover();
+        let gate = pending.get(&r.request_id);
+        r.behavior == ControlBehavior::Allow
+            && gate.is_some_and(|g| g.tool == r.tool_use_id && matches!(g.choice, Choice::Plan))
     }
 
     pub fn answer(&self, wire: &Wire, r: ControlResponse) -> Result<()> {
@@ -84,35 +167,71 @@ impl Gates {
                 "This ACP request is no longer pending.",
             ));
         };
+        let refused = r.behavior != ControlBehavior::Allow;
         let (result, refused) = match &gate.choice {
-            Choice::Permission(options) => (
-                permission_result(options, &r),
-                r.behavior != ControlBehavior::Allow,
-            ),
+            Choice::Permission(options) => {
+                let mut reply = permission::answer(options, &r);
+                (wire.dialect.refuse)(&mut reply, &r);
+                (reply, refused)
+            }
             Choice::Form(form) => (form.answer(&r), false),
+            Choice::Questions(questions) => (questions.answer(&r), false),
+            Choice::Plan => (plan::answer(&r), false),
         };
-        wire.write(reply(gate.id.clone(), result))?;
-        let tool = gate.tool.clone();
-        pending.remove(&r.request_id);
+        let (id, tool) = (gate.id.clone(), gate.tool.clone());
+        let told = match &gate.choice {
+            Choice::Questions(questions) => Some(questions.kept(&r)),
+            _ => None,
+        };
+        let answered = pending.remove(&r.request_id);
         drop(pending);
-        if refused {
-            wire.stream.lock_recover().deny(&tool);
+        // Marked first: the agent may report the call's end before the write returns.
+        {
+            let mut stream = wire.stream.lock_recover();
+            if refused {
+                stream.deny(&tool);
+            }
+            if let Some(told) = told {
+                stream.answer(&tool, told);
+            }
         }
-        Ok(())
+        wire.write(reply(id, result)).inspect_err(|_| {
+            let unsent = answered.map(|gate| (r.request_id, gate));
+            self.pending.lock_recover().extend(unsent);
+        })
     }
 
-    pub fn cancel(&self, wire: &Wire, id: Option<&Value>) {
+    /// The agent takes back its request `id`. True when that was a plan the chat showed.
+    pub fn withdraw(&self, wire: &Wire, id: &Value) -> bool {
+        let parked = self.parked.lock_recover().take_if(|p| &p.id == id);
+        if let Some(parked) = parked {
+            self.send(wire, reply(parked.id, Kind::Plan.cancelled()));
+        }
+        let asked_plan = self.asks_plan();
+        self.cancel(wire, |g| &g.id == id);
+        asked_plan && !self.asks_plan()
+    }
+    pub fn end_turn(&self, wire: &Wire) {
+        self.cancel(wire, |g| !g.apart);
+    }
+    pub fn cancel_all(&self, wire: &Wire) {
+        self.parked.lock_recover().take();
+        self.cancel(wire, |_| true);
+    }
+    fn cancel(&self, wire: &Wire, taken: impl Fn(&Pending) -> bool) {
         let removed: Vec<_> = self
             .pending
             .lock_recover()
-            .extract_if(|_, g| id.is_none_or(|i| i == &g.id))
+            .extract_if(|_, g| taken(g))
             .collect();
         for (request, g) in removed {
-            let result = match g.choice {
-                Choice::Permission(_) => json!({"outcome":{"outcome":"cancelled"}}),
-                Choice::Form(_) => json!({"action":"cancel"}),
+            let kind = match g.choice {
+                Choice::Permission(_) => Kind::Permission,
+                Choice::Form(_) => Kind::Form,
+                Choice::Questions(_) => Kind::Questions,
+                Choice::Plan => Kind::Plan,
             };
-            self.send(wire, reply(g.id, result));
+            self.send(wire, reply(g.id, kind.cancelled()));
             if let Some(sink) = &wire.sink {
                 sink.on_permission_cancelled(&request)
             }
@@ -130,94 +249,37 @@ impl Gates {
 fn reply(id: Value, result: Value) -> Value {
     json!({"jsonrpc":"2.0","id":id,"result":result})
 }
-fn cancel_result(method: &str) -> Option<Value> {
-    match method {
-        "session/request_permission" => Some(json!({"outcome":{"outcome":"cancelled"}})),
-        "elicitation/create" => Some(json!({"action":"cancel"})),
-        _ => None,
-    }
-}
 
-fn build(wire: &Wire, method: &str, p: &Value) -> Option<(ControlRequest, Choice)> {
-    if method == "elicitation/create" {
-        let form = Form::parse(p)?;
-        return Some((form.request(), Choice::Form(form)));
-    }
-    let tool = &p["toolCall"];
-    let mut options: Vec<PermissionOption> = serde_json::from_value(p["options"].clone()).ok()?;
-    let mut ids = std::collections::HashSet::new();
-    if options.is_empty()
-        || options
-            .iter()
-            .any(|o| o.option_id.is_empty() || !ids.insert(o.option_id.clone()))
-    {
-        return None;
-    }
-    for o in &mut options {
-        o.meta = Some(json!({"_mainframe.dev":{"updatedInput":{"acpOptionId":o.option_id}}}));
-    }
-    let tool_use_id = tool["toolCallId"].as_str()?.to_owned();
-    let title = tool["title"].as_str().unwrap_or("Tool request");
-    let shape = wire.stream.lock_recover().gate(tool, wire.sink.as_deref());
-    let (tool_name, mut input) = match shape {
-        Some(Shape {
-            name,
-            input,
-            generic: false,
-            ..
-        }) => (name, input),
-        _ => {
-            let mut input: HashMap<String, Value> =
-                serde_json::from_value(tool["rawInput"].clone()).unwrap_or_default();
-            input.insert("title".into(), json!(title));
-            ("ACP tool".into(), input)
+fn build(wire: &Wire, kind: Kind, p: &Value) -> Option<(ControlRequest, Choice)> {
+    match kind {
+        Kind::Permission => {
+            let (request, options) = permission::build(wire, p)?;
+            Some((request, Choice::Permission(options)))
         }
-    };
-    input.remove("acpOptionId");
-    let request = ControlRequest {
-        request_id: String::new(),
-        tool_name,
-        tool_use_id,
-        input,
-        suggestions: vec![],
-        decision_reason: Some(title.into()),
-        options: Some(options.clone()),
-    };
-    Some((request, Choice::Permission(options)))
+        Kind::Form => {
+            let form = Form::parse(p)?;
+            Some((form.request(), Choice::Form(form)))
+        }
+        Kind::Questions => {
+            let questions = Questions::parse(p)?;
+            let request = questions.request(p);
+            show(wire, question::METHOD, &request);
+            Some((request, Choice::Questions(questions)))
+        }
+        Kind::Plan => {
+            let request = plan::request(p);
+            show(wire, plan::METHOD, &request);
+            Some((request, Choice::Plan))
+        }
+    }
 }
 
-fn allow_option(options: &[PermissionOption]) -> Option<&PermissionOption> {
-    [Kind::AllowOnce, Kind::AllowAlways]
-        .into_iter()
-        .find_map(|kind| options.iter().find(|o| o.kind == kind))
-}
-
-fn selected(option: &PermissionOption) -> Value {
-    json!({"outcome":{"outcome":"selected","optionId":option.option_id}})
-}
-
-fn permission_result(options: &[PermissionOption], r: &ControlResponse) -> Value {
-    let id = r
-        .updated_input
-        .as_ref()
-        .and_then(|i| i.get("acpOptionId"))
-        .and_then(Value::as_str);
-    let allowed = r.behavior == ControlBehavior::Allow;
-    let matches =
-        |o: &&PermissionOption| matches!(o.kind, Kind::AllowOnce | Kind::AllowAlways) == allowed;
-    let choice = if let Some(id) = id {
-        options.iter().filter(matches).find(|o| o.option_id == id)
-    } else {
-        let kind = match (allowed, r.scope) {
-            (true, Some(PermissionScope::Session)) => Kind::AllowAlways,
-            (true, _) => Kind::AllowOnce,
-            (false, _) => Kind::RejectOnce,
-        };
-        let mut candidates = options.iter().filter(|o| o.kind == kind);
-        candidates.next().filter(|_| candidates.next().is_none())
-    };
-    match choice {
-        Some(o) => selected(o),
-        None => json!({"outcome":{"outcome":"cancelled"}}),
+/// The call behind the request, which the chat keeps once it is answered.
+fn show(wire: &Wire, tool: &str, request: &ControlRequest) {
+    if !request.tool_use_id.is_empty() {
+        let call = json!({"toolCallId":request.tool_use_id,"rawInput":request.input,
+            "_meta":{"x.ai/tool":{"name":tool}}});
+        let mut stream = wire.stream.lock_recover();
+        stream.gate(&call, wire.sink.as_deref());
     }
 }

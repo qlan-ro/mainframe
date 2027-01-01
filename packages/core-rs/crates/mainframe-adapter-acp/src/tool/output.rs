@@ -48,6 +48,9 @@ pub fn generic(fields: &Map<String, Value>) -> String {
 /// Antigravity heads a command's output with its exit code and ends lines with `\r\n`.
 pub fn shell(fields: &Map<String, Value>) -> (String, Option<i64>) {
     let raw = fields.get("rawOutput");
+    if let Some(output) = raw.and_then(super::grok::shell) {
+        return output;
+    }
     let exit = raw.and_then(|r| r.get("exit_code")).and_then(Value::as_i64);
     let Some(output) = raw.and_then(|r| r.get("output")).and_then(Value::as_str) else {
         return (text(fields), exit);
@@ -60,8 +63,12 @@ pub fn shell(fields: &Map<String, Value>) -> (String, Option<i64>) {
         })
         .unwrap_or(output)
         .replace("\r\n", "\n");
+    with_exit(body, exit)
+}
+
+/// A failed command's output opens with its code: how the shared shell row learns it.
+pub fn with_exit(body: String, exit: Option<i64>) -> (String, Option<i64>) {
     match exit {
-        // How the shared shell row learns a failed command's code.
         Some(code) if code != 0 => (format!("Exit code {code}\n{body}"), exit),
         _ => (body, exit),
     }
@@ -69,7 +76,9 @@ pub fn shell(fields: &Map<String, Value>) -> (String, Option<i64>) {
 
 /// Antigravity numbers lines `1: text`; the Read body numbers `1\ttext`.
 pub fn read(text: &str) -> String {
-    numbered(text).unwrap_or_else(|| text.into())
+    numbered(text)
+        .or_else(|| super::grok::numbered(text))
+        .unwrap_or_else(|| text.into())
 }
 
 fn numbered(text: &str) -> Option<String> {

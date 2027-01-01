@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Validates the citations in docs/research/adapters/{claude,codex}/CONSUMED-SURFACE.md:
+ * Validates the citations in docs/research/adapters/{claude,codex,agy,grok}/CONSUMED-SURFACE.md:
  * every checklist row must name a Mainframe consumer, and every cited file and
  * symbol must still exist. Without this the checklists rot invisibly — a
  * renamed symbol leaves a row that reads as covered while nothing consumes it.
@@ -16,9 +16,11 @@ const repoRoot = path.resolve(scriptDir, '../../../..');
 export const PAIRS = [
   { doc: 'docs/research/adapters/claude/CONSUMED-SURFACE.md', crate: 'packages/core-rs/crates/mainframe-adapter-claude' },
   { doc: 'docs/research/adapters/codex/CONSUMED-SURFACE.md', crate: 'packages/core-rs/crates/mainframe-adapter-codex' },
+  { doc: 'docs/research/adapters/agy/CONSUMED-SURFACE.md', crate: 'packages/core-rs/crates/mainframe-adapter-acp' },
+  { doc: 'docs/research/adapters/grok/CONSUMED-SURFACE.md', crate: 'packages/core-rs/crates/mainframe-adapter-acp' },
 ];
 
-const ROW_RE = /^\|\s*((?:CLAUDE|CODEX)-[A-Z]+-\d+)\s*\|/;
+const ROW_RE = /^\|\s*((?:CLAUDE|CODEX|AGY|GROK)-[A-Z]+-\d+)\s*\|/;
 // `packages/…` is repo-root relative; bare `src/…` and `tests/…` resolve inside
 // the adapter crate. Match `tsx` before `ts` or the alternation truncates
 // CodexTuningDefaults.tsx into a file that does not exist.

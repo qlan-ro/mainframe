@@ -1877,6 +1877,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "mainframe-adapter-api",
+ "mainframe-display",
  "mainframe-runtime",
  "mainframe-types",
  "nanoid",

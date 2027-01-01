@@ -1,10 +1,13 @@
 use super::*;
 
 impl SessionSinkImpl {
-    pub(super) fn handle_permission(&self, request: ControlRequest) {
-        self.permissions
-            .lock_recover()
-            .enqueue(&self.chat_id, request);
+    pub(super) fn handle_permission(&self, request: ControlRequest, agent: Option<&str>) {
+        let mut permissions = self.permissions.lock_recover();
+        if let Some(agent) = agent {
+            permissions.set_apart(&self.chat_id, &request.request_id, agent);
+        }
+        permissions.enqueue(&self.chat_id, request);
+        drop(permissions);
         let events = self.shared.gates_changed(&self.chat_id, false);
         let raised = !events.is_empty();
         self.publish_gates(events, raised);

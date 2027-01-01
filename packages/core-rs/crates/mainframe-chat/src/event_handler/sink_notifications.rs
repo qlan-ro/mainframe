@@ -192,6 +192,7 @@ impl SessionSinkImpl {
         &self,
         api_message_id: &str,
         content: Vec<MessageContent>,
+        stamps: HashMap<String, serde_json::Value>,
     ) {
         if self.refuse_turn_when_read_only() {
             return;
@@ -201,9 +202,14 @@ impl SessionSinkImpl {
             return;
         }
         let stripped = self.clean_content(content);
-        self.display
-            .overlays
-            .insert(&self.chat_id, self.session_key(), api_message_id, stripped);
+        self.display.overlays.insert(
+            &self.chat_id,
+            self.session_key(),
+            api_message_id,
+            stripped,
+            None,
+            stamps,
+        );
         self.emit_display();
     }
 

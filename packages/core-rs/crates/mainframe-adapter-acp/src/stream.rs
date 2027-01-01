@@ -1,12 +1,20 @@
+mod usage;
+
 use crate::tool::{Call, Shape};
+use chrono::{DateTime, Utc};
 use mainframe_adapter_api::SessionSink;
 use mainframe_types::{
-    adapter::{ContextUsage, MessageMetadata, SessionOptions},
+    adapter::{MessageMetadata, SessionOptions},
     chat::{ChatMessage, ChatMessageType as Role, MessageContent as Block},
     content::LeafContent,
+    transcript_presentation::TURN_GROUP_KEY,
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+
+fn said(update: &Value) -> Option<DateTime<Utc>> {
+    DateTime::from_timestamp_millis(update["_meta"]["agentTimestampMs"].as_i64()?)
+}
 
 pub struct Stream {
     pub live: bool,
@@ -22,10 +30,18 @@ pub struct Stream {
     waiting: Option<String>,
     /// The turn was cancelled: a call that fails from here on was stopped.
     pub stopping: bool,
+    /// The mode the agent last said it is in.
+    pub mode: Option<String>,
+    windows: HashMap<String, i64>,
+    /// Changes when the agent starts a turn by itself, so its reply stands apart.
+    group: String,
+    /// When the message now being replayed was first said, if the agent tells.
+    said: Option<DateTime<Utc>>,
+    withheld: &'static [&'static str],
 }
 
 impl Stream {
-    pub fn new(options: &SessionOptions) -> Self {
+    pub fn new(options: &SessionOptions, withheld: &'static [&'static str]) -> Self {
         Self {
             live: false,
             session: options.chat_id.clone(),
@@ -38,10 +54,12 @@ impl Stream {
             finished: HashSet::new(),
             waiting: None,
             stopping: false,
+            mode: None,
+            windows: HashMap::new(),
+            group: nanoid::nanoid!(),
+            said: None,
+            withheld,
         }
-    }
-    pub fn accepts(&self, p: &Value) -> bool {
-        self.live && self.session.is_some() && self.session.as_deref() == p["sessionId"].as_str()
     }
     pub fn update(&mut self, p: &Value, sink: Option<&dyn SessionSink>) {
         let u = &p["update"];
@@ -54,27 +72,25 @@ impl Stream {
         let sink = sink.filter(|_| self.live);
         match u["sessionUpdate"].as_str() {
             Some(kind @ ("agent_message_chunk" | "agent_thought_chunk" | "user_message_chunk")) => {
+                let hidden = u["_meta"]["hideFromScrollback"] == true;
+                if kind == "user_message_chunk" && hidden {
+                    self.flush(sink);
+                    self.group = nanoid::nanoid!();
+                    return;
+                }
                 if kind == "user_message_chunk" && self.live {
                     return;
                 }
-                self.chunk(kind, &u["content"], sink);
+                self.chunk(kind, p, sink);
             }
             Some("tool_call" | "tool_call_update") => {
                 self.flush_text(sink);
+                self.said = said(p);
                 self.tool(u, sink);
             }
-            Some("usage_update") => {
-                if let (Some(s), Some(used), Some(size)) =
-                    (sink, u["used"].as_i64(), u["size"].as_i64())
-                    && size > 0
-                {
-                    s.on_context_usage(ContextUsage {
-                        percentage: 100. * used as f64 / size as f64,
-                        total_tokens: used,
-                        max_tokens: size,
-                        ..Default::default()
-                    });
-                }
+            Some("usage_update") => usage::report(sink, u["used"].as_i64(), u["size"].as_i64()),
+            Some("current_mode_update") => {
+                self.mode = u["currentModeId"].as_str().map(String::from);
             }
             Some("plan") => {
                 if let Some(s) = sink {
@@ -85,6 +101,10 @@ impl Stream {
         }
     }
 
+    pub fn plans(&self) -> bool {
+        self.mode.as_deref() == Some("plan")
+    }
+
     /// Agents advertise commands during setup, before its reply names the session.
     fn commands(&self, p: &Value, sink: Option<&dyn SessionSink>) {
         let ours = self
@@ -92,26 +112,32 @@ impl Stream {
             .as_deref()
             .is_none_or(|session| p["sessionId"].as_str() == Some(session));
         if let (true, Some(s)) = (ours, sink) {
-            s.on_available_commands(crate::commands::provider_commands(&p["update"]));
+            let mut commands = crate::commands::provider_commands(&p["update"]);
+            commands.retain(|c| !self.withheld.contains(&c.name.as_str()));
+            s.on_available_commands(commands);
         }
     }
-    fn chunk(&mut self, kind: &str, c: &Value, sink: Option<&dyn SessionSink>) {
+    fn chunk(&mut self, kind: &str, p: &Value, sink: Option<&dyn SessionSink>) {
+        let c = &p["update"]["content"];
         self.show_waiting(sink);
-        if kind != self.chunk {
+        if kind != self.chunk || c["type"] == "image" {
             self.flush(sink);
             self.chunk = kind.into()
+        }
+        if self.text.is_empty() {
+            self.said = said(p);
         }
         if c["type"] == "text"
             && let Some(text) = c["text"].as_str()
         {
             self.text.push_str(text);
             if let Some(s) = sink {
-                s.on_message_partial(&self.id, vec![self.block(self.text.clone())]);
+                let text = vec![self.block(self.text.clone())];
+                s.on_message_partial_in_group(&self.id, text, &self.group);
             }
         } else if c["type"] == "image"
             && let (Some(mime), Some(data)) = (c["mimeType"].as_str(), c["data"].as_str())
         {
-            self.flush(sink);
             self.emit(
                 self.role(),
                 Block::Leaf(LeafContent::Image {
@@ -164,6 +190,7 @@ impl Stream {
                     vec![block],
                     Some(MessageMetadata {
                         vendor_id: Some(id),
+                        turn_group: Some(self.group.clone()),
                         ..Default::default()
                     }),
                 )
@@ -175,8 +202,8 @@ impl Stream {
                 chat_id: self.chat.clone(),
                 r#type: role,
                 content: vec![block],
-                timestamp: chrono::Utc::now().to_rfc3339(),
-                metadata: None,
+                timestamp: self.said.unwrap_or_else(Utc::now).to_rfc3339(),
+                metadata: Some([(TURN_GROUP_KEY.into(), self.group.clone().into())].into()),
             });
         }
     }
@@ -251,6 +278,11 @@ impl Stream {
     pub fn deny(&mut self, id: &str) {
         if let Some(call) = self.calls.get_mut(id) {
             call.denied = true;
+        }
+    }
+    pub fn answer(&mut self, id: &str, answer: String) {
+        if let Some(call) = self.calls.get_mut(id) {
+            call.answer = Some(answer);
         }
     }
     pub fn end_turn(&mut self, sink: Option<&dyn SessionSink>) {

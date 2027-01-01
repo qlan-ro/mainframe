@@ -10,6 +10,7 @@ fn builtin_registry() -> AdapterRegistry {
         ),
     ));
     registry.register(Arc::new(mainframe_adapter_acp::google(path.clone())));
+    registry.register(Arc::new(mainframe_adapter_acp::grok(path.clone())));
     registry.register(Arc::new(mainframe_adapter_codex::CodexAdapter::new(
         tracker, path,
     )));

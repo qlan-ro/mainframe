@@ -53,6 +53,11 @@ pub trait SessionSink: Send + Sync {
     /// `ChatMessage.id` in place of a minted nanoid.
     fn on_tool_result(&self, content: Vec<MessageContent>, vendor_id: Option<String>);
     fn on_permission(&self, request: ControlRequest);
+    /// A request from `agent`, which runs apart from the turn and outlives it, for an
+    /// adapter that shows none of that agent's calls.
+    fn on_background_permission(&self, request: ControlRequest, _agent: &str) {
+        self.on_permission(request);
+    }
     /// The CLI withdrew a control request it already sent
     /// (`control_cancel_request`). Implementations remove the named pending
     /// permission and must never treat it as an answer. Default no-op: adapters
@@ -132,6 +137,15 @@ pub trait SessionSink: Send + Sync {
     /// anchor partial content to the item the completed message becomes.
     /// Default no-op: adapters without partial streaming need not implement it.
     fn on_message_partial(&self, _api_message_id: &str, _content: Vec<MessageContent>) {}
+    /// A partial of a message whose `MessageMetadata::turn_group` will be `turn_group`.
+    fn on_message_partial_in_group(
+        &self,
+        api_message_id: &str,
+        content: Vec<MessageContent>,
+        _turn_group: &str,
+    ) {
+        self.on_message_partial(api_message_id, content);
+    }
 }
 
 #[cfg(test)]

@@ -53,8 +53,8 @@ Mainframe is two pieces:
 - **Clients** — the desktop app, the mobile companion, or anything you build against the API.
 
 ```
-claude · codex CLIs  ◄── spawns ──  DAEMON  ◄── HTTP/WS ──  desktop app · mobile app · your tools
-                              (local or on a server)
+agent CLIs  ◄── spawns ──  DAEMON  ◄── HTTP/WS ──  desktop app · mobile app · your tools
+                     (local or on a server)
 ```
 
 The desktop app ships with a daemon built in — download it and you're done. The same daemon also installs standalone on a server, and any client can pair with it remotely.
@@ -70,7 +70,7 @@ The desktop app ships with a daemon built in — download it and you're done. Th
 
 ## Features
 
-- **Unified provider interface** — One app for Claude, Codex, and potentially other AI coding agents — switch providers without changing your workflow
+- **Unified provider interface** — One app for Claude Code, Codex, Google Antigravity and Grok — switch providers without changing your workflow
 - **API-first daemon** — Everything the apps do goes through the daemon's HTTP and WebSocket API; run it standalone and build your own UI, integrations, or automations
 - **Multi-project session management** — Run sessions across multiple projects with instant context switching and full session history
 - **Remote daemons** *(new)* — Pair the desktop app with daemons on your servers and drive their agents as if they were local
@@ -91,7 +91,10 @@ Mainframe orchestrates AI coding agents — the machine running the **daemon** n
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash    # Claude Code
 npm install -g @openai/codex                      # Codex — or: brew install --cask codex
+curl -fsSL https://x.ai/cli/unified/install.sh | bash  # Grok Build 2 or newer, then: grok login
 ```
+
+Google Antigravity works too, through its `agy` command.
 
 For remote access via tunnel: the **desktop app** needs [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) installed (`brew install cloudflared`); the **standalone daemon** bundles it — nothing to install.
 

@@ -71,6 +71,13 @@ describe('AdapterChip', () => {
     expect(path.getAttribute('fill')).toBe('#3574f0');
   });
 
+  it('renders the Grok mark rather than the Claude fallback', () => {
+    const { getByTestId } = render(<AdapterChip adapter="grok" />);
+    const paths = getByTestId('adapter-chip').querySelectorAll('svg path');
+    expect(paths.length).toBe(1);
+    expect((paths[0] as SVGElement).getAttribute('fill')).toBe('#71767b');
+  });
+
   it('renders the opencode chevrons stroked in the opencode tint', () => {
     const { getByTestId } = render(<AdapterChip adapter="opencode" />);
     const chip = getByTestId('adapter-chip');

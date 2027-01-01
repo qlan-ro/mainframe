@@ -138,7 +138,7 @@ async fn default_model_for_uses_only_explicit_provider_settings() {
 
 #[tokio::test]
 async fn only_claude_receives_the_saved_choices_prompt() {
-    for provider in ["agy", "codex", "claude"] {
+    for provider in ["agy", "grok", "codex", "claude"] {
         let mut chat = chat_over("choices", None, ChatStatus::Active);
         chat.adapter_id = provider.into();
         let deps = fake(chat.clone(), Vec::new());

@@ -56,6 +56,20 @@ fn a_workflow_agent_s_request_outlives_the_turn_that_started_the_workflow() {
     assert_eq!(pending, [request("agent-call")]);
 }
 
+#[test]
+fn an_agent_s_request_outlives_the_turn_when_the_adapter_names_the_agent() {
+    let (h, surface) = harness_with_surface(ProcessState::Working);
+    let sink = h.sink("chat-surface");
+    sink.on_permission(request("own"));
+    sink.on_background_permission(request("theirs"), "agent");
+
+    sink.on_result(result(None, None));
+
+    assert_eq!(resolved(&surface), ["own"]);
+    let pending = h.shared.permissions.lock_recover().pending("chat-surface");
+    assert_eq!(pending, [request("theirs")]);
+}
+
 fn running_workflow() -> BackgroundTask {
     BackgroundTask {
         id: "w1".into(),
