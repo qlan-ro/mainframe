@@ -93,11 +93,11 @@ impl SessionSinkImpl {
             return;
         }
         if !presentation.is_valid() {
-            self.handle_message_partial(id, content);
+            self.handle_message_partial(id, content, HashMap::new());
             return;
         }
         let content = self.clean_content(content);
-        self.display.overlays.insert_with_presentation(
+        self.display.overlays.insert(
             &self.chat_id,
             self.session_key(),
             id,

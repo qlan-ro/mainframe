@@ -1,10 +1,15 @@
 //! What Grok does outside the turn the person started.
 use super::*;
 
-async fn says(rx: &mut UnboundedReceiver<Value>, text: &str) {
-    assert_eq!(event(rx).await["partial"], text);
-    assert_eq!(event(rx).await["text"], text);
+/// The turn its words belong to, the same while they stream.
+async fn says(rx: &mut UnboundedReceiver<Value>, text: &str) -> Value {
+    let partial = event(rx).await;
+    assert_eq!(partial["partial"], text);
+    let said = event(rx).await;
+    assert_eq!(said["text"], text);
+    assert_eq!(partial["group"], said["group"]);
     assert_eq!(event(rx).await, "success");
+    said["group"].clone()
 }
 
 #[tokio::test]
@@ -18,7 +23,10 @@ async fn a_turn_grok_starts_by_itself_is_shown_and_ends() {
         seen.iter()
             .all(|e| e["type"] != "tool_use" && e["text"] != "not ours")
     );
-    says(&mut rx, "\n\nThe agent is done").await;
+    let before = seen.iter().find(|e| e["text"] == "I started an agent");
+    let group = says(&mut rx, "The agent is done").await;
+    assert!(group.is_string());
+    assert_ne!(before.unwrap()["group"], group);
     assert_eq!(s.input_quiescence(), InputQuiescence::Quiet);
     let seen = turn(s.as_ref(), &mut rx, "edits", allow).await;
     assert_eq!(seen.last().unwrap(), "success");

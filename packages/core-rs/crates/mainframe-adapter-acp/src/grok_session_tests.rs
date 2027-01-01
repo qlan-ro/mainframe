@@ -266,7 +266,10 @@ async fn a_reopened_chat_has_its_history_and_the_plan_left_unanswered() {
         (&blocks[0]["text"], &blocks[1]["text"]),
         (&json!("Hi"), &json!("Hello"))
     );
-    assert_eq!(blocks[2]["text"], "\n\nThe agent is done");
+    assert_eq!(blocks[2]["text"], "The agent is done");
+    let turn = |i: usize| json!(history[i].metadata)["turnGroup"].clone();
+    assert_eq!(turn(0), turn(1));
+    assert_ne!(turn(1), turn(2));
     assert_eq!(blocks[3]["name"], "Bash");
     assert_eq!(blocks[4]["content"], "old\n");
 

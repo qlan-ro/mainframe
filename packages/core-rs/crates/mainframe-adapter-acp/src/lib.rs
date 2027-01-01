@@ -158,6 +158,9 @@ impl Adapter for AcpAdapter {
             subagent: Default::default(),
         })
     }
+    fn display_decoders(&self) -> Arc<dyn mainframe_display::ToolResultDecoders> {
+        Arc::new(mainframe_display::decoders::MainframeDecoders)
+    }
     fn create_plan_mode_handler(&self) -> Option<Arc<dyn PlanModeActionHandler>> {
         self.provider.plan_handler.clone()
     }

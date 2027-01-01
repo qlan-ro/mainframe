@@ -137,6 +137,15 @@ pub trait SessionSink: Send + Sync {
     /// anchor partial content to the item the completed message becomes.
     /// Default no-op: adapters without partial streaming need not implement it.
     fn on_message_partial(&self, _api_message_id: &str, _content: Vec<MessageContent>) {}
+    /// A partial of a message whose `MessageMetadata::turn_group` will be `turn_group`.
+    fn on_message_partial_in_group(
+        &self,
+        api_message_id: &str,
+        content: Vec<MessageContent>,
+        _turn_group: &str,
+    ) {
+        self.on_message_partial(api_message_id, content);
+    }
 }
 
 #[cfg(test)]

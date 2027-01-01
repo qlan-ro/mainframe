@@ -34,26 +34,21 @@ pub struct PartialOverlay {
 
 fn overlay_message(chat_id: &str, overlay: &PartialOverlay) -> ChatMessage {
     use mainframe_types::transcript_presentation::{PRESENTATION_CONTEXT_KEY, PresentationState};
-    let metadata = overlay.presentation.as_ref().and_then(|p| {
-        serde_json::to_value(p).ok().map(|value| {
-            let mut metadata = HashMap::from([
-                (PRESENTATION_CONTEXT_KEY.into(), value),
-                (
-                    "presentationStreaming".into(),
-                    serde_json::Value::Bool(p.state == PresentationState::Running),
-                ),
-            ]);
-            metadata.extend(overlay.stamps.clone());
-            metadata
-        })
-    });
+    let mut metadata = overlay.stamps.clone();
+    if let Some(p) = &overlay.presentation
+        && let Ok(value) = serde_json::to_value(p)
+    {
+        let running = p.state == PresentationState::Running;
+        metadata.insert(PRESENTATION_CONTEXT_KEY.into(), value);
+        metadata.insert("presentationStreaming".into(), running.into());
+    }
     ChatMessage {
         id: overlay.message_id.clone(),
         chat_id: chat_id.to_string(),
         r#type: ChatMessageType::Assistant,
         content: overlay.content.clone(),
         timestamp: overlay.started_at.clone(),
-        metadata,
+        metadata: (!metadata.is_empty()).then_some(metadata),
     }
 }
 
@@ -72,24 +67,7 @@ impl PartialOverlays {
     /// latest `content`. Keeps the existing `started_at` when the slot
     /// already holds the SAME message id — a later partial for a message
     /// already streaming, not a fresh one.
-    pub fn insert(
-        &self,
-        chat_id: &str,
-        session_id: &str,
-        message_id: &str,
-        content: Vec<MessageContent>,
-    ) {
-        self.insert_with_presentation(
-            chat_id,
-            session_id,
-            message_id,
-            content,
-            None,
-            HashMap::new(),
-        );
-    }
-
-    pub(crate) fn insert_with_presentation(
+    pub(crate) fn insert(
         &self,
         chat_id: &str,
         session_id: &str,

@@ -34,11 +34,18 @@ impl SessionSink for Sink {
     fn on_result(&self, r: SessionResult) {
         let _ = self.0.send(json!(r.subtype));
     }
-    fn on_message(&self, c: Vec<MessageContent>, _: Option<MessageMetadata>) {
-        let _ = self.0.send(json!(c)[0].clone());
+    fn on_message(&self, c: Vec<MessageContent>, m: Option<MessageMetadata>) {
+        let mut block = json!(c)[0].clone();
+        block["group"] = json!(m.and_then(|m| m.turn_group));
+        let _ = self.0.send(block);
     }
     fn on_message_partial(&self, _: &str, c: Vec<MessageContent>) {
         let _ = self.0.send(json!({"partial":json!(c)[0]["text"]}));
+    }
+    fn on_message_partial_in_group(&self, _: &str, c: Vec<MessageContent>, group: &str) {
+        let _ = self
+            .0
+            .send(json!({"partial":json!(c)[0]["text"],"group":group}));
     }
     fn on_tool_result(&self, c: Vec<MessageContent>, _: Option<String>) {
         let _ = self.0.send(json!(c)[0].clone());

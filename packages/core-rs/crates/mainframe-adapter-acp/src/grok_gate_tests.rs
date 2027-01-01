@@ -99,6 +99,27 @@ async fn a_plan_grok_takes_back_while_its_chat_reopens_is_not_asked() {
     s.kill().await.unwrap();
 }
 
+/// The answers the chat's question card lists.
+fn shown_answers(adapter: &AcpAdapter, seen: &[Value]) -> Value {
+    let message = |kind: &str, block: &Value| {
+        let message =
+            json!({"id":kind,"chatId":"chat","type":kind,"content":[block],"timestamp":""});
+        serde_json::from_value(message).unwrap()
+    };
+    let asked = seen.iter().find(|e| e["type"] == "tool_use").unwrap();
+    let display = mainframe_display::display_pipeline::prepare_messages_with_decoders(
+        &[
+            message("tool_use", asked),
+            message("tool_result", result(seen, "ask")),
+        ],
+        None,
+        adapter.display_decoders().as_ref(),
+    );
+    let shown = &json!(display)[0]["content"][0]["result"]["askUserQuestion"];
+    let answers = shown.as_array().unwrap().iter();
+    answers.map(|a| a["answer"].clone()).collect()
+}
+
 #[tokio::test]
 async fn answers_reach_grok_by_question_and_typed_ones_as_notes() {
     let grok = Grok::new(json!({}));
@@ -123,6 +144,10 @@ async fn answers_reach_grok_by_question_and_typed_ones_as_notes() {
     let kept: Value =
         serde_json::from_str(result(&seen, "ask")["content"].as_str().unwrap()).unwrap();
     assert_eq!(kept, given);
+    assert_eq!(
+        shown_answers(&grok.adapter, &seen),
+        json!([["Large"], ["Small", "Huge"], ["Tiny"]])
+    );
     let seen = turn(s.as_ref(), &mut rx, "questions", |gate| refuse(gate, None)).await;
     assert_eq!(told(&seen), json!({"outcome":"cancelled"}));
     assert_eq!(

@@ -6,6 +6,7 @@ use mainframe_types::{
     adapter::{MessageMetadata, SessionOptions},
     chat::{ChatMessage, ChatMessageType as Role, MessageContent as Block},
     content::LeafContent,
+    transcript_presentation::TURN_GROUP_KEY,
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -27,10 +28,8 @@ pub struct Stream {
     /// The mode the agent last said it is in.
     pub mode: Option<String>,
     windows: HashMap<String, i64>,
-    /// The last thing shown is the agent's own text, which more text would run on from.
-    spoke: bool,
-    /// The agent starts a turn by itself, so its text starts a paragraph.
-    apart: bool,
+    /// Changes when the agent starts a turn by itself, so its reply stands apart.
+    group: String,
 }
 
 impl Stream {
@@ -49,8 +48,7 @@ impl Stream {
             stopping: false,
             mode: None,
             windows: HashMap::new(),
-            spoke: false,
-            apart: false,
+            group: nanoid::nanoid!(),
         }
     }
     pub fn accepts(&self, p: &Value) -> bool {
@@ -70,7 +68,7 @@ impl Stream {
                 let hidden = u["_meta"]["hideFromScrollback"] == true;
                 if kind == "user_message_chunk" && hidden {
                     self.flush(sink);
-                    self.apart = self.spoke;
+                    self.group = nanoid::nanoid!();
                     return;
                 }
                 if kind == "user_message_chunk" && self.live {
@@ -118,12 +116,10 @@ impl Stream {
         if c["type"] == "text"
             && let Some(text) = c["text"].as_str()
         {
-            if std::mem::take(&mut self.apart) && kind == "agent_message_chunk" {
-                self.text.push_str("\n\n");
-            }
             self.text.push_str(text);
             if let Some(s) = sink {
-                s.on_message_partial(&self.id, vec![self.block(self.text.clone())]);
+                let text = vec![self.block(self.text.clone())];
+                s.on_message_partial_in_group(&self.id, text, &self.group);
             }
         } else if c["type"] == "image"
             && let (Some(mime), Some(data)) = (c["mimeType"].as_str(), c["data"].as_str())
@@ -173,8 +169,6 @@ impl Stream {
     }
     fn emit(&mut self, role: Role, block: Block, sink: Option<&dyn SessionSink>) {
         let id = std::mem::replace(&mut self.id, nanoid::nanoid!());
-        self.spoke =
-            role == Role::Assistant && matches!(block, Block::Leaf(LeafContent::Text { .. }));
         if let Some(s) = sink {
             if role == Role::ToolResult {
                 s.on_tool_result(vec![block], Some(id))
@@ -183,6 +177,7 @@ impl Stream {
                     vec![block],
                     Some(MessageMetadata {
                         vendor_id: Some(id),
+                        turn_group: Some(self.group.clone()),
                         ..Default::default()
                     }),
                 )
@@ -195,7 +190,7 @@ impl Stream {
                 r#type: role,
                 content: vec![block],
                 timestamp: chrono::Utc::now().to_rfc3339(),
-                metadata: None,
+                metadata: Some([(TURN_GROUP_KEY.into(), self.group.clone().into())].into()),
             });
         }
     }

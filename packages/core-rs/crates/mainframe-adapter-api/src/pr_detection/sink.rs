@@ -256,4 +256,14 @@ impl SessionSink for PrDetectionSink {
         // block `on_message` will scan — detecting on both would double-count.
         self.inner.on_message_partial(api_message_id, content);
     }
+
+    fn on_message_partial_in_group(
+        &self,
+        api_message_id: &str,
+        content: Vec<MessageContent>,
+        turn_group: &str,
+    ) {
+        self.inner
+            .on_message_partial_in_group(api_message_id, content, turn_group);
+    }
 }
