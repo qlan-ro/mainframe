@@ -160,6 +160,19 @@ async fn answers_reach_grok_by_question_and_typed_ones_as_notes() {
     s.kill().await.unwrap();
 }
 
+#[test]
+fn a_reopened_question_named_only_by_id_shows_what_was_picked() {
+    let mut call = crate::tool::Call::of(&json!({
+        "status":"completed","_meta":{"x.ai/tool":{"name":"ask_user_question"}},
+        "rawInput":{"questions":[{"question":"Size?","options":[{"label":"Small"}]}]},
+        "content":[{"type":"content","content":{"type":"text",
+            "text":"User questions responses:\nQuestion size: Selected option(s) s"}}],
+        "rawOutput":{"UserAnswered":{"answers":[{"question":"Size?","picked":["Small"]}]}}}));
+    call.tool_use("ask");
+    let content = json!(call.result("ask", false))["content"].clone();
+    assert_eq!(content, r#"{"answers":{"Size?":["Small"]}}"#);
+}
+
 #[tokio::test]
 async fn a_refusal_ends_the_turn_unless_it_says_why() {
     let grok = Grok::new(json!({}));

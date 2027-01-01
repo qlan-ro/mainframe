@@ -29,6 +29,15 @@ pub fn recorded(asked: &Value, told: &str) -> Option<String> {
     (!answers.is_empty()).then(|| json!({ "answers": answers }).to_string())
 }
 
+/// The choices by themselves, for a wording that names a question by an id the call left out.
+pub fn picked(output: &Value) -> Option<String> {
+    let all = output["UserAnswered"]["answers"].as_array()?.iter();
+    let answers: Map<String, Value> = all
+        .filter_map(|a| Some((a["question"].as_str()?.into(), a["picked"].clone())))
+        .collect();
+    (!answers.is_empty()).then(|| json!({ "answers": answers }).to_string())
+}
+
 fn marker(question: &Value) -> Option<String> {
     Some(format!("\"{}\"=\"", question["question"].as_str()?))
 }

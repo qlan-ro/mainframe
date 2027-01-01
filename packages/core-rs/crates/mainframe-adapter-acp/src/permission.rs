@@ -4,6 +4,7 @@ use crate::{
     connection::Wire,
     grok,
     tool::{Call, Shape},
+    turn::Asking,
 };
 use mainframe_types::{
     acp::permission::{PermissionOption, PermissionOptionKind as Kind},
@@ -98,7 +99,7 @@ pub fn build(wire: &Wire, p: &Value) -> Option<(ControlRequest, Vec<PermissionOp
     }
     let tool_use_id = tool["toolCallId"].as_str()?.to_owned();
     let title = tool["title"].as_str().unwrap_or("Tool request");
-    let shape = if wire.asking_agent(p).is_some() {
+    let shape = if wire.asking(p) != Some(Asking::Chat) {
         Some(Call::of(tool).shape())
     } else {
         wire.stream.lock_recover().gate(tool, wire.sink.as_deref())

@@ -150,6 +150,7 @@ pub fn answered(fields: &Map<String, Value>) -> String {
     let asked = fields.get("rawInput").map(|raw| &raw["questions"]);
     asked
         .and_then(|asked| answers::recorded(asked, &text))
+        .or_else(|| answers::picked(fields.get("rawOutput")?))
         .unwrap_or(text)
 }
 

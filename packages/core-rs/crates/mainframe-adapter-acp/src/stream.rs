@@ -61,9 +61,6 @@ impl Stream {
             withheld,
         }
     }
-    pub fn accepts(&self, p: &Value) -> bool {
-        self.live && self.session.is_some() && self.session.as_deref() == p["sessionId"].as_str()
-    }
     pub fn update(&mut self, p: &Value, sink: Option<&dyn SessionSink>) {
         let u = &p["update"];
         if u["sessionUpdate"] == "available_commands_update" {
@@ -84,8 +81,7 @@ impl Stream {
                 if kind == "user_message_chunk" && self.live {
                     return;
                 }
-                self.chunk(kind, &u["content"], sink);
-                self.said = said(p);
+                self.chunk(kind, p, sink);
             }
             Some("tool_call" | "tool_call_update") => {
                 self.flush_text(sink);
@@ -121,12 +117,14 @@ impl Stream {
             s.on_available_commands(commands);
         }
     }
-    fn chunk(&mut self, kind: &str, c: &Value, sink: Option<&dyn SessionSink>) {
+    fn chunk(&mut self, kind: &str, p: &Value, sink: Option<&dyn SessionSink>) {
+        let c = &p["update"]["content"];
         self.show_waiting(sink);
-        if kind != self.chunk {
+        if kind != self.chunk || c["type"] == "image" {
             self.flush(sink);
             self.chunk = kind.into()
         }
+        self.said = said(p);
         if c["type"] == "text"
             && let Some(text) = c["text"].as_str()
         {
@@ -138,7 +136,6 @@ impl Stream {
         } else if c["type"] == "image"
             && let (Some(mime), Some(data)) = (c["mimeType"].as_str(), c["data"].as_str())
         {
-            self.flush(sink);
             self.emit(
                 self.role(),
                 Block::Leaf(LeafContent::Image {

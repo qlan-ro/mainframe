@@ -38,11 +38,13 @@ pub fn receive(wire: &Wire, method: &str, p: &Value) {
 /// An agent's own agents ask the person too.
 fn of_an_agent(wire: &Wire, session: &Value, u: &Value) {
     let mut background = wire.background.lock_recover();
-    if u["sessionUpdate"] == "subagent_spawned"
-        && background.holds_agent(session)
-        && let Some(id) = u["subagent_id"].as_str()
-    {
-        background.nested_started(id);
+    let known = session
+        .as_str()
+        .is_some_and(|id| background.holds_agent(id));
+    match (u["sessionUpdate"].as_str(), u["subagent_id"].as_str()) {
+        (Some("subagent_spawned"), Some(id)) if known => background.nested_started(id),
+        (Some("subagent_finished"), Some(id)) => background.nested_ended(id),
+        _ => {}
     }
 }
 

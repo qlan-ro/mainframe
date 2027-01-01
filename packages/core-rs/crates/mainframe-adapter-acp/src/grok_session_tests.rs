@@ -263,9 +263,11 @@ async fn a_reopened_chat_has_its_history_and_the_plan_left_unanswered() {
         .iter()
         .map(|m| json!(m.content)[0].clone())
         .collect();
-    assert_eq!(blocks.len(), 7, "{blocks:#?}");
-    let times = history[..2].iter().map(|m| m.timestamp.as_str());
-    assert!(times.eq(["2027-01-01T10:40:00+00:00", "2027-01-01T10:41:00+00:00"]));
+    assert_eq!(blocks.len(), 8, "{blocks:#?}");
+    let times = [&history[0], &history[1], &history[7]]
+        .into_iter()
+        .map(|m| m.timestamp.as_str());
+    assert!(times.eq(["40", "41", "43"].map(|m| format!("2027-01-01T10:{m}:00+00:00"))));
     assert_eq!(
         (&blocks[0]["text"], &blocks[1]["text"]),
         (&json!("Hi"), &json!("Hello"))

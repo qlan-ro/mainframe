@@ -85,17 +85,17 @@ class Call:
         update("tool_call_update", toolCallId=self.id, kind=kind, title=title, rawInput=self.raw,
                _meta=self.meta, **seen)
 
-    def permission(self, always="always-allow", asking=SESSION):
+    def permission(self, always="always-allow", asking=SESSION, session=None):
         if AUTO:
             return {"outcome": {"optionId": "allow-once"}}
-        return answered(self.request(always, asking))
+        return answered(self.request(always, asking, session))
 
-    def request(self, always="always-allow", asking=SESSION):
+    def request(self, always="always-allow", asking=SESSION, session=None):
         tool = {"toolCallId": self.id, "kind": self.kind, "title": self.title, "rawInput": self.raw,
                 "_meta": {**self.meta, "x.ai/requestingSessionId": asking}}
         if self.meta["x.ai/tool"]["name"] == "spawn_subagent":
             del tool["rawInput"]
-        return put("session/request_permission", sessionId=asking, toolCall=tool, options=[
+        return put("session/request_permission", sessionId=session or asking, toolCall=tool, options=[
             {"optionId": always, "name": "always allow", "kind": "allow_always"},
             {"optionId": "allow-once", "name": "allow once", "kind": "allow_once"},
             {"optionId": "reject-once", "name": "reject once", "kind": "reject_once"}])
@@ -179,6 +179,7 @@ def handle(method, p):
             command("old", "ls").done(**output("old\n"))
             replay(1798800120000, "tool_call", toolCallId="planned", title="CreatePlan", kind="think",
                    status="completed", rawInput={"name": "Plan"}, content=said("# Plan"))
+            replay(1798800180000, "user_message_chunk", content={"type": "image", "mimeType": "image/png", "data": "AA=="})
         if state("commands"):
             update("available_commands_update", availableCommands=[
                 {"name": name, "description": name} for name in ("compact", "always-approve")])

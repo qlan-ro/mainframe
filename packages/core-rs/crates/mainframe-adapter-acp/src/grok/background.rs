@@ -1,5 +1,4 @@
 use mainframe_adapter_api::adapter::InputQuiescence;
-use serde_json::Value;
 use std::{
     collections::HashSet,
     time::{Duration, Instant},
@@ -22,12 +21,14 @@ impl Background {
     pub fn agent_started(&mut self, id: &str) {
         self.agents.insert(id.into());
     }
-    pub fn holds_agent(&self, id: &Value) -> bool {
-        id.as_str()
-            .is_some_and(|id| self.agents.contains(id) || self.nested.contains(id))
+    pub fn holds_agent(&self, id: &str) -> bool {
+        self.agents.contains(id) || self.nested.contains(id)
     }
     pub fn nested_started(&mut self, id: &str) {
         self.nested.insert(id.into());
+    }
+    pub fn nested_ended(&mut self, id: &str) {
+        self.nested.remove(id);
     }
     pub fn command_started(&mut self, id: &str) {
         self.commands.insert(id.into());

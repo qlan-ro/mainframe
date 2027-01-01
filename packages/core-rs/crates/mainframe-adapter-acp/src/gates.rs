@@ -8,6 +8,7 @@ use crate::{
     forms::Form,
     grok::{plan, question, question::Questions},
     permission::{self, Approves},
+    turn::Asking,
 };
 use kind::Kind;
 use mainframe_types::{
@@ -68,12 +69,17 @@ impl Gates {
             });
             return;
         }
-        let agent = (kind == Kind::Permission)
-            .then(|| wire.asking_agent(p))
-            .flatten();
+        let asking = wire.asking(p);
+        let agent = match asking {
+            Some(Asking::Agent(agent)) => Some(agent),
+            _ => None,
+        };
         let apart = between_turns || (agent.is_some() && !wire.busy());
-        let valid =
-            wire.sink.is_some() && (agent.is_some() || wire.stream.lock_recover().accepts(p));
+        let may_ask = match kind {
+            Kind::Permission => asking.is_some(),
+            _ => asking == Some(Asking::Chat),
+        };
+        let valid = wire.sink.is_some() && may_ask;
         if valid
             && (apart || wire.accepts_gate())
             && let Some((request, choice)) = build(wire, kind, p)

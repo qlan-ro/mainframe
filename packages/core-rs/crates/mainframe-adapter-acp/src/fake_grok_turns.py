@@ -129,6 +129,9 @@ def run_turn(text):
         assert allowed(child_call().permission(asking="child"))
         note("_x.ai/session_notification", "child", update={"sessionUpdate": "subagent_spawned", "subagent_id": "deep"})
         assert allowed(child_call().permission(asking="deep"))
+        note("_x.ai/session_notification", "child", update={"sessionUpdate": "subagent_finished", "subagent_id": "deep"})
+        for asking, session in (("deep", None), ("stranger", None), ("stranger", SESSION), (SESSION, "stranger")):
+            assert not allowed(child_call().permission(asking=asking, session=session))
     elif text in ("asks later", "promise"):
         event("subagent_spawned", subagent_id="child", child_session_id="child")
     elif text == "still asks":

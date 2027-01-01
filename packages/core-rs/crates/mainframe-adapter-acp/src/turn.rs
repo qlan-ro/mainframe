@@ -27,6 +27,12 @@ impl Turn {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Asking<'a> {
+    Chat,
+    Agent(&'a str),
+}
+
 impl Wire {
     pub fn busy(&self) -> bool {
         self.turn.lock_recover().is_some()
@@ -43,18 +49,21 @@ impl Wire {
         *turn = Some(Turn::new(id, false));
         Ok(())
     }
-    /// The one of the agent's own agents that asks, whose calls are not part of the chat.
-    pub fn asking_agent<'a>(&self, request: &'a Value) -> Option<&'a str> {
+    /// Who asks: the chat's session, or one of the agent's own agents, which has its own.
+    pub fn asking<'a>(&self, request: &'a Value) -> Option<Asking<'a>> {
         let stream = self.stream.lock_recover();
+        let background = self.background.lock_recover();
+        let ours = |id: &str| stream.live && stream.session.as_deref() == Some(id);
+        let sender = request["sessionId"].as_str()?;
         let named = &request["toolCall"]["_meta"]["x.ai/requestingSessionId"];
-        let asking = named.as_str().or(request["sessionId"].as_str())?;
-        let ours = stream.accepts(request)
-            || (stream.live
-                && self
-                    .background
-                    .lock_recover()
-                    .holds_agent(&request["sessionId"]));
-        (ours && stream.session.as_deref() != Some(asking)).then_some(asking)
+        let asking = named.as_str().unwrap_or(sender);
+        if !ours(sender) && !background.holds_agent(sender) {
+            return None;
+        }
+        if ours(asking) {
+            return Some(Asking::Chat);
+        }
+        (stream.live && background.holds_agent(asking)).then_some(Asking::Agent(asking))
     }
     pub fn accepts_gate(&self) -> bool {
         self.turn
