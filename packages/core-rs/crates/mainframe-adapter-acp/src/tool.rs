@@ -1,6 +1,9 @@
 mod diff;
 mod google;
+mod grok;
 mod output;
+
+pub use grok::of_subagent;
 
 use mainframe_types::chat::{MessageContent as Block, MessageContentNode as Node};
 use serde_json::{Map, Value};
@@ -30,6 +33,11 @@ pub struct Call {
 }
 
 impl Call {
+    pub fn of(tool: &Value) -> Self {
+        let mut call = Self::default();
+        call.merge(tool);
+        call
+    }
     /// ACP updates restate only what changed: a field they leave out keeps its value.
     pub fn merge(&mut self, update: &Value) {
         for (key, value) in update.as_object().into_iter().flatten() {
@@ -53,10 +61,14 @@ impl Call {
             Some(Value::Array(list)) => !list.is_empty(),
             _ => false,
         };
+        if grok::waits(&self.fields) {
+            return self.finished();
+        }
         self.finished() || filled("rawInput") || filled("args") || filled("locations")
     }
     pub fn shape(&self) -> Shape {
-        google::shape(&self.fields)
+        grok::shape(&self.fields)
+            .or_else(|| google::shape(&self.fields))
             .or_else(|| standard(&self.fields))
             .unwrap_or_else(|| generic(&self.fields))
     }
@@ -87,7 +99,10 @@ impl Call {
                 (text, None)
             }
             Reads::File => (output::read(&output::text(fields)), None),
-            Reads::Change => (output::text(fields), diff::change(fields)),
+            Reads::Change => (
+                output::text(fields),
+                grok::edits(fields).or_else(|| diff::change(fields)),
+            ),
             Reads::Other => (output::generic(fields), None),
         };
         let (structured_patch, original_file, modified_file) = change.unwrap_or_default();

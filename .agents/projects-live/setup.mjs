@@ -37,7 +37,7 @@ export const homeOf = (key) => path.join(RUN, key, 'home');
 export const dataOf = (key) => path.join(RUN, key, 'data');
 
 /** The real CLIs. A daemon that looks for one finds a script that refuses to run and leaves a note. */
-const BLOCKED = ['claude', 'codex', 'gemini', 'agy', 'opencode', 'cliproxyapi', 'cloudflared', 'gh', 'ssh'];
+const BLOCKED = ['claude', 'codex', 'gemini', 'agy', 'grok', 'opencode', 'cliproxyapi', 'cloudflared', 'gh', 'ssh'];
 
 function blockRealTools() {
   mkdirSync(BIN, { recursive: true });

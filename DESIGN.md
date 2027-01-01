@@ -405,7 +405,7 @@ Use neutrals for the work area. Give colour a specific meaning.
 - **Ink scale** (`ink`, `ink2`, `meta`, `faint`): primary text (`ink`), body and control text (`ink2`), and labels, times, values and icons (`meta`, the lowest colour allowed for text). `faint` is only for the disabled Send arrow, never for text.
 - **Tooltip** (`tipbg`, `tipink`) is the inverted palette shared by tooltips and toasts.
 - **Code tint** (`code`): inline code, code in tool rows, keyboard hints in menus and the gate's JSON details. Text a gate asks the user to approve uses `stored-order`: left to right, in the order it is stored, whatever its script.
-- **Provider dots** (`claude`, `codex`): 8 px dots beside a provider name, such as the usage disclosure. The composer's closed model control has none; its accessible name and tooltip name the provider. The model picker's strip draws an unselected provider's glyph in its brand colour instead of a dot (Codex has none and stays neutral).
+- **Provider dots** (`claude`, `codex`): 8 px dots beside a provider name, such as the usage disclosure. The composer's closed model control has none; its accessible name and tooltip name the provider. The model picker's strip draws an unselected provider's glyph in its brand colour instead of a dot (Codex and Grok have none and stay neutral).
 - **Picker palette** (`picker-*` in `styles/picker-tokens.css`): the model and permission pickers' own surface, ink, hairline, lit row, blue tile, lavender slider fill, track, thumb and Fast chip, defined for both themes.
 
 ### Named Rules

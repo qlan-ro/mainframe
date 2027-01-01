@@ -8,6 +8,11 @@ const OPENAI_BLOSSOM =
 const GEMINI_SPARK =
   'M12 2c0 5.523-4.477 10-10 10 5.523 0 10 4.477 10 10 0-5.523 4.477-10 10-10-5.523 0-10-4.477-10-10z';
 
+const GROK_MARK =
+  'M9.54 15.08L17.05 9.53C17.42 9.25 17.95 9.36 18.12 9.78C19.05 12.01 18.63 14.69 16.8 16.53C14.96 18.37 12.4 18.77 10.07 17.85L7.52 19.04C11.18 21.54 15.62 20.92 18.4 18.14C20.6 15.93 21.28 12.93 20.65 10.22L20.65 10.22C19.73 6.24 20.88 4.65 23.24 1.39C23.3 1.31 23.35 1.24 23.41 1.16L20.3 4.27V4.26L9.54 15.08M7.99 16.43C5.37 13.91 5.82 10.02 8.06 7.78C9.72 6.12 12.43 5.45 14.8 6.44L17.35 5.26C16.89 4.93 16.3 4.58 15.63 4.32C12.58 3.07 8.93 3.69 6.45 6.17C4.07 8.56 3.32 12.23 4.6 15.36C5.57 17.7 3.99 19.36 2.4 21.03C1.84 21.62 1.27 22.22 0.82 22.84L7.99 16.43';
+
+const FILLED_MARKS: Record<string, string> = { codex: OPENAI_BLOSSOM, gemini: GEMINI_SPARK, grok: GROK_MARK };
+
 const CLAUDE_BLADE_COUNT = 12;
 
 interface ProviderLogoProps {
@@ -38,10 +43,11 @@ export function ProviderLogo({ adapter, size = 20, color }: ProviderLogoProps) {
       </Svg>
     );
   }
-  if (adapter === 'codex' || adapter === 'gemini') {
+  const filled = FILLED_MARKS[adapter];
+  if (filled) {
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24">
-        <Path d={adapter === 'codex' ? OPENAI_BLOSSOM : GEMINI_SPARK} fill={color} />
+        <Path d={filled} fill={color} fillRule="evenodd" />
       </Svg>
     );
   }

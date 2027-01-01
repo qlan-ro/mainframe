@@ -1,0 +1,119 @@
+//! What Grok asks the person, and how each answer reaches it.
+use super::*;
+use mainframe_types::adapter::ControlBehavior;
+
+fn refuse(gate: &Value, reason: Option<&str>) -> ControlResponse {
+    ControlResponse {
+        behavior: ControlBehavior::Deny,
+        message: reason.map(String::from),
+        ..allow(gate)
+    }
+}
+
+#[tokio::test]
+async fn each_mode_asks_only_for_what_it_should() {
+    let grok = Grok::new(json!({}));
+    let (s, mut rx) = grok.start(json!({})).await;
+    for (i, (mode, asks)) in [
+        (ExecutionMode::Default, vec!["in", "out", "cmd"]),
+        (ExecutionMode::AcceptEdits, vec!["out", "cmd"]),
+        (ExecutionMode::Yolo, vec![]),
+        (ExecutionMode::Auto, vec!["in", "out", "cmd"]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        s.set_permission_mode(mode).await.unwrap();
+        let seen = turn(s.as_ref(), &mut rx, "edits", allow).await;
+        let asks: Vec<_> = asks.into_iter().map(|id| nth(id, i)).collect();
+        assert_eq!(gates(&seen), asks, "{mode:?}");
+        assert_eq!(result(&seen, &nth("cmd", i))["content"], "ok\n", "{mode:?}");
+    }
+    assert!(grok.asked("session/set_mode").is_empty());
+    s.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_plan_waits_for_its_answer_in_every_mode() {
+    let wait = "Wait for their next message";
+    for (behavior, message, told, asks) in [
+        ("allow", None, None, vec!["plan-1", "out", "cmd"]),
+        ("deny", Some("Use tabs"), Some("Use tabs"), vec!["plan-1"]),
+        ("deny", None, Some(wait), vec!["plan-1"]),
+    ] {
+        let grok = Grok::new(json!({}));
+        let (s, mut rx) = grok
+            .start(json!({"planMode":true,"permissionMode":"yolo"}))
+            .await;
+        assert_eq!(grok.asked("session/set_mode")[0]["modeId"], "plan");
+        let seen = turn(s.as_ref(), &mut rx, "plan", |gate| {
+            let mut reply = match behavior {
+                "allow" => allow(gate),
+                _ => refuse(gate, message),
+            };
+            reply.execution_mode = Some(ExecutionMode::AcceptEdits);
+            reply
+        })
+        .await;
+        let plan = "# Plan\n\n1. Ship it";
+        assert_eq!(call(&seen, "plan-1")["name"], "ExitPlanMode");
+        assert_eq!(call(&seen, "plan-1")["input"]["plan"], plan);
+        let gate = seen.iter().find(|e| e["requestId"].is_string()).unwrap();
+        assert_eq!(gate["toolName"], "ExitPlanMode");
+        assert_eq!(gate["input"]["plan"], plan);
+        assert_eq!(gates(&seen), asks, "{behavior}");
+        if let Some(told) = told {
+            let said = |e: &Value| e["text"].as_str().is_some_and(|t| t.contains(told));
+            assert!(seen.iter().any(said), "{told}");
+        }
+        s.set_permission_mode(ExecutionMode::Default).await.unwrap();
+        // Grok left plan mode by itself, so only a refused plan keeps it there.
+        assert_eq!(grok.asked("session/set_mode").len(), 1);
+        s.kill().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn answers_reach_grok_by_question_and_typed_ones_as_notes() {
+    let grok = Grok::new(json!({}));
+    let (s, mut rx) = grok.start(json!({"permissionMode":"yolo"})).await;
+    let given = json!({"answers":{"q0":"Large","q1":["Small","Huge"],"q2":"Tiny"}});
+    let seen = turn(s.as_ref(), &mut rx, "questions", |gate| {
+        assert_eq!(gate["toolName"], "AskUserQuestion");
+        assert_eq!(gate["input"]["questions"][1]["multiSelect"], true);
+        answer(gate, given.clone())
+    })
+    .await;
+    let told = |seen: &[Value]| -> Value {
+        let text = seen.iter().find_map(|e| e["text"].as_str()).unwrap();
+        serde_json::from_str(text).unwrap()
+    };
+    assert_eq!(
+        told(&seen),
+        json!({"outcome":"accepted",
+            "answers":{"Size?":"Large","Which?":["Small","Other"],"Else?":["Other"]},
+            "annotations":{"Which?":{"notes":"Huge"},"Else?":{"notes":"Tiny"}}})
+    );
+    let seen = turn(s.as_ref(), &mut rx, "questions", |gate| refuse(gate, None)).await;
+    assert_eq!(told(&seen), json!({"outcome":"cancelled"}));
+    s.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_refusal_ends_the_turn_unless_it_says_why() {
+    let grok = Grok::new(json!({}));
+    let (s, mut rx) = grok.start(json!({})).await;
+    for (i, (reason, said, end)) in [
+        (None, "Refused", "interrupted"),
+        (Some("Use make"), "Use make", "success"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let seen = turn(s.as_ref(), &mut rx, "deny", |gate| refuse(gate, reason)).await;
+        assert_eq!(result(&seen, &nth("cmd", i))["content"], said);
+        assert_eq!(result(&seen, &nth("cmd", i))["denied"], true);
+        assert_eq!(seen.last().unwrap(), end);
+    }
+    s.kill().await.unwrap();
+}

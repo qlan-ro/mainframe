@@ -8,7 +8,7 @@ import { MARKER } from './guard.mjs';
 import { groupRecording } from './recordings.mjs';
 
 export const RECORDING_KEY = 'acp-conformance';
-export const PROVIDER_STUBS = ['claude', 'codex', 'agy', 'cloudflared'];
+export const PROVIDER_STUBS = ['claude', 'codex', 'agy', 'grok', 'cloudflared'];
 export const STUB_LOG = 'provider-stub-calls.log';
 export { recording, REPLY_TEXT } from './recordings.mjs';
 const SESSION_RECORDINGS = 200;

@@ -147,8 +147,8 @@ Claude-specific project layout and transcript relocation (including sidechains) 
 | `mainframe-acp` | The ACP v2 chat-facade protocol: JSON-RPC framing, the `initialize` handshake, and the `_mainframe.dev` extension namespace. `mainframe-server` owns the `/acp/{profile}` socket shell. |
 | `mainframe-adapter-api` | The `Adapter` trait (behavioral half of the `AgentAdapter` concept — see [Adapter system](#adapter-system-agentadapter)), the `AdapterRegistry`, and executable resolution. |
 | `mainframe-services` | Cross-cutting daemon services that don't fit one domain crate: workspace/worktree helpers, attachment storage, push notifications, custom commands, file watching, provider settings. |
-| `mainframe-plugins` | The builtin plugin registry and the capability-gated `PluginContext` (db/attachments/ui/events/config access). The `todos` builtin supplies routes and storage; Claude, Codex and Google Antigravity publish plugin manifests and register their adapters separately. Dynamic third-party JS plugin loading from the old Node daemon was **deliberately dropped** (the manifest/capability model is kept so a future WASM loader could restore it). |
-| `mainframe-adapter-acp` | ACP v1 client for coding agents, starting with Google Antigravity. |
+| `mainframe-plugins` | The builtin plugin registry and the capability-gated `PluginContext` (db/attachments/ui/events/config access). The `todos` builtin supplies routes and storage; Claude, Codex, Google Antigravity and Grok publish plugin manifests and register their adapters separately. Dynamic third-party JS plugin loading from the old Node daemon was **deliberately dropped** (the manifest/capability model is kept so a future WASM loader could restore it). |
+| `mainframe-adapter-acp` | ACP v1 client for coding agents: Google Antigravity and Grok. |
 | `mainframe-adapter-claude` | The Claude CLI integration: spawns `claude` with `stream-json` I/O, parses assistant/tool/result events, handles `control_request` permission prompts, reads JSONL session history for resume. |
 | `mainframe-adapter-codex` | The Codex CLI integration: spawns Codex's app-server and speaks its JSON-RPC framing, including approval handling and rollout-file history. |
 | `mainframe-adapter-mock` | A fixture-replay adapter with no real CLI — used by the E2E suite and local demos to produce deterministic adapter output. |
@@ -339,12 +339,13 @@ a set of optional capabilities (skills/agents CRUD, context files, custom
 commands, title generation) — an adapter that doesn't support a capability
 simply omits that method rather than stubbing it. The `AdapterRegistry`
 (`mainframe-adapter-api`) tracks installed adapters and their catalogs;
-`mainframe-server::Bootstrap` seeds it with Claude, Codex and Google Antigravity, then refreshes it in the background. `MockCliAdapter` is
+`mainframe-server::Bootstrap` seeds it with Claude, Codex, Google Antigravity and Grok, then refreshes it in the background. `MockCliAdapter` is
 registered only when `E2E_MODE=mock` is set (the E2E suite and local demos),
 never in a normal boot.
 
 - `mainframe-adapter-acp` connects to agents over ACP v1 stdio. The
-  [Google provider](research/adapters/agy/CONSUMED-SURFACE.md) runs `agy acp`.
+  [Google provider](research/adapters/agy/CONSUMED-SURFACE.md) runs `agy acp`, and the
+  [Grok provider](research/adapters/grok/CONSUMED-SURFACE.md) runs `grok agent stdio`.
   It translates agent requests to the same session sink as the native adapters.
   The separate `mainframe-acp` crate serves Mainframe clients.
 - `mainframe-adapter-claude` speaks Claude's `stream-json` protocol over

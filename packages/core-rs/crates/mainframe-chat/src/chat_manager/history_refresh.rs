@@ -16,7 +16,7 @@ impl ChatManager {
     /// history (Codex runs a temporary app-server per read), for any of the
     /// native sessions a composed chat reads.
     pub fn history_refresh_spawns_process(&self, chat_id: &str) -> bool {
-        let spawns = |adapter_id: &str| matches!(adapter_id, "codex" | "agy");
+        let spawns = |adapter_id: &str| matches!(adapter_id, "codex" | "agy" | "grok");
         if let Some(layout) = self.multi_segment_layout(chat_id) {
             return layout
                 .natives

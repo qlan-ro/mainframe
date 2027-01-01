@@ -8,10 +8,7 @@ pub fn google(path: ResolvedPath) -> AcpAdapter {
             id: "agy",
             name: "Google Antigravity",
             args: &["acp"],
-            catalog: Some(CatalogCommand {
-                args: &["models"],
-                parse: models,
-            }),
+            catalog: Some(Catalog::Command(&["models"], models)),
             quota: Some(Arc::new(quota::Source)),
             mode: Some(mode),
             capabilities: AdapterCapabilities {
@@ -24,20 +21,24 @@ pub fn google(path: ResolvedPath) -> AcpAdapter {
             } else {
                 "Sign in with agy in a terminal, then send your message again."
             },
+            supported: |_| Ok(()),
+            rules: false,
+            plan_handler: None,
         },
         path,
     )
 }
 
-fn mode(mode: ExecutionMode, plan: bool) -> Result<&'static str> {
+fn mode(mode: ExecutionMode, plan: bool) -> Result<(&'static str, Approves)> {
     if plan {
-        return Ok("plan");
+        return Ok(("plan", Approves::Nothing));
     }
-    match mode {
-        ExecutionMode::Default => Ok("default"),
-        ExecutionMode::AcceptEdits => Ok("accept-edits"),
-        ExecutionMode::Auto | ExecutionMode::Yolo => Ok("auto"),
-    }
+    Ok(match mode {
+        ExecutionMode::Default => ("default", Approves::Nothing),
+        ExecutionMode::AcceptEdits => ("accept-edits", Approves::Nothing),
+        ExecutionMode::Auto => ("auto", Approves::Nothing),
+        ExecutionMode::Yolo => ("auto", Approves::Everything),
+    })
 }
 
 fn models(output: &str) -> Vec<AdapterModel> {

@@ -143,6 +143,18 @@ pub(crate) fn mode_meaning(adapter_id: &str, mode: ExecutionMode) -> &'static st
                 "approves tool requests with an allow option outside plan mode. Questions still go to the user"
             }
         }
+    } else if adapter_id == "grok" {
+        match mode {
+            ExecutionMode::Default | ExecutionMode::Auto => {
+                "asks for whatever Grok wants approved: edits, most commands and tools"
+            }
+            ExecutionMode::AcceptEdits => {
+                "edits files in the project without asking. Commands and tools still ask"
+            }
+            ExecutionMode::Yolo => {
+                "approves every tool request outside plan mode. Questions still go to the user"
+            }
+        }
     } else {
         match mode {
             ExecutionMode::Default => "asks before edits, commands, and network",

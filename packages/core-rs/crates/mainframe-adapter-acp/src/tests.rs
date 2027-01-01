@@ -16,7 +16,6 @@ impl SessionSink for Sink {
     forward_session_sink!(
         on_compact,
         on_compact_start,
-        on_context_usage,
         on_plan_file,
         on_skill_file,
         on_queued_processed,
@@ -25,6 +24,11 @@ impl SessionSink for Sink {
         on_subagent_child,
         on_pr_detected
     );
+    fn on_context_usage(&self, u: mainframe_types::adapter::ContextUsage) {
+        let _ = self
+            .0
+            .send(json!({"context":[u.total_tokens, u.max_tokens]}));
+    }
     fn on_init(&self, id: &str) {
         let _ = self.0.send(json!(id));
     }
@@ -254,6 +258,9 @@ async fn a_plain_agent_needs_no_google_model_or_session_mode() {
             mode: None,
             capabilities: AdapterCapabilities::default(),
             login_hint: "Sign in.",
+            supported: |_| Ok(()),
+            rules: false,
+            plan_handler: None,
         },
         fixture.adapter.path.clone(),
     );
@@ -288,3 +295,6 @@ mod stop_tests;
 
 #[path = "instructions_tests.rs"]
 mod instructions_tests;
+
+#[path = "grok_session_tests.rs"]
+mod grok_session_tests;

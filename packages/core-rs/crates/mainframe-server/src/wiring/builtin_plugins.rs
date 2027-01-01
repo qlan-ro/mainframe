@@ -48,6 +48,18 @@ const ANTIGRAVITY_MANIFEST: &str = r#"{
   }
 }"#;
 
+const GROK_MANIFEST: &str = r#"{
+  "id": "grok",
+  "name": "Grok",
+  "version": "1.0.0",
+  "description": "xAI's Grok models through the Grok Build CLI",
+  "capabilities": ["adapters", "process:exec"],
+  "adapter": {
+    "binaryName": "grok",
+    "displayName": "Grok"
+  }
+}"#;
+
 /// `src/plugins/builtin/todos/manifest.json`.
 const TODOS_MANIFEST: &str = r#"{
   "id": "todos",
@@ -70,7 +82,12 @@ pub(crate) async fn load_builtin_plugins(
 ) -> Result<(), PluginError> {
     let plugins_dir = data_dir.join("plugins");
 
-    for raw in [CLAUDE_MANIFEST, CODEX_MANIFEST, ANTIGRAVITY_MANIFEST] {
+    for raw in [
+        CLAUDE_MANIFEST,
+        CODEX_MANIFEST,
+        ANTIGRAVITY_MANIFEST,
+        GROK_MANIFEST,
+    ] {
         let manifest: PluginManifest = serde_json::from_str(raw)?;
         let dir = plugins_dir.join(&manifest.id);
         plugin_manager

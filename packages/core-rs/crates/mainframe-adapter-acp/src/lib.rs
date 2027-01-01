@@ -6,20 +6,26 @@
 
 mod catalog;
 mod commands;
+mod config;
 mod connection;
 mod forms;
 mod gates;
 mod google;
+mod grok;
+mod permission;
 mod plan;
 mod session;
 mod setup;
 mod stream;
 mod tool;
+mod turn;
 
-pub use catalog::CatalogCommand;
+pub use catalog::Catalog;
 pub use google::google;
+pub use grok::grok;
 use mainframe_adapter_api::{
-    Adapter, AdapterError, AdapterSession, BoxFuture, version::version_stdout,
+    Adapter, AdapterError, AdapterSession, BoxFuture, PlanModeActionHandler,
+    version::version_stdout,
 };
 use mainframe_runtime::ResolvedPath;
 use mainframe_types::{
@@ -27,22 +33,29 @@ use mainframe_types::{
     settings::ExecutionMode,
     sync::LockExt,
 };
+pub use permission::Approves;
 use std::sync::{Arc, Mutex, Weak};
 
 type Result<T> = std::result::Result<T, AdapterError>;
 type Reply<'a, T> = BoxFuture<'a, Result<T>>;
 
-pub type ModeSelector = fn(ExecutionMode, bool) -> Result<&'static str>;
+/// The agent's own mode for a Mainframe mode, and the requests Mainframe answers for it.
+pub type ModeSelector = fn(ExecutionMode, bool) -> Result<(&'static str, Approves)>;
 
 pub struct Provider {
     pub id: &'static str,
     pub name: &'static str,
     pub args: &'static [&'static str],
-    pub catalog: Option<CatalogCommand>,
+    pub catalog: Option<Catalog>,
     pub quota: Option<Arc<dyn mainframe_adapter_api::QuotaSource>>,
     pub mode: Option<ModeSelector>,
     pub capabilities: AdapterCapabilities,
     pub login_hint: &'static str,
+    /// Refuses an agent whose `initialize` reply shows a version Mainframe can't drive.
+    pub supported: fn(&serde_json::Value) -> Result<()>,
+    /// Takes instructions for its system prompt in `_meta.rules`.
+    pub rules: bool,
+    pub plan_handler: Option<Arc<dyn PlanModeActionHandler>>,
 }
 
 pub struct AcpAdapter {
@@ -71,6 +84,13 @@ async fn executable(selected: &Mutex<Option<String>>, id: &str, path: &ResolvedP
         return exe;
     }
     mainframe_adapter_api::resolve_executable::default_executable(id, path).await
+}
+
+/// The version in a `--version` line, which may name the program around it.
+fn version_number(line: &str) -> &str {
+    line.split_whitespace()
+        .find(|word| word.starts_with(|c: char| c.is_ascii_digit()))
+        .unwrap_or(line.trim())
 }
 
 impl Adapter for AcpAdapter {
@@ -104,8 +124,11 @@ impl Adapter for AcpAdapter {
             let exe = executable(&self.executable, self.id(), &self.path).await;
             Ok(version_stdout(&exe, &self.path)
                 .await
-                .map(|s| s.trim().to_owned()))
+                .map(|s| version_number(&s).to_owned()))
         })
+    }
+    fn create_plan_mode_handler(&self) -> Option<Arc<dyn PlanModeActionHandler>> {
+        self.provider.plan_handler.clone()
     }
     fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession> {
         let session = Arc::new(session::Session::new(self, options));

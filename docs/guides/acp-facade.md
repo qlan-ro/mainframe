@@ -289,7 +289,7 @@ The `session/new` and `session/resume` replies list the session's commands in `a
 The list draws on three sources, in this order:
 
 1. Mainframe's built-ins, the set `GET /api/commands` returns.
-2. Commands the running agent reports. Claude reports its slash commands each time a turn starts, and ACP agents such as Gemini send their own updates. Codex reports none.
+2. Commands the running agent reports. Claude reports its slash commands each time a turn starts, and ACP agents such as Gemini and Grok send their own updates. Codex reports none.
 3. The skills the chat's adapter loads in the session's working directory, sorted by name, with a project skill before a user skill before a plugin's.
 
 Once the agent has reported a list, that list decides which skills appear: a skill it lacks is left out, and a reported name that matches a skill is listed as that skill. Before the first report, and for an agent that never reports, every loaded skill is listed. When the agent's process exits, its report is dropped, and the list falls back to built-ins and skills until the next process reports.
@@ -461,7 +461,7 @@ Answer any request from the daemon that you do not support with `-32601`.
 
 ### Questions
 
-When the agent asks the user something (Claude's `AskUserQuestion`, Codex's `requestUserInput`, an Antigravity form), a connection that advertised form support gets a form:
+When the agent asks the user something (Claude's `AskUserQuestion`, Codex's `requestUserInput`, an Antigravity form, Grok's `ask_user_question`), a connection that advertised form support gets a form:
 
 ```json
 { "jsonrpc": "2.0", "id": "gate-req_002", "method": "elicitation/create",
