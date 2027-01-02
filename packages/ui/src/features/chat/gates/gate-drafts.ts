@@ -20,11 +20,12 @@ export interface QuestionDraft {
 
 const MOST = 20;
 
-/** The whole request, because a provider may number its requests from 1 again after a restart. */
-const keyOf = (chatId: string | undefined, { requestId, toolUseId, toolName, input }: ControlRequest) =>
-  JSON.stringify([chatId, requestId, toolUseId, toolName, input]);
+type About = (request: ControlRequest) => unknown;
 
-function draftsOf<T>() {
+/** `about`: what was asked, because a provider may number its requests from 1 again after a restart. */
+function draftsOf<T>(about: About) {
+  const keyOf = (chatId: string | undefined, request: ControlRequest) =>
+    JSON.stringify([chatId, request.toolUseId, request.toolName, about(request)]);
   const drafts = new Map<string, T>();
   return {
     read: (chatId: string | undefined, request: ControlRequest) => drafts.get(keyOf(chatId, request)),
@@ -38,5 +39,5 @@ function draftsOf<T>() {
   };
 }
 
-export const planDrafts = draftsOf<PlanDraft>();
-export const questionDrafts = draftsOf<QuestionDraft>();
+export const planDrafts = draftsOf<PlanDraft>(({ input }) => input.plan);
+export const questionDrafts = draftsOf<QuestionDraft>(({ input }) => input);

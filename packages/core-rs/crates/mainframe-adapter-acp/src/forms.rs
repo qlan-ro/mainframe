@@ -77,7 +77,7 @@ impl Form {
         let answers = r.updated_input.as_ref().and_then(|i| i.get("answers"));
         let mut content = json!({});
         for f in &self.fields {
-            let value = answers.and_then(|a| a.get(&f.key).or_else(|| a.get(&f.question)));
+            let value = answers.and_then(|a| a.get(&f.key));
             match value.and_then(|v| f.convert(v)) {
                 Some(v) => content[&f.key] = v,
                 None if f.required || value.is_some() => return json!({"action":"cancel"}),
@@ -148,4 +148,23 @@ fn choices(s: &Value) -> Option<Vec<(String, Value)>> {
         }
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_skipped_field_titled_like_another_fields_key_stays_empty() {
+        let form = Form::parse(&json!({"mode": "form", "message": "Set up",
+            "requestedSchema": {"properties": {
+                "name": {"type": "string", "title": "Project"},
+                "owner": {"type": "string", "title": "name"}}}}))
+        .unwrap();
+        let given: ControlResponse =
+            serde_json::from_value(json!({"requestId": "r", "toolUseId": "t",
+            "behavior": "allow", "updatedInput": {"answers": {"name": "demo"}}}))
+            .unwrap();
+        assert_eq!(form.answer(&given)["content"], json!({"name": "demo"}));
+    }
 }

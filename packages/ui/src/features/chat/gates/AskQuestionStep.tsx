@@ -3,17 +3,18 @@
  * named by the question, native radios (or checkboxes for a multi-select),
  * and the freeform input as "Other", where the owner also writes any note.
  */
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { QuestionnaireItemStatus } from '@shadcn/react/questionnaire';
 import {
   QuestionnaireChoice,
   QuestionnaireChoices,
   QuestionnaireDescription,
+  QuestionnaireError,
   QuestionnaireInput,
   QuestionnaireItem,
   QuestionnaireTitle,
 } from '@/components/ui/questionnaire';
-import { questionField, type AskQuestion, type QuestionPick } from './answers';
+import { questionField, takesTyped, typedError, type AskQuestion, type QuestionPick } from './answers';
 import { QuestionChoiceText } from './question-choice';
 import { QuestionHeadRow } from './question-head';
 import { visibleLine, visibleText } from './visible-text';
@@ -62,10 +63,14 @@ export function QuestionHead({
 
 export function AskQuestionStep({ question, index, asker, counted, entered, onStatusChange }: AskQuestionStepProps) {
   const titleId = useId();
+  const [typed, setTyped] = useState(entered?.other ?? '');
+  const error = typedError(question, typed);
   return (
     <QuestionnaireItem
       name={questionField(index)}
       multiple={Boolean(question.multiSelect)}
+      required={question.required === true}
+      invalid={error !== undefined}
       aria-labelledby={titleId}
       onStatusChange={(status) => onStatusChange(index, status)}
     >
@@ -84,13 +89,17 @@ export function AskQuestionStep({ question, index, asker, counted, entered, onSt
             </QuestionnaireChoice>
           );
         })}
-        <QuestionnaireInput
-          data-testid={`chat-question-other-input-${index}`}
-          aria-label="Other answer"
-          defaultValue={entered?.other}
-          className="mt-2 mb-1.5"
-          placeholder="Other: write your own answer"
-        />
+        {takesTyped(question) && (
+          <QuestionnaireInput
+            data-testid={`chat-question-other-input-${index}`}
+            aria-label="Other answer"
+            defaultValue={entered?.other}
+            onChange={(event) => setTyped(event.target.value)}
+            className="mt-2 mb-1.5"
+            placeholder="Other: write your own answer"
+          />
+        )}
+        {error && <QuestionnaireError className="pb-1.5">{error}</QuestionnaireError>}
       </QuestionnaireChoices>
     </QuestionnaireItem>
   );
