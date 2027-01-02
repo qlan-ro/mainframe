@@ -18,7 +18,7 @@ vi.mock('@/lib/api/todos', () => ({
   createTodo: vi.fn(async (_port: number, input: object) => ({ id: 'new-task', ...input })),
   updateTodo: vi.fn(async (_port: number, id: string, input: object) => ({ id, ...input })),
   listAttachments: vi.fn().mockResolvedValue([]),
-  uploadAttachment: vi.fn().mockResolvedValue(undefined),
+  uploadAttachment: vi.fn(async (_port: number, _id: string, file: object) => ({ id: 'shot', ...file })),
 }));
 
 const PROJECTS: Project[] = [

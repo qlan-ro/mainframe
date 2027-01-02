@@ -163,14 +163,21 @@ async fn reconcile_pair(
     run: &store::Run,
     pair: &store::Pair,
 ) -> Result<bool, StopReason> {
-    let RunScope {
-        ctx,
-        repo,
-        credential_label,
-        instance_id,
-    } = scope;
+    let ctx = scope.ctx;
+    let mut progress = apply::PairProgress {
+        baseline: fetch::baseline_of(pair),
+        overwritten: false,
+    };
     for _ in 0..3 {
-        let Some((local, mut plan)) = plan_pair(ctx, repo, credential_label, pair).await? else {
+        let Some((local, mut plan)) = plan_pair(
+            ctx,
+            &scope.repo,
+            &scope.credential_label,
+            pair,
+            &progress.baseline,
+        )
+        .await?
+        else {
             return Ok(false);
         };
         if let Some(patch) = apply::build_issue_patch(&plan.remote_writes) {
@@ -182,14 +189,9 @@ async fn reconcile_pair(
             }
         }
 
-        let progress = store::Run {
-            pairs_reconciled: run.pairs_reconciled + 1,
-            finished_at: now_iso8601(),
-            ..run.clone()
-        };
-        match apply::persist_pair(ctx, instance_id, progress, pair, local, plan).await? {
+        match apply::persist_pair(scope, run, pair, local, plan, progress).await? {
             apply::Outcome::Saved => return Ok(true),
-            apply::Outcome::Changed => continue,
+            apply::Outcome::Changed(next) => progress = next,
             apply::Outcome::Unlinked => {
                 return Err(StopReason::new(
                     "unlinked",

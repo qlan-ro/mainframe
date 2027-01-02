@@ -50,6 +50,7 @@ pub(super) async fn plan_pair(
     repo: &RepoRef,
     credential_label: &str,
     pair: &store::Pair,
+    baseline: &Baseline,
 ) -> Result<Option<(Todo, Reconciliation)>, StopReason> {
     let Some(local) = repo::fetch(ctx, &pair.todo_id).await? else {
         return Ok(None);
@@ -65,9 +66,7 @@ pub(super) async fn plan_pair(
         Err(err) => return handle_port_error(ctx, pair, err).await.map(|_| None),
     };
 
-    let baseline = baseline_of(pair);
-
-    let field_times = if needs_field_times(&local, &baseline, &issue) {
+    let field_times = if needs_field_times(&local, baseline, &issue) {
         match ctx
             .github
             .issue_field_times(repo, issue_number, credential_label)
@@ -95,14 +94,14 @@ pub(super) async fn plan_pair(
             labels: local.labels.clone(),
         },
         &remote_view(issue, field_times),
-        &baseline,
+        baseline,
         &touched,
     );
 
     Ok(Some((local, plan)))
 }
 
-fn baseline_of(pair: &store::Pair) -> Baseline {
+pub(super) fn baseline_of(pair: &store::Pair) -> Baseline {
     Baseline {
         title: pair.base_title.clone(),
         body: pair.base_body.clone(),

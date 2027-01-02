@@ -3,15 +3,17 @@
 //! write never reads as a fresh local edit — D3/AC15) and the remote side
 //! becomes a single `IssuePatch`.
 
+use mainframe_types::time::now_iso8601;
 use rusqlite::Connection;
 use rusqlite::types::Value as SqlValue;
 
 use crate::PluginError;
-use crate::context::PluginContext;
 use crate::github_port::{IssuePatch, IssueState};
 use crate::todos::repo;
 use crate::todos::types::{DROP_OLD_REASON, Todo};
-use crate::todos_github::reconcile::{LocalWrites, Reconciliation, RemoteWrites, ReportRowDraft};
+use crate::todos_github::reconcile::{
+    Baseline, LocalWrites, Reconciliation, RemoteWrites, ReportRowDraft,
+};
 use crate::todos_github::store::{self, PairState};
 
 /// Advances `updated_at` whenever anything is written, even a labels-only
@@ -80,44 +82,94 @@ pub(super) fn build_issue_patch(writes: &RemoteWrites) -> Option<IssuePatch> {
     })
 }
 
+pub(super) struct PairProgress {
+    pub baseline: Baseline,
+    pub overwritten: bool,
+}
+
+impl PairProgress {
+    fn state(&self) -> PairState {
+        if self.overwritten {
+            PairState::Overwritten
+        } else {
+            PairState::Clean
+        }
+    }
+
+    fn record_sent(&mut self, local: &Todo, plan: &Reconciliation) {
+        let writes = &plan.remote_writes;
+        if let Some(title) = &writes.title {
+            self.baseline.title.clone_from(title);
+        }
+        if let Some(body) = &writes.body {
+            self.baseline.body.clone_from(body);
+        }
+        if let Some(state) = &writes.state {
+            self.baseline.state.clone_from(state);
+            self.baseline.reason = plan.next_baseline.reason;
+        }
+        if writes.labels.is_some() {
+            // Remote additions and removals still need to reach the task on retry.
+            self.baseline.labels = local
+                .labels
+                .iter()
+                .filter(|l| {
+                    self.baseline.labels.contains(l) || plan.next_baseline.labels.contains(l)
+                })
+                .cloned()
+                .collect();
+        }
+    }
+}
+
 pub(super) enum Outcome {
     Saved,
-    Changed,
+    Changed(PairProgress),
     Unlinked,
 }
 
 pub(super) async fn persist_pair(
-    ctx: &PluginContext,
-    instance_id: &str,
-    run: store::Run,
+    scope: &super::RunScope<'_>,
+    run: &store::Run,
     pair: &store::Pair,
     local: Todo,
-    plan: Reconciliation,
+    mut plan: Reconciliation,
+    mut progress: PairProgress,
 ) -> Result<Outcome, PluginError> {
-    let pair_state = if plan.report_rows.is_empty() {
-        PairState::Clean
-    } else {
-        PairState::Overwritten
-    };
-    let report_rows = report_rows(&run.id, pair, &local, plan.report_rows);
-    let (local_writes, baseline) = (plan.local_writes, plan.next_baseline);
-    let (instance_id, todo_id) = (instance_id.to_string(), pair.todo_id.clone());
-    ctx.db()?
+    let mut run = run.clone();
+    run.finished_at = now_iso8601();
+    let mut rows = report_rows(&run.id, pair, &local, std::mem::take(&mut plan.report_rows));
+    let (instance_id, todo_id) = (scope.instance_id.clone(), pair.todo_id.clone());
+    scope
+        .ctx
+        .db()?
         .call_mut(move |db| {
-            let transaction = db.transaction()?;
-            if !store::is_linked_in(&transaction, &run.project_id, &instance_id)? {
+            let tx = db.transaction()?;
+            if !store::is_linked_in(&tx, &run.project_id, &instance_id)? {
                 return Ok(Outcome::Unlinked);
             }
-            if repo::fetch_in(&transaction, &todo_id)?.as_ref() != Some(&local) {
-                return Ok(Outcome::Changed);
+            let changed = repo::fetch_in(&tx, &todo_id)?.as_ref() != Some(&local);
+            if changed {
+                if plan.remote_writes == RemoteWrites::default() {
+                    return Ok(Outcome::Changed(progress));
+                }
+                progress.record_sent(&local, &plan);
+                rows.retain(|row| row.winner == "local");
+            } else {
+                run.pairs_reconciled += 1;
+                apply_local_writes(&tx, &todo_id, &plan.local_writes, &run.finished_at)?;
+                progress.baseline = plan.next_baseline;
             }
-            let now = &run.finished_at;
-            apply_local_writes(&transaction, &todo_id, &local_writes, now)?;
-            store::write_baseline_in(&transaction, &todo_id, &baseline, now)?;
-            store::set_pair_state_in(&transaction, &todo_id, pair_state, None)?;
-            store::save_report_rows_in(&transaction, &run, &report_rows)?;
-            transaction.commit()?;
-            Ok(Outcome::Saved)
+            progress.overwritten |= !rows.is_empty();
+            store::write_baseline_in(&tx, &todo_id, &progress.baseline, &run.finished_at)?;
+            store::set_pair_state_in(&tx, &todo_id, progress.state(), None)?;
+            store::save_report_rows_in(&tx, &run, &rows)?;
+            tx.commit()?;
+            Ok(if changed {
+                Outcome::Changed(progress)
+            } else {
+                Outcome::Saved
+            })
         })
         .await
 }

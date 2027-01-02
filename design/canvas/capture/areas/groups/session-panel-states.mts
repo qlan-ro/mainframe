@@ -117,6 +117,26 @@ export const groups: CaptureArea['groups'] = [
           await parkPointer(page);
         },
       },
+      {
+        id: 'mixed-task-images',
+        caption: 'New task keeps the smaller image and explains why it skipped the larger one.',
+        crop: 'session-panel-card-tasks',
+        pad: 12,
+        setup: async ({ page }) => {
+          const input = page.getByTestId('session-panel-tasks-new');
+          await input.fill('Check the layout');
+          await input.evaluate((field) => {
+            const files = new DataTransfer();
+            const image = { type: 'image/png' };
+            files.items.add(new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.png', image));
+            files.items.add(new File(['preview'], 'small.png', image));
+            field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: files, bubbles: true }));
+          });
+          await page.getByTestId('session-panel-tasks-attachments').waitFor();
+          await page.getByTestId('session-panel-tasks-error').waitFor();
+          await parkPointer(page);
+        },
+      },
     ],
   },
 ];

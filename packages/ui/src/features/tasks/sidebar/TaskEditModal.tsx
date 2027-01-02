@@ -238,7 +238,7 @@ export function TaskEditModal({
           <ModalFooter
             todo={form.removed || form.created ? null : todo}
             deleted={form.removed}
-            uploading={form.attachments.uploading}
+            uploading={form.attachments.uploading || form.attachments.copying}
             retry={form.created}
             saving={form.saving}
             canSave={fields.title.trim().length > 0}

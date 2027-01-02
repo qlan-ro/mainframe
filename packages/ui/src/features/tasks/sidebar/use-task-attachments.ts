@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent } from 'react';
+import { useEffect, useState, type ClipboardEvent } from 'react';
+import { requestConfirm } from '@/lib/confirm-bridge';
 import { mfToast } from '@/lib/toast';
 import {
   deleteAttachment,
@@ -21,7 +22,7 @@ export interface AttachmentItem {
   id: string;
   filename: string;
   mimeType: string;
-  /** A `data:` URL, absent while a saved attachment's body is still loading. */
+  /** A `data:` URL, absent if a saved image could not be read. */
   dataSrc?: string;
   saved: boolean;
   sizeBytes: number;
@@ -52,35 +53,44 @@ function dataUrl(mimeType: string, data: string): string {
 
 export function useSavedImages(port: number, todoId?: string) {
   const [saved, setSaved] = useState<AttachmentItem[]>([]);
-  const version = useRef(0);
-  const refresh = useCallback(
-    (id: string, uploaded?: AttachmentItem) => {
-      const turn = ++version.current;
-      return listAttachments(port, id)
-        .then((metas) =>
-          Promise.all(metas.map((meta) => (meta.id === uploaded?.id ? uploaded : loadOne(port, id, meta)))),
-        )
-        .then((images) => {
-          if (turn === version.current) setSaved(images);
-        })
-        .catch((err: unknown) => {
-          if (uploaded && turn === version.current) setSaved((images) => [...images, uploaded]);
-          console.warn('[tasks] load attachments failed', err);
-        });
-    },
-    [port],
-  );
+  const [loading, setLoading] = useState(!!todoId);
+  const [failed, setFailed] = useState(false);
+
+  const [source, setSource] = useState({ port, todoId });
+  if (source.port !== port || source.todoId !== todoId) {
+    setSource({ port, todoId });
+    setLoading(!!todoId);
+    setFailed(false);
+    setSaved([]);
+  }
 
   useEffect(() => {
-    if (todoId) void refresh(todoId);
-  }, [todoId, refresh]);
+    if (!todoId) return;
+    let active = true;
+    void listAttachments(port, todoId)
+      .then((metas) => Promise.all(metas.map((meta) => loadOne(port, todoId, meta))))
+      .then((images) => {
+        if (!active) return;
+        setSaved((added) => [...images.filter((image) => !added.some((a) => a.id === image.id)), ...added]);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [port, todoId]);
 
   async function send(id: string, file: PendingAttachment) {
     const { filename, mimeType, data, sizeBytes } = file;
     const meta = await uploadAttachment(port, id, { filename, mimeType, data, sizeBytes });
-    await refresh(id, { ...meta, saved: true, dataSrc: dataUrl(file.mimeType, file.data) });
+    const uploaded = { ...meta, saved: true, dataSrc: dataUrl(mimeType, data) };
+    setSaved((files) => [...files.filter((f) => f.id !== meta.id), uploaded]);
   }
-  return { saved, setSaved, send };
+  return { saved, setSaved, send, loading, failed };
 }
 
 async function readFile(file: File): Promise<PendingAttachment> {
@@ -88,7 +98,23 @@ async function readFile(file: File): Promise<PendingAttachment> {
   return { id: crypto.randomUUID(), filename: file.name, mimeType: file.type, data, sizeBytes: file.size };
 }
 
-function useImageQueue(todoId: string | undefined, send: ReturnType<typeof useSavedImages>['send']) {
+function pasteImages(event: ClipboardEvent, queue: (files: File[]) => Promise<void>) {
+  const files = Array.from(event.clipboardData.items)
+    .filter((item) => item.type.startsWith('image/'))
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => file !== null);
+  if (!files.length) return;
+  event.preventDefault();
+  void queue(files);
+}
+
+type MissingTask = (error: unknown) => boolean;
+
+function useImageQueue(
+  todoId: string | undefined,
+  send: ReturnType<typeof useSavedImages>['send'],
+  onMissing: MissingTask,
+) {
   const [uploading, setUploading] = useState(false);
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -108,15 +134,7 @@ function useImageQueue(todoId: string | undefined, send: ReturnType<typeof useSa
     }
   }
 
-  function paste(event: ClipboardEvent) {
-    const files = Array.from(event.clipboardData.items)
-      .filter((item) => item.type.startsWith('image/'))
-      .map((item) => item.getAsFile())
-      .filter((file): file is File => file !== null);
-    if (!files.length) return;
-    event.preventDefault();
-    void queue(files);
-  }
+  const paste = (event: ClipboardEvent) => pasteImages(event, queue);
 
   async function add(file: File) {
     if (!todoId) return queue([file]);
@@ -124,10 +142,15 @@ function useImageQueue(todoId: string | undefined, send: ReturnType<typeof useSa
     setError(reason);
     if (reason) return;
     setUploading(true);
+    let image: PendingAttachment | undefined;
     try {
-      await send(todoId, await readFile(file));
-    } catch {
-      mfToast.error('Couldn’t attach the file. Try again.');
+      image = await readFile(file);
+      await send(todoId, image);
+    } catch (error) {
+      if (image && onMissing(error)) {
+        const kept = image;
+        setPending((files) => [...files, kept]);
+      } else mfToast.error('Couldn’t attach the file. Try again.');
     } finally {
       setUploading(false);
     }
@@ -136,17 +159,31 @@ function useImageQueue(todoId: string | undefined, send: ReturnType<typeof useSa
   return { pending, setPending, error, uploading: uploading || reading > 0, add, paste };
 }
 
-function recovered(files: AttachmentItem[], removed: string[]): PendingAttachment[] {
+function recovered(files: AttachmentItem[]): PendingAttachment[] {
   return files.flatMap(({ id, filename, dataSrc, sizeBytes, mimeType }) => {
     const data = dataSrc?.split(',')[1];
-    return data && !removed.includes(id) ? [{ id, filename, data, sizeBytes, mimeType }] : [];
+    return data ? [{ id, filename, data, sizeBytes, mimeType }] : [];
   });
 }
 
-export function useTaskAttachments(port: number, todoId?: string, deleted = false) {
-  const { saved, setSaved, send } = useSavedImages(port, todoId);
+function confirmRecovery(failed: boolean, files: AttachmentItem[]) {
+  if (!failed && files.every((file) => file.dataSrc)) return true;
+  return requestConfirm({
+    title: 'Save without missing images?',
+    body: 'Some images from the deleted task couldn’t load. Only available images will be copied.',
+    confirmLabel: 'Save anyway',
+  });
+}
+
+export function useTaskAttachments(port: number, todoId: string | undefined, deleted: boolean, onMissing: MissingTask) {
+  const [originalId] = useState(todoId);
+  const { saved, setSaved, send, loading, failed } = useSavedImages(port, originalId);
   const [removed, setRemoved] = useState<string[]>([]);
-  const { pending, setPending, error, uploading, add, paste } = useImageQueue(deleted ? undefined : todoId, send);
+  const { pending, setPending, error, uploading, add, paste } = useImageQueue(
+    deleted ? undefined : todoId,
+    send,
+    onMissing,
+  );
 
   function remove(item: AttachmentItem) {
     if (item.saved) setRemoved((prev) => [...prev, item.id]);
@@ -155,7 +192,7 @@ export function useTaskAttachments(port: number, todoId?: string, deleted = fals
 
   async function save(id: string) {
     if (deleted) {
-      const copies = recovered(saved, removed);
+      const copies = recovered(kept);
       setRemoved([]);
       setSaved([]);
       setPending((prev) => [...copies, ...prev]);
@@ -177,12 +214,12 @@ export function useTaskAttachments(port: number, todoId?: string, deleted = fals
     }
   }
 
-  const items = [
-    ...saved.filter((file) => !removed.includes(file.id)),
-    ...pending.map((p) => ({ ...p, dataSrc: dataUrl(p.mimeType, p.data), saved: false })),
-  ];
+  const kept = saved.filter((file) => !removed.includes(file.id));
+  const items = [...kept, ...pending.map((p) => ({ ...p, dataSrc: dataUrl(p.mimeType, p.data), saved: false }))];
   const changed = pending.length + removed.length > 0;
-  return { items, uploading, add, remove, save, changed, error, paste };
+  const confirmCopy = () => confirmRecovery(failed, kept);
+  const copying = deleted && loading;
+  return { items, uploading, copying, confirmCopy, add, remove, save, changed, error, paste };
 }
 
 async function loadOne(port: number, todoId: string, meta: AttachmentMeta): Promise<AttachmentItem> {
@@ -195,7 +232,7 @@ async function loadOne(port: number, todoId: string, meta: AttachmentMeta): Prom
   };
   try {
     const { data } = await getAttachment(port, todoId, meta.id);
-    return { ...base, dataSrc: dataUrl(meta.mimeType, data) };
+    return data ? { ...base, dataSrc: dataUrl(meta.mimeType, data) } : base;
   } catch {
     // The tile falls back to a file glyph; the metadata is still worth showing.
     return base;

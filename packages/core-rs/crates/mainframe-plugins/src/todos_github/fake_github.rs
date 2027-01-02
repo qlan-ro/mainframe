@@ -81,7 +81,7 @@ impl FakeGitHub {
         self.drops_labels.store(drop, Ordering::SeqCst);
     }
 
-    /// Holds the next `get_issue` or `create_issue` open: the receiver resolves
+    /// Holds the next get, create or update open: the receiver resolves
     /// once it is reached, and it answers when the sender fires.
     pub(crate) fn pause_next_call(&self) -> (Receiver<()>, Sender<()>) {
         let (reached, waiting) = channel();
@@ -197,6 +197,9 @@ impl GitHubIssues for FakeGitHub {
                 issue.state_reason = patch.state_reason;
             }
         });
-        Box::pin(async move { self.read(number) })
+        Box::pin(async move {
+            self.hold().await;
+            self.read(number)
+        })
     }
 }

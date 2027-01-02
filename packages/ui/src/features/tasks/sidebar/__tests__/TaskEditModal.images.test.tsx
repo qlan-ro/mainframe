@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { ApiRequestError } from '@/lib/api/http';
 import * as api from '@/lib/api/todos';
 import { TaskEditModal } from '../TaskEditModal';
 
@@ -41,7 +43,7 @@ const meta = (filename: string) => ({
 let saved: api.AttachmentMeta[];
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   saved = [];
   vi.mocked(api.listTodos).mockResolvedValue([todo]);
   vi.mocked(api.updateTodo).mockResolvedValue(todo);
@@ -58,17 +60,21 @@ beforeEach(() => {
   });
 });
 
-function open(existing = true) {
+function open(existing = true, deleted = false) {
   const close = vi.fn();
   render(
-    <TaskEditModal
-      port={43216}
-      projectId="garden"
-      todo={existing ? todo : null}
-      allTodos={[todo]}
-      allLabels={[]}
-      onClose={close}
-    />,
+    <>
+      <ConfirmDialogHost />
+      <TaskEditModal
+        deleted={deleted}
+        port={43216}
+        projectId="garden"
+        todo={existing ? todo : null}
+        allTodos={[todo]}
+        allLabels={[]}
+        onClose={close}
+      />
+    </>,
   );
   if (!existing) fireEvent.change(screen.getByTestId('tasks-edit-title'), { target: { value: todo.title } });
   return close;
@@ -108,13 +114,16 @@ it('locks the fields while saving a new task', async () => {
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
 });
 
-it('saves every image from one paste', async () => {
+it('saves every pasted image without downloading the other pictures again', async () => {
+  saved = [meta('seed.png')];
   const close = open();
+  await screen.findByText('seed.png');
   paste(image('rose.png'), image('lily.png'));
   await screen.findByText('lily.png');
   await click('save');
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
-  expect(saved.map((file) => file.filename)).toEqual(['rose.png', 'lily.png']);
+  expect(saved.map((file) => file.filename)).toEqual(['seed.png', 'rose.png', 'lily.png']);
+  expect(api.getAttachment).toHaveBeenCalledOnce();
 });
 
 it('clears the size warning when the next paste succeeds', async () => {
@@ -138,7 +147,7 @@ it.each([true, false])(
     await screen.findByText('lily.png');
     vi.mocked(api.uploadAttachment)
       .mockImplementationOnce(async () => {
-        if (existing) vi.mocked(api.listAttachments).mockRejectedValueOnce(new Error('offline'));
+        if (existing) vi.mocked(api.listAttachments).mockRejectedValue(new Error('offline'));
         saved.push(meta('rose.png'));
         return saved[0]!;
       })
@@ -153,3 +162,56 @@ it.each([true, false])(
     expect(saved.map((file) => file.filename)).toEqual(['rose.png', 'lily.png']);
   },
 );
+
+it.each(['paste', 'picker'])('recovers a picture-only edit after a 404 from the %s upload', async (source) => {
+  const close = open();
+  vi.mocked(api.uploadAttachment).mockRejectedValueOnce(new ApiRequestError('Missing', [], 404));
+  vi.mocked(api.createTodo).mockResolvedValueOnce({ ...todo, id: 'new' });
+  if (source === 'paste') {
+    paste(image('rose.png'));
+    await screen.findByText('rose.png');
+    await click('save');
+  } else {
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [image('rose.png')] } });
+  }
+  expect(await screen.findByText(/was deleted/)).toBeVisible();
+  expect(screen.getByText('rose.png')).toBeVisible();
+  expect(close).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Save as new task' }));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(saved.map((file) => file.filename)).toEqual(['rose.png']);
+  expect(api.uploadAttachment).toHaveBeenLastCalledWith(43216, 'new', expect.objectContaining({ data: btoa('png') }));
+});
+
+it('waits for the saved picture before copying a deleted task', async () => {
+  saved = [meta('rose.png')];
+  let finish!: (image: Awaited<ReturnType<typeof api.getAttachment>>) => void;
+  vi.mocked(api.getAttachment).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  const close = open(true, true);
+  expect(screen.getByTestId('tasks-edit-save')).toBeDisabled();
+  finish({ meta: meta('rose.png'), data: btoa('rose') });
+  await screen.findByText('rose.png');
+  saved = [];
+  await click('save');
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(saved.map((file) => file.filename)).toEqual(['rose.png']);
+  expect(api.uploadAttachment).toHaveBeenCalledWith(43216, todo.id, expect.objectContaining({ data: btoa('rose') }));
+});
+
+it.each(['list', 'picture'])('asks before saving without a missing %s and lets the user cancel', async (failed) => {
+  saved = [meta('rose.png'), meta('lily.png')];
+  if (failed === 'list') vi.mocked(api.listAttachments).mockRejectedValueOnce(new Error('offline'));
+  else vi.mocked(api.getAttachment).mockRejectedValueOnce(new Error('offline'));
+  const close = open(true, true);
+  await waitFor(() => expect(screen.getByTestId('tasks-edit-save')).toBeEnabled());
+  saved = [];
+  await click('save');
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent(/image/i);
+  await userEvent.click(screen.getByTestId('confirm-dialog-cancel'));
+  expect(api.createTodo).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+  await click('save');
+  await userEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(saved.map((file) => file.filename)).toEqual(failed === 'list' ? [] : ['lily.png']);
+});

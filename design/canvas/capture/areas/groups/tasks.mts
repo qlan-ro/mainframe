@@ -1,5 +1,5 @@
 import { openView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
-import { escape, parkPointer, reload, seedWorkbench, stubUsage } from '../../seed.mts';
+import { escape, fail, parkPointer, reload, seedWorkbench, stubUsage } from '../../seed.mts';
 import { TYPE_NAMES } from '../../../../../packages/ui/src/features/tasks/task-names.js';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 type Page = CaptureContext['page'];
@@ -109,6 +109,7 @@ export function addTasks(area: CaptureArea) {
   group('Errors', populated, [
     shot('task-conflict', 'Another edit changed the description. Choose which version to save.', async (p) => {
       await click(p, 'card-1');
+      await fail(p, /\/plugins\/todos\/todos\/[^/?]+\/attachments$/, 'Images unavailable.');
       await click(p, 'read-edit');
       await p.getByTestId('tasks-edit-body').fill('Check the callback on desktop and mobile.');
       await p.route(
@@ -139,6 +140,11 @@ export function addTasks(area: CaptureArea) {
       );
       await click(p, 'edit-save');
       await p.getByRole('button', { name: 'Save as new task' }).waitFor();
+      await parkPointer(p);
+    }),
+    shot('task-missing-images', 'Confirm before saving a copy without unavailable images.', async (p) => {
+      await click(p, 'edit-save');
+      await p.getByTestId('confirm-dialog-confirm').waitFor();
       await parkPointer(p);
     }),
   ]);

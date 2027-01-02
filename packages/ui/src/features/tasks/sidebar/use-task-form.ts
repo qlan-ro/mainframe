@@ -72,12 +72,20 @@ function editedFields(todo: Todo, input: ReturnType<typeof toInput>) {
 }
 
 function useTaskSave({ port, projectId, todo, deleted }: Options) {
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [base, setBase] = useState(todo);
   const [created, setCreated] = useState(false);
   const [missing, setMissing] = useState(false);
-  const removed = !created && (!!deleted || missing);
-  const attachments = useTaskAttachments(port, base?.id, removed);
+  const removed = missing || (!created && !!deleted);
+  const attachments = useTaskAttachments(port, base?.id, removed, onMissing);
+
+  function onMissing(error: unknown) {
+    if (!(error instanceof ApiRequestError) || error.status !== 404) return false;
+    setMissing(true);
+    setCreated(false);
+    setRequestId(crypto.randomUUID());
+    return true;
+  }
 
   async function save(input: ReturnType<typeof toInput>) {
     if (base && !removed) {
@@ -86,13 +94,13 @@ function useTaskSave({ port, projectId, todo, deleted }: Options) {
         if (updated === null) setMissing(true);
         if (!updated) return false;
         setBase(updated);
+        await attachments.save(base.id);
       } catch (error) {
-        if (!(error instanceof ApiRequestError) || error.status !== 404) throw error;
-        setMissing(true);
+        if (!onMissing(error)) throw error;
         return false;
       }
-      await attachments.save(base.id);
     } else {
+      if (removed && !(await attachments.confirmCopy())) return false;
       const { resolution, ...fields } = input;
       const milestone = input.milestone || undefined;
       const made = await useTodosStore.getState().create(port, { ...fields, milestone, requestId }, projectId);
@@ -101,6 +109,7 @@ function useTaskSave({ port, projectId, todo, deleted }: Options) {
         if (!closed) return false;
         setBase(closed);
       } else setBase(made);
+      setMissing(false);
       setCreated(true);
       await attachments.save(made.id);
     }
@@ -124,7 +133,7 @@ export function useTaskForm(options: Options) {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!fields.title.trim() || saving || attachments.uploading) return;
+    if (!fields.title.trim() || saving || attachments.uploading || attachments.copying) return;
     const labels = withTypedLabels(fields.labelDraft, allLabels, fields.labelList);
     if (!labels) {
       setUnknownLabel(fields.labelDraft);

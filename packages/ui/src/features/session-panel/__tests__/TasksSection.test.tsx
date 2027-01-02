@@ -209,6 +209,19 @@ describe('TasksSection — adding a task', () => {
     ]);
   });
 
+  it('keeps the warning for a rejected image until the next paste', async () => {
+    mount();
+    const large = new File(['x'], 'large.png', { type: 'image/png' });
+    Object.defineProperty(large, 'size', { value: 11 * 1024 * 1024 });
+    const files = [large, new File(['x'], 'small.png', { type: 'image/png' })];
+    fireEvent.paste(input(), { clipboardData: { files } });
+    await waitFor(() => expect(chip()).toHaveTextContent('1 attachment'));
+    expect(screen.getByRole('alert')).toHaveTextContent('10 MB');
+    paste('another.png');
+    await waitFor(() => expect(chip()).toHaveTextContent('2 attachments'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('uploads the images pasted into it, which can be discarded before', async () => {
     mount();
     paste('notes.pdf', 'application/pdf');

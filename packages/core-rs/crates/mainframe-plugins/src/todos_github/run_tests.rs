@@ -261,25 +261,4 @@ async fn the_ten_newest_runs_keep_their_report() {
     assert_eq!(h.get("/github/report").await["report"]["runId"], runs[10]);
 }
 
-#[tokio::test]
-async fn an_edit_while_github_is_answering_is_reconciled_and_reported() {
-    let h = Harness::new().await;
-    h.link().await;
-    h.add_pair(1, &fields("Old"), &fields("Old")).await;
-    h.github.edit_issue(1, |issue| issue.body = "Theirs".into());
-    let (reached, resume) = h.github.pause_next_call();
-    let edit = async {
-        reached.await.unwrap();
-        let (status, _) = h.call("PATCH /todos/t1", json!({ "body": "Mine" })).await;
-        assert_eq!(status, StatusCode::OK);
-        resume.send(()).unwrap();
-    };
-
-    let (run, ()) = tokio::join!(h.sync(), edit);
-
-    assert_eq!(run["pairsReconciled"], 1);
-    assert_eq!(h.get("/todos").await["todos"][0]["body"], "Mine");
-    let report = h.get("/github/report").await["report"].take();
-    assert_eq!(report["rows"][0]["replacedValue"], "Theirs");
-    assert_eq!(report["rows"][0]["winningValue"], "Mine");
-}
+mod races;

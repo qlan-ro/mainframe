@@ -41,7 +41,7 @@ async function addFile(key: string, file: File): Promise<void> {
     data,
     sizeBytes: file.size,
   };
-  patchQuickAddDraft(key, { pending: [...quickAddDraft(key).pending, added], error: null });
+  patchQuickAddDraft(key, { pending: [...quickAddDraft(key).pending, added] });
 }
 
 async function addTask(key: string, port: number, projectId: string): Promise<void> {
@@ -78,6 +78,7 @@ export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
     const files = Array.from(event.clipboardData?.files ?? []);
     if (files.length === 0) return;
     event.preventDefault();
+    patchQuickAddDraft(key, { error: null });
     for (const file of files) void addFile(key, file);
   };
 
