@@ -48,7 +48,7 @@ function listedChatIds(items: readonly SessionItem[]): Set<string> {
   return ids;
 }
 
-const WRITES = ['input', 'paste', 'drop'] as const;
+const WRITES = ['input', 'paste', 'drop', 'change'] as const;
 
 /** Whether the person put something in the draft. Text the app puts back sends none of these events. */
 function useIsWriting(threads: Threads): (draft: string) => boolean {
@@ -94,6 +94,7 @@ export function useBootAutoSelect(
     }
 
     const listed = new Set(listedNow(items));
+    // A bot’s answer can still reopen if it was the last session on screen.
     const target = pickInitialSession(items, useLastSessionStore.getState().lastSessionId, (item) => listed.has(item));
     settleBootPrewarm(opened(target), listedChatIds(items));
     decideBootRestore(opened(target));

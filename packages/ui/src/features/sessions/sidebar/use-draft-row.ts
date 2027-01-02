@@ -34,23 +34,23 @@ export function useDraftRow(allItems: SessionItem[]): DraftRowState {
   useDraftNavigationCleanup(newThreadId, mainThreadId);
 
   const onSelect = useCallback(() => {
-    if (model == null) return;
+    if (draftCfg == null || draftId == null) return;
     takeTurn();
-    if (mainThreadId !== model.newThreadId) useDraftReturnTarget.getState().setReturnTarget(mainThreadId);
-    aui.threads.switchToThread(model.newThreadId);
-  }, [model, mainThreadId, aui]);
+    if (mainThreadId !== draftId) useDraftReturnTarget.getState().setReturnTarget(mainThreadId);
+    aui.threads.switchToThread(draftId);
+  }, [draftCfg, draftId, mainThreadId, aui]);
 
   const onDiscard = useCallback(() => {
     if (draftId == null) return;
     resetNewThreadDraft(draftId);
     endTemporary(draftId);
-    // A New, or leaving the draft, keeps what was typed, its file and what did not go out.
     emptyDraftComposer(aui.threads, draftId);
     useFileReferences.getState().clear(draftId);
     purgeChat(draftId);
     markDraftDiscarded(draftId);
     const { returnThreadId, clear } = useDraftReturnTarget.getState();
-    const target = returnThreadId ?? allItems[0]?.id ?? null;
+    const previous = aui.threads.getState().threadItems.find(({ id }) => id === returnThreadId);
+    const target = previous && previous.status !== 'archived' ? previous.id : allItems[0]?.id;
     if (target != null && mainThreadId === draftId) aui.threads.switchToThread(target);
     clear();
   }, [draftId, mainThreadId, allItems, aui]);

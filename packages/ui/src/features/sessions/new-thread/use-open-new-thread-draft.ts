@@ -3,6 +3,8 @@
  * aui client and stores.
  */
 import { useAui } from '@assistant-ui/react';
+import { takeTurn } from '../navigation-turn';
+import { hasColumnGuest } from './column-guest';
 import { openNewThreadDraft, type OpenNewThreadDraftArgs } from './open-new-thread-draft';
 import { getDraftConfig } from '../runtime/draft-config';
 import { draftHasContent } from './draft-has-content';
@@ -26,8 +28,9 @@ export function useOpenNewThreadDraft(): (args: OpenNewThreadDraftArgs) => Promi
   const adapters = useAdapters();
   const port = useDaemonPort();
 
-  return (args: OpenNewThreadDraftArgs) =>
-    openNewThreadDraft(args, {
+  return (args: OpenNewThreadDraftArgs) => {
+    if (hasColumnGuest()) takeTurn();
+    return openNewThreadDraft(args, {
       showProject,
       runtimeThreads: aui.threads,
       setReturnTarget: (id) => useDraftReturnTarget.getState().setReturnTarget(id),
@@ -62,4 +65,5 @@ export function useOpenNewThreadDraft(): (args: OpenNewThreadDraftArgs) => Promi
       },
       mfToastError: (title, options) => mfToast.error(title, options),
     });
+  };
 }

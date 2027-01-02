@@ -27,6 +27,7 @@ import { isDraftThread } from '@/features/workspace-chat/open-session';
 import { openLateChat } from '@/features/workspace-chat/late-chat';
 import { openChatTab } from '@/features/workspace-chat/conversation-tabs';
 import { useLayoutStore } from '@/store/layout';
+import { takeTurn } from './navigation-turn';
 import { refreshChats } from './ws/refresh-chats';
 import { useDaemonPort } from './runtime/daemon-port-context';
 
@@ -58,7 +59,10 @@ export function useForkChat(): ForkChatFn {
         if (beside) {
           const fork = { chatId: chat.id, role: 'fork' as const, title: chat.title ?? 'Fork' };
           openChatTab(fork, sessionId, takesFocus ? undefined : { suppressComposerAutofocus: true });
-        } else if (aui.threads.getState().mainThreadId === mainThreadId) aui.threads.switchToThread(chat.id);
+        } else if (takesFocus) {
+          takeTurn();
+          aui.threads.switchToThread(chat.id);
+        }
         void refreshChats(aui.threads, [chat.id]);
       } catch (err) {
         mfToast.error('Couldn’t fork the session', { description: errorMessage(err) });

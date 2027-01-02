@@ -21,7 +21,9 @@ const CREATED = { id: 'chat-created' } as Chat;
 
 const aui = vi.hoisted(() => ({
   state: { mainThreadId: '', newThreadId: '' },
-  client: { threads: { switchToThread: vi.fn() } },
+  client: {
+    threads: { switchToThread: vi.fn(), getState: () => ({ threadItems: [{ id: 'chat-before', status: 'regular' }] }) },
+  },
 }));
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => aui.client,

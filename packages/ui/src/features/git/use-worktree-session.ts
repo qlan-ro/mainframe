@@ -9,6 +9,7 @@
  */
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
+import { takeTurn, watchTurn } from '@/features/sessions/navigation-turn';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 
 export function useWorktreeSession(port: number, projectId: string | undefined, adapterId: string) {
@@ -16,12 +17,11 @@ export function useWorktreeSession(port: number, projectId: string | undefined, 
   return useCallback(
     async (path: string, branchName: string): Promise<void> => {
       if (!projectId) return;
+      const isCurrent = watchTurn();
       const chat = await createAcpSession(port, adapterId, { projectId, worktree: { path, branchName } });
       await aui.threads.reload();
-      // chat.id IS the remoteId; the reload resolves the new chat into a thread
-      // whose thread-list item carries `remoteId === chat.id`. switchToThread
-      // takes the item.id (= remoteId for remote threads), same contract as
-      // SearchPalette's precedent (use-active-identity.ts:29 / A10).
+      if (!isCurrent()) return;
+      takeTurn();
       aui.threads.switchToThread(chat.id);
     },
     [port, projectId, adapterId, aui],
