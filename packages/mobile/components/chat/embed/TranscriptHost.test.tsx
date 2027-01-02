@@ -31,6 +31,7 @@ vi.mock('../../../store/servers', () => ({
   useServersStore: (select: (value: object) => unknown) =>
     select({ activeId: state.server, servers: [{ id: state.server, host: 'https://daemon.example' }] }),
 }));
+vi.mock('../../../store/composer-quote', () => ({ setComposerQuote: vi.fn() }));
 vi.mock('../../../lib/token-store', () => ({ useTokenRevisions: () => 0 }));
 vi.mock('./useTranscriptDocument', () => ({
   useTranscriptDocument: () => ({ document: 'http://127.0.0.1:39827/transcript.html', failed: false }),

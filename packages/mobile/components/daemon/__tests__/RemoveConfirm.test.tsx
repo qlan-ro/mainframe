@@ -19,6 +19,7 @@ import {
   updateDraft,
   useComposerDrafts,
 } from '../../../store/composer-drafts';
+import { startEdit, updateContent } from '../../../store/open-edits';
 import { confirmRemoveServer } from '../RemoveConfirm';
 
 const SERVER = { id: 's1', label: 'Studio', host: 'https://studio.mainframe.dev', pairedAt: 0 };
@@ -55,6 +56,13 @@ describe('confirmRemoveServer', () => {
           text: '',
           images: [{ uri: 'file:///fern.png', base64: 'ZmVybg==', mediaType: 'image/png', name: 'fern.png' }],
         })),
+    ],
+    [
+      'an unsaved edit',
+      (key: string) => {
+        startEdit(key, { messageId: 'm', content: 'Hello' });
+        updateContent(key, (content) => ({ ...content, text: 'Hello there' }));
+      },
     ],
     ['a pending send', (key: string) => startSend(key, { text: 'Hello', images: [] }, 'Hello')],
     [

@@ -1,7 +1,22 @@
 import type { EmbedUnsettledSend } from '@qlan-ro/mainframe-client-core/embed/unsettled-send';
 import type { SelectedImage } from '../components/chat/Composer';
 
-export type ComposerDraft = { text: string; images: SelectedImage[] };
+export type ComposerDraft = {
+  text: string;
+  images: SelectedImage[];
+  quote?: string;
+  /** Transcript path by label, for the chats that were picked as a mention in the text. */
+  refs?: Record<string, string>;
+};
+
+/** A waiting message that is being changed. It covers the draft until it is saved or given up. */
+export interface OpenEdit {
+  id: string;
+  messageId: string;
+  /** What the message says as it waits. */
+  content: string;
+  draft: ComposerDraft;
+}
 
 /** What a draft went out as. Sent again as it was, it is the same message and keeps the key. */
 export interface SentAs {
@@ -48,6 +63,7 @@ export interface DraftNotice {
 
 export interface CopyState {
   drafts: Record<string, ComposerDraft>;
+  edits: Record<string, OpenEdit>;
   sending: Record<string, Outgoing | undefined>;
   sentAs: Record<string, SentAs>;
   copies: Record<string, SendCopy>;
@@ -55,21 +71,46 @@ export interface CopyState {
 }
 
 export const EMPTY: ComposerDraft = { text: '', images: [] };
-export const isEmpty = ({ text, images }: ComposerDraft) => !text && !images.length;
+export const isEmpty = ({ text, images, quote }: ComposerDraft) => !text && !images.length && !quote;
+export const sameDraft = (a: ComposerDraft, b: ComposerDraft) =>
+  a.text === b.text &&
+  a.quote === b.quote &&
+  a.images.length === b.images.length &&
+  a.images.every((image, at) => image === b.images[at]);
+export const isChanged = ({ content, draft }: OpenEdit) => !sameDraft(draft, { text: content, images: [] });
 
 export const without = <T>(record: Record<string, T>, key: string): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([name]) => name !== key));
 
+const anyOf = (refs: ComposerDraft['refs'] = {}) => (Object.keys(refs).length > 0 ? refs : undefined);
+const paragraphs = (...parts: (string | undefined)[]) => parts.filter(Boolean).join('\n\n');
+
 export const joinDrafts = (first: ComposerDraft, second: ComposerDraft): ComposerDraft => ({
-  text: [first.text, second.text].filter(Boolean).join('\n\n'),
+  text: paragraphs(first.text, second.text),
   images: [...first.images, ...second.images],
+  quote: paragraphs(first.quote, second.quote) || undefined,
+  refs: anyOf({ ...second.refs, ...first.refs }),
 });
 
-/** What was written and attached since `sent` went out. */
-export const since = (draft: ComposerDraft, sent: ComposerDraft): ComposerDraft => ({
-  text: draft.text === sent.text ? '' : draft.text,
-  images: draft.images.filter((image) => !sent.images.includes(image)),
-});
+/** The text without the sent one before it. A sent text that was changed itself, as in a longer word, stays. */
+function textSince(text: string, sentText: string): string {
+  const sent = sentText.trimEnd();
+  if (text === sentText || !sent || !text.startsWith(sent)) return text === sentText ? '' : text;
+  const rest = text.slice(sent.length);
+  return !rest.trim() || /^[,.;:!?)]*\s/.test(rest) ? rest.trim() : text;
+}
+
+/** What was written, quoted and attached since `sent` went out. */
+export function since(draft: ComposerDraft, sent: ComposerDraft): ComposerDraft {
+  const text = textSince(draft.text, sent.text);
+  const named = Object.entries(draft.refs ?? {}).filter(([label]) => text.includes(`@${label}`));
+  return {
+    text,
+    images: draft.images.filter(({ uri }) => !sent.images.some((image) => image.uri === uri)),
+    quote: draft.quote === sent.quote ? undefined : draft.quote,
+    refs: anyOf(Object.fromEntries(named)),
+  };
+}
 
 export const withDraft = (drafts: CopyState['drafts'], key: string, draft: ComposerDraft) =>
   isEmpty(draft) ? without(drafts, key) : { ...drafts, [key]: draft };
@@ -181,7 +222,9 @@ export function afterFailedSend(state: CopyState, draftKey: string, unsure = fal
     ...(out.photosLost && { photosLost: true as const }),
     unsure: unsure || undefined,
   };
-  const draft = { text: returnedText(out, now.text), images: [...out.draft.images, ...written.images] };
+  const images = [...out.draft.images, ...written.images];
+  // The text holds the quote and the references it went out with.
+  const draft = { ...written, text: returnedText(out, now.text), images };
   const sentAs = same && sent ? { ...state.sentAs, [draftKey]: sent } : without(state.sentAs, draftKey);
   return withoutSending({ ...state, drafts: withDraft(state.drafts, draftKey, draft), sentAs }, draftKey);
 }

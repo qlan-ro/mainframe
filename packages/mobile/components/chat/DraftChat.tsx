@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 import { sendFirstMessage } from '../../lib/first-message';
 import { refreshSettings } from '../../lib/switch-server';
-import { composerDraftKey, isSentAgain } from '../../store/composer-drafts';
+import { carryDraft, composerDraftKey, finishSend, isSentAgain } from '../../store/composer-drafts';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
 import { useServersStore } from '../../store/servers';
 import { useProjectsStore } from '../../store/projects';
@@ -30,6 +30,7 @@ export function DraftChat() {
   useDraftNotice(draftKey);
   useEffect(refreshSettings, []);
   const open = useRef(true);
+  const shown = useRef(false);
   useEffect(() => {
     open.current = true;
     return () => {
@@ -39,8 +40,8 @@ export function DraftChat() {
 
   /** Once: a first message sent while voice is on is reported by both. */
   const show = (chat: Chat) => {
-    if (!open.current) return;
-    open.current = false;
+    if (!open.current || shown.current) return;
+    shown.current = true;
     useDraftSessionStore.getState().clear();
     router.setParams({ chatId: chat.id });
   };
@@ -65,7 +66,12 @@ export function DraftChat() {
           // What voice cannot take, it gives back to this draft.
           if (!images.length && !isSentAgain(draftKey) && voice.send(text)) return;
           const chat = await voice.around(text, (voiceChat) => sendFirstMessage(draftKey, text, images, voiceChat));
-          if (chat) show(chat);
+          if (!chat) return;
+          if (open.current || shown.current) {
+            finishSend(draftKey);
+            carryDraft(draftKey, composerDraftKey(useServersStore.getState().activeId, chat.id));
+          }
+          show(chat);
         }}
       />
     </View>

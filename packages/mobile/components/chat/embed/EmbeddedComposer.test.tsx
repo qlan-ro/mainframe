@@ -6,6 +6,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { Composer } from '../Composer';
 import { useChatsStore } from '../../../store/chats';
 import { AgentOutboxChip } from '../AgentOutboxChip';
+import { useComposerDrafts } from '../../../store/composer-drafts';
+import { useOpenEdit } from '../../../store/open-edits';
 import { EmbeddedComposer } from './EmbeddedComposer';
 import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 
@@ -65,10 +67,10 @@ vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ b
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 
 vi.mock('../Composer', () => ({
-  Composer: ({ isEditing, onSend, prefillText, canSteer }: ComponentProps<typeof Composer>) => (
+  Composer: ({ draftKey, onSend, canSteer }: ComponentProps<typeof Composer>) => (
     <div>
-      {isEditing && <span>Editing</span>}
-      <input aria-label="Draft" value={prefillText ?? ''} readOnly />
+      {useOpenEdit(draftKey) && <span>Editing</span>}
+      <input aria-label="Draft" value={useOpenEdit(draftKey)?.draft.text ?? ''} readOnly />
       {canSteer && <button onClick={() => void onSend('Check the rain plan', [], true)}>Steer</button>}
       <button onClick={() => void onSend('Revised draft', [])}>Submit draft</button>
       <button onClick={() => void onSend('Look', [{ uri: '', base64: '', mediaType: 'image/png', name: 'a.png' }])}>
@@ -79,6 +81,7 @@ vi.mock('../Composer', () => ({
 }));
 
 beforeEach(() => {
+  useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
   request.mockReset().mockResolvedValue(true);
   voice.send.mockReset().mockReturnValue(false);
   voice.expect.mockReset();

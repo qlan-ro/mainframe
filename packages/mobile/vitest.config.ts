@@ -52,6 +52,7 @@ export default defineConfig({
       ),
       'react-native-gesture-handler': path.resolve(__dirname, 'vitest.gesture-mock.tsx'),
       'expo-crypto': path.resolve(__dirname, 'vitest.expo-crypto-mock.ts'),
+      'expo-file-system': path.resolve(__dirname, 'vitest.file-system-mock.ts'),
       'expo-secure-store': path.resolve(__dirname, 'vitest.secure-store-mock.ts'),
       '@react-native-async-storage/async-storage': path.resolve(__dirname, 'vitest.async-storage-mock.ts'),
       uniwind: path.resolve(__dirname, 'vitest.uniwind-mock.ts'),

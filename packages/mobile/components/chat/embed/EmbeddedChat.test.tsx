@@ -177,7 +177,7 @@ it('makes room for the message box when something is quoted, and opens with the 
   fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
   fireEvent.change(screen.getByLabelText('Find in chat'), { target: { value: 'lantern' } });
 
-  act(() => setComposerQuote('A lantern by the gate'));
+  act(() => setComposerQuote('fictional-garden', 'A lantern by the gate'));
   expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'close');
   expect(screen.getByLabelText('Reply').closest('[style*="display: none"]')).toBeNull();
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { Keyboard } from 'react-native';
 import { usePreventRemove } from 'expo-router';
-import { useComposerQuoteStore } from '../../../store/composer-quote';
+import { useQuotesAsked } from '../../../store/composer-quote';
 import { showToast } from '../../../store/toast';
 import type { useTranscriptHost } from './TranscriptHost';
 
@@ -24,9 +24,7 @@ export function useChatPage(
   // The page hides the message box, so a quote taken from it says where it went.
   useEffect(() => {
     if (!open || !takesQuotes) return;
-    return useComposerQuoteStore.subscribe(({ quote }) => {
-      if (quote !== null) showToast('Added to your message');
-    });
+    return useQuotesAsked.subscribe(() => showToast('Added to your message'));
   }, [open, takesQuotes]);
   usePreventRemove(open, ({ data, repeat }) => {
     if (LEAVES_ONE_SCREEN.includes(data.action.type)) back();
