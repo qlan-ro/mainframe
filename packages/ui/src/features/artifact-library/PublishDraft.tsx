@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { CloudArtifactVersion } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
@@ -27,13 +27,31 @@ interface Props {
   onPublished: (version: PublishedVersion) => void;
 }
 
+const NEWER = 'Your newer edits stay in the draft. Publish them after a fresh review.';
 const UNSAVED = 'Save your edits before publishing';
 
 function sameContent(a: ArtifactDraft, b: ArtifactDraft) {
   return a.revision === b.revision && a.base?.artifactId === b.base?.artifactId && a.base?.version === b.base?.version;
 }
 
+function usePublicationNotice(draft: ArtifactDraft, signal: AbortSignal) {
+  const notified = useRef<number | undefined>(undefined);
+  function accepted({ version }: CloudArtifactVersion, revision: number) {
+    if (signal.aborted) return;
+    const newer = draft.revision > revision;
+    notified.current = newer ? revision : undefined;
+    mfToast.success(`Published ${draft.title} · v${version}`, {
+      description: newer ? NEWER : undefined,
+    });
+  }
+  function linked(updated: ArtifactDraft, receipt: PublicationReceipt) {
+    if (updated.revision > receipt.revision && notified.current !== receipt.revision) mfToast.info(NEWER);
+  }
+  return { accepted, linked };
+}
+
 function usePublisher({ access, source, draft, disabled, onUpdate, onPublished }: Props) {
+  const { accepted, linked } = usePublicationNotice(draft, access.account.signal);
   const [review, setReview] = useState(false);
   const [linking, setLinking] = useState(false);
   const { account, project } = access;
@@ -54,11 +72,8 @@ function usePublisher({ access, source, draft, disabled, onUpdate, onPublished }
   async function link(receipt: PublicationReceipt) {
     const updated = await linkPublication({ source, draft, scope, receipt, signal: account.signal });
     if (account.signal.aborted || !source.reachesWorker()) return;
+    linked(updated, receipt);
     onUpdate(updated);
-    const newer = updated.revision !== receipt.revision;
-    mfToast.success(`Published ${draft.title} · v${receipt.base.version}`, {
-      description: newer ? 'Your newer edits stay in the draft. Publish them after a fresh review.' : undefined,
-    });
     setReview(false);
     onPublished(receipt.base);
   }
@@ -80,7 +95,7 @@ function usePublisher({ access, source, draft, disabled, onUpdate, onPublished }
       setLinking(false);
     }
   }
-  return { scope, linking, review, setReview, open, check, published };
+  return { scope, linking, review, setReview, open, check, accepted, published };
 }
 
 interface ButtonProps {
@@ -107,7 +122,7 @@ export function PublishButton({ disabled, hint, onClick }: ButtonProps) {
 }
 
 export function PublishDraft(props: Props) {
-  const { scope, linking, review, setReview, open, check, published } = usePublisher(props);
+  const { scope, linking, review, setReview, open, check, accepted, published } = usePublisher(props);
   const { disabled, block, draft, access } = props;
   return (
     <>
@@ -124,6 +139,7 @@ export function PublishDraft(props: Props) {
             scope={scope}
             api={access.api}
             beforePublish={check}
+            onAccepted={accepted}
             onPublished={published}
             onClose={close}
           />

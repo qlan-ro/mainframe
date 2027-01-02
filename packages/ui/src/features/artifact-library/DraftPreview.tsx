@@ -36,6 +36,15 @@ interface DraftPreviewProps {
   source?: boolean;
 }
 
+function numberLines(text: string) {
+  let index = -1;
+  for (let line = 0; line < 2000; line++) {
+    index = text.indexOf('\n', index + 1);
+    if (index === -1) return true;
+  }
+  return false;
+}
+
 export function DraftPreview({ bundle, file, decoded, editedText, run, source }: DraftPreviewProps) {
   if (decoded.previewKind === 'image' && decoded.imageMime) {
     return (
@@ -99,7 +108,7 @@ export function DraftPreview({ bundle, file, decoded, editedText, run, source }:
       <CodeBlockActions>
         <CodeBlockCopyButton value={text} data-testid="artifact-library-copy-source" />
       </CodeBlockActions>
-      <CodeBlockContent lineNumbers>{text}</CodeBlockContent>
+      <CodeBlockContent lineNumbers={numberLines(text)}>{text}</CodeBlockContent>
     </CodeBlock>
   );
 }

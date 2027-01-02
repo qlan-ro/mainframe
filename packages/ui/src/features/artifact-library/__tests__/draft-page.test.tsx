@@ -134,3 +134,20 @@ it('discards a draft at once and goes back to a list without it', async () => {
   act(() => storeDeletes([]));
   expect(await screen.findByTestId('artifact-library-draft-draft-1')).toBeVisible();
 });
+
+it('reloads the selected file', async () => {
+  const draft = makeDraft();
+  vi.mocked(listArtifactDrafts).mockResolvedValue([makeSummary(draft)]);
+  vi.mocked(getArtifactDraft)
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValue({
+      ...draft,
+      revision: 2,
+      files: [draft.files[0]!, { path: 'brief.md', contentBase64: btoa('New headline') }],
+    });
+  render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={vi.fn()} />);
+  await userEvent.click(await screen.findByTestId('artifact-file'));
+  await userEvent.click(await screen.findByTestId('artifact-file-brief.md'));
+  await userEvent.click(screen.getByTestId('artifact-reload'));
+  expect(await screen.findByText('New headline')).toBeVisible();
+});

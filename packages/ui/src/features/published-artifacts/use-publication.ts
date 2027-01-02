@@ -15,6 +15,7 @@ export type PublishInput = {
   /** Whose publish this is, to find an earlier one that was never answered. */
   scope: RecordScope;
   base?: { artifactId: string; version: number };
+  onAccepted?: (version: CloudArtifactVersion, revision: number) => void;
   beforePublish?: () => Promise<void>;
   /** `revision` is the draft's that was published: an earlier one when that publish turns out to have gone through. */
   onPublished: (version: CloudArtifactVersion, revision: number) => void | Promise<void>;
@@ -70,6 +71,7 @@ export function usePublication(input: PublishInput) {
   const bundle = pending?.bundle ?? bundleOf(draft);
 
   async function finish(result: Landed) {
+    if (!landed) input.onAccepted?.(result.version, result.revision);
     setLanded(result);
     await onPublished(result.version, result.revision);
     setPublished(true);

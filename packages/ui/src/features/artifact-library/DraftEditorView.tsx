@@ -76,7 +76,7 @@ function SaveActions({ editor }: { editor: DraftEditor }) {
 }
 
 function EditorProblems({ editor }: { editor: DraftEditor }) {
-  const { saveError, conflict, file, edits, saving, loadLatest, save, discard } = editor;
+  const { saveError, conflict, edits, saving, loadLatest, save, discard } = editor;
   if (!saveError && !conflict) return null;
   return (
     <div className="flex max-h-3/5 shrink-0 flex-col gap-3 overflow-auto border-b border-border p-4">
@@ -90,7 +90,6 @@ function EditorProblems({ editor }: { editor: DraftEditor }) {
       {conflict && (
         <StaleConflictBanner
           conflict={conflict}
-          activePath={file?.path ?? null}
           unsavedEdits={edits}
           saving={saving}
           onRetryReload={() => void loadLatest(conflict.baseRevision)}
@@ -197,9 +196,10 @@ const openFile = (draft: Props['draft'], file: DecodedDraftFile, edits: DraftEdi
 
 export function DraftEditorView(props: Props) {
   const { source, draft, access, onReload, onBack, onClose } = props;
-  const [picked, setView] = useState<DraftViewName>(props.initialView);
+  const [choice, setView] = useState<DraftViewName>(props.initialView);
   const comparable = !!draft.agentChange && !props.newer;
-  const view = picked === 'changes' && !comparable ? 'preview' : picked;
+  if (choice === 'changes' && !draft.agentChange) setView('preview');
+  const view = choice === 'changes' && !comparable ? 'preview' : choice;
   const editor = useDraftEditor({
     source,
     draft,
