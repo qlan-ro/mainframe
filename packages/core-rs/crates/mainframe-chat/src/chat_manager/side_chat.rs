@@ -24,6 +24,8 @@ pub enum OpenSideChatError {
     ParentIsSideChat,
     #[error("This session's folder is missing")]
     DirectoryMissing,
+    #[error("This session is being moved to another worker")]
+    Moving,
     #[error(transparent)]
     InsertFailed(SeamError),
 }
@@ -35,7 +37,8 @@ impl HttpStatus for OpenSideChatError {
             OpenSideChatError::NotFound(_) => StatusKind::NotFound,
             OpenSideChatError::Archived
             | OpenSideChatError::ParentIsSideChat
-            | OpenSideChatError::DirectoryMissing => StatusKind::Conflict,
+            | OpenSideChatError::DirectoryMissing
+            | OpenSideChatError::Moving => StatusKind::Conflict,
             OpenSideChatError::InsertFailed(_) => StatusKind::Internal,
         }
     }
@@ -59,6 +62,9 @@ impl ChatManager {
         }
         if parent.directory_missing == Some(true) {
             return Err(OpenSideChatError::DirectoryMissing);
+        }
+        if self.shared.maintenance.moving(parent_id) {
+            return Err(OpenSideChatError::Moving);
         }
 
         let (side_chat, _created) = self

@@ -88,8 +88,21 @@ impl ChatManager {
         }
     }
 
+    /// Why the chat takes no more input. A side chat goes where its parent goes.
+    fn read_only_of(&self, chat_id: &str) -> Result<Option<ReadOnly>, SendError> {
+        if let Some(reason) = self.shared.deps.read_only(chat_id)? {
+            return Ok(Some(reason));
+        }
+        let side_chat = self.try_get_chat(chat_id)?.filter(is_side_chat);
+        let Some(parent_id) = side_chat.and_then(|chat| chat.parent_chat_id.flatten()) else {
+            return Ok(None);
+        };
+        let parent = self.shared.deps.read_only(&parent_id)?;
+        Ok(parent.filter(|reason| !matches!(reason, ReadOnly::Removed(_))))
+    }
+
     pub fn refuse_if_read_only(&self, chat_id: &str) -> Result<(), SendError> {
-        let message = match self.shared.deps.read_only(chat_id)? {
+        let message = match self.read_only_of(chat_id)? {
             None => return Ok(()),
             Some(ReadOnly::Moved) => {
                 "This session moved to another worker. Continue it there.".to_owned()
@@ -108,7 +121,7 @@ impl ChatManager {
     /// Pauses the queue of a chat that takes no more input, so what waits in
     /// it can still be copied or removed. True when it did.
     pub(super) fn pause_if_read_only(&self, chat_id: &str) -> Result<bool, SendError> {
-        let reason = match self.shared.deps.read_only(chat_id)? {
+        let reason = match self.read_only_of(chat_id)? {
             None => return Ok(false),
             Some(ReadOnly::Moved) => "This session moved".to_owned(),
             Some(ReadOnly::HandingOver) => "This session is on its way to a teammate".to_owned(),
