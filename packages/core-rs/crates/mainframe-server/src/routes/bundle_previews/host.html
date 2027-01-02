@@ -114,6 +114,7 @@
     } else if (source === frame.contentWindow && data === 'closed') {
       parent.postMessage({ type: 'mainframe-preview-closed' }, '*');
     } else if (source === frame.contentWindow && data?.start === id) {
+      parent.postMessage({ type: 'mainframe-preview-ready' }, '*');
       preview.saved = Object.fromEntries(saved);
       ports[0]?.postMessage(embed());
     } else if (data?.id === id && (source === frame.contentWindow || source === null)) {

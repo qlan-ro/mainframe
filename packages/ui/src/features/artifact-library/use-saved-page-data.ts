@@ -103,13 +103,17 @@ async function flush(retry: () => Promise<boolean>) {
   return Promise.race([retry(), timeout]).finally(() => clearTimeout(timer));
 }
 
-function pageCloser(frame: RefObject<HTMLIFrameElement | null>, retry: () => Promise<boolean>) {
+function pageCloser(
+  frame: RefObject<HTMLIFrameElement | null>,
+  started: RefObject<Window | null>,
+  retry: () => Promise<boolean>,
+) {
   let closing: Promise<boolean> | undefined;
   async function finish() {
     const host = frame.current?.contentWindow;
-    const closed = host && (await closePage(host));
+    const closed = !host || started.current !== host || (await closePage(host));
     const saved = await flush(retry);
-    if (!host || frame.current?.contentWindow !== host) return false;
+    if (frame.current?.contentWindow !== host) return false;
     if (closed && saved) return true;
     const discard = await requestConfirm({
       title: 'Leave without saving?',
@@ -118,7 +122,8 @@ function pageCloser(frame: RefObject<HTMLIFrameElement | null>, retry: () => Pro
       cancelLabel: 'Stay',
       destructive: true,
     });
-    if (!discard && host === frame.current?.contentWindow) host.postMessage('mainframe-preview-resume', '*');
+    if (!discard && host && started.current === host && host === frame.current?.contentWindow)
+      host.postMessage('mainframe-preview-resume', '*');
     return discard;
   }
   return () =>
@@ -135,20 +140,26 @@ export function useSavedPageData(
   src?: string,
 ) {
   const owner = useContext(PageOwner);
+  const started = useRef<Window | null>(null);
   const retry = useRef<() => Promise<boolean>>(undefined);
   const connected = useIsConnected();
   useLayoutEffect(() => {
     const queue = saveQueue(save, onFailure);
     retry.current = queue.retry;
-    function receive({ source, data }: MessageEvent<Partial<ArtifactPreviewDataMessage> | null>) {
+    function receive({
+      source,
+      data,
+    }: MessageEvent<Partial<ArtifactPreviewDataMessage> | { type: 'mainframe-preview-ready' } | null>) {
       if (!source || source !== frame.current?.contentWindow) return;
+      if (data?.type === 'mainframe-preview-ready' || data?.type === 'mainframe-preview-data')
+        started.current = frame.current.contentWindow;
       if (data?.type === 'mainframe-preview-data' && data.data) queue.add(data.data);
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
   }, [enabled, frame, save, onFailure]);
   useLayoutEffect(() => {
-    if (enabled && owner && src && retry.current) return registerPageClose(owner, pageCloser(frame, retry.current));
+    if (enabled && owner && retry.current) return registerPageClose(owner, pageCloser(frame, started, retry.current));
   }, [enabled, owner, src, frame, save, onFailure]);
   useLayoutEffect(() => {
     if (connected && enabled) void retry.current?.();

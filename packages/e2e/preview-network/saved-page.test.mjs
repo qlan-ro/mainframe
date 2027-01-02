@@ -21,7 +21,15 @@ for (const engine of [chromium, webkit]) {
       });
       page.setDefaultTimeout(5000);
       await page.goto(server.url);
-      await page.evaluate(() => window.embed());
+      await page.evaluate(() => {
+        addEventListener('message', (event) => {
+          if (event.data?.type !== 'mainframe-preview-ready') return;
+          window.ready = true;
+          event.stopImmediatePropagation();
+        }, true);
+        return window.embed();
+      });
+      await page.waitForFunction(() => window.ready);
       return page;
     }
 

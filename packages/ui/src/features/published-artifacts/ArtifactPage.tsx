@@ -1,6 +1,6 @@
 import { useLeavePage } from '../artifact-library/tab-context';
 /** One published version: its actions bar over the page, its history or its comments. */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { Code, Eye, Link, MessageSquare, Pencil } from 'lucide-react';
 import type { CloudArtifact, CloudArtifactSnapshot } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { CloudIssue } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -241,6 +241,18 @@ function OpenArtifact(props: Open) {
   );
 }
 
+function ReloadableArtifact(props: Open) {
+  const { snapshot } = props;
+  const [shown, setShown] = useState(snapshot);
+  const leave = useLeavePage();
+  const update = useEffectEvent(() => {
+    if (shown.version.version === snapshot.version.version) setShown(snapshot);
+    else leave(() => setShown(snapshot));
+  });
+  useEffect(() => update(), [snapshot]);
+  return <OpenArtifact key={shown.version.version} {...props} snapshot={shown} />;
+}
+
 export function ArtifactPage(props: Props) {
   const { api, artifactId, version, onChanged, onBack, onClose } = props;
   const comment = useCommentDraft(props.onDirtyChange, JSON.stringify([props.membershipId, artifactId, version]));
@@ -261,8 +273,7 @@ export function ArtifactPage(props: Props) {
       </>
     );
   return (
-    <OpenArtifact
-      key={result.value.version.version}
+    <ReloadableArtifact
       {...props}
       snapshot={result.value}
       comment={comment}

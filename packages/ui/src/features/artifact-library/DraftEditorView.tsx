@@ -211,6 +211,13 @@ export function DraftEditorView(props: Props) {
   });
   const running = useDraftRun(props, editor);
   const comments = useOpenComments(props);
+  const [preview, restart] = useState(0);
+  function reload() {
+    leave(() => {
+      if (view === 'preview' && running.run) restart((n) => n + 1);
+      onReload();
+    });
+  }
   return (
     <>
       <ArtifactBar
@@ -222,7 +229,7 @@ export function DraftEditorView(props: Props) {
         onPath={editor.setPath}
         {...draftNavigation(props, comments, comparable, (next) => leave(() => setView(next)))}
         view={view}
-        onReload={editor.dirty ? undefined : onReload}
+        onReload={editor.dirty ? undefined : reload}
         onBack={onBack}
         onClose={onClose}
       >
@@ -259,7 +266,7 @@ export function DraftEditorView(props: Props) {
         onStale={props.onRefresh}
       />
       <EditorProblems editor={editor} />
-      <DraftBody editor={editor} source={source} draft={draft} view={view} run={running.run} />
+      <DraftBody key={preview} editor={editor} source={source} draft={draft} view={view} run={running.run} />
     </>
   );
 }

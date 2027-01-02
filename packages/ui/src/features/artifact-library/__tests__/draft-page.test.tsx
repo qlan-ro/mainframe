@@ -8,7 +8,7 @@ import { useLayoutStore } from '@/store/layout';
 import { ArtifactTabContext } from '../tab-context';
 import { ArtifactLibrary } from '../ArtifactLibrary';
 import { makeDraft, makeSummary, PROJECT_ID } from './draft-fixtures';
-import { previewWorker, saveOnClose } from './preview-fixtures';
+import { pageSaves, previewWorker, saveOnClose } from './preview-fixtures';
 import { storeDeletes } from '../../undo-delete/pending';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 
@@ -44,15 +44,6 @@ it('asks before going back over unsaved edits, then returns to the same search',
   expect(screen.getByTestId('artifact-library-search')).toHaveValue('launch');
   expect(screen.getByTestId('artifact-library-draft-draft-1')).toHaveFocus();
 });
-
-/** Posts `data` as if the page inside `frame` had saved it. */
-function pageSaves(frame: HTMLElement, data: Record<string, string>) {
-  const { contentWindow } = frame as HTMLIFrameElement;
-  fireEvent(
-    window,
-    new MessageEvent('message', { source: contentWindow, data: { type: 'mainframe-preview-data', data } }),
-  );
-}
 
 it('runs a saved HTML page on request with nothing allowed, and starts the next revision over', async () => {
   const user = userEvent.setup();
@@ -187,17 +178,20 @@ it('retries a failed write on Back even if pagehide has nothing to add', async (
   expect(worker.saved).toEqual([{ plan: 'one' }]);
 });
 
-it.each(['artifact-interactive', 'artifact-view-edit', 'artifact-permission-network', 'artifact-file-brief.md'])(
-  'flushes pagehide on %s',
-  async (id) => {
-    const { frame, worker } = await openSavingPage();
-    saveOnClose(frame, { last: 'one' });
-    if (id.startsWith('artifact-file-')) await userEvent.click(screen.getByTestId('artifact-file'));
-    await userEvent.click(await screen.findByTestId(id));
-    await waitFor(() => expect(frame.isConnected).toBe(false));
-    expect(worker.saved).toEqual([{ last: 'one' }]);
-  },
-);
+it.each([
+  'artifact-reload',
+  'artifact-interactive',
+  'artifact-view-edit',
+  'artifact-permission-network',
+  'artifact-file-brief.md',
+])('flushes pagehide on %s', async (id) => {
+  const { frame, worker } = await openSavingPage();
+  saveOnClose(frame, { last: 'one' });
+  if (id.startsWith('artifact-file-')) await userEvent.click(screen.getByTestId('artifact-file'));
+  await userEvent.click(await screen.findByTestId(id));
+  await waitFor(() => expect(frame.isConnected).toBe(false));
+  expect(worker.saved).toEqual([{ last: 'one' }]);
+});
 
 it('keeps the failed final write when discard is cancelled and Back is tried again', async () => {
   const { frame, worker } = await openSavingPage();
@@ -229,6 +223,12 @@ it('offers a way out of a workspace tab with a stalled save and missing host ack
     vi.useRealTimers();
     useLayoutStore.setState({ run: null });
   }
+});
+
+it('leaves a host that never started without a data loss prompt', async () => {
+  const { frame } = await openSavingPage();
+  fireEvent.click(screen.getByTestId('artifact-back'));
+  await waitFor(() => expect(frame.isConnected).toBe(false));
 });
 
 it.each(['large first', 'small first', 'together'])('keeps smaller changes over quota, %s', async (order) => {

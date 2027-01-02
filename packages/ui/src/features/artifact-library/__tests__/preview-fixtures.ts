@@ -35,8 +35,18 @@ export function previewWorker() {
   return { api, saved, opened, permissionsOf: of };
 }
 
+/** Posts `data` as if the page inside `frame` had saved it. */
+export function pageSaves(frame: HTMLElement, data: Record<string, string>) {
+  const { contentWindow } = frame as HTMLIFrameElement;
+  fireEvent(
+    window,
+    new MessageEvent('message', { source: contentWindow, data: { type: 'mainframe-preview-data', data } }),
+  );
+}
+
 export function saveOnClose(frame: HTMLIFrameElement, last?: Record<string, string>) {
   const source = frame.contentWindow!;
+  fireEvent(window, new MessageEvent('message', { source, data: { type: 'mainframe-preview-ready' } }));
   vi.spyOn(source, 'postMessage').mockImplementation((message) => {
     if (message !== 'mainframe-preview-close') return;
     if (last)
