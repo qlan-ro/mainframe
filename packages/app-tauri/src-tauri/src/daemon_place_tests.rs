@@ -73,7 +73,10 @@ fn the_files_with_secrets_are_known_in_both_folders_under_any_name() {
     let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
     let place = home.place();
     for dir in [&home.config_dir, &home.data_dir] {
-        for name in SECRET_FILES.into_iter().chain(["notes.json"]) {
+        for name in SECRET_FILES
+            .into_iter()
+            .chain(["config.json.invalid.17", "notes.json"])
+        {
             let file = dir.join(name);
             if !file.exists() {
                 std::fs::write(&file, "{}").unwrap();
@@ -88,4 +91,14 @@ fn the_files_with_secrets_are_known_in_both_folders_under_any_name() {
         }
         assert!(!place.is_secret(&dir.join("missing.json")));
     }
+}
+
+#[test]
+fn a_folder_the_daemon_left_keeps_its_secrets() {
+    let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
+    let left = home.data_dir.join("automation-credentials.json");
+    std::fs::write(&left, "{}").unwrap();
+    let before = home.place();
+    home.configure("{}");
+    assert!(home.place().following(&before).is_secret(&left));
 }

@@ -10,7 +10,7 @@ fn dying_daemon(deaths: u32, daemon_port: u16) -> DaemonHandle {
 }
 
 fn dying_daemon_in(
-    shell_env: HashMap<String, String>,
+    mut shell_env: HashMap<String, String>,
     deaths: u32,
     daemon_port: u16,
 ) -> DaemonHandle {
@@ -19,6 +19,9 @@ fn dying_daemon_in(
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let daemon_bin = dir.join("daemon");
+    shell_env
+        .entry("HOME".to_string())
+        .or_insert_with(|| dir.to_string_lossy().into_owned());
     let script = format!(
         "#!/bin/sh\ncd \"$(dirname \"$0\")\"\necho run >> runs\n\
          [ $(wc -l < runs) -gt {deaths} ] && exec sleep 100\nexit 7\n"
@@ -142,14 +145,34 @@ fn the_app_uses_the_folder_and_the_secret_the_daemon_was_started_with() {
 
 #[test]
 fn a_restarted_daemon_is_followed_to_the_folder_it_now_uses() {
-    let home = Home::with_config("{}");
+    let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
     let handle = dying_daemon_in(login_shell_env(&home), 1, 2);
-    assert_eq!(handle.place().unwrap().data_dir, home.config_dir);
-    home.configure(r#"{"dataDir":"{data}"}"#);
+    assert_eq!(handle.place().unwrap().data_dir, home.data_dir);
+    home.configure("{}");
     handle.supervise(Duration::from_millis(1));
 
     wait_until("the app still uses the old folder", || {
-        handle.place().unwrap().data_dir == home.data_dir
+        handle.place().unwrap().data_dir == home.config_dir
     });
+    let left = home.data_dir.join("shell-env.json");
+    std::fs::write(&left, "{}").unwrap();
+    assert!(handle.place().unwrap().is_secret(&left));
+    handle.stop();
+}
+
+#[test]
+fn a_secret_the_daemon_made_holds_when_the_file_is_edited_before_anyone_asks() {
+    let home = Home::with_config("{}");
+    let mut shell_env = login_shell_env(&home);
+    shell_env.insert("AUTH_TOKEN_SECRET".to_string(), String::new());
+    let handle = dying_daemon_in(shell_env, 0, 3);
+    handle.supervise(Duration::from_millis(1));
+    home.configure(r#"{"authSecret":"made"}"#);
+    std::thread::sleep(POLL * 6);
+    home.configure(r#"{"authSecret":"edited"}"#);
+    assert!(
+        has_secret(&handle.place().unwrap(), "made"),
+        "the edited one"
+    );
     handle.stop();
 }

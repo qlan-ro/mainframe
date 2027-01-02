@@ -32,6 +32,10 @@ impl DaemonHandle {
                 let exit = owned.process.as_mut().map(Child::try_wait);
                 let failure = match exit {
                     Some(Ok(None)) => {
+                        // Settles a secret the daemon just made, before anyone edits it.
+                        if let Some(place) = &owned.place {
+                            place.auth_secret();
+                        }
                         if started.elapsed() >= SETTLED {
                             owned.failure = None;
                             delay = first_delay;
@@ -45,8 +49,7 @@ impl DaemonHandle {
                     }
                     None => match spawn_child(&config) {
                         Ok((process, place)) => {
-                            owned.process = Some(process);
-                            owned.place = Some(Arc::new(place));
+                            owned.started(process, place);
                             started = Instant::now();
                             continue;
                         }

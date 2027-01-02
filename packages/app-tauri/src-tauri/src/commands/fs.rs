@@ -145,7 +145,9 @@ fn is_bundle(_path: &Path) -> bool {
 #[tauri::command]
 pub async fn read_file_base64(path: String) -> Result<Option<String>, String> {
     let home = dirs::home_dir();
-    let readable = |home: &Path| readable(&path, home, &crate::daemon_place());
+    // A profile that changes HOME gives the daemon another folder than the app's own.
+    let places = DaemonPlace::of_this_process().following(&crate::daemon_place());
+    let readable = |home: &Path| readable(&path, home, &places);
     let Some(canonical) = home.as_deref().and_then(readable) else {
         return Ok(None);
     };

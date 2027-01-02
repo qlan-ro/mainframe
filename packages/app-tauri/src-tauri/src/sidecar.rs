@@ -50,6 +50,17 @@ struct OwnedChild {
     failure: Option<String>,
 }
 
+impl OwnedChild {
+    fn started(&mut self, process: Child, place: DaemonPlace) {
+        let place = match &self.place {
+            Some(earlier) => place.following(earlier),
+            None => place,
+        };
+        self.process = Some(process);
+        self.place = Some(Arc::new(place));
+    }
+}
+
 impl DaemonHandle {
     /// A no-op handle for when the daemon is EXTERNAL (started by the user / a
     /// separate process, not spawned by us — `MAINFRAME_EXTERNAL_DAEMON`). Holds
@@ -165,13 +176,13 @@ pub fn spawn_daemon(config: SidecarConfig) -> Result<DaemonHandle, String> {
     let (child, place) = spawn_child(&config)?;
     let handle = DaemonHandle {
         config: Some(Arc::new(config)),
-        ..DaemonHandle::new(Some(child))
+        ..DaemonHandle::new(None)
     };
     handle
         .child
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .place = Some(Arc::new(place));
+        .started(child, place);
     Ok(handle)
 }
 
