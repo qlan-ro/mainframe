@@ -20,6 +20,7 @@ import { showProject } from '@/store/sidebar-prefs';
 import { useSettingsStore } from '@/store/settings';
 import { useAdapters } from '@/store/adapters';
 import { getDraftConfig } from '../runtime/draft-config';
+import { chooseUnplaced } from './unplaced-draft';
 import { initializeDraft } from './initialize-draft';
 import { moveDraft } from './move-draft';
 import { rescopeNewThreadDraft } from './reset-new-thread-draft';
@@ -35,6 +36,16 @@ export function useSelectDraftProject(): (projectId: string | null) => Promise<v
     const localId = threads.newThreadId ?? threads.mainThreadId;
     if (localId == null) return;
     const before = getDraftConfig(localId);
+    if (before?.projectId === projectId) return;
+    if (before && adapters.some((adapter) => adapter.id === before.adapterId)) {
+      const { adapterId, picks } = before;
+      chooseUnplaced(localId, {
+        adapterId,
+        ...picks?.providers?.[adapterId],
+        ...(picks?.permissionMode && { permissionMode: picks.permissionMode }),
+        picks,
+      });
+    }
     const wasTemporary = before?.temporary === true;
     if (projectId != null) showProject(projectId);
     moveDraft(localId, before, { projectId }, () => rescopeNewThreadDraft(threads.newThreadId));

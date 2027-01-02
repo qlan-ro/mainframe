@@ -90,6 +90,7 @@ dependencies = [
  "tracing-subscriber",
  "ureq",
  "url",
+ "webkit2gtk",
  "window-vibrancy",
  "zeroize",
 ]

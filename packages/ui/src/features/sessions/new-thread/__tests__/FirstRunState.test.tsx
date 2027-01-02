@@ -65,7 +65,7 @@ it('opens the project coordinator after creating a project by name alone', async
   expect(screen.getByRole('button', { name: 'Create' })).toHaveAttribute('aria-disabled', 'true');
   fireEvent.change(screen.getByLabelText('Project name'), { target: { value: ' atlas ' } });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create' })));
-  expect(api.createNamedProject).toHaveBeenCalledExactlyOnceWith(31415, 'atlas', []);
+  expect(api.createNamedProject).toHaveBeenCalledExactlyOnceWith(31415, 'atlas', [], expect.any(String));
   expect(screen.getByTestId('sidebar')).toHaveTextContent('atlas');
   expect(navigate).toHaveBeenCalledExactlyOnceWith('atlas-home', expect.any(Function));
 });

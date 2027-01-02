@@ -1,8 +1,9 @@
+import { daemonFetch } from '../../../../../packages/e2e/fixtures/daemon.js';
 import { openProjectPage } from '../../../../../packages/e2e/helpers/tauri/pages.js';
 import { unfoldProject } from '../../../../../packages/e2e/helpers/tauri/projects.js';
 import { useMockByDefault } from '../../../../../packages/e2e/helpers/tauri/setup.js';
 import { seedTask } from '../../../../../packages/e2e/helpers/tauri/todos.js';
-import { escape, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
+import { escape, parkPointer, seedLinkedProject, seedWorkbench, stub, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext } from '../../types.mts';
 
 async function seed({ page, vars }: CaptureContext) {
@@ -109,6 +110,29 @@ export function addProjectPage(area: CaptureArea) {
       },
     ],
   });
+  area.groups.push({
+    board: 'Projects-Page',
+    before: stubUsage,
+    seed: async ({ page }) => {
+      await useMockByDefault();
+      const { id, addTests } = await seedLinkedProject(page);
+      await openProjectPage(page, id);
+      await openSettings(page, 'general');
+      await page.getByTestId('project-folder-remove-0').waitFor();
+      await addTests();
+    },
+    states: [
+      {
+        id: 'folders-changed',
+        caption: '**Folders changed elsewhere.** Review the new list before trying to detach a folder again.',
+        setup: async ({ page }) => {
+          await page.getByTestId('project-folder-remove-0').click();
+          await page.getByTestId('project-folder-remove-1').waitFor();
+          await parkPointer(page);
+        },
+      },
+    ],
+  });
 }
 
 /** Where the overview and the chat don't fit side by side. */
@@ -198,6 +222,34 @@ export function addBots(area: CaptureArea) {
           await openProjectPage(page, vars.atlas!);
           await openSettings(page, 'bots');
           await page.getByTestId('project-settings-page').getByText('Librarian').waitFor();
+        },
+      },
+      {
+        id: 'private-conflict',
+        caption: '**My instructions.** Compare a newer save with your edit before replacing it.',
+        setup: async ({ page, vars }) => {
+          await page
+            .getByTestId('project-settings-page')
+            .getByTestId(/^bot-row-.*-open$/)
+            .first()
+            .click();
+          await page.getByTestId('my-instructions-edit').click();
+          await page.getByTestId('my-instructions-input').fill('Start with the plan.');
+          const bots = `/api/projects/${vars.atlas}/bots`;
+          const { data } = await (await daemonFetch(bots)).json();
+          const saved = await daemonFetch(bots + '/instructions', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              revision: data.revision,
+              projectInstructions: data.projectInstructions,
+              myInstructions: 'List the risks first.',
+            }),
+          });
+          if (!saved.ok) throw new Error('Could not save the second edit to My instructions.');
+          await page.getByTestId('my-instructions-save').click();
+          await page.getByRole('dialog').getByText('Keep editing mine').waitFor();
+          await parkPointer(page);
         },
       },
     ],

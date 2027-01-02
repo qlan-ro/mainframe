@@ -1,6 +1,8 @@
+import { fetchRoute } from '../../../../../packages/e2e/fixtures/daemon.js';
 import { openView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
 import { escape, fail, parkPointer, reload, seedWorkbench, stubUsage } from '../../seed.mts';
 import { TYPE_NAMES } from '../../../../../packages/ui/src/features/tasks/task-names.js';
+import { settled } from '../../settled.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 type Page = CaptureContext['page'];
 const click = (p: Page, id: string) => p.getByTestId('tasks-' + id).click();
@@ -60,6 +62,7 @@ const details = [
   }),
   shot('filter-project', 'Show the tasks of one project', async (p) => {
     await reopen(p);
+    await settled(p);
     await click(p, 'filter-project');
     await p.getByTestId('tasks-filter-options-project').waitFor();
   }),
@@ -120,7 +123,7 @@ export function addTasks(area: CaptureArea) {
       await p.route(
         /\/plugins\/todos\/todos\?/,
         async (route) => {
-          const response = await route.fetch();
+          const response = await fetchRoute(route);
           const { todos } = await response.json();
           for (const task of todos) if (task.number === 1) task.body = 'Use a private window.';
           await route.fulfill({ response, json: { todos } });

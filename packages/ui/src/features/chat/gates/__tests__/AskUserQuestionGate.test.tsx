@@ -277,3 +277,13 @@ it('beginning to answer stops the clock once, and so does an answer kept from be
   next(front);
   expect(waits()).toBe(before + 2);
 });
+
+it('takes a typed answer when the question has no options', () => {
+  const questions = [{ question: 'Which branch?' }];
+  ask(questions);
+  type('topic');
+  click('chat-question-submit');
+  expect(reply.mock.calls).toStrictEqual(
+    answered(questions, { 'Which branch?': 'topic' }, { 'Which branch?': { options: [], other: 'topic' } }),
+  );
+});

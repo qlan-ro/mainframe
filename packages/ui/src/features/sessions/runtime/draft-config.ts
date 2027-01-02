@@ -15,7 +15,25 @@ import { protectDraft } from '@/features/chat/outbox/outbox';
 import { create } from 'zustand';
 import { pickedFolder, type DraftCfg as SessionDraft } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
 
+type TuningChoice = Pick<SessionDraft, 'model' | 'effort' | 'permissionMode'>;
+type DraftPicks = {
+  permissionMode?: SessionDraft['permissionMode'];
+  providers?: Record<string, Pick<SessionDraft, 'model' | 'effort'>>;
+};
+
+export function rememberPicks(picks: DraftPicks | undefined, adapterId: string, choice: TuningChoice) {
+  const { permissionMode, model, effort } = choice;
+  if (permissionMode !== undefined) picks = { ...picks, permissionMode };
+  if (model !== undefined || effort !== undefined) {
+    const previous = picks?.providers?.[adapterId];
+    const next = { ...previous, ...(model !== undefined && { model }), ...(effort !== undefined && { effort }) };
+    picks = { ...picks, providers: { ...picks?.providers, [adapterId]: next } };
+  }
+  return picks ? { picks } : {};
+}
+
 export type DraftCfg = SessionDraft & {
+  picks?: DraftPicks;
   taskKey?: `todo:${string}` | `issue:${string}:${string}` | `today:${string}`;
   /** `detail`: what kind of task it is. Its card says so at once when it is an `issue` on GitHub. */
   task?: { title: string; prompt: string; detail?: string; issue?: boolean };
@@ -59,7 +77,7 @@ export const useDraftConfigStore = create<DraftConfigState>((set) => ({
     set((s) => {
       const existing = s.drafts.get(localId);
       if (!existing) return s; // only patch a draft that already exists
-      const patched = { ...existing, ...partial };
+      const patched = { ...existing, ...partial, ...rememberPicks(existing.picks, existing.adapterId, partial) };
       if (patched.temporary && !existing.temporary) protectDraft(localId);
       // The CLI's model was read in the folder the draft leaves.
       if (pickedFolder(patched) !== pickedFolder(existing)) delete patched.cliModel;

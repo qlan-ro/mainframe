@@ -57,9 +57,8 @@ pub struct RegionSelectResult {
     pub region: Option<Region>,
 }
 
-/// Result posted back by the BRIDGE_JS navigation tracker.
-/// camelCase maps `tab_id` ↔ `tabId`.
-#[derive(serde::Deserialize, serde::Serialize, Clone, Debug)]
+/// Address reported by the child webview.
+#[derive(serde::Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NavigateResult {
     pub tab_id: String,
@@ -96,7 +95,7 @@ pub(crate) fn is_allowed_external_scheme(url: &str) -> bool {
 /// its connecting overlay. `isTauriRuntime()` in packages/ui reads the flag.
 ///
 /// `__mfPreviewTabId` bakes this tab's id in so BRIDGE_JS can stamp
-/// navigation/inspect events with it on first load, before any picker installs.
+/// inspect events with it on first load, before any picker installs.
 fn preview_init_script(tab_id_json: &str) -> String {
     format!(
         "window.__mfPreviewWebview=true;window.__mfPreviewTabId={tab_id_json};\n{}",
@@ -226,7 +225,7 @@ pub async fn preview_create(
     }
 
     let parsed: tauri::Url = url.parse().map_err(|e| format!("bad url: {e}"))?;
-    // Bake this tab's id into the page so BRIDGE_JS can stamp navigation/inspect
+    // Bake this tab's id into the page so BRIDGE_JS can stamp inspect
     // events with it on first load (before any picker install sets it).
     let tab_id_json = serde_json::to_string(&tab_id).unwrap_or_else(|_| "\"\"".to_string());
     let init_script = preview_init_script(&tab_id_json);
@@ -553,16 +552,6 @@ mod tests {
         let json = serde_json::to_string(&result).expect("serialization failed");
         assert!(json.contains("\"tabId\""), "expected camelCase tabId, got: {json}");
         assert!(!json.contains("\"tab_id\""), "snake_case leaked: {json}");
-    }
-
-    // ── NavigateResult (re)serialization ──────────────────────────────────────
-
-    #[test]
-    fn navigate_result_deserializes_bridge_json() {
-        let json = r#"{ "tabId": "preview-1", "url": "http://localhost:3000/x" }"#;
-        let result: NavigateResult = serde_json::from_str(json).expect("deserialization failed");
-        assert_eq!(result.tab_id, "preview-1");
-        assert_eq!(result.url, "http://localhost:3000/x");
     }
 
     #[test]

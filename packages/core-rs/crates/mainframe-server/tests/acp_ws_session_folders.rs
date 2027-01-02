@@ -160,7 +160,7 @@ async fn session_new_selects_any_linked_folder_and_keeps_it_on_reopen_after_unli
         .http_url(&format!("/api/projects/{project_id}/folders"));
     let put_resp = http
         .put(&put_url)
-        .json(&json!({ "folders": [third] }))
+        .json(&json!({ "folders": [third], "expectedFolders": [website, brochures] }))
         .send()
         .await
         .unwrap();

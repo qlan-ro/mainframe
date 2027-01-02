@@ -72,6 +72,7 @@ export function PermissionSection({ control, alone }: PermissionSectionProps) {
           pointed={hover}
           onHover={setHover}
           describedBy={hintId}
+          sent={control.sent}
           onCommit={(id) => control.onSelect(id as ExecutionMode)}
         />
         <p

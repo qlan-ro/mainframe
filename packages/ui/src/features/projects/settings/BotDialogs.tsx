@@ -99,7 +99,15 @@ export function BotDialogs(props: DialogsProps) {
   const { what, row } = asked;
   if (row.shared) return <SharedBotDialogs {...props} asked={asked} />;
   if (what === 'replace' && row.bot)
-    return <ReplaceCoordinatorDialog coordinator={row.bot} origin={origin} access={access} close={close} />;
+    return (
+      <ReplaceCoordinatorDialog
+        projectName={project.name}
+        coordinator={row.bot}
+        origin={origin}
+        access={access}
+        close={close}
+      />
+    );
   if (what === 'remove')
     return <RemoveBot row={row} anchor={asked.anchor} origin={origin} removed={() => changed(row)} close={close} />;
   if (what === 'edit')

@@ -38,6 +38,7 @@ export interface StepSliderProps {
   /** Arrow keys asked for a stop, or took it back. */
   onHover?: (id: string | null) => void;
   onAsk?: (id: string | null) => void;
+  sent?: () => string | null | undefined;
   onCommit: (id: string) => void;
   /** From the track's ends to the middle of the first and last stop. With more than half a thumb, every name is centred. */
   edge?: number;
@@ -66,6 +67,10 @@ function useSliderPosition(props: StepSliderProps, look: SliderLook, locked: boo
     disabled: disabled || locked,
     edge: props.edge ?? HALF_THUMB,
     resendsSame: props.resendsSame || look === 'inherit',
+    sent: () => {
+      const id = props.sent?.();
+      return stops.findIndex((stop) => stop.id === id);
+    },
     commit: (to) => props.onCommit(stops[to]!.id),
   });
   const { drag, asked } = slider;
@@ -82,7 +87,7 @@ function useSliderPosition(props: StepSliderProps, look: SliderLook, locked: boo
 export function StepSlider(props: StepSliderProps) {
   const { stops, look = 'set', disabled = false, edge = HALF_THUMB } = props;
   const locked = look === 'locked';
-  const { track, handlers, drag, asked, count, index, askIndex, shown, applied, progress } = useSliderPosition(
+  const { track, handlers, send, drag, asked, count, index, askIndex, shown, applied, progress } = useSliderPosition(
     props,
     look,
     locked,
@@ -142,6 +147,7 @@ export function StepSlider(props: StepSliderProps) {
       </div>
       <Names
         {...props}
+        send={send}
         count={count}
         shown={pointed >= 0 ? pointed : look === 'unknown' ? -1 : shown}
         tone={pointed >= 0 && pointed !== index ? undefined : tone}
@@ -246,11 +252,10 @@ function Names({
   stopTestIdPrefix,
   disabled,
   look,
-  resendsSame,
   onHover,
-  onCommit,
+  send,
   edge = HALF_THUMB,
-}: StepSliderProps & { count: number; shown: number; tone?: string }) {
+}: StepSliderProps & { count: number; shown: number; tone?: string; send: (index: number) => void }) {
   const inert = disabled || look === 'locked';
   const centred = edge > HALF_THUMB;
   return (
@@ -263,7 +268,7 @@ function Names({
             data-state={stop.id === value ? 'checked' : 'unchecked'}
             style={pos(at(i, count))}
             onPointerEnter={() => onHover?.(stop.id)}
-            onClick={() => !inert && (stop.id !== value || resendsSame || look === 'inherit') && onCommit(stop.id)}
+            onClick={() => !inert && send(i)}
             className={cn(
               'absolute whitespace-nowrap',
               i === 0 && !centred

@@ -141,3 +141,31 @@ fn only_a_failure_is_unread_after_the_upgrade() {
     let unread = strings(&db, "SELECT id FROM chats WHERE unread_at IS NOT NULL");
     assert_eq!(unread, vec!["failed"]);
 }
+
+#[test]
+fn project_request_ids_are_optional_and_unique_after_upgrading_from_122() {
+    let db = Connection::open_in_memory().unwrap();
+    run_migrations(&db, 122).unwrap();
+    assert_eq!(user_version(&db), 122);
+    seed_project(&db);
+    db.execute_batch(
+        "UPDATE projects SET kind = 'named' WHERE id = 'p1';
+         INSERT INTO project_folders VALUES ('p1', 0, '/first');",
+    )
+    .unwrap();
+
+    run_migrations(&db, 123).unwrap();
+    assert_eq!(user_version(&db), 123);
+    let links = "SELECT f.path FROM project_folders f JOIN projects p ON p.id = f.project_id
+                 WHERE p.name = 'proj' AND p.kind = 'named' AND p.request_id IS NULL";
+    assert_eq!(strings(&db, links), ["/first"]);
+    let insert = "INSERT INTO projects (id, name, path, created_at, last_opened_at, request_id)
+                  VALUES (?1, 'New', ?1, 'now', 'now', ?2)";
+    db.execute(insert, [Some("p2"), None]).unwrap();
+    db.execute(insert, ["p3", "create-1"]).unwrap();
+    let duplicate = db.execute(insert, ["p4", "create-1"]).unwrap_err();
+    assert_eq!(
+        duplicate.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::ConstraintViolation)
+    );
+}

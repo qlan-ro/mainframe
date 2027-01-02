@@ -46,11 +46,8 @@ interface DraftLoad {
 function createDraftLoads() {
   const loads = new Map<string, DraftLoad>();
   return {
-    /** Another pick on the adapter already loading keeps the permission mode chosen for it. */
-    begin(draftId: string, adapterId: string, pick: DraftChoice): DraftLoad {
-      const before = loads.get(draftId);
-      const permissionMode = before?.adapterId === adapterId ? before.choice.permissionMode : undefined;
-      const load = { adapterId, choice: { ...pick, ...(permissionMode && { permissionMode }) } };
+    begin(draftId: string, adapterId: string, choice: DraftChoice): DraftLoad {
+      const load = { adapterId, choice };
       loads.set(draftId, load);
       return load;
     },
@@ -60,13 +57,6 @@ function createDraftLoads() {
     /** A tuning choice on the draft's own adapter makes a load still out lose, so it cannot overwrite the choice. */
     settle(draftId: string) {
       if (loads.delete(draftId)) cancelDraftReplacement(draftId);
-    },
-    /** The loading adapter takes the mode too; one without Auto gets Interactive, as in a live provider switch. */
-    choosePermission(draftId: string, mode: ExecutionMode, adapters: AdapterInfo[]) {
-      const load = loads.get(draftId);
-      if (!load) return;
-      const target = adapters.find((adapter) => adapter.id === load.adapterId);
-      load.choice.permissionMode = mode === 'auto' && !target?.capabilities.autoMode ? 'default' : mode;
     },
   };
 }
@@ -111,10 +101,9 @@ export function useDraftSetters({ adapters, port, draftId, draft }: DraftSetterC
       setAdapter,
       setPermissionMode: (mode: ExecutionMode) => {
         if (!draftId) return;
-        loads.choosePermission(draftId, mode, adapters);
         write(draftId, { permissionMode: mode });
       },
     }),
-    [adapters, draftId, loads, patchDraft, setAdapter],
+    [draftId, patchDraft, setAdapter],
   );
 }

@@ -8,7 +8,14 @@ fn dir_string(dir: &tempfile::TempDir) -> String {
 }
 
 async fn put(ctx: &Arc<AppCtx>, id: &str, folders: &[&String]) -> (StatusCode, serde_json::Value) {
-    let body = Bytes::from(json!({ "folders": folders }).to_string());
+    let pid = id.to_owned();
+    let expected = ctx
+        .core
+        .db
+        .call(move |db| db.projects.folders(&pid))
+        .await
+        .unwrap();
+    let body = Bytes::from(json!({ "folders": folders, "expectedFolders": expected }).to_string());
     body_json(put_folders(State(ctx.clone()), Path(id.to_string()), body).await)
         .await
         .unwrap()
@@ -262,4 +269,20 @@ async fn renaming_changes_the_display_name_and_keeps_the_folder() {
     let saved = ctx.require_project(&id).await.unwrap();
     assert_eq!(saved.name, "Workshop");
     assert_eq!(saved.path, path);
+}
+
+#[tokio::test]
+async fn retry_after_restart_finds_the_saved_project() {
+    let data = tempfile::tempdir().unwrap();
+    let create = |name| Bytes::from(json!({"name":name, "requestId":"create-1"}).to_string());
+    let first = create_named(State(open(&data)), create("Atlas")).await;
+    let (status, body) = body_json(first).await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    let ctx = open(&data);
+    let retried = create_named(State(ctx.clone()), create("Atlas")).await;
+    let (status, saved) = body_json(retried).await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["data"], saved["data"]);
+    let other = create_named(State(ctx), create("Another")).await;
+    assert_eq!(other.status(), StatusCode::CONFLICT);
 }

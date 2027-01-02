@@ -89,7 +89,11 @@ export const groups: CaptureGroup[] = [
         crop: around(40),
         setup: async ({ page }) => {
           await page.getByTestId('chat-permission-gate').waitFor();
+          await page.getByText('1 more waiting').waitFor();
           await unfoldAgents(page);
+          await page
+            .locator('[data-transcript-scroller]')
+            .evaluate((el) => el.scrollTo({ top: 0, behavior: 'instant' }));
           await parkPointer(page);
         },
         wait: 800,

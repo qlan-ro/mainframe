@@ -73,7 +73,6 @@ export async function signIn(role: 'owner' | 'member') {
     [/\/workspace$/, { projects: [project], projectRevisions: {}, issues: [], invitations: [] }],
     [/\/members$/, members],
     [/\/workers$/, workers],
-    [/\/coordinator$/, { name: 'Ada', revision: 5 }],
   ];
   const saveSettings = ({ sharedBotVoice, revision }: typeof cloud.settings) => {
     if (revision !== cloud.settings.revision)
@@ -108,8 +107,14 @@ export async function signIn(role: 'owner' | 'member') {
     if (request.path.includes('/shared-bots/')) return sharedBot(request);
     if (request.path.endsWith('/shared-bots'))
       return { status: 200, body: { data: cloud.bot.removedAt ? [] : [structuredClone(cloud.bot)] } };
-    if (request.method === 'GET' && request.path.endsWith('/coordinator'))
+    if (request.path.endsWith('/coordinator')) {
+      if (request.method === 'PUT') {
+        const { name, revision } = request.body as typeof cloud.coordinator;
+        if (revision !== cloud.coordinator.revision) return { status: 409, body: { error: 'Changed meanwhile.' } };
+        cloud.coordinator = { name, revision: revision + 1 };
+      }
       return { status: 200, body: { data: cloud.coordinator } };
+    }
     const data = answers.find(([path]) => path.test(request.path))?.[1] ?? [];
     return { status: 200, body: { data: structuredClone(data) } };
   };

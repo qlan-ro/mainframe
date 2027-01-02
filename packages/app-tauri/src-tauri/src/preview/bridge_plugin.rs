@@ -9,6 +9,7 @@
 //! origins would require an app-wide ACL manifest gating every command.
 
 use tauri::plugin::{Builder, TauriPlugin};
+use tauri::webview::PageLoadEvent;
 use tauri::{Emitter, Runtime};
 
 use super::{is_allowed_external_scheme, InspectResult, NavigateResult, RegionSelectResult};
@@ -55,19 +56,38 @@ async fn region_result<R: Runtime>(
         .map_err(|e| e.to_string())
 }
 
-/// Receive a navigation event from the injected BRIDGE_JS tracker and re-emit it
-/// as a Tauri event that `PreviewInstance`'s `onNavigate` subscription listens to.
+// The page can signal a history change, but only the webview identifies the tab and URL.
 #[tauri::command]
-async fn navigate_event<R: Runtime>(
-    result: NavigateResult,
-    app: tauri::AppHandle<R>,
+async fn navigate_event<R: Runtime>(webview: tauri::Webview<R>) -> Result<(), String> {
+    let url = webview.url().map_err(|e| e.to_string())?;
+    report_navigation(&webview, &url)
+}
+
+fn report_navigation<R: Runtime>(
+    webview: &tauri::Webview<R>,
+    url: &tauri::Url,
 ) -> Result<(), String> {
-    app.emit("preview:navigate", &result)
+    let result = NavigateResult {
+        tab_id: webview.label().to_string(),
+        url: url.to_string(),
+    };
+    webview
+        .emit("preview:navigate", &result)
         .map_err(|e| e.to_string())
+}
+
+fn reports_document_load(os: &str, label: &str, event: PageLoadEvent) -> bool {
+    // WebView2 and WebKitGTK also finish failed loads, which must keep retrying.
+    os == "macos" && label.starts_with("preview-") && matches!(event, PageLoadEvent::Finished)
 }
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("preview-bridge")
+        .on_page_load(|view, load| {
+            if reports_document_load(std::env::consts::OS, view.label(), load.event()) {
+                let _ = report_navigation(view, load.url());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             open_external,
             inspect_result,
@@ -177,10 +197,7 @@ mod tests {
             assert!(matches(allowed), "expected a pattern to match {allowed}");
         }
         for disallowed in ["file:///etc/passwd", "ssh://host"] {
-            assert!(
-                !matches(disallowed),
-                "no pattern should match {disallowed}"
-            );
+            assert!(!matches(disallowed), "no pattern should match {disallowed}");
         }
     }
 
@@ -204,5 +221,63 @@ mod tests {
         for safe in ["http://x", "https://x"] {
             assert!(is_allowed_external_scheme(safe), "expected allowed: {safe}");
         }
+    }
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::test::{get_ipc_response, mock_builder, INVOKE_KEY};
+    use tauri::webview::InvokeRequest;
+    use tauri::{Listener, WebviewUrl, WebviewWindowBuilder};
+
+    #[test]
+    fn only_a_successful_preview_load_can_stop_retries() {
+        use super::{reports_document_load, PageLoadEvent::*};
+
+        for os in ["windows", "linux"] {
+            assert!(!reports_document_load(os, "preview-1", Finished), "{os}");
+        }
+        assert!(!reports_document_load("macos", "preview-1", Started));
+        assert!(!reports_document_load("macos", "main", Finished));
+        assert!(reports_document_load("macos", "preview-1", Finished));
+    }
+
+    #[test]
+    fn navigation_uses_the_caller_and_its_loaded_address() {
+        let app = mock_builder()
+            .plugin(super::init())
+            .build(crate::context())
+            .unwrap();
+        let address: tauri::Url = "https://page.example.test/report".parse().unwrap();
+        let page =
+            WebviewWindowBuilder::new(&app, "preview-1", WebviewUrl::External(address.clone()))
+                .build()
+                .unwrap();
+        let (sent, received) = std::sync::mpsc::channel();
+        app.listen("preview:navigate", move |event| {
+            sent.send(serde_json::from_str::<serde_json::Value>(event.payload()).unwrap())
+                .unwrap();
+        });
+        let claimed = serde_json::json!({"tabId":"preview-2","url":"https://other.example.test/"});
+        get_ipc_response(
+            &page,
+            InvokeRequest {
+                cmd: "plugin:preview-bridge|navigate_event".into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: address.clone(),
+                body: InvokeBody::Json(serde_json::json!({"result":claimed})),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.to_string(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            received
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .unwrap(),
+            serde_json::json!({"tabId":"preview-1","url":address.as_str()})
+        );
     }
 }

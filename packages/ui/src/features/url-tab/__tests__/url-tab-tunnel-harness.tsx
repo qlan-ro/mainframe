@@ -53,7 +53,7 @@ export const handle = {
   startInspect: vi.fn(() => Promise.resolve()),
   onInspect: vi.fn(() => () => {}),
   onRegionSelect: vi.fn(() => () => {}),
-  onNavigate: vi.fn(() => () => {}),
+  onNavigate: vi.fn<PreviewHandle['onNavigate']>(() => () => {}),
   refit: vi.fn(),
   setDevice: vi.fn(),
   destroy: vi.fn(),

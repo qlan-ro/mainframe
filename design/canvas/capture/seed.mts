@@ -7,7 +7,7 @@ import { CAPTURE_TIME } from './determinism.mts';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { daemonFetch } from '../../../packages/e2e/fixtures/daemon.js';
+import { api, seedCoordinatorFace } from './seed-api.mts';
 import { waitConnected } from '../../../packages/e2e/helpers/tauri/wait.js';
 import { workspace } from '../../../packages/e2e/helpers/tauri/page-objects.js';
 import { createTauriChat } from '../../../packages/e2e/helpers/tauri/setup.js';
@@ -39,16 +39,6 @@ export const PATH_ALIASES: [string, string][] = [
   [path.join(WORK_DIR, 'home'), '~'],
 ];
 
-async function api<T>(method: string, route: string, body?: unknown): Promise<T> {
-  const res = await daemonFetch(route, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${method} ${route} failed (${res.status} ${await res.text()})`);
-  return ((await res.json()) as { data: T }).data;
-}
-
 const DEFAULT_FILES: Record<string, string> = {
   'CLAUDE.md': '# Project\n\nUse pnpm. Run the tests before every commit.\n',
   'index.ts': 'export const greeting = "hello";\n',
@@ -74,6 +64,10 @@ export async function seedProject(name: string, files: Record<string, string> = 
   git('init', '-q', '-b', 'main');
   git('add', '-A');
   git('commit', '-q', '-m', 'Initial commit');
+  return registerProject(name, dir, 'path');
+}
+
+function registerProject(name: string, dir: string, kind: 'path' | 'named') {
   const id = createHash('sha256')
     .update('~/Code/' + name)
     .digest('hex')
@@ -82,10 +76,11 @@ export async function seedProject(name: string, files: Record<string, string> = 
   const db = new DatabaseSync(path.join(fixture().dataDir, 'mainframe.db'));
   try {
     db.exec('PRAGMA busy_timeout = 5000');
-    db.prepare('INSERT INTO projects (id, name, path, created_at, last_opened_at) VALUES (?, ?, ?, ?, ?)').run(
+    db.prepare('INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES (?, ?, ?, ?, ?, ?)').run(
       id,
       name,
       dir,
+      kind,
       stamp,
       stamp,
     );
@@ -93,6 +88,18 @@ export async function seedProject(name: string, files: Record<string, string> = 
     db.close();
   }
   return id;
+}
+
+export async function seedLinkedProject(page: Page) {
+  const folders = ['checkout', 'checkout-tests'].map((name) => path.join(PROJECTS_DIR, name));
+  for (const dir of folders) mkdirSync(dir, { recursive: true });
+  const expectedFolders = folders.slice(0, 1);
+  // The project avatar takes its colour from the ID, before the captured markup gets aliases.
+  const id = registerProject('Checkout', path.join(PROJECTS_DIR, 'checkout-home'), 'named');
+  await api('PUT', `/api/projects/${id}/folders`, { expectedFolders: [], folders: expectedFolders });
+  await seedCoordinatorFace(id, 'pip');
+  await reload(page);
+  return { id, addTests: () => api('PUT', `/api/projects/${id}/folders`, { expectedFolders, folders }) };
 }
 
 /** The app reads its project list once, on mount: call after seeding the projects of a group. */
@@ -251,6 +258,8 @@ const SESSIONS: ['atlas' | 'ledger', string][] = [
 export async function seedWorkbench(page: Page, atlasFiles?: Record<string, string>): Promise<Workbench> {
   const atlas = await seedProject('atlas-web', atlasFiles);
   const ledger = await seedProject('ledger-api');
+  await seedCoordinatorFace(atlas, 'pip');
+  await seedCoordinatorFace(ledger, 'nova');
   await reload(page);
   const chats: string[] = [];
   for (const [project, title] of SESSIONS) {

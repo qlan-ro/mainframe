@@ -5,10 +5,10 @@ import { getAdapters, getEffectiveModel } from '@/lib/api/adapters';
 import { supportsCliModel } from '@/lib/cli-model';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { getProviderSettings } from '@/lib/api/settings';
-import { getDraftConfig, setDraftConfig, type DraftCfg } from '../runtime/draft-config';
+import { getDraftConfig, rememberPicks, setDraftConfig, type DraftCfg } from '../runtime/draft-config';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { resolveDefaultAdapterId } from './default-adapter';
-import { resolveDraftDefaults } from './resolve-draft-defaults';
+import { resolveDraftDefaults, supportedDraft } from './resolve-draft-defaults';
 import { forgetUnplacedChoice, unplacedChoice } from './unplaced-draft';
 
 export interface InitializeDraftArgs {
@@ -42,28 +42,42 @@ export async function initializeDraft(args: InitializeDraftArgs): Promise<DraftC
       args.adapters.length ? args.adapters : getAdapters(args.port),
     ]);
     requireOwner(current);
-    const picked = args.adapterId ? undefined : unplacedChoice(args.localId);
-    const adapterId = args.adapterId ?? picked?.adapterId ?? resolveDefaultAdapterId(args.defaultAdapterId, adapters);
-    const adapter = adapters.find((candidate) => candidate.id === adapterId);
-    if (!adapter) throw new Error(`Cannot initialize draft: adapter ${adapterId} is unavailable`);
-    const resolved = { ...(await resolveSnapshot(args, adapter, providers[adapterId], picked?.model)), ...picked };
-    requireOwner(current);
-    const snapshot: DraftCfg = args.temporary !== undefined ? { ...resolved, temporary: args.temporary } : resolved;
-    const initialization = useNewThreadReady.getState().getInitialization(args.localId);
-    if (initialization.attempt !== attempt) return getDraftConfig(args.localId) ?? snapshot;
-    setDraftConfig(args.localId, snapshot);
-    forgetUnplacedChoice(args.localId);
-    useNewThreadReady.getState().completeInitialization(args.localId, attempt);
-    useNewThreadReady.getState().markReady(args.localId);
-    return getDraftConfig(args.localId) ?? snapshot;
+    const choice = () => (args.adapterId ? undefined : unplacedChoice(args.localId));
+    const fallback = args.adapterId ?? resolveDefaultAdapterId(args.defaultAdapterId, adapters);
+    let adapterId = choice()?.adapterId ?? fallback;
+    for (;;) {
+      const adapter = adapters.find((candidate) => candidate.id === adapterId);
+      if (!adapter) throw new Error(`Cannot initialize draft: adapter ${adapterId} is unavailable`);
+      const provider = providers[adapterId];
+      const cliModel = await readCliModel(args, adapter, provider);
+      requireOwner(current);
+      const active = useNewThreadReady.getState().getInitialization(args.localId).attempt === attempt;
+      const picked = active ? choice() : undefined;
+      const latest = picked?.adapterId ?? fallback;
+      if (active && latest !== adapterId) {
+        adapterId = latest;
+        continue;
+      }
+      const snapshot = supportedDraft(adapter, {
+        ...resolveDraftDefaults(args.projectId, adapter, provider, cliModel, picked?.model),
+        ...(cliModel && { cliModel }),
+        ...picked,
+        ...(args.temporary !== undefined && { temporary: args.temporary }),
+      });
+      if (!active) return getDraftConfig(args.localId) ?? snapshot;
+      setDraftConfig(args.localId, snapshot);
+      forgetUnplacedChoice(args.localId);
+      useNewThreadReady.getState().completeInitialization(args.localId, attempt);
+      useNewThreadReady.getState().markReady(args.localId);
+      return getDraftConfig(args.localId) ?? snapshot;
+    }
   } catch (error) {
     useNewThreadReady.getState().failInitialization(args.localId, attempt, error);
     throw error;
   }
 }
 
-/** What the user picked for the new adapter; read when its load lands, and only the winning attempt writes it. */
-export type DraftChoice = Partial<Pick<DraftCfg, 'model' | 'effort' | 'permissionMode'>>;
+export type DraftChoice = Pick<DraftCfg, 'model' | 'effort'>;
 
 export async function reinitializeDraftAdapter(
   args: InitializeDraftArgs & { adapterId: string; choice?: DraftChoice },
@@ -82,26 +96,25 @@ export async function reinitializeDraftAdapter(
     const adapter = args.adapters.find((candidate) => candidate.id === args.adapterId);
     if (!adapter) throw new Error(`Cannot initialize draft: adapter ${args.adapterId} is unavailable`);
     const provider = providers[args.adapterId];
-    const resolved = await resolveSnapshot(args, adapter, provider, args.choice?.model, folder);
+    const saved = existing.picks?.providers?.[adapter.id];
+    const cliModel = await readCliModel(args, adapter, provider, folder);
+    const resolved = {
+      ...resolveDraftDefaults(args.projectId, adapter, provider, cliModel, args.choice?.model ?? saved?.model),
+      ...(cliModel && { cliModel }),
+    };
     const initialization = useNewThreadReady.getState().getInitialization(args.localId);
     requireOwner(owner);
     const current = getDraftConfig(args.localId);
     if (initialization.attempt !== attempt || !current) return current ?? resolved;
-    const snapshot: DraftCfg = {
+    const mode = current.picks?.permissionMode;
+    const snapshot = supportedDraft(adapter, {
       ...resolved,
-      ...(current.worktreePath !== undefined ? { worktreePath: current.worktreePath } : {}),
-      ...(current.branchName !== undefined ? { branchName: current.branchName } : {}),
-      ...(current.boundProjectPath !== undefined ? { boundProjectPath: current.boundProjectPath } : {}),
-      ...(current.inputFolders !== undefined ? { inputFolders: current.inputFolders } : {}),
-      ...(current.pendingWorktree !== undefined ? { pendingWorktree: current.pendingWorktree } : {}),
-      ...(current.taskKey !== undefined ? { taskKey: current.taskKey } : {}),
-      ...(current.task !== undefined ? { task: current.task } : {}),
-      // An earlier attempt may have made a session with the other adapter.
-      ...(current.requestId !== undefined ? { requestId: crypto.randomUUID() } : {}),
-      // Switching adapters must not silently drop the user's temporary choice (todo #346).
-      ...(current.temporary !== undefined ? { temporary: current.temporary } : {}),
+      ...saved,
+      ...(mode && { permissionMode: mode }),
+      ...rememberPicks(current.picks, adapter.id, args.choice ?? {}),
+      ...draftContext(current),
       ...args.choice,
-    };
+    });
     if (pickedFolder(snapshot) !== folder) delete snapshot.cliModel;
     setDraftConfig(args.localId, snapshot);
     useNewThreadReady.getState().completeInitialization(args.localId, attempt);
@@ -112,6 +125,21 @@ export async function reinitializeDraftAdapter(
   }
 }
 
+function draftContext(current: DraftCfg) {
+  return {
+    ...(current.worktreePath !== undefined ? { worktreePath: current.worktreePath } : {}),
+    ...(current.branchName !== undefined ? { branchName: current.branchName } : {}),
+    ...(current.boundProjectPath !== undefined ? { boundProjectPath: current.boundProjectPath } : {}),
+    ...(current.inputFolders !== undefined ? { inputFolders: current.inputFolders } : {}),
+    ...(current.pendingWorktree !== undefined ? { pendingWorktree: current.pendingWorktree } : {}),
+    ...(current.taskKey !== undefined ? { taskKey: current.taskKey } : {}),
+    ...(current.task !== undefined ? { task: current.task } : {}),
+    // An earlier attempt may have made a session with the other adapter.
+    ...(current.requestId !== undefined ? { requestId: crypto.randomUUID() } : {}),
+    ...(current.temporary !== undefined ? { temporary: current.temporary } : {}),
+  };
+}
+
 /** Makes any adapter replacement still loading for `localId` lose, leaving its snapshot as it is. */
 export function cancelDraftReplacement(localId: string): void {
   const store = useNewThreadReady.getState();
@@ -119,25 +147,17 @@ export function cancelDraftReplacement(localId: string): void {
   store.completeInitialization(localId, store.beginReadyReplacement(localId));
 }
 
-async function resolveSnapshot(
+async function readCliModel(
   args: InitializeDraftArgs,
   adapter: AdapterInfo,
   provider?: ProviderConfig,
-  /** A model the user chose: features and effort follow its capabilities, not the default's. */
-  model?: string,
   folder?: string,
-): Promise<DraftCfg> {
+): Promise<string | null> {
   const inherited = !provider?.defaultModel || provider.defaultModel === 'default';
+  if (!supportsCliModel(adapter.id) || !inherited) return null;
   const place = folderScope(null, folder);
-  const cliModel =
-    supportsCliModel(adapter.id) && inherited
-      ? await getEffectiveModel(args.port, adapter.id, args.projectId ?? undefined, place).catch((error: unknown) => {
-          console.warn('[new-thread/initializeDraft] model resolution failed', error);
-          return null;
-        })
-      : null;
-  return {
-    ...resolveDraftDefaults(args.projectId, adapter, provider, cliModel, model),
-    ...(cliModel ? { cliModel } : {}),
-  };
+  return getEffectiveModel(args.port, adapter.id, args.projectId ?? undefined, place).catch((error: unknown) => {
+    console.warn('[new-thread/initializeDraft] model resolution failed', error);
+    return null;
+  });
 }

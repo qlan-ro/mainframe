@@ -13,7 +13,6 @@ it('reports a cached document again while deduplicating ordinary URL reports', (
   const invoke = vi.fn();
   const window = Object.assign(new EventTarget(), {
     __TAURI_INTERNALS__: { invoke },
-    __mfPreviewTabId: 'preview-a',
   });
   const location = { href: 'https://example.com/a' };
   const history = { pushState: vi.fn(), replaceState: vi.fn() };
@@ -25,9 +24,7 @@ it('reports a cached document again while deduplicating ordinary URL reports', (
   expect(invoke).toHaveBeenCalledTimes(1);
 
   pageShow(true);
-  expect(invoke).toHaveBeenNthCalledWith(2, 'plugin:preview-bridge|navigate_event', {
-    result: { tabId: 'preview-a', url: location.href },
-  });
+  expect(invoke).toHaveBeenNthCalledWith(2, 'plugin:preview-bridge|navigate_event');
   window.dispatchEvent(new Event('hashchange'));
   expect(invoke).toHaveBeenCalledTimes(2);
 
@@ -35,10 +32,5 @@ it('reports a cached document again while deduplicating ordinary URL reports', (
   window.dispatchEvent(new Event('hashchange'));
   location.href = 'https://example.com/a';
   window.dispatchEvent(new Event('popstate'));
-  expect(invoke.mock.calls.map(([, payload]) => payload.result.url)).toEqual([
-    'https://example.com/a',
-    'https://example.com/a',
-    'https://example.com/a#section',
-    'https://example.com/a',
-  ]);
+  expect(invoke.mock.calls).toEqual(Array(4).fill(['plugin:preview-bridge|navigate_event']));
 });

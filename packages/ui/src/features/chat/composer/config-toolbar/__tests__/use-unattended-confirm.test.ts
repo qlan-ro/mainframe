@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ExecutionMode } from '@qlan-ro/mainframe-types';
+import { resetNewThreadDraft } from '@/features/sessions/new-thread/reset-new-thread-draft';
 import { useUnattendedGuard } from '../use-unattended-confirm';
 
 /** A permissions control on the guard. Chats that said yes are remembered for the life of the app: use fresh ids. */
@@ -72,4 +73,16 @@ describe('useUnattendedGuard (C13)', () => {
     control.confirm();
     expect(control.setMode).not.toHaveBeenCalled();
   });
+});
+
+it('asks again after the new session slot is reused', () => {
+  const slot = '__LOCALID_reused';
+  const first = renderControl(slot);
+  first.pick('yolo');
+  first.confirm();
+  act(() => resetNewThreadDraft(slot));
+  const next = renderControl(slot);
+  next.pick('yolo');
+  expect(next.asking()).toBe(true);
+  expect(next.setMode).not.toHaveBeenCalled();
 });

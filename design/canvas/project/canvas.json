@@ -713,28 +713,28 @@
       "y": 0
     },
     "Projects-Page.dc.html": {
-      "h": 3824,
+      "h": 4796,
       "page": "projects",
       "title": "A project’s page",
       "w": 3024,
       "x": 0,
-      "y": 2220
+      "y": 1248
     },
     "Projects-Bots.dc.html": {
-      "h": 2060,
+      "h": 3032,
       "page": "projects",
       "title": "Bots",
       "w": 3024,
       "x": 0,
-      "y": 6384
+      "y": 6204
     },
     "Projects-Shared.dc.html": {
-      "h": 3032,
+      "h": 4004,
       "page": "projects",
       "title": "A shared project",
       "w": 3024,
       "x": 0,
-      "y": 8604
+      "y": 9396
     },
     "Projects-HandOff.dc.html": {
       "h": 2060,
@@ -742,7 +742,7 @@
       "title": "Hand off a session",
       "w": 6000,
       "x": 0,
-      "y": 11796
+      "y": 13560
     },
     "Settings-Workers.dc.html": {
       "h": 3032,
@@ -786,7 +786,11 @@
     "view": "canvas",
     "page": "overview"
   },
-  "noteOrder": ["proposalsHowTo", "sessionPanelTitle", "sessionPanelGuide"],
+  "noteOrder": [
+    "proposalsHowTo",
+    "sessionPanelTitle",
+    "sessionPanelGuide"
+  ],
   "notes": {
     "proposalsHowTo": {
       "fill": "blue",

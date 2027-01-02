@@ -1,6 +1,6 @@
 import { mfToast } from '@/lib/toast';
 import { endOpening, takeTurn } from '../sessions/navigation-turn';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSwitchToWorker } from '../daemon/use-switch-to-worker';
 import { openOnWorker } from './placement/open-placed';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -18,6 +18,19 @@ function startCoordinatorHere(place: Origin) {
   setCoordinatorWorker(place, place.workerId);
 }
 
+function useCreateRequest(workerId: string, daemon: string, port: number) {
+  const pending = useRef<{ key: string; id: string }>(undefined);
+  return async (name: string, folders: string[]) => {
+    const key = JSON.stringify([workerId, name, folders]);
+    if (pending.current?.key !== key) pending.current = { key, id: crypto.randomUUID() };
+    const { id } = pending.current;
+    if (workerId !== daemon) return (await workerApi(workerId)).createProject(name, folders, id);
+    return createNamedProject(port, name, folders, id).catch((e: unknown) =>
+      explainMissing(getActiveDaemon().label, e),
+    );
+  };
+}
+
 export function useCreateProject(close: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -26,16 +39,12 @@ export function useCreateProject(close: () => void) {
   const switchToWorker = useSwitchToWorker();
   const port = useDaemonPort();
   const openHome = useOpenBot();
+  const submit = useCreateRequest(workerId, daemon, port);
   async function create(name: string, folders: string[]) {
     if (!name || busy) return;
     setBusy(true);
     try {
-      const project =
-        workerId !== daemon
-          ? await (await workerApi(workerId)).createProject(name, folders)
-          : await createNamedProject(port, name, folders).catch((e: unknown) =>
-              explainMissing(getActiveDaemon().label, e),
-            );
+      const project = await submit(name, folders);
       await done(project.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t create project.');
