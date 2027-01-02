@@ -11,6 +11,7 @@
 import type {
   ActionCatalogEntry,
   AutomationCreateInput,
+  AutomationUpdateInput,
   AutomationInteractionSummary,
   AutomationNewsAnswer,
   AutomationRunSummary,
@@ -60,7 +61,7 @@ function automationSettings(http: Http, b: () => string) {
   const getAutomation = (id: string): Promise<AutomationSummary> =>
     http.request('GET', `${b()}/automations/${encodeURIComponent(id)}`);
 
-  const updateAutomation = (id: string, input: AutomationCreateInput): Promise<AutomationSummary> =>
+  const updateAutomation = (id: string, input: AutomationUpdateInput): Promise<AutomationSummary> =>
     http.request('PUT', `${b()}/automations/${encodeURIComponent(id)}`, input);
 
   const deleteAutomation = (id: string): Promise<void> =>

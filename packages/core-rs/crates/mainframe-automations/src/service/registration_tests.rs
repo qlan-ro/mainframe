@@ -283,8 +283,9 @@ async fn a_client_sent_registration_never_reaches_the_stored_definition() {
         .unwrap();
     assert_eq!(stored_registration(&created.definition), None);
 
+    let edit = create_input(webhook_definition(Some(lie)));
     let updated = engine
-        .update(&created.id, create_input(webhook_definition(Some(lie))))
+        .update(&created.id, created.updated_at, edit)
         .await
         .unwrap();
     assert_eq!(stored_registration(&updated.definition), None);

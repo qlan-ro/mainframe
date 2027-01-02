@@ -43,6 +43,7 @@ export type {
   AutomationScope,
   AutomationSummary,
   AutomationCreateInput,
+  AutomationUpdateInput,
   AutomationRunStatus,
   AutomationRunTriggerKind,
   AutomationRunSummary,

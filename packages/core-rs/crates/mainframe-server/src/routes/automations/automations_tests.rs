@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 
 use crate::routes::automations_test_support::{AutomationsHarness, automations_ctx, notify_body};
 
+#[path = "conflict_tests.rs"]
+mod conflict;
 #[path = "folder_tests.rs"]
 mod folder;
 #[path = "news_tests.rs"]
@@ -43,7 +45,8 @@ async fn an_automation_is_created_read_replaced_and_toggled() {
     assert_eq!(listed[0]["enabled"], true);
 
     let one = format!("/api/automations/{id}");
-    let after = notify_body("After", json!([]));
+    let mut after = notify_body("After", json!([]));
+    after["expectedUpdatedAt"] = listed[0]["updatedAt"].clone();
     let updated = h.client.data(&format!("PUT {one}"), after).await;
     assert_eq!(updated["name"], "After");
     let toggle = format!("PATCH {one}/enabled");
@@ -92,7 +95,9 @@ async fn a_schedule_preview_gives_the_next_two_runs() {
 async fn a_request_that_cannot_be_served_names_the_reason() {
     let h = automations_ctx().await;
     let mut broken = notify_body("Broken", json!([]));
-    let body = broken.to_string();
+    let mut missing_edit = broken.clone();
+    missing_edit["expectedUpdatedAt"] = json!(0);
+    let body = missing_edit.to_string();
     let malformed = r#"
         POST /api/automations | {nope | invalid automation body
         POST /api/automation-schedule/preview | {nope | Invalid request body

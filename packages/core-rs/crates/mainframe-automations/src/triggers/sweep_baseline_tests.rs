@@ -100,8 +100,9 @@ async fn run_once_ignores_a_slot_that_passed_before_the_schedule_was_edited() {
         .id;
     saved_at(&h, &id, (Utc::now() - Duration::days(10)).fixed_offset()).await;
 
+    let base = h.automations.get(&id).await.unwrap().unwrap().updated_at;
     let edited = daily_definition("t1", &two_hours_ago_utc(), OnMissed::RunOnce);
-    let saved = h.automations.update(&id, input("a", edited)).await;
+    let saved = h.automations.update(&id, base, input("a", edited)).await;
 
     assert_made_up_only_after_save(&h, &id, saved.unwrap().updated_at).await;
 }
@@ -179,10 +180,11 @@ async fn a_fresh_slot_before_an_edit_does_not_fire() {
         .id;
     let now = Utc::now().timestamp_millis();
 
+    let base = h.automations.get(&id).await.unwrap().unwrap().updated_at;
     let edited = daily_definition("t1", &utc_minute(now - 60_000), OnMissed::RunOnce);
     let saved = h
         .automations
-        .update(&id, input("a", edited))
+        .update(&id, base, input("a", edited))
         .await
         .unwrap()
         .updated_at;

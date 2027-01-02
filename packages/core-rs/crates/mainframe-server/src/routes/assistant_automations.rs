@@ -165,7 +165,14 @@ async fn carry_out(
             }
             engine.create_for(id, &assistant, input).await
         }
-        Action::Change => engine.update(id, input()?).await.map(drop),
+        Action::Change => engine
+            .update(
+                id,
+                proposal.base.ok_or_else(|| conflict(CHANGED))?,
+                input()?,
+            )
+            .await
+            .map(drop),
         Action::TurnOn => engine.set_enabled(id, true).await.map(drop),
         Action::TurnOff => engine.set_enabled(id, false).await.map(drop),
         Action::Delete => delete_with_chats(ctx, engine, id).await,

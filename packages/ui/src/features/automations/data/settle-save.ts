@@ -27,7 +27,8 @@ export async function saveOnce(target: AutomationsEditorTarget, save: () => Prom
   }
 }
 
-export const sameEditorState = (a: EditorState, b: EditorState) => JSON.stringify(a) === JSON.stringify(b);
+export const sameEditorState = (a: EditorState, b: EditorState) =>
+  a.projectId === b.projectId && JSON.stringify(a.draft) === JSON.stringify(b.draft);
 
 interface EndedSave {
   workerId: string;
@@ -49,7 +50,7 @@ function newerThan({ target, saved, stored }: EndedSave, editor: ParkedEditor | 
   return {
     ...editor,
     target: { mode: 'edit', automationId: stored.id },
-    opened: named(saved),
+    opened: { ...named(saved), source: stored },
     state: named(editor.state),
   };
 }

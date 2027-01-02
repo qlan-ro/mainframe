@@ -40,7 +40,7 @@ function openSlow(steps?: AutomationStep[]) {
   open(steps);
   const slow = (id: string | undefined, input: AutomationCreateInput) =>
     new Promise<AutomationSummary>((resolve, reject) => {
-      const stored = { ...input, id: id ?? 'made', enabled: true, createdAt: 0, updatedAt: 0 } as AutomationSummary;
+      const stored = { ...input, id: id ?? 'made', enabled: true, createdAt: 0, updatedAt: 42 } as AutomationSummary;
       const fail = () => act(async () => reject(new Error('The disk is full')));
       saves.push({ id, input, answer: () => act(async () => resolve(stored)), fail });
     });
@@ -61,7 +61,11 @@ it('stays open with what was typed during the save, and closes once that is save
   expect(field('description')).toHaveFocus();
   expect(nav().editorDirty).toBe(true);
   await click('automations-editor-save');
-  expect(saves[1]!.input).toMatchObject({ name: 'Daily standup!', description: 'Every morning' });
+  expect(saves[1]!.input).toMatchObject({
+    name: 'Daily standup!',
+    description: 'Every morning',
+    expectedUpdatedAt: 42,
+  });
   await saves[1]!.answer();
   expect(screen.queryByTestId('automations-editor')).toBeNull();
 });

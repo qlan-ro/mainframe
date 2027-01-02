@@ -11,7 +11,7 @@ vi.mock('../auth', () => ({
 vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId }) } }));
 vi.mock('../daemon-client', () => ({ daemonClient: { markAuthRejected: vi.fn() } }));
 
-import { getProjects, getAuthStatus, getToolImage } from '../api';
+import { getProjects, getAuthStatus, getToolImage, updateAutomation } from '../api';
 import { getActiveDaemonTarget, getToken } from '../auth';
 import { daemonClient } from '../daemon-client';
 
@@ -142,4 +142,22 @@ describe('getToolImage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({}) } as Response));
     await expect(getToolImage(uri)).rejects.toThrow('HTTP 404');
   });
+});
+
+it('sends the opened automation version and surfaces a conflict without retrying', async () => {
+  const fetchMock = vi.fn().mockResolvedValue({
+    status: 409,
+    ok: false,
+    json: async () => ({ success: false, error: 'Changed' }),
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const input = {
+    name: 'Digest',
+    scope: 'global' as const,
+    definition: { steps: [], triggers: [] },
+    expectedUpdatedAt: 55,
+  };
+  await expect(updateAutomation('one', input)).rejects.toMatchObject({ status: 409 });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toMatchObject({ expectedUpdatedAt: 55 });
 });

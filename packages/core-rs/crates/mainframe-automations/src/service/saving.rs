@@ -45,6 +45,7 @@ impl AutomationsEngine {
     pub async fn update(
         &self,
         id: &str,
+        expected_updated_at: i64,
         mut input: AutomationCreateInput,
     ) -> Result<AutomationSummary, EngineError> {
         registration::strip(&mut input.definition);
@@ -53,9 +54,15 @@ impl AutomationsEngine {
             kind: "automation",
             id: id.to_string(),
         })?;
+        if saved.updated_at != expected_updated_at {
+            return Err(StoreError::AutomationChanged.into());
+        }
         validated(&input, Some(&saved.definition))?;
         self.check_dates(&input.definition, Some(&saved.definition))?;
-        let record = self.automations.update(id, input).await?;
+        let record = self
+            .automations
+            .update(id, expected_updated_at, input)
+            .await?;
         self.forget_step_tokens(&saved.definition).await;
         self.summary(&record).await
     }

@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createShelf } from '@/lib/unsent-shelf';
 import { useUiPrefs } from '@/store/ui-prefs';
-import type { AutomationCreateInput } from '../contract';
+import type { AutomationCreateInput, AutomationSummary } from '../contract';
 import type { DraftState } from '../editor/draft';
 import { showUnsaved } from '../../shared/unsaved-notice';
 import { editorOnScreen } from './editor-on-screen';
@@ -27,7 +27,7 @@ export interface EditorState {
 export interface ParkedEditor {
   workerId: string;
   target: AutomationsEditorTarget;
-  opened: EditorState;
+  opened: EditorState & { source?: AutomationSummary };
   state: EditorState;
   /** From its notice: it replaces whatever the editor on screen shows. */
   reopened?: boolean;
@@ -46,6 +46,7 @@ export const waitingEditor = {
 };
 
 interface AutomationsNavState {
+  conflict?: { target: AutomationsEditorTarget; latest: AutomationSummary };
   editorTarget: AutomationsEditorTarget | null;
   describeOpen: boolean;
   /** Opens the form for the first automation, once per worker. */
@@ -112,10 +113,11 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
       set({ parkedEditor, editorDirty: parkedEditor != null });
     },
     openEditor: (editorTarget) => leaveEditor({ editorTarget, describeOpen: false }),
-    closeEditor: () => set({ editorTarget: null, editorDirty: false, parkedEditor: null }),
+    closeEditor: () => set({ conflict: undefined, editorTarget: null, editorDirty: false, parkedEditor: null }),
     webhooksToConnect: {},
     closeEditorOnPage: (detailsAutomationId, triggerIds) =>
       set((s) => ({
+        conflict: undefined,
         editorTarget: null,
         editorDirty: false,
         parkedEditor: null,
@@ -153,6 +155,7 @@ export function resetAutomationsNav(): void {
   if (left) waiting.keep(left.workerId, EDITOR, left);
   const parkedEditor = waiting.take(getActiveDaemon().id, EDITOR) ?? null;
   useAutomationsNav.setState({
+    conflict: undefined,
     editorTarget: parkedEditor?.target ?? null,
     editorDirty: parkedEditor != null,
     parkedEditor,
@@ -169,12 +172,12 @@ function leave(
   next: Partial<AutomationsNavState>,
 ) {
   if (!state.editorDirty) {
-    set(next);
+    set({ ...next, conflict: undefined });
     return;
   }
   const screen = editorOnScreen();
   const editor = screen && screen.target === state.editorTarget ? screen : state.parkedEditor;
-  set({ ...next, editorDirty: false, parkedEditor: null });
+  set({ ...next, conflict: undefined, editorDirty: false, parkedEditor: null });
   if (!editor) return;
   if (isSaving(editor.target)) leftWhileSaving.keep(editor);
   else noteUnsaved(editor);

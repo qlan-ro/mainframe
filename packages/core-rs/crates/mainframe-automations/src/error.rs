@@ -8,6 +8,9 @@ pub const MAX_STEP_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
+    #[error("This automation changed while you were editing.")]
+    AutomationChanged,
+
     /// Terminal runs are immutable; a late writer must never resurrect
     /// or overwrite a finished run.
     #[error("automation run '{run_id}' is already terminal ({status})")]

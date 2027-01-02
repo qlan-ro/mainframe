@@ -99,12 +99,15 @@ async fn an_unfinished_automation_cannot_be_created_but_a_stored_one_runs_and_ta
         .definition
         .steps
         .push(notify_step("n2", vec![text("done")]));
-    let saved = engine.update(&stored.id, edited.clone()).await.unwrap();
+    let saved = engine
+        .update(&stored.id, stored.updated_at, edited.clone())
+        .await
+        .unwrap();
     assert_eq!(saved.name, "Renamed");
 
     edited.definition.steps.push(notify_step("n3", vec![]));
     assert_eq!(
-        rejected(engine.update(&stored.id, edited).await),
+        rejected(engine.update(&stored.id, saved.updated_at, edited).await),
         ["Write the message to send."]
     );
 }
