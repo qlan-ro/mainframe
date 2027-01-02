@@ -68,7 +68,9 @@ a `workState` (`working | waiting_for_children | result_available`). A task is t
 child chat is idle with nothing queued for it, and no task the child itself delegated is still
 nonterminal. A child whose turn ends while its own tasks are pending is `waiting_for_children`. Those
 results are delivered to the child, the child runs again, and the task completes after that turn. The
-result `summary` is the child's last assistant text at that point, capped at 16 000 characters. A
+result `summary` is the last assistant text of every turn the child completed since the work was sent,
+oldest first. Each answer is capped at 16 000 characters; when they pass that together, the oldest
+text is cut. A
 failed child reports the error text before any progress text. Once a task is terminal, its summary is
 fixed. Messages a user or agent later sends to the child chat do not reopen the task.
 

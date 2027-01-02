@@ -10,7 +10,7 @@ use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskStatus};
 
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outcome::{
-    Outcome, failed_outcome, idle_outcome, interrupted_outcome, not_started, noun,
+    Outcome, failed_outcome, idle_outcome, interrupted_outcome, not_started, noun, with_answer,
 };
 use crate::ports::ChatView;
 use crate::reports::is_report;
@@ -241,7 +241,7 @@ impl OrchestrationService {
     ) -> Result<DelegatedTask, ToolError> {
         let at = now();
         task.status = outcome.status;
-        task.summary = outcome.summary;
+        task.summary = with_answer(task.summary, outcome.summary);
         task.error = outcome.error;
         task.updated_at = at.clone();
         task.completed_at = Some(at);
