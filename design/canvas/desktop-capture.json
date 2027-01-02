@@ -1,6 +1,6 @@
 {
   "sources": {
-    "design/canvas/capture": "f71f80ff320e880b4f11213ad21105081a8ceef349bc4f3c67bbe3258579f9bc",
+    "design/canvas/capture": "31556b6ffcd719998da9d99b8969e536b386fc8bbfe755c570c7965ee907017c",
     "design/canvas/lib": "50a9303b327b218f3b7bdda275d5dc488871951df1795cb720d0ab560f77807d",
     "packages/client-core/package.json": "7d0e94dcb650c870b082ea711ad7a6716f9a31842d8e3510773517dcf4905e8f",
     "packages/client-core/src": "d51af4d2b076eacd89270296f8951ff3fc632bf33314c43a642ea5d5ce2730c7",
@@ -42,7 +42,7 @@
     "packages/ui/src/features/preview": "e06d8ad3fbdbcfa3c427cf4eaab1a04ca573fa09741114525f1b623aedbb92eb",
     "packages/ui/src/features/project-scope": "231204fc8670147346b25997cf8c9b42ecc16d81808b8c85b64e8a20f92c98ad",
     "packages/ui/src/features/project-workers": "fa7afb721cb52bc912237ddae79aa76b600c743e2d357e854c5a65b502f0d5c9",
-    "packages/ui/src/features/projects": "99e2f69eed85b43208e1e43232b197659a0ea1691cd37ad8d67c3be0ab8fbda6",
+    "packages/ui/src/features/projects": "59ffdcc9c255fc43695e11c4f339b6c9e08c10f904e0b1dfc0c04ca00cd0f864",
     "packages/ui/src/features/provider-setup": "4a1c4e051851f00a37cdb3b4ba12c4e6fe9975fe5943c5af15ecc2df01ff3a03",
     "packages/ui/src/features/published-artifacts": "a1bbb7f1b6deec6a2a28a523809bdb7f8d845b96f2f2ab484236d3b6b3b5c3bf",
     "packages/ui/src/features/quit": "35a8a0da48abb8676d2432f5ff0552c3b2a8e9dd88567d950d8f6d9ddc989968",
@@ -93,7 +93,7 @@
     "Chat-Composer": "204b5a831f307835d6235490097d64cf01ca24a5604606866987e3d88caa2f07",
     "Chat-Composer-Questions": "8405e1a661b7150088386c22e9056c61b40568b3c17cd21aef9a78dd3bf83691",
     "Chat-ComposerFlow": "0b560a8f9b30df22a5be044bdfa523fb4beaaf61b9ab5939d07c951901339189",
-    "Chat-ComposerFocus": "2e39bf888ce5f5121209cf317915b39f8608526a94acd95ff93c89a9b158b6b2",
+    "Chat-ComposerFocus": "34dbcdd2a4b8cfa24ea9aa4a55cc11dc9766a6c2b8bd9bf7c65896c9fa91c72a",
     "Chat-ComposerMenus": "af89789a5f69def0b1613416ebb50549d504d4c1d684e873ca73ee8e9b138870",
     "Chat-ComposerSteer": "cbb49e49baff2e1f857a83af4fb645c600ff520ab8310124acb12bc4ab02c619",
     "Chat-RequestToasts": "122fec5e7c69c0fb0efeaf9ca440f47b397c33b67e97b5c1b8f9e5241e54f0eb",
