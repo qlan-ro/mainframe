@@ -160,7 +160,11 @@ function keepPage() {
     });
   }
   const stay = (event) => {
-    if (event.composedPath().some(({ protocol }) => /^http/.test(protocol))) event.preventDefault();
+    for (const node of event.composedPath()) {
+      if (node.localName !== 'a' && node.localName !== 'area') continue;
+      const href = node.getAttribute('href') ?? node.getAttribute('xlink:href');
+      if (href !== null && !href.startsWith('#')) event.preventDefault();
+    }
   };
   addEventListener('click', stay, true);
   addEventListener('auxclick', stay, true);

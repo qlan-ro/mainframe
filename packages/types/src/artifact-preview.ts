@@ -42,5 +42,6 @@ export interface ArtifactPreviewTicket {
  */
 export interface ArtifactPreviewDataMessage {
   type: 'mainframe-preview-data';
-  data: Record<string, string>;
+  /** Only changed keys. A null value deletes the key. */
+  data: Record<string, string | null>;
 }

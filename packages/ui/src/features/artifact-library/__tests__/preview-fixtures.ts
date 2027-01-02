@@ -6,7 +6,7 @@ const NOTHING = { network: false, savedData: false, actions: false };
 /** A worker that keeps permissions and saved data per version, as the real one does. */
 export function previewWorker() {
   const permissions = new Map<string, ArtifactPreviewPermissions>();
-  const saved: Record<string, string>[] = [];
+  const saved: Record<string, string | null>[] = [];
   const opened: { target: ArtifactPreviewTarget; path?: string; bundled: boolean }[] = [];
   const key = (target: ArtifactPreviewTarget) => JSON.stringify(target);
   const of = (target: ArtifactPreviewTarget) => permissions.get(key(target)) ?? NOTHING;

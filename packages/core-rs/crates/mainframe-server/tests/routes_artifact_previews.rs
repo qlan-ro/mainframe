@@ -238,3 +238,32 @@ async fn invalid_previews_are_refused_and_remote_callers_need_a_device() {
         assert_eq!(previews.status(forwarded(request)).await, 401);
     }
 }
+
+#[tokio::test]
+async fn windows_save_and_remove_individual_keys_within_one_shared_limit() {
+    let previews = Previews::new().await;
+    let version = previews.version("published/a/1");
+    previews
+        .allow("published/a/1", &allow(false, true, false))
+        .await;
+    let patch = |changes: Value| {
+        previews
+            .client
+            .put(format!("{version}/data"))
+            .json(&json!({"data": changes}))
+    };
+    let html = || async {
+        let opened = data(previews.client.post(&version).json(&bundle())).await;
+        previews.load(&opened["ticket"]).await.text().await.unwrap()
+    };
+    assert_eq!(previews.status(patch(json!({"score":"7"}))).await, 200);
+    assert_eq!(previews.status(patch(json!({"level":"2"}))).await, 200);
+    let both = html().await;
+    assert!(both.contains(r#""score":"7""#) && both.contains(r#""level":"2""#));
+    assert_eq!(previews.status(patch(json!({"level":null}))).await, 200);
+    assert!(html().await.contains(r#""saved":{"score":"7"}"#));
+    let large = "x".repeat(600_000);
+    assert_eq!(previews.status(patch(json!({"a":large}))).await, 200);
+    assert_eq!(previews.status(patch(json!({"b":large}))).await, 400);
+    assert!(!html().await.contains(r#""b":"xxx"#));
+}

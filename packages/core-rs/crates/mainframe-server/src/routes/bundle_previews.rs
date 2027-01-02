@@ -28,8 +28,6 @@ mod page;
 mod policy;
 mod tickets;
 
-const MAX_SAVED_BYTES: usize = 1024 * 1024;
-
 #[derive(Deserialize)]
 struct TargetPath {
     id: String,
@@ -72,7 +70,7 @@ struct Open {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Saved {
-    data: BTreeMap<String, String>,
+    data: BTreeMap<String, Option<String>>,
 }
 
 fn invalid(error: JsonRejection) -> ApiError {
@@ -113,12 +111,11 @@ async fn save_data(
     body: Result<Json<Saved>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let target = path.target()?;
-    let data = serde_json::to_string(&body.map_err(invalid)?.0.data)
-        .map_err(|error| ApiError::internal("encode preview data", error))?;
+    let data = body.map_err(invalid)?.0.data;
     let stored = ctx
         .core
         .db
-        .call(move |db| previews::save_data(db, &target, &data))
+        .call(move |db| previews::save_data(db, &target, data))
         .await?;
     if !stored {
         let message = "This version may not save data.";
@@ -237,7 +234,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         )
         .route(
             &format!("{TARGET}/data"),
-            put(save_data).layer(DefaultBodyLimit::max(MAX_SAVED_BYTES)),
+            put(save_data).layer(DefaultBodyLimit::max(previews::MAX_SAVED_BYTES)),
         )
         .layer(from_fn(private))
 }
