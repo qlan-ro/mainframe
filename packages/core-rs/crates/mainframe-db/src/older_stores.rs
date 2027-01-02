@@ -99,6 +99,12 @@ pub(crate) fn date_imports(db: &Connection) -> Result<(), DbError> {
     Ok(())
 }
 
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn older_store_exists(db: &Connection) -> Result<bool, DbError> {
+    let dir = data_dir(db)?;
+    Ok(dir.is_some_and(|dir| STORES.iter().any(|store| dir.join(store.file).exists())))
+}
+
 /// A file that can't be read says nothing, and stops neither the update nor the others.
 fn readable(store: &Store, read: Result<Option<i64>, DbError>) -> Option<i64> {
     read.unwrap_or_else(|error| {

@@ -44,7 +44,12 @@ const SLOW = MAC ? ['taskpolicy', '-c', 'utility', 'nice', '-n', '10'] : ['nice'
 /** The PATH of a job. Apple's /usr/bin/git starts the real one on each call, which more than doubles its time. */
 function jobPath(path = '') {
   const ask = (tool, ...args) => spawnSync(tool, args, { encoding: 'utf8' }).stdout?.trim();
-  const folder = MAC && ask('sh', '-c', 'command -v git') === '/usr/bin/git' && ask('git', '--exec-path');
+  // Git's own hooks set it, and then the real git comes first already.
+  const folder =
+    MAC &&
+    !process.env.GIT_EXEC_PATH &&
+    ask('sh', '-c', 'command -v git') === '/usr/bin/git' &&
+    ask('git', '--exec-path');
   return folder ? `${folder}${delimiter}${path}` : path;
 }
 
@@ -129,7 +134,8 @@ async function takeSlots(command, cwd) {
  */
 async function run(command, fds, cwd) {
   const dataDir = mkdtempSync(join(tmpdir(), 'mainframe-heavy-'));
-  const child = spawn(SLOW[0], [...SLOW.slice(1), ...command], {
+  // It starts at a line from this process, once the guard is there. Without this process it never starts.
+  const child = spawn('sh', ['-c', 'read -r _ <&3 && exec "$@" 3<&-', 'sh', ...SLOW, ...command], {
     cwd,
     detached: true,
     env: {
@@ -139,7 +145,7 @@ async function run(command, fds, cwd) {
       PATH: jobPath(process.env.PATH),
       MAINFRAME_HEAVY: '1',
     },
-    stdio: 'inherit',
+    stdio: ['inherit', 'inherit', 'inherit', 'pipe'],
   });
   // A tool that kills this whole process group can't reach the job. This one sees its input close, and ends it.
   // It holds the slots until then. The job doesn't, or a stray process of a test would keep them.
@@ -147,6 +153,7 @@ async function run(command, fds, cwd) {
     detached: true,
     stdio: ['pipe', 'ignore', 'ignore', ...fds],
   });
+  const guarded = once(guard, 'close');
   const end = (signal) => {
     try {
       process.kill(-child.pid, signal);
@@ -157,13 +164,14 @@ async function run(command, fds, cwd) {
   let stopped;
   const forward = (signal) => end((stopped = signal));
   for (const signal of SIGNALS) process.on(signal, forward);
+  child.stdio[3].on('error', () => {}).end('\n');
   try {
     const [code] = await once(child, 'close');
     return code ?? 1;
   } finally {
     end('SIGKILL');
     guard.kill('SIGKILL');
-    await once(guard, 'close');
+    await guarded;
     for (const signal of SIGNALS) process.off(signal, forward);
     rmSync(dataDir, { recursive: true, force: true });
     if (stopped) process.kill(process.pid, stopped);
