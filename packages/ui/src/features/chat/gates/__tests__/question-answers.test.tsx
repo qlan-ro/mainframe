@@ -76,6 +76,7 @@ it('a required question can’t be left out, only the whole form', () => {
 it.each([
   ['integer', 'two', '2', 'Enter a whole number.'],
   ['integer', '2.5', '-2', 'Enter a whole number.'],
+  ['integer', '9007199254740993', '9007199254740991', 'Enter a whole number.'],
   ['number', 'two', '2.5', 'Enter a number.'],
 ])('a field for a %s refuses %j in the card and takes %j', (kind, wrong, right, says) => {
   ask([{ ...NIGHTS, schema: { type: kind } }, FORMAT]);

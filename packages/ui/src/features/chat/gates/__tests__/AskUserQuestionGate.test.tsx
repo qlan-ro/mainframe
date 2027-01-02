@@ -194,23 +194,27 @@ it('a number key picks the option with that shortcut', () => {
 it('keeps what was chosen and typed when the connection drops and the daemon asks again', () => {
   const questions = [FORMAT, TAGS];
   const front = gate({ questions }, { toolName: 'AskUserQuestion', chatId: 'dropped' });
-  const { next } = show(front);
-  const reconnect = (again = front) => {
+  const asking = (requestId: string) => {
+    const request = { ...front.entry.request, requestId };
+    return { ...front, key: requestId, entry: { ...front.entry, requestId, request } };
+  };
+  const { next } = show(asking('before'));
+  const reconnect = (requestId: string) => {
     next(undefined);
     expect(screen.queryByTestId('chat-question-gate')).toBeNull();
-    next(again);
+    next(asking(requestId));
     arm();
   };
   click('chat-question-option-0-MP4');
   type('or a GIF');
-  reconnect();
+  reconnect('after');
   expect(byId('chat-question-other-input-0')).toHaveValue('or a GIF');
   expect(screen.getByRole('radio', { name: 'MP4' })).not.toBeChecked();
 
   click('chat-question-next');
   click('chat-question-option-1-b');
   fireEvent.change(byId('chat-question-other-input-1'), { target: { value: 'matte' } });
-  reconnect();
+  reconnect('last');
   expect(screen.getByText('2 of 2')).toBeInTheDocument();
   click('chat-question-submit');
   expect(reply.mock.calls[0]![0].updatedInput).toMatchObject({

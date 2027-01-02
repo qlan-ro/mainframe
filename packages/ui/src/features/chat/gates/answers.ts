@@ -16,7 +16,8 @@ export const takesTyped = ({ options, schema, isOther }: AskQuestion) =>
 export function typedError({ schema }: AskQuestion, typed: string): string | undefined {
   const text = typed.trim();
   if (!text) return undefined;
-  if (schema?.type === 'integer' && !/^[+-]?\d+$/.test(text)) return 'Enter a whole number.';
+  if (schema?.type === 'integer' && !(/^[+-]?\d+$/.test(text) && Number.isSafeInteger(Number(text))))
+    return 'Enter a whole number.';
   if (schema?.type === 'number' && !Number.isFinite(Number(text))) return 'Enter a number.';
   return undefined;
 }
