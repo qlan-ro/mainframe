@@ -99,8 +99,7 @@ pub async fn delete_skill(skill_id: &str, project_path: &str) -> Result<(), Skil
     })
 }
 
-/// What deleting `skill` may remove: a command's own file, or the skill's entry under `skills`.
-/// A skill's `file_path` has its links resolved, so it can point at a folder the skill only borrows.
+/// Not the parent of `file_path`: a skill's links are resolved there, so it can be a borrowed folder.
 async fn owned_path(skill: &Skill, project_path: &str) -> Result<PathBuf, SkillsError> {
     let root = match skill.scope {
         SkillScope::Project => fs::canonicalize(project_path).await?,
@@ -121,7 +120,8 @@ async fn owned_path(skill: &Skill, project_path: &str) -> Result<PathBuf, Skills
 /// `team/review.md` as the scan names it: `team:review`.
 fn command_name(command: &Path) -> Option<String> {
     let group = command.parent()?.to_str()?;
-    Some(format!("{group}:{}", command.file_stem()?.to_str()?))
+    let name = command.file_name()?.to_str()?.strip_suffix(".md")?;
+    Some(format!("{group}:{name}"))
 }
 
 pub(super) fn ignore_missing(result: std::io::Result<()>) -> Result<(), SkillsError> {

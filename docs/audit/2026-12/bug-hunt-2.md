@@ -1,8 +1,8 @@
 # Mainframe bug hunt, round 2
 
-**Related PRs and patches** (status as of 12 Dec 2026)
+**Related PRs and patches** (status as of 2 Jan 2027)
 
-- No PR or issue has been opened from this report. Round 1 is [bug-hunt.md](bug-hunt.md).
+- Many were fixed in [#1356](https://github.com/qlan-ro/mainframe/pull/1356), [#1358](https://github.com/qlan-ro/mainframe/pull/1358), [#1374](https://github.com/qlan-ro/mainframe/pull/1374), [#1375](https://github.com/qlan-ro/mainframe/pull/1375) and [#1376](https://github.com/qlan-ro/mainframe/pull/1376), merged 22 to 24 Dec. This report does not mark which bugs, so check the code on `main` before you work on one. Round 1 is [bug-hunt.md](bug-hunt.md).
 - `chat-manager-3` (a stalled task result in the chat queue gets no notice or retry): [#1269](https://github.com/qlan-ro/mainframe/pull/1269) "fix(orchestration): deliver task results to idle parents past a stale pause", merged 11 Dec, says the stalled-result notice and Retry now cover results in the chat queue. Not checked against this bug's failing test.
 - Each verified bug's failing-test patch and note (`round2/<id>.patch`, `round2/<id>.md`) are working files, not kept in the repo.
 

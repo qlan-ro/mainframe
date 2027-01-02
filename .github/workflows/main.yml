@@ -1,57 +1,71 @@
-name: Main
+# Checks main every three hours. Nothing runs on a pull request or on a push.
+name: Main check
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: main-check-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   scope:
+    name: Is there something new
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: read
     outputs:
-      full: ${{ steps.select.outputs.full }}
+      run: ${{ steps.scope.outputs.result }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          persist-credentials: false
           sparse-checkout: .github/scripts
-      - uses: actions/setup-node@v7
+      - uses: actions/github-script@v9
+        id: scope
         with:
-          node-version: 24
-          package-manager-cache: false
-      - id: select
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: node .github/scripts/main-scope.mjs
+          script: |
+            const { wasChecked } = await import(process.env.GITHUB_WORKSPACE + '/.github/scripts/main-check.mjs');
+            return context.eventName !== 'schedule' || !(await wasChecked(github, context.repo, context.sha));
 
   suites:
     needs: scope
-    if: ${{ !cancelled() }}
-    # A report must never displace a pending full run.
-    concurrency:
-      group: main-suites-${{ needs.scope.outputs.full != 'false' }}
-      cancel-in-progress: false
+    if: needs.scope.outputs.run == 'true'
     uses: ./.github/workflows/suites.yml
-    with:
-      full: ${{ needs.scope.outputs.full != 'false' }}
-      areas: '["changelog"]'
 
-  design:
-    concurrency: main-design
-    name: 'Design: canvas consistency'
+  report:
+    name: Report
+    needs: [scope, suites]
+    if: ${{ !cancelled() && needs.scope.outputs.run == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      statuses: write
     steps:
       - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm --filter mainframe install --frozen-lockfile --ignore-scripts
-
-      - run: node --test design/tools/check.test.mjs
-      - run: node design/tools/check.mjs
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/github-script@v9
+        env:
+          RESULT: ${{ needs.suites.result }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        with:
+          script: |
+            const { report } = await import(process.env.GITHUB_WORKSPACE + '/.github/scripts/main-check.mjs');
+            await report(github, {
+              ...context.repo,
+              sha: context.sha,
+              result: process.env.RESULT,
+              run_id: context.runId,
+              attempt_number: Number(process.env.RUN_ATTEMPT),
+              serverUrl: process.env.GITHUB_SERVER_URL,
+            });

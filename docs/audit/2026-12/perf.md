@@ -1,8 +1,8 @@
 # Mainframe performance pass, 9 December 2026
 
-**Related PRs and patches** (status as of 12 Dec 2026)
+**Related PRs and patches** (status as of 2 Jan 2027)
 
-- Finding 1, patch 01: [#1252](https://github.com/qlan-ro/mainframe/pull/1252) "Halve chat list route time by sharing enrichment lookups", open.
+- Finding 1, patch 01: [#1252](https://github.com/qlan-ro/mainframe/pull/1252) "Halve chat list route time by sharing enrichment lookups", merged 12 Dec.
 - Follow-ups 1b, 1c and 1d, and findings 2 and 3: No PR or patch.
 - Patches `01-chat-list-enrich-cache.patch` and `02-bench-session-list-reload.patch` are working files, not kept in the repo. #1252 carries patch 01; patch 02 is a benchmark, not meant to merge.
 

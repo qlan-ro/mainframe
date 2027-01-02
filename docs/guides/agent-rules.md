@@ -14,31 +14,31 @@ The developer's installed Mainframe (`/Applications/Mainframe.app` on macOS, dae
 
 ## Before a PR
 
-Run `pnpm pr:check` on the committed branch before you open or update a PR, and again after every fix, until it says "Ready to push".
+No check runs on a PR, so a mistake you leave in reaches `main`.
 
-- It runs what GitHub would run for the changed areas, limited to affected tests, and lists what it left to GitHub. Do not commit or edit while it runs: it accepts only the commit it started on. For a stacked PR, name the base: `pnpm pr:check --base origin/<branch>`. The [development reference](development.md#checking-a-pr) describes the checks.
-- Give it the longest timeout your tool has. If it is cut off or stops with exit status 75, run it again. It remembers what passed and continues the capture.
-- Never open or update a PR with a known failure. A test that passes on a second try is reported as flaky and is still a failure.
-- If `main` fails the same way, fix that first in its own PR or report it to the coordinator. Do not push past it.
-- The push hook refuses a commit without a recorded pass, unless `origin/main` already holds it. `git push --no-verify` is for the owner only.
-- When only the desktop boards are out of date, the check captures them on GitHub and commits them to your branch. Do not capture them locally.
+- Run the tests for what you changed, and typecheck and lint for the packages you touched. In Rust that is `cargo test -p <crate>` and `cargo clippy -p <crate> --all-targets -- -D warnings`.
+- A bug fix needs a test that failed before the fix.
+- After a change to desktop UI, run `pnpm design:refresh` and the [design check](../../design/README.md#a-pr-that-changes-ui). Do not capture boards locally.
+- Never open or update a PR with a known failure. A test that passes on a second try is still a failure. If `main` fails the same way, report it.
 - The owner merges. Agents never merge a PR or turn on auto-merge.
+
+[`main.yml`](../../.github/workflows/main.yml) checks `main` in full every three hours and keeps one GitHub issue open while it fails. The [development reference](development.md#the-check-of-main) describes it.
 
 ## End-to-end tests run on GitHub
 
 - Do not run the Playwright suite locally (`pnpm test:e2e`, `playwright test`). It builds the app and launches it many times, and agents running it side by side have exhausted the machine's memory.
-- Feature PRs do not wait on it. CI skips the suite on feature PRs and runs it nightly on `main` and on the release PR.
-- Run it only when your brief asks, once, after the whole series of changes is pushed: `gh workflow run e2e-mock.yml --ref <branch>`. Do not add the `run-e2e` label on your own.
+- The check of `main` runs it every three hours, and every release runs it too.
+- Run it only when your brief asks, once, after the whole series of changes is pushed: `gh workflow run e2e-mock.yml --ref <branch>`.
 - You may edit specs and recordings your change breaks, such as a renamed `data-testid`, without running them.
 - The board capture tool (`design/canvas/capture/run.sh`) starts the same harness. Use `pnpm design:refresh`, which runs it on GitHub. Run it locally only when your brief allows it. See the [design workflow](../../design/README.md).
 
 ## Test scope
 
 - For wording-only changes to docs or agent instructions, verify the affected links, commands and examples. Skip application tests. If the files drive a build, tool or runtime behaviour, run the affected checks.
-- For code changes, run the affected tests while iterating. `pnpm pr:check` runs the rest before the PR. Leave full repository suites to CI.
+- For code changes, run the affected tests while iterating. Leave full repository suites to the check of `main`.
 - For a regression, reuse a test that catches the failure. If none does, extend existing coverage or add a focused case. Run the main regression case once without the fix and again with it. Skip mutation passes.
 - A review reads the diff (`gh pr diff`, `git diff`) and runs only the touched tests. Do not create a worktree, install dependencies or rebuild to read a diff. If touched tests must run, use the PR's existing worktree read-only.
-- Do not wait on CI unless your brief asks. No `gh pr checks --watch` and no polling loops.
+- Do not wait on a GitHub run unless your brief asks. No `gh run watch` and no polling loops.
 
 ## Slow commands
 

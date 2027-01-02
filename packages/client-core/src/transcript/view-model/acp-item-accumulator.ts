@@ -52,12 +52,7 @@ export class AcpItemAccumulator {
 
   /** The entities the transcript renders, in timeline order. */
   get itemsInOrder(): AccumulatedItem[] {
-    const items: AccumulatedItem[] = [];
-    for (const key of this.order) {
-      const item = renderedItem(this.entities.get(key)!);
-      if (item) items.push(item);
-    }
-    return items;
+    return rendered(this.entitiesInOrder);
   }
 
   /** Every timeline entity, including session messages and compactions. */
@@ -86,14 +81,14 @@ export class AcpItemAccumulator {
     return page;
   }
 
-  private adopt(page: AcpItemAccumulator): AccumulatedItem[] {
+  private adopt(page: AcpItemAccumulator): AccumulatedEntity[] {
     const incoming = page.entitiesInOrder.filter((entity) => !this.entities.has(keyOf(entity)));
     for (const entity of incoming) {
       const key = keyOf(entity);
       this.entities.set(key, entity);
       this.dropped.delete(key);
     }
-    return incoming.flatMap((entity) => renderedItem(entity) ?? []);
+    return incoming;
   }
 
   prepend(updates: SessionUpdate[]): AccumulatedItem[] {
@@ -101,7 +96,7 @@ export class AcpItemAccumulator {
     const incoming = this.adopt(page);
     const shared = new Set(page.order);
     this.order = page.order.concat(this.order.filter((key) => !shared.has(key)));
-    return incoming;
+    return rendered(incoming);
   }
 
   append(updates: SessionUpdate[], refresh = false): AccumulatedItem[] {
@@ -114,13 +109,13 @@ export class AcpItemAccumulator {
     } else {
       for (const entity of incoming) this.order.push(keyOf(entity));
     }
-    return incoming;
+    return rendered(incoming);
   }
 
   /** `before` and the returned `floor` are wire IDs. */
   insertBefore(before: string, updates: SessionUpdate[]): { floor?: string; overlaps: boolean } {
     const page = this.page(updates);
-    const incoming = this.adopt(page).length;
+    const incoming = rendered(this.adopt(page)).length;
     const anchor = this.entities.get(this.order[this.indexOf(before)]!)!;
     this.order = mergeOrderedRecords(this.entitiesInOrder, [...page.entitiesInOrder, anchor], keyOf).map(keyOf);
     const first = page.order[0];
@@ -204,6 +199,11 @@ export class AcpItemAccumulator {
     if (!this.strictCreation) return undefined;
     return this.replaying ? 'replay' : 'live';
   }
+}
+
+/** A compaction renders as a marker of another kind, so a rendered item's key may not be its entity's. */
+function rendered(entities: readonly AccumulatedEntity[]): AccumulatedItem[] {
+  return entities.flatMap((entity) => renderedItem(entity) ?? []);
 }
 
 /** Only an upsert stamped by the daemon's `create_update` may introduce an entity in strict mode; chunks never do. */

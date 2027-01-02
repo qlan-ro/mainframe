@@ -174,9 +174,7 @@ The tests need no daemon and no network. `test/support/` holds a minimal RFC 645
 
 ## In CI
 
-The [test suites](../../.github/workflows/suites.yml) call the [ACP workflow](../../.github/workflows/acp.yml) on every push to `main` and on PRs that select `acp-conformance`. Both jobs use Node 24 on Ubuntu. Either job can fail the required checks.
-
-The harness self-tests run in parallel with the daemon job on full runs and on PRs that select `acp-harness`. Changes to the quickstart guide, its client or this directory except for this README select both jobs. Changes confined to `packages/core-rs/` select only the daemon job.
+The [test suites](../../.github/workflows/suites.yml) call the [ACP workflow](../../.github/workflows/acp.yml) for `main` every three hours and for every release. Both jobs use Node 24 on Ubuntu and run in parallel.
 
 The daemon job checks the following in order.
 
