@@ -1,5 +1,5 @@
-//! What only a conversation's initiator may do: stop its run and answer an
-//! ordinary tool permission once. Only the initiator may review the input.
+//! What a conversation's initiator may do: stop its run, review an ordinary
+//! tool permission and answer it once. The project owner may only stop the run.
 
 use std::sync::Arc;
 
@@ -10,7 +10,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use mainframe_acp::gates;
 use mainframe_chat::permission_handler::PermissionError;
-use mainframe_db::shared_bots;
+use mainframe_db::shared_bots::{self, SharedSession};
 use mainframe_types::acp::permission::{
     PermissionOptionKind, RequestPermissionOutcome, RequestPermissionResponse,
 };
@@ -24,7 +24,8 @@ use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
 
-const NOT_YOURS: &str = "Only the person who started this chat can stop it or answer its requests.";
+const NOT_YOURS: &str = "Only the person who started this chat can answer its requests.";
+const NOT_STOPPED: &str = "Only the person who started this chat or the project owner can stop it.";
 const GONE: &str = "This request is no longer waiting for an answer.";
 const SPECIAL: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
 
@@ -93,17 +94,34 @@ pub(super) fn pending(ctx: &AppCtx, chat_id: &str, initiator: bool) -> (Waiting,
     (status, ask)
 }
 
-/// The chat behind the caller's own visible session of this bot.
-async fn own_chat(ctx: &AppCtx, access: &Access, id: String) -> Result<String, ApiError> {
+/// Who owns the project is Cloud's answer, never the client's.
+pub(super) fn may_stop(access: &Access, session: &SharedSession) -> bool {
+    access.project_owner || session.membership_id == access.membership_id
+}
+
+/// The visible session of this bot and the chat behind it.
+async fn find(
+    ctx: &AppCtx,
+    access: &Access,
+    id: String,
+) -> Result<(SharedSession, String), ApiError> {
     let bot = access.bot.id.clone();
-    let (session, chat_id) = ctx
-        .core
+    ctx.core
         .db
         .call(move |db| shared_bots::session(db.connection(), &bot, &id))
         .await?
-        .ok_or_else(|| ApiError::NotFound("Chat not found".into()))?;
+        .ok_or_else(|| ApiError::NotFound("Chat not found".into()))
+}
+
+fn refused(message: &'static str) -> ApiError {
+    ApiError::new(axum::http::StatusCode::FORBIDDEN, message)
+}
+
+/// The chat behind the caller's own visible session of this bot.
+async fn own_chat(ctx: &AppCtx, access: &Access, id: String) -> Result<String, ApiError> {
+    let (session, chat_id) = find(ctx, access, id).await?;
     if session.membership_id != access.membership_id {
-        return Err(ApiError::new(axum::http::StatusCode::FORBIDDEN, NOT_YOURS));
+        return Err(refused(NOT_YOURS));
     }
     Ok(chat_id)
 }
@@ -113,7 +131,10 @@ pub(super) async fn stop(
     Extension(access): Extension<Arc<Access>>,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let chat_id = own_chat(&ctx, &access, id).await?;
+    let (session, chat_id) = find(&ctx, &access, id).await?;
+    if !may_stop(&access, &session) {
+        return Err(refused(NOT_STOPPED));
+    }
     let manager = &ctx.chat.chat_manager;
     if !manager.is_chat_working(&chat_id) && manager.get_queued_for_chat(&chat_id).is_empty() {
         return Err(ApiError::Conflict(

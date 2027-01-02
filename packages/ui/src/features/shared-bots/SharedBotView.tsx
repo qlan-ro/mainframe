@@ -5,6 +5,7 @@ import { Settings } from 'lucide-react';
 import { WifiOffIcon } from 'lucide-react';
 import { faceFromId } from '@qlan-ro/mainframe-client-core/projects/bot-faces';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import { mayStop } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { conversationProps } from '@/lib/conversation-focus';
 import { GuestHeader } from '../chat/thread/GuestHeader';
@@ -96,6 +97,7 @@ export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) 
               bot,
               session,
               mine: owner === reader,
+              canStop: mayStop(session, owner === reader),
               starter: personName(audience, owner, reader),
               readers: otherReaders(audience, bot, reader),
               draft: draftKey(scope.account.profile.id, scope.project.id, reader, bot.id),

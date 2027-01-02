@@ -16,6 +16,8 @@ use crate::routes::route_test_support::{RouteClient, answer, create_project};
 mod control;
 #[path = "tests_edits.rs"]
 mod edits;
+#[path = "tests_ended.rs"]
+mod ended;
 #[path = "tests_limits.rs"]
 mod limits;
 #[path = "tests_revisions.rs"]
@@ -26,6 +28,8 @@ mod rows;
 mod sessions;
 
 const CHECK: &str = "/v1/bot-access/check";
+
+const STANDING: &str = "/v1/bot-access/standing";
 
 struct Worker {
     client: RouteClient,

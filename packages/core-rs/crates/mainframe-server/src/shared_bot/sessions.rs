@@ -38,6 +38,8 @@ struct Detail {
     waiting: control::Waiting,
     #[serde(skip_serializing_if = "Option::is_none")]
     permission: Option<Ask>,
+    #[serde(rename = "canStop")]
+    can_stop: bool,
     rows: Vec<Row>,
 }
 
@@ -109,6 +111,7 @@ pub(super) async fn read(
     let initiator = session.membership_id == access.membership_id;
     let (waiting, permission) = control::pending(&ctx, &chat_id, initiator);
     let detail = Detail {
+        can_stop: control::may_stop(&access, &session),
         session,
         running,
         waiting,

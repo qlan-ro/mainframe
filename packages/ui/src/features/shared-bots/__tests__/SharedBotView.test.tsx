@@ -277,6 +277,21 @@ it('gives a teammate no way to approve or stop a run that waits on its initiator
   expect(fetcher.mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true);
 });
 
+it('lets the project owner stop a teammate’s run, and answer nothing in it', async () => {
+  const waiting = session('olivia', [{ role: 'user', text: 'Ship it' }], { ...WAITING, canStop: true });
+  const posts: string[] = [];
+  fetcher.mockImplementation(async (url, init) => {
+    if (init?.method !== 'POST') return reply(200, { data: waiting });
+    posts.push(String(url));
+    return reply(200, { data: { stopped: true } });
+  });
+  show(scope(), 's-olivia');
+  expect(await screen.findByTestId('shared-bot-waiting')).toHaveTextContent('Waiting for Olivia');
+  for (const name of ['Allow once', 'Deny']) expect(screen.queryByRole('button', { name })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Stop the turn' }));
+  await waitFor(() => expect(posts).toEqual([`${GATEWAY}/sessions/s-olivia/stop`]));
+});
+
 it('stops asking for tickets if the view closes during a session read', async () => {
   let finish!: (response: Response) => void;
   const context = scope();
