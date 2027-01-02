@@ -43,6 +43,7 @@ async function startAssetServer() {
   }
 
   const fileDir = decodeURIComponent(new URL(root.uri).pathname);
+  // The daemon knows the page by this address: `PHONE_PAGE_ORIGIN` in `cors_origin.rs`.
   assetServer = new StaticServer({ fileDir, hostname: '127.0.0.1', port: 39827, stopInBackground: false });
   return transcriptDocumentUrl(await assetServer.start(), pin.sha256);
 }

@@ -69,6 +69,7 @@ echo "DATA_DIR=$MAINFRAME_DATA_DIR"
 
 DAEMON_PORT="$DAEMON_PORT" \
 MAINFRAME_DATA_DIR="$MAINFRAME_DATA_DIR" \
+MAINFRAME_DEV_ORIGINS="http://localhost:$VITE_PORT" \
 LOG_LEVEL=debug \
   nohup packages/core-rs/target/debug/mainframe-daemon > "$DAEMON_LOG" 2>&1 &
 DAEMON_PID=$!

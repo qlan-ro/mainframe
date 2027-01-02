@@ -24,6 +24,7 @@ use std::time::Duration;
 
 use dashmap::DashMap;
 use mainframe_db::DatabaseManager;
+use mainframe_server::cors_origin::PageOrigins;
 use mainframe_server::ctx::{AppCtx, GitFactory, Services};
 use mainframe_server::db::Db;
 use mainframe_server::{build_app_with, spawn_broadcast_pump};
@@ -31,7 +32,7 @@ use mainframe_services::attachment::AttachmentStore;
 use mainframe_services::files::FileWatcherService;
 use mainframe_services::push::PushService;
 use mainframe_types::events::DaemonEvent;
-use options::build_port_tunnels;
+use options::port_tunnels;
 pub use options::{TestServerOptions, TunnelStub, VoiceServices};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -63,6 +64,7 @@ pub async fn spawn_test_server_with(opts: TestServerOptions) -> TestServer {
         voice,
         personal_worker,
         strict_auth,
+        development_origins,
         shared_bot,
     } = opts;
     let data_dir = tempfile::tempdir().unwrap();
@@ -72,7 +74,7 @@ pub async fn spawn_test_server_with(opts: TestServerOptions) -> TestServer {
     let watcher = FileWatcherService::new(move |event| {
         let _ = watcher_tx.send(event);
     });
-    let port_tunnels = tunnel.map(|stub| build_port_tunnels(data_dir.path(), stub, &broadcast));
+    let port_tunnels = port_tunnels(data_dir.path(), tunnel, &broadcast);
     let ctx = Arc::new(
         voice
             .test_builder(db, data_dir.path())
@@ -90,17 +92,14 @@ pub async fn spawn_test_server_with(opts: TestServerOptions) -> TestServer {
             .claude_workflows(Arc::new(
                 mainframe_claude_workflows::store::ClaudeWorkflowStore::new(),
             ))
-            .port_tunnels(port_tunnels.unwrap_or_else(|| {
-                Arc::new(mainframe_launch::PortTunnelRegistry::new(Arc::new(
-                    mainframe_launch::TunnelManager::new(None),
-                )))
-            }))
+            .port_tunnels(port_tunnels)
             .automations(None)
             .personal_worker(personal_worker)
             .version("0.0.0-test".to_string())
             .port(port)
             .auth_secret(auth_secret)
             .strict_auth(strict_auth)
+            .page_origins(PageOrigins::with_development(development_origins))
             .resolved_path(mainframe_runtime::ResolvedPath::from_value("/usr/bin:/bin"))
             .tunnel_url(Arc::new(std::sync::RwLock::new(None)))
             .ws_clients(Arc::new(DashMap::new()))

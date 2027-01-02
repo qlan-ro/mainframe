@@ -1,6 +1,6 @@
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { startDaemon, stopDaemon, type DaemonHandle } from './daemon.js';
-import { PREVIEW_BASE, assertOwnPreview } from './global-setup.js';
+import { PREVIEW_BASE, startDaemon, stopDaemon, type DaemonHandle } from './daemon.js';
+import { assertOwnPreview } from './global-setup.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
 
 export interface TauriAppFixture {

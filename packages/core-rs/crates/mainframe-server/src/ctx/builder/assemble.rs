@@ -68,6 +68,7 @@ impl AppCtxBuilder {
             port: required!(self, port),
             auth_secret: required!(self, auth_secret),
             strict_auth: self.strict_auth,
+            page_origins: self.page_origins,
             gateway_key: self.gateway_key,
             personal_worker: self.personal_worker.unwrap_or_else(from_env),
         };

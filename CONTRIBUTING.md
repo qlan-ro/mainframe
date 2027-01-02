@@ -95,4 +95,5 @@ Run typecheck after any series of code changes, and prefer a single test file ov
 | `DAEMON_PORT` | Daemon HTTP + WebSocket port | 31415 |
 | `VITE_PORT` | Vite dev server port | 5173 |
 | `MAINFRAME_DATA_DIR` | Data directory | `~/.mainframe` |
+| `MAINFRAME_DEV_ORIGINS` | Address of the dev server's page, exactly as the browser shows it, such as `http://localhost:5174`. Set it on the daemon you start yourself, or it refuses the page. `pnpm tauri:dev` and `.agents/test-env.sh` set it for you | none |
 | `LOG_LEVEL` | Logging verbosity | info |

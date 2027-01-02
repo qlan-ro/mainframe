@@ -1,55 +1,67 @@
-//! Origins permitted to make cross-origin requests to the daemon.
+//! Which pages may call the daemon from a browser.
 //!
-//! The daemon only ever serves localhost clients, but a desktop webview does not
-//! always present an `http(s)://localhost` origin:
-//!   - dev vite / Electron dev → `http://localhost:<port>` / `http://127.0.0.1:<port>`
-//!   - packaged Tauri (macOS/Linux) → `tauri://localhost` custom scheme
-//!   - packaged Tauri (Windows) → `http://tauri.localhost`
-//!
-//! A too-narrow allowlist silently omits the `Access-Control-Allow-Origin`
-//! header, so WKWebView blocks every daemon response and the packaged app hangs
-//! on "waiting for daemon" even though the daemon is healthy (curl, which sends
-//! no Origin, is unaffected — masking the bug).
+//! The interface has an address of its own, so no page on a local port is trusted.
+//! Native clients send no `Origin` and aren't checked here.
 
 use axum::http::uri::Authority;
 use axum::http::{HeaderMap, Uri};
 
-/// `^(https?://(localhost|127\.0\.0\.1)(:\d+)?|tauri://localhost|https?://tauri\.localhost)$`
-/// — the `ALLOWED_ORIGIN` regex, hand-matched (no `regex` crate in the allowlist).
-pub(crate) fn is_allowed_origin(origin: Option<&str>) -> bool {
-    match origin {
-        Some(origin) => matches_allowed(origin),
-        None => false,
+/// The desktop interface. Without this exact address in `Access-Control-Allow-Origin`
+/// the packaged app waits for its daemon forever.
+pub const APP_ORIGIN: &str = if cfg!(windows) {
+    WINDOWS_APP_ORIGIN
+} else {
+    "tauri://localhost"
+};
+
+const WINDOWS_APP_ORIGIN: &str = "http://tauri.localhost";
+
+/// The transcript page inside the phone app. Equals the port in
+/// `packages/mobile/lib/transcript-assets.ts`.
+const PHONE_PAGE_ORIGIN: &str = "http://127.0.0.1:39827";
+
+/// The pages that may call this daemon: the interface, and what a development or test
+/// run named when it started the daemon.
+#[derive(Clone, Debug, Default)]
+pub struct PageOrigins {
+    development: Vec<String>,
+}
+
+impl PageOrigins {
+    /// `list` has exact addresses such as `http://localhost:5174`, separated by commas.
+    pub fn with_development(list: &str) -> Self {
+        let named = list.split(',').map(str::trim).filter(|o| !o.is_empty());
+        let (development, refused): (Vec<_>, Vec<_>) =
+            named.map(str::to_string).partition(|o| is_local_page(o));
+        if !refused.is_empty() {
+            tracing::warn!(?refused, "not an address of a page on this computer");
+        }
+        Self { development }
+    }
+
+    pub(crate) fn is_app(&self, origin: &str) -> bool {
+        origin == APP_ORIGIN || self.development.iter().any(|named| named == origin)
+    }
+
+    /// `needs_token` says that the caller is let in only with a device token. Another
+    /// program on this computer could take the address of a phone's or Windows app's page.
+    pub(crate) fn allows(&self, origin: &str, needs_token: bool) -> bool {
+        self.is_app(origin)
+            || (needs_token && [PHONE_PAGE_ORIGIN, WINDOWS_APP_ORIGIN].contains(&origin))
     }
 }
 
-fn matches_allowed(origin: &str) -> bool {
-    // `tauri://localhost` — packaged Tauri (macOS/Linux) custom scheme, no port.
-    if origin == "tauri://localhost" {
-        return true;
-    }
-    // `http(s)://tauri.localhost` — packaged Tauri (Windows), no port.
-    if origin == "http://tauri.localhost" || origin == "https://tauri.localhost" {
-        return true;
-    }
-    // `http(s)://(localhost|127.0.0.1)(:\d+)?`
-    let Some(rest) = origin
+/// `http(s)://localhost:<port>` or `http(s)://127.0.0.1:<port>`.
+fn is_local_page(origin: &str) -> bool {
+    let rest = origin
         .strip_prefix("http://")
-        .or_else(|| origin.strip_prefix("https://"))
-    else {
+        .or_else(|| origin.strip_prefix("https://"));
+    let Some((host, port)) = rest.and_then(|rest| rest.split_once(':')) else {
         return false;
     };
-    let (host, port) = match rest.split_once(':') {
-        Some((host, port)) => (host, Some(port)),
-        None => (rest, None),
-    };
-    if host != "localhost" && host != "127.0.0.1" {
-        return false;
-    }
-    match port {
-        None => true,
-        Some(port) => !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()),
-    }
+    (host == "localhost" || host == "127.0.0.1")
+        && port.bytes().all(|b| b.is_ascii_digit())
+        && port.parse::<u16>().is_ok()
 }
 
 /// True when `origin` is the address the request was sent to. The phone app's sockets

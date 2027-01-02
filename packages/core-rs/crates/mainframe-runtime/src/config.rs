@@ -222,6 +222,12 @@ pub fn strict_auth_requested() -> bool {
     std::env::var("MAINFRAME_STRICT_AUTH").as_deref() == Ok("1")
 }
 
+/// `MAINFRAME_DEV_ORIGINS`: the addresses of the pages a development or test run serves
+/// the interface from. Empty in the installed app.
+pub fn development_origins() -> String {
+    std::env::var("MAINFRAME_DEV_ORIGINS").unwrap_or_default()
+}
+
 /// An empty value counts as unset: HMAC accepts an empty key, and anyone could
 /// then forge a device token.
 fn pick_auth_secret(env: Option<String>, configured: Option<String>) -> Option<String> {

@@ -165,13 +165,10 @@ const SETUP = `const setup = (await import('./fixtures/global-setup.ts')).defaul
 
 test('a run that names the installed app’s port, or no port, stops at load', async () => {
   const dir = worktree('reserved');
-  for (const [name, file] of [
-    ['MF_E2E_DAEMON_PORT', 'daemon.ts'],
-    ['MF_E2E_PREVIEW_PORT', 'global-setup.ts'],
-  ]) {
+  for (const name of ['MF_E2E_DAEMON_PORT', 'MF_E2E_PREVIEW_PORT']) {
     // Loads the module and starts nothing, so nothing dials the port whatever the module does.
     for (const value of ['31415', '031415', ' 31415', '31415.0', '0x7ab7', '', 'abc', '99999']) {
-      const { output, exitCode } = await run(dir, `await import('./fixtures/${file}')`, { [name]: value });
+      const { output, exitCode } = await run(dir, `await import('./fixtures/daemon.ts')`, { [name]: value });
       assert.notEqual(exitCode, 0, `${name}=${value}`);
       assert.match(output, new RegExp(`${name}(=".*" is not a port| must not be 31415)`));
     }
@@ -428,7 +425,7 @@ test('a page is never loaded from a server that took the preview’s port', asyn
     `${SETUP}
     const { existsSync } = await import('node:fs');
     const { chromium } = await import('@playwright/test');
-    const { PREVIEW_BASE } = await import('./fixtures/global-setup.ts');
+    const { PREVIEW_BASE } = await import('./fixtures/daemon.ts');
     // Loads the page as a browser would, and nothing else.
     const page = { on() {}, goto: async () => { await fetch(PREVIEW_BASE); throw new Error('loaded'); } };
     const context = { addInitScript: async () => {}, newPage: async () => page, close: async () => {} };

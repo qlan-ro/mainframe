@@ -183,10 +183,10 @@ pub(crate) fn router(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
     if let Some(client) = cloud.clone() {
         sender::start(Arc::downgrade(ctx), client);
     }
-    mounted(cloud)
+    mounted(ctx, cloud)
 }
 
-fn mounted(cloud: Option<Cloud>) -> Router<Arc<AppCtx>> {
+fn mounted(ctx: &Arc<AppCtx>, cloud: Option<Cloud>) -> Router<Arc<AppCtx>> {
     Router::new()
         .route(
             "/api/projects/{project}/shared-views/{source}",
@@ -204,7 +204,7 @@ fn mounted(cloud: Option<Cloud>) -> Router<Arc<AppCtx>> {
             "/api/projects/{project}/branch-sources/{chat}/title",
             get(title::title),
         )
-        .merge(relay::routes())
+        .merge(relay::routes(ctx))
         .layer(Extension(cloud))
         .layer(axum::middleware::from_fn(crate::middleware::private))
 }

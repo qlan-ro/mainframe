@@ -67,7 +67,7 @@ Path parameters use axum's `{param}` syntax (the old Express docs wrote
 | Bind address | `127.0.0.1` only — the daemon never listens on a non-loopback interface. Remote access goes through the cloudflared tunnel (below), not a wider bind. |
 | Body limit | 30 MB on every request (`tower_http::limit::RequestBodyLimitLayer`, matches the old `express.json({ limit: '30mb' })`) |
 | Compression | Negotiated gzip/brotli on HTTP responses (Rust-side addition; the WS upgrade route is excluded so it never passes through the compressor) |
-| CORS | Any `Origin` that resolves as a local/packaged-app origin is echoed back on `Access-Control-Allow-Origin`; `OPTIONS` gets a bare `204`; every response carries `X-Content-Type-Options: nosniff` |
+| CORS | The `Origin` of [a page that may call the daemon](#authentication) is echoed back on `Access-Control-Allow-Origin`; `OPTIONS` gets a bare `204`; every response carries `X-Content-Type-Options: nosniff` |
 
 The router is assembled in
 `packages/core-rs/crates/mainframe-server/src/http.rs::build_app()`, which
@@ -91,8 +91,12 @@ and saves one. Startup fails if the daemon cannot resolve the secret.
 
 - **Origin and Host come first.** An HTTP route or a WebSocket upgrade (`/`,
   `/lsp/…`, `/acp/…`) answers `403` when the request carries an `Origin` other
-  than a local one, a packaged-app one or the address the request was sent to.
-  The phone app's sockets send that last one. A request with no `Origin` passes,
+  than the app's (`tauri://localhost`) or the address the request was sent to.
+  The phone app's sockets send that last one. No page on a local port is
+  accepted. A development or test run names the exact addresses of its pages in
+  [`MAINFRAME_DEV_ORIGINS`](guides/running-the-daemon.md). A caller who needs a
+  token may also send `http://127.0.0.1:39827`, the chat page inside the phone
+  app, or `http://tauri.localhost`, the app on Windows. A request with no `Origin` passes,
   as native clients send none. The files of a saved artifact also accept the
   origin `null`, which their sandboxed page sends. A request that counts as
   loopback must name `localhost`, `127.0.0.1` or `[::1]` in `Host`, or it gets

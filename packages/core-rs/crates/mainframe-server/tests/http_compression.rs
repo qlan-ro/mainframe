@@ -139,7 +139,7 @@ async fn small_responses_pass_through_uncompressed() {
 
 // ── CORS and attachments under compression ──────────────────────────────────
 
-const TEST_ORIGIN: &str = "http://localhost:5173";
+const TEST_ORIGIN: &str = "tauri://localhost";
 
 #[tokio::test]
 async fn cors_headers_are_present_on_a_compressed_response() {

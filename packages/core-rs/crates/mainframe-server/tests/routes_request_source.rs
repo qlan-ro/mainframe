@@ -2,7 +2,7 @@
 //! Each first-party client is a row, with the headers it really sends.
 #![allow(clippy::unwrap_used, reason = "Test assertions and scenarios")]
 
-use crate::support::{TestServer, spawn_test_server};
+use crate::support::{TestServer, TestServerOptions, spawn_test_server, spawn_test_server_with};
 use reqwest::{Client, Method, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -46,7 +46,12 @@ async fn projects(server: &TestServer) -> Vec<Value> {
 
 #[tokio::test]
 async fn every_client_reads_and_writes() {
-    let server = spawn_test_server(Some(SECRET.into())).await;
+    let server = spawn_test_server_with(TestServerOptions {
+        auth_secret: Some(SECRET.into()),
+        development_origins: "http://localhost:5174",
+        ..TestServerOptions::default()
+    })
+    .await;
     let token = server.register_device_token(SECRET, "phone").await;
     let bearer = format!("Bearer {token}");
     let device = ("Authorization", bearer.as_str());
@@ -69,10 +74,9 @@ async fn every_client_reads_and_writes() {
         ),
         ("desktop app", vec![("Origin", "tauri://localhost")]),
         (
-            "desktop app on Windows",
-            vec![("Origin", "http://tauri.localhost")],
+            "named dev server",
+            vec![("Origin", "http://localhost:5174")],
         ),
-        ("dev server", vec![("Origin", "http://localhost:5174")]),
         ("phone", through_tunnel(&[])),
         (
             "transcript page on the phone",
@@ -99,6 +103,10 @@ async fn requests_from_elsewhere_are_refused_before_the_route_runs() {
     let dir = tempfile::tempdir().unwrap();
     for headers in [
         &[("Origin", "https://site.example")][..],
+        &[("Origin", "http://localhost:3000")],
+        &[("Origin", "http://127.0.0.1:3000")],
+        &[("Origin", "http://127.0.0.1:39827")],
+        &[("Origin", "http://localhost:3000"), TUNNEL[0], TUNNEL[1]],
         &[("Origin", "null")],
         &[("Origin", "https://site.example"), TUNNEL[0], TUNNEL[1]],
         &[("Host", "site.example")],

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::middleware::from_fn;
+use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::{get, post};
 use mainframe_automations::credentials::SecretValue;
@@ -127,11 +127,11 @@ async fn skip(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Respons
     }
 }
 
-pub fn router() -> Router<Arc<AppCtx>> {
+pub fn router(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/env-keys", get(list))
         .route("/api/env-keys/{id}", post(fill).delete(skip))
-        .layer(from_fn(app_origins_only))
+        .layer(from_fn_with_state(Arc::clone(ctx), app_origins_only))
         .layer(from_fn(private))
 }
 

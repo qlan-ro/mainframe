@@ -80,7 +80,8 @@ try {
       '--config',
       JSON.stringify({ build: { devUrl }, app: { windows } }),
     ],
-    { stdio: 'inherit' },
+    // The daemon the shell starts inherits this and takes the page's requests.
+    { stdio: 'inherit', env: { ...process.env, MAINFRAME_DEV_ORIGINS: devUrl } },
   );
 } catch (err) {
   // cargo exits non-zero on Ctrl+C / window close — propagate the code without a
