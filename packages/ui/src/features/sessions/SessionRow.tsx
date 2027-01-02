@@ -181,12 +181,10 @@ function SessionRowInner({
                   {...meta.triggerProps}
                   size="sm"
                   data-in-workspace={inWorkspace || undefined}
-                  // ⌘-click opens it in the workspace; capture so the native
-                  // trigger's switchToThread never fires for the absorbed case.
-                  onClickCapture={(e) => {
-                    if (!e.metaKey || !openSessionBeside(aui.threads, item.id)) return void takeTurn();
-                    e.preventDefault();
-                    e.stopPropagation();
+                  // ⌘-click opens it in the workspace, which keeps the native trigger from switching to it.
+                  onClick={(e) => {
+                    if (e.metaKey && openSessionBeside(aui.threads, item.id)) e.preventDefault();
+                    else takeTurn();
                   }}
                   // pr-2!: the variants reserve a gutter for an overlaid
                   // SidebarMenuAction, but the actions render inline now.

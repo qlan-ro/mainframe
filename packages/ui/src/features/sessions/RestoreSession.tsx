@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { StateRow } from '@/features/shared/StateRow';
 import { unarchiveChat } from '@/lib/api/chats';
 import { useDaemonPort } from './runtime/daemon-port-context';
+import { useIsUnsent } from './sidebar/unsent-chats';
 
 type RestoreState = 'idle' | 'pending' | 'restored' | 'failed';
 
@@ -22,10 +23,17 @@ export function RestoreSession({ chatId }: { chatId: string }) {
       setState('failed');
     }
   }
-  return <RestoreLine state={state} restore={restore} />;
+  return <RestoreLine state={state} restore={restore} unsent={useIsUnsent(chatId)} />;
 }
 
-export function RestoreLine({ state, restore }: { state: RestoreState; restore: () => Promise<void> }) {
+interface RestoreLineProps {
+  state: RestoreState;
+  restore: () => Promise<void>;
+  /** A message was written here and not sent. */
+  unsent?: boolean;
+}
+
+export function RestoreLine({ state, restore, unsent }: RestoreLineProps) {
   if (state === 'failed')
     return (
       <div className="border-t px-3 py-2">
@@ -48,6 +56,8 @@ export function RestoreLine({ state, restore }: { state: RestoreState; restore: 
             <Check aria-hidden className="size-3.5 text-success" />
             <span className="text-success">Session restored</span>
           </>
+        ) : unsent ? (
+          'This session is archived. Restore it to send your message.'
         ) : (
           'This session is archived. You can read it, but can’t reply.'
         )}

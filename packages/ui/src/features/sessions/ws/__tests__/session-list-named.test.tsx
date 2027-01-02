@@ -155,7 +155,8 @@ it.each([
   else stored.delete('mine');
   await emit({ type: 'chat.ended', chatId: 'mine' });
   await waitFor(() => expect(mine()).toEqual([]));
-  await waitFor(() => expect(row(threads.getState().mainThreadId)?.remoteId).toMatch(/^c\d+$/));
+  const stays = change === 'archived' && open;
+  await waitFor(() => expect(row(threads.getState().mainThreadId)?.remoteId).toMatch(stays ? 'mine' : /^c\d+$/));
   expect(fullLists()).toBe(1);
 });
 

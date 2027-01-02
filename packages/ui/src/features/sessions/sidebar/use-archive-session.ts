@@ -83,7 +83,8 @@ async function discard(remoteId: string, aui: ReturnType<typeof useAui>, item: S
   }
 }
 
-function leaveIfOpen(threads: ReturnType<typeof useAui>['threads'], remoteId: string, id: string) {
+/** Opens the next session in place of one this app archives. Answers whether it was open. */
+export function leaveIfOpen(threads: ReturnType<typeof useAui>['threads'], remoteId: string, id: string) {
   const { mainThreadId, threadItems } = threads.getState();
   const active = mainThreadId === id || findByChatId(threadItems, mainThreadId)?.remoteId === remoteId;
   if (active) {

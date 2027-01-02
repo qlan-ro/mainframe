@@ -22,6 +22,7 @@ import { readClaudeChats } from '@/lib/api/disk';
 import { openSettings } from '@/features/settings/open-settings';
 import { keptAlways, keptFor } from '@/features/settings/panes/general/claude-chats';
 import { archiveChat, continueChatHere, continueChatInProjectRoot, recreateChatWorktree } from '@/lib/api/chats';
+import { leaveIfOpen } from '@/features/sessions/sidebar/use-archive-session';
 import { confirmDiscardSession } from '@/features/sessions/sidebar/confirm-discard-session';
 import { chatToSessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { discardSideChat } from '@/features/side-chat/discard-side-chat';
@@ -213,6 +214,7 @@ export function DegradedChatCard() {
               }
               if (!chat.temporary) {
                 await archiveChat(port, chatId, false);
+                leaveIfOpen(aui.threads, chatId, chatId);
                 return;
               }
               if (!(await confirmDiscardSession(chatToSessionItem(chat)))) return;

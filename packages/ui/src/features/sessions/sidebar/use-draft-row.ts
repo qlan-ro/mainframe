@@ -36,8 +36,9 @@ export function useDraftRow(allItems: SessionItem[]): DraftRowState {
   const onSelect = useCallback(() => {
     if (model == null) return;
     takeTurn();
+    if (mainThreadId !== model.newThreadId) useDraftReturnTarget.getState().setReturnTarget(mainThreadId);
     aui.threads.switchToThread(model.newThreadId);
-  }, [model, aui]);
+  }, [model, mainThreadId, aui]);
 
   const onDiscard = useCallback(() => {
     if (draftId == null) return;
@@ -50,9 +51,9 @@ export function useDraftRow(allItems: SessionItem[]): DraftRowState {
     markDraftDiscarded(draftId);
     const { returnThreadId, clear } = useDraftReturnTarget.getState();
     const target = returnThreadId ?? allItems[0]?.id ?? null;
-    if (target != null) aui.threads.switchToThread(target);
+    if (target != null && mainThreadId === draftId) aui.threads.switchToThread(target);
     clear();
-  }, [draftId, allItems, aui]);
+  }, [draftId, mainThreadId, allItems, aui]);
 
   return { model, selected, onSelect, onDiscard };
 }

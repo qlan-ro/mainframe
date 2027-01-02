@@ -77,21 +77,6 @@ it.each(ways)('stays on an archived session opened from %s, still archived', asy
   expect(current()).toBe('local/old');
 });
 
-it('leaves a session that is archived while it is on screen, also one restored just before', async () => {
-  local.chats.push(chat('other', 'Ideas', 'p', 30));
-  await start();
-  act(() => local.update({ id: 'live', status: 'archived' }));
-  await waitFor(() => expect(current()).toBe('local/other'));
-
-  fireEvent.click(screen.getByTestId('task-open-session-old'));
-  await waitFor(() => expect(current()).toBe('local/old'));
-  act(() => local.update({ id: 'old', status: 'active' }));
-  await settle();
-  expect(current()).toBe('local/old');
-  act(() => local.update({ id: 'old', status: 'archived' }));
-  await waitFor(() => expect(current()).toBe('local/other'));
-});
-
 const KEY = JSON.stringify(['local', 'unlisted']);
 it.each<[string, () => void]>([
   [
@@ -108,7 +93,8 @@ it.each<[string, () => void]>([
   local.chats.push(chat('other', 'Ideas', 'p', 30), chat('unlisted', 'Review', 'p', 25, { failedAt }));
   leaveOut();
   await start();
-  act(() => local.update({ id: 'live', status: 'archived' }));
+  fireEvent.contextMenu(document.querySelector('[data-chat-id="live"]')!);
+  fireEvent.click(await screen.findByTestId('sessions-ctx-archive'));
   await waitFor(() => expect(current()).not.toBe('local/live'));
   await settle();
   expect(current()).toBe('local/other');

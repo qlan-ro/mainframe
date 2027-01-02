@@ -1,11 +1,16 @@
 import { expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { RestoreSession } from '../RestoreSession';
+import { RestoreLine, RestoreSession } from '../RestoreSession';
 
 const { restore, reload } = vi.hoisted(() => ({ restore: vi.fn(), reload: vi.fn() }));
 vi.mock('@/lib/api/chats', () => ({ unarchiveChat: restore }));
 vi.mock('../runtime/daemon-port-context', () => ({ useDaemonPort: () => 1 }));
 vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threads: { reload } }) }));
+
+it('says that a message waits for the restore', () => {
+  render(<RestoreLine state="idle" restore={vi.fn()} unsent />);
+  expect(screen.getByRole('status')).toHaveTextContent('Restore it to send your message.');
+});
 
 it('keeps an archived session readable after a failed restore and confirms the retry', async () => {
   restore.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({});

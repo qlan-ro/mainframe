@@ -13,11 +13,10 @@
  *
  * On every active-thread change it also: adopts
  * the freshly created remote session when the first send strands the selection
- * on the local draft (todo #210), and falls back to the most-recently-updated
- * non-archived thread (desktop parity, preferring the projects the sidebar
- * shows) when the active chat was archived out from under us (blank surface
- * if none remain). A chat that was archived already was opened to be read: it
- * stays, whoever opened it.
+ * on the local draft (todo #210), and opens another session when this app
+ * archived or discarded the active one, which leaves an empty draft on screen.
+ * A chat that another device archived stays, and so does one opened to be read:
+ * its message box gives way to Restore.
  *
  * On boot it auto-opens the most-recently-updated session ONCE (desktop parity,
  * renderer `useAppInit`), so the app never starts on the empty new-thread picker
@@ -41,6 +40,7 @@ import { isDraftSessionId } from '../../../store/layout-persist';
 import { useLastSessionStore } from '../../../store/last-session';
 import { useColumnGuest } from '../new-thread/column-guest';
 import { useDraftCarry } from '../new-thread/draft-carry';
+import { draftHasContent } from '../new-thread/draft-has-content';
 import { useIsNewThreadSwitchPending } from '../new-thread/new-thread-switch-pending';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { threadItemsToSessionItems } from '../view-model/chat-to-thread-custom';
@@ -148,19 +148,17 @@ export function useSessionListRouter(): void {
     if (!isLoading) flushUpdates.current?.();
   }, [isLoading, threads]);
 
-  // Active-thread side-effects: what to restore next time and the archived-active fallback. `lastActiveRef` dedupes the once-per-activation work;
+  // Active-thread side-effects: what to restore next time and the fallback after an archive. `lastActiveRef` dedupes the once-per-activation work;
   // `prevRealActiveRef` remembers the last non-draft thread so an archive-induced
   // bump onto an empty draft (redirect) is told apart from a deliberate New (stay).
   const lastActiveRef = useRef<string | null>(null);
   const prevRealActiveRef = useRef<string | null>(null);
-  /** The thread on screen, once it was seen there not archived. */
-  const seenLiveRef = useRef<string | null>(null);
   useEffect(() => {
     if (mainThreadId == null) return;
     const active = items.find((t) => t.id === mainThreadId);
-    if (seenLiveRef.current !== mainThreadId) seenLiveRef.current = null;
 
     const fallback = () => nextSession(items);
+    const isWritten = () => draftHasContent(threads, mainThreadId);
 
     if (active?.remoteId == null) {
       // Recover selection if only the remote-keyed item has list metadata.
@@ -194,24 +192,15 @@ export function useSessionListRouter(): void {
       // prevRealActiveRef here would lose the reconciliation once the claim
       // releases and this effect re-runs (todo #375).
       if (!newThreadSwitchPending) {
-        const handoffTarget = reconcileDraftHandoff(prevRealActiveRef, items, fallback);
+        const handoffTarget = reconcileDraftHandoff(prevRealActiveRef, items, fallback, isWritten);
         if (handoffTarget != null) threads.switchToThread(handoffTarget);
       }
       return;
     }
 
-    // One that was archived when it came on screen was opened to be read, and stays.
-    // One archived while on screen gives way like a bumped draft, unless a New is
-    // still pending (todo #375), which must not be raced by this fallback either.
-    if (active.status === 'archived') {
-      if (seenLiveRef.current === null) return showArchived(active.remoteId, lastActiveRef);
-      if (newThreadSwitchPending) return;
-      const target = fallback();
-      if (target != null) threads.switchToThread(target);
-      return;
-    }
+    if (active.status === 'archived') return showArchived(active.remoteId, lastActiveRef);
 
-    prevRealActiveRef.current = seenLiveRef.current = mainThreadId;
+    prevRealActiveRef.current = mainThreadId;
     if (active.remoteId === lastActiveRef.current) return;
     lastActiveRef.current = active.remoteId;
     if (mainThreadId !== active.remoteId) useLayoutStore.getState().adoptSession(mainThreadId, active.remoteId);
