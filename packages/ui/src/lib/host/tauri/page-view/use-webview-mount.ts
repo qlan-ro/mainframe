@@ -39,7 +39,6 @@ export function useWebviewMount({
   const [handle, setHandle] = useState<PreviewHandle | null>(null);
   const handleRef = useRef<PreviewHandle | null>(null);
   const lastUrl = useRef(url);
-  const mountElRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     // No URL: tear the webview down. Leaving it up would keep a native child
@@ -48,28 +47,21 @@ export function useWebviewMount({
       if (!handleRef.current) return;
       handleRef.current.destroy();
       handleRef.current = null;
-      mountElRef.current = null;
       setHandle(null);
       return;
     }
 
-    const mountEl = anchorRef.current ?? containerRef.current;
     if (!handleRef.current) {
+      const mountEl = anchorRef.current ?? containerRef.current;
       if (!mountEl) return;
       lastUrl.current = url;
       const h = host.preview.mount(mountEl, url, { projectId, device });
       handleRef.current = h;
-      mountElRef.current = mountEl;
       setHandle(h);
       return;
     }
 
-    // The device toggle (and other layout swaps) can remount the anchor node;
-    // re-point the handle at the live element or its bounds reads go stale.
-    if (mountEl && mountEl !== mountElRef.current) {
-      handleRef.current.reanchor?.(mountEl);
-      mountElRef.current = mountEl;
-    }
+    handleRef.current.setDevice(device);
     if (lastUrl.current === url) return;
     lastUrl.current = url;
     void handleRef.current.navigate(url).catch((e) => console.warn('[preview] mount navigate', e));

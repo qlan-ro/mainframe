@@ -28,9 +28,8 @@ import { getUiZoom } from './tauri/bridge';
 
 let tabSeq = 0;
 
-export function mountTauriPreview(container: HTMLElement, url: string, _opts?: PreviewOpts): PreviewHandle {
+export function mountTauriPreview(anchorEl: HTMLElement, url: string, _opts?: PreviewOpts): PreviewHandle {
   const tabId = `preview-${++tabSeq}`;
-  let anchorEl = container;
 
   const readBounds = () => {
     const r = anchorEl.getBoundingClientRect();
@@ -58,7 +57,7 @@ export function mountTauriPreview(container: HTMLElement, url: string, _opts?: P
 
   const setBounds = (): void => {
     // A detached anchor reports a 0×0 rect at the window origin — never send
-    // that to the native layer; the lifecycle re-anchors before the next refit.
+    // that to the native layer; the page view is going away then.
     // Checked at call time AND at op-run time (the anchor can detach while the
     // op waits in the chain).
     if (!anchorEl.isConnected) return;
@@ -158,10 +157,6 @@ export function mountTauriPreview(container: HTMLElement, url: string, _opts?: P
       };
     },
     refit: setBounds,
-    reanchor: (el: HTMLElement): void => {
-      anchorEl = el;
-      setBounds();
-    },
     // The device toggle resizes the DOM container; immediately re-read its rect
     // into the native layer so the preview webview tracks the new frame without
     // waiting for the next refit() (decision 5).

@@ -28,7 +28,7 @@ it('loads a local address with no launch config and keeps one webview until it u
 
   // The device toggle is the v2 Tabs recipe — triggers activate on mouse-down.
   fireEvent.click(screen.getByTestId('preview-device-mobile'));
-  expect(handle.reanchor).toHaveBeenCalled();
+  expect(handle.setDevice).toHaveBeenLastCalledWith('mobile');
   expect(mount).toHaveBeenCalledTimes(1);
   expect(handle.destroy).not.toHaveBeenCalled();
 

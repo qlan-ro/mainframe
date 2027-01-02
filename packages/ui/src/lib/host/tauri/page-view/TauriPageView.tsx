@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { PreviewHandle, WebPage } from '@qlan-ro/mainframe-types';
 import type { PageViewProps } from '../../page-view-props';
+import { cn } from '@/lib/utils';
 import { getUiZoom } from '../bridge';
 import { usePreviewGeometry } from './use-preview-geometry';
 import { usePreviewOcclusion } from './use-preview-occlusion';
@@ -62,22 +63,21 @@ export function TauriPageView({ url, projectId, device, visible, onPage, childre
   );
 }
 
-/** The element the native view lies over. */
+/** The element the native view lies over. Both views nest alike, so a switch keeps what lies on the page. */
 function Frame({
   device,
   anchorRef,
   children,
 }: Pick<PageViewProps, 'device' | 'children'> & { anchorRef: Ref<HTMLDivElement> }) {
-  if (device === 'desktop') {
-    return (
-      <div ref={anchorRef} className="absolute inset-0">
-        {children}
-      </div>
-    );
-  }
+  const phone = device === 'mobile';
   return (
-    <div className="flex h-full items-center justify-center bg-muted">
-      <div className="relative h-full w-full max-w-[392px] overflow-hidden border-x border-border bg-background">
+    <div className={cn('h-full', phone && 'flex items-center justify-center bg-muted')}>
+      <div
+        className={cn(
+          'relative h-full w-full',
+          phone && 'max-w-[392px] overflow-hidden border-x border-border bg-background',
+        )}
+      >
         <div ref={anchorRef} className="size-full">
           {children}
         </div>

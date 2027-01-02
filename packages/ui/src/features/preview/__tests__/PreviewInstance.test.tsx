@@ -46,7 +46,7 @@ it.each([
   expect(native.handle.clearCache).toHaveBeenCalledTimes(1);
 });
 
-it('keeps a webview up only while its own process runs, re-anchored when the device frame changes', async () => {
+it('keeps a webview up only while its own process runs, and fits it to the device frame', async () => {
   await setStatus('running', 'another-project:/wt');
   const { unmount } = renderPreview();
   expect(get('body-stopped')).toBeInTheDocument();
@@ -61,10 +61,9 @@ it('keeps a webview up only while its own process runs, re-anchored when the dev
   const desktopFrame = mount.mock.calls[0]![0];
   expect(get('body-running')).toContainElement(desktopFrame);
   fireEvent.click(get('device-mobile'));
-  expect(native.handle.reanchor).toHaveBeenCalledTimes(1);
-  const phoneFrame = native.handle.reanchor.mock.calls[0]![0];
-  expect(phoneFrame).not.toBe(desktopFrame);
-  expect(get('body-running')).toContainElement(phoneFrame);
+  expect(native.handle.setDevice).toHaveBeenLastCalledWith('mobile');
+  // The handle keeps measuring the element it was mounted with.
+  expect(get('body-running')).toContainElement(desktopFrame);
   expect(mount).toHaveBeenCalledTimes(1);
 
   // Left alive, the native webview would stay composited over the app.

@@ -68,13 +68,6 @@ export interface PreviewHandle extends Omit<WebPage, 'capture' | 'size'> {
   capture(region?: Region): Promise<Uint8Array>;
   /** Re-read the anchor's getBoundingClientRect() into the native layer. */
   refit(): void;
-  /**
-   * Point the handle at a new anchor element for bounds reads. The device
-   * toggle (and any layout swap) can remount the anchor node; without
-   * re-anchoring, refit() keeps reading the mount-time element — detached
-   * nodes report a 0×0 rect and fling the native webview to garbage bounds.
-   */
-  reanchor?(el: HTMLElement): void;
   setDevice(device: 'desktop' | 'mobile'): void;
   destroy(): void;
 }

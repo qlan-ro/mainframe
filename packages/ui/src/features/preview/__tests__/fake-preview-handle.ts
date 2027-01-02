@@ -25,7 +25,6 @@ export function fakePreviewHandle() {
     onRegionSelect: subscribe('regionPicked'),
     onNavigate: subscribe('navigated'),
     refit: vi.fn(() => {}),
-    reanchor: vi.fn((_element: HTMLElement) => {}),
     setDevice: vi.fn(),
     destroy: vi.fn(),
   } satisfies PreviewHandle;

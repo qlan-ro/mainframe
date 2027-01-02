@@ -55,7 +55,6 @@ export const handle = {
   onRegionSelect: vi.fn(() => () => {}),
   onNavigate: vi.fn(() => () => {}),
   refit: vi.fn(),
-  reanchor: vi.fn(),
   setDevice: vi.fn(),
   destroy: vi.fn(),
 } satisfies PreviewHandle;

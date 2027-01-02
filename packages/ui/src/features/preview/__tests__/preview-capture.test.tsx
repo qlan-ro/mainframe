@@ -89,6 +89,19 @@ it('asks for a note beside each pick, over a still of the page, until Escape', a
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+it('keeps a note that is being written when the view changes', async () => {
+  fireEvent.click(picker());
+  pointAtPage();
+  await act(async () => element());
+  await write('Half a note');
+  for (let i = 0; i < 2; i++) {
+    await act(async () => void fireEvent.click(get('device-mobile')));
+    expect(await note()).toHaveValue('Half a note');
+  }
+  expect(draftItemsOf('chat-1')).toEqual([]);
+  expect(native.handle.destroy).not.toHaveBeenCalled();
+});
+
 it.each(['closing the tab', 'switching sessions', 'a second press on the button'])(
   'puts words that were not added into their own message on %s',
   async (action) => {
