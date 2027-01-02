@@ -132,6 +132,13 @@ impl ChatsRepository {
         let id = self.insert_row(&tx, new_chat, store)?;
         chat_segments::ensure_seeded(&tx, &id)?;
         if let Some(creator) = &new_chat.created_by_chat_id {
+            // Without that row nobody could tell whose work the new chat does.
+            if self.get(creator)?.is_none() {
+                return Err(DbError::NotFound {
+                    entity: "Chat",
+                    id: creator.clone(),
+                });
+            }
             self.set_agent_lineage(&id, creator, new_chat.parent_chat_id.as_deref())?;
         }
         let chat = self.get_inserted(&id)?;

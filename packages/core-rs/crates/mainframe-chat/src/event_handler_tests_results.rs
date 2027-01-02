@@ -216,7 +216,9 @@ fn an_exit_reports_a_failed_turn_only_when_nobody_asked_for_it() {
         let active = cell(ProcessState::Working, None);
         active.lock().unwrap().expected_exit = expected_exit;
         let h = Harness::new(active.clone());
-        let asks = Arc::new(AsksFor(Mutex::new(HashSet::from(["c1".to_string()]))));
+        // Stopping a chat withdraws its requests before it ends the process.
+        let asking = (case != "archived").then(|| "c1".to_string());
+        let asks = Arc::new(AsksFor(Mutex::new(asking.into_iter().collect())));
         assert!(h.shared.credential_waits.set(asks.clone()).is_ok());
         *h.deps.push.session_error.lock().unwrap() = true;
         let sink = h.handler.build_sink("c1", session.map(str::to_string));
@@ -237,7 +239,8 @@ fn an_exit_reports_a_failed_turn_only_when_nobody_asked_for_it() {
         assert_eq!(active.lock().unwrap().chat.process_state, state, "{case}");
         let pending = h.permissions().lock().unwrap().has_pending("c1");
         assert_eq!(pending, case == "detached", "{case}");
-        assert_eq!(asks.waiting_chats().is_empty(), case == "killed", "{case}");
+        let none_wait = ["killed", "archived"].contains(&case);
+        assert_eq!(asks.waiting_chats().is_empty(), none_wait, "{case}");
         let updated: Vec<_> = h
             .deps
             .events()

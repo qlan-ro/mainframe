@@ -2,11 +2,11 @@
 #![allow(clippy::unwrap_used, reason = "Test assertions and scenarios")]
 
 use mainframe_db::{BotCreate, DatabaseManager, credential_grants};
-use mainframe_types::chat::ChatStatus;
+use mainframe_types::chat::{ChatStatus, NewChat};
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::project_bots::{CoordinatorReplacement, NewProjectBot};
 
-use crate::support::{chat_on, memory_db};
+use crate::support::{chat_on, memory_db, new_chat};
 
 const BEFORE: &str = "2000-01-01T00:00:00.000Z";
 const AFTER: &str = "2999-01-01T00:00:00.000Z";
@@ -183,4 +183,21 @@ fn a_chat_that_was_cut_off_stays_so_without_the_bots_project_or_chats() {
         let all = [&early, &late, &task].map(|chat| gone(&db, chat));
         assert_eq!(all, [false, true, true], "without {what}");
     }
+}
+
+#[test]
+fn nothing_starts_from_a_chat_that_is_deleted() {
+    let (db, project) = memory_db();
+    let creator = chat_on(&db, &project, "claude").id;
+    let started = || {
+        db.chats.create(&NewChat {
+            created_by_chat_id: Some(creator.clone()),
+            ..new_chat(&project)
+        })
+    };
+    let chat = started().unwrap();
+    assert_eq!(chat.orchestration.created_by_chat_id, Some(creator.clone()));
+    db.chats.delete(&creator).unwrap();
+    assert!(started().is_err());
+    assert_eq!(db.chats.list(&project).unwrap().len(), 1);
 }

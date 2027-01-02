@@ -172,7 +172,7 @@ async fn a_task_works_in_its_callers_folder_when_the_project_has_several() {
 }
 
 #[tokio::test]
-async fn a_launch_that_failed_still_says_who_started_it() {
+async fn a_launch_that_failed_leaves_no_chat_to_find_or_restore() {
     let (ctx, port, project_id, caller) = setup().await;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
@@ -192,12 +192,7 @@ async fn a_launch_that_failed_still_says_who_started_it() {
     };
     let failed = port.launch_chat(request(&project_id, &caller, taken)).await;
     assert!(failed.is_err());
-    let creators = ctx.core.db.call(|db| {
-        let mut rows = db
-            .connection()
-            .prepare("SELECT created_by_chat_id FROM chats WHERE status = 'archived'")?;
-        let rows = rows.query_map([], |row| row.get::<_, Option<String>>(0))?;
-        Ok::<_, mainframe_db::DbError>(rows.collect::<Result<Vec<_>, _>>()?)
-    });
-    assert_eq!(creators.await.unwrap(), [Some(caller)]);
+    let left = ctx.core.db.call(move |db| db.chats.list(&project_id));
+    let left: Vec<_> = left.await.unwrap().into_iter().map(|c| c.id).collect();
+    assert_eq!(left, [caller]);
 }
