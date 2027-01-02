@@ -143,3 +143,65 @@ async fn picker_resolution_preserves_literal_names_and_follows_external_links() 
         assert_eq!(body["data"][field], expected);
     }
 }
+
+#[tokio::test]
+async fn editor_disk_refuses_a_stale_save() {
+    let (server, id, dir) = project_server().await;
+    let route = server.http_url(&format!("/api/projects/{id}/files"));
+    let send = |base: &str| {
+        reqwest::Client::new()
+            .put(&route)
+            .json(&json!({"path":"hello.txt","content":"mine","base":base}))
+            .send()
+    };
+    assert_eq!(send("old").await.unwrap().status(), StatusCode::CONFLICT);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("hello.txt")).unwrap(),
+        "hello world\n"
+    );
+    assert_eq!(
+        send("hello world\n").await.unwrap().status(),
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn editor_disk_protects_legacy_text() {
+    let (server, id, dir) = project_server().await;
+    let file = dir.path().join("hello.txt");
+    fs::write(&file, b"caf\xe9").unwrap();
+    let route = format!("/api/projects/{id}/files");
+    let (_, body) = get(&server, &format!("{route}?path=hello.txt")).await;
+    let res = reqwest::Client::new()
+        .put(server.http_url(&route))
+        .json(&json!({"path":"hello.txt","content":"caf�!","base":body["data"]["content"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::CONFLICT);
+    assert_eq!(fs::read(file).unwrap(), b"caf\xe9");
+    assert_eq!(body["data"]["invalidUtf8"], true);
+}
+
+#[tokio::test]
+async fn editor_disk_only_one_writer_can_replace_a_version() {
+    let (server, id, dir) = project_server().await;
+    let route = server.http_url(&format!("/api/projects/{id}/files"));
+    let client = reqwest::Client::new();
+    let save = |text: &str| {
+        client
+            .put(&route)
+            .json(&json!({"path":"hello.txt","content":text,"base":"hello world\n"}))
+            .send()
+    };
+    let (one, two) = tokio::join!(save("one"), save("two"));
+    let statuses = [one.unwrap().status(), two.unwrap().status()];
+    assert!(statuses.contains(&StatusCode::OK));
+    assert!(statuses.contains(&StatusCode::CONFLICT));
+    assert!(matches!(
+        fs::read_to_string(dir.path().join("hello.txt"))
+            .unwrap()
+            .as_str(),
+        "one" | "two"
+    ));
+}

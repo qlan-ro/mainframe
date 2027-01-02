@@ -42,7 +42,11 @@ pub(super) async fn read_file(
         data["encoding"] = "base64".into();
         data["content"] = mainframe_types::base64_data::encode(&bytes).into();
     } else {
-        data["content"] = String::from_utf8_lossy(&bytes).into_owned().into();
+        let text = String::from_utf8_lossy(&bytes);
+        if matches!(text, std::borrow::Cow::Owned(_)) {
+            data["invalidUtf8"] = true.into();
+        }
+        data["content"] = text.into_owned().into();
     }
     ok(data)
 }

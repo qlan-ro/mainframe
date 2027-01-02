@@ -68,9 +68,9 @@ describe('file routes', () => {
     },
     {
       name: "saveProjectFile into the chat's worktree",
-      call: () => files.saveProjectFile(PORT, ID, 'src/a.ts', 'x', 'chat-abc'),
+      call: () => files.saveProjectFile(PORT, ID, 'src/a.ts', 'x', 'chat-abc', 'old'),
       url: `${P}/files`,
-      init: send('PUT', { path: 'src/a.ts', content: 'x', chatId: 'chat-abc' }),
+      init: send('PUT', { path: 'src/a.ts', content: 'x', base: 'old', chatId: 'chat-abc' }),
       data: { path: 'src/a.ts' },
       result: undefined,
     },

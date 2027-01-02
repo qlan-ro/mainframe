@@ -1,10 +1,4 @@
-//! Eight endpoints over project files and the filesystem: directory tree,
-//! file-name search, flat file listing, GET/PUT file content, path resolution,
-//! external absolute-path read, and filesystem browse. Every project-scoped path
-//! flows through `resolve_and_validate_path` / `resolve_readable_path` (symlink
-//! containment); the two non-project endpoints guard with a sensitive-path
-//! blocklist and realpath. File contents never come from Mainframe's own folders
-//! (`own_files`).
+//! Project files use containment checks. External files use real paths and a blocklist.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -25,7 +19,7 @@ use crate::path_utils::{missing_project_file, resolve_readable_path, resolve_wri
 use crate::respond::{fail, ok};
 use crate::ripgrep::{ListFilesOptions, list_files_with_ripgrep};
 use crate::routes::git_scope::{resolve_body_scope, resolve_query_scope};
-use mainframe_runtime::fs::{resolve_and_validate_path, save_file};
+use mainframe_runtime::fs::{resolve_and_validate_path, save_if_unchanged};
 
 /// A tree / browse directory entry (`{ name, type, path }`).
 #[derive(Serialize)]
@@ -117,8 +111,6 @@ async fn files_list(
     ok(files)
 }
 
-// ── PUT /api/projects/:id/files ──────────────────────────────────────────────
-
 async fn write_file(
     State(ctx): State<Arc<AppCtx>>,
     AxPath(id): AxPath<String>,
@@ -153,7 +145,11 @@ async fn write_file(
     if let Err(err) = ctx.core.own_files.check(&full).await {
         return err.into_response();
     }
-    match save_file(Path::new(&full), content.as_bytes()).await {
+    let expected = parsed.get("base").and_then(serde_json::Value::as_str);
+    match save_if_unchanged(Path::new(&full), content.as_bytes(), expected).await {
+        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+            fail(StatusCode::CONFLICT, "File changed on disk")
+        }
         Ok(()) => ok(serde_json::json!({ "path": file_path })),
         Err(err) => crate::respond::fail_internal(
             format!("Failed to write file path={}", file_path),

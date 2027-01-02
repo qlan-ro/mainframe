@@ -5,8 +5,7 @@
  * when the socket closes), so the client keeps its own registry of live
  * watches and replays `subscribe:file` for each of them on every socket open.
  *
- * The daemon REALPATHs the subscribed path; `file:changed` carries the
- * resolved path. An ack (`subscribe:file:ack`) maps requestedPath →
+ * The daemon keeps the absolute watch path so a link can change targets. An ack (`subscribe:file:ack`) maps requestedPath →
  * resolvedPath so the resolved path routes back to listeners keyed by the
  * original requested path.
  */

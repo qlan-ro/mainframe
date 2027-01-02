@@ -174,7 +174,9 @@ async fn a_replaced_debounce_timer_does_not_emit() {
     let idle =
         RecommendedWatcher::new(|_: notify::Result<notify::Event>| {}, Config::default()).unwrap();
     let entry = WatchEntry {
-        _watcher: idle,
+        _watcher: Some(idle),
+        monitor: None,
+        stamp: Err(std::io::ErrorKind::NotFound),
         ref_count: 1,
         debounce: None,
     };
@@ -195,4 +197,47 @@ async fn a_replaced_debounce_timer_does_not_emit() {
         "the newer timer was dropped"
     );
     newer_abort.abort();
+}
+
+#[tokio::test]
+async fn editor_disk_follows_parent_move_and_return() {
+    let dir = tempfile::tempdir().unwrap();
+    let parent = dir.path().join("src");
+    let file = parent.join("code");
+    std::fs::create_dir(&parent).unwrap();
+    touch(&file);
+    let path = file.to_str().unwrap();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let svc = FileWatcherService::new(move |event| {
+        let _ = tx.send(event);
+    });
+    assert!(svc.subscribe(path, path));
+    std::fs::rename(&parent, dir.path().join("old")).unwrap();
+    assert!(wait_for_event(&mut rx).await.is_some(), "move");
+    std::fs::create_dir(&parent).unwrap();
+    touch(&file);
+    assert!(wait_for_event(&mut rx).await.is_some(), "return");
+    std::fs::write(&file, "changed").unwrap();
+    assert!(wait_for_event(&mut rx).await.is_some(), "edit");
+}
+
+#[tokio::test]
+async fn editor_disk_follows_case_only_rename_on_insensitive_volumes() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("Code");
+    let lower = dir.path().join("code");
+    touch(&file);
+    if !lower.exists() {
+        return;
+    }
+    let path = file.to_str().unwrap();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let svc = FileWatcherService::new(move |event| {
+        let _ = tx.send(event);
+    });
+    assert!(svc.subscribe(path, path));
+    std::fs::rename(&file, &lower).unwrap();
+    assert!(wait_for_event(&mut rx).await.is_some(), "rename");
+    std::fs::write(&lower, "changed").unwrap();
+    assert!(wait_for_event(&mut rx).await.is_some());
 }
