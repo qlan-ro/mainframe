@@ -163,3 +163,20 @@ it('waits for typing to stop before filtering a large table', async () => {
   expect(await screen.findByText('999')).toBeInTheDocument();
   expect(rows()).toEqual([['1001', 'item', '999']]);
 });
+
+it('keeps the row in place when selecting text before and after opening it', () => {
+  render('name,score\nAlice,7');
+  const row = screen.getByTestId('csv-row-2');
+  for (const expanded of [false, true]) {
+    const cell = screen.getByText('Alice');
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    expect(window.getSelection()?.toString()).toBe('Alice');
+    fireEvent.click(cell);
+    window.getSelection()!.removeAllRanges();
+    expect(row).toHaveAttribute('aria-expanded', String(expanded));
+    fireEvent.click(row);
+  }
+});

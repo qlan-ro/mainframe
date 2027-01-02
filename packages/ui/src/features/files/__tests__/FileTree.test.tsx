@@ -272,6 +272,16 @@ it('draws only nearby entries in an expanded folder and can reveal a distant fil
   await row('src/item-399');
 });
 
+it('reports why Finder could not reveal an item', async () => {
+  const { Toaster } = await import('@/components/ui/sonner');
+  render(<Toaster />);
+  reveal.mockRejectedValueOnce('Folder unavailable');
+  show();
+  fireEvent.contextMenu(await row('src'));
+  fireEvent.click(item('reveal')!);
+  expect(await screen.findByText('Folder unavailable')).toBeInTheDocument();
+});
+
 it('skips children that resolve back outside the folder path', async () => {
   show({ '.': [dir('src')], src: [dir('lib'), file('src/a.ts')] });
   fireEvent.click(await row('src'));

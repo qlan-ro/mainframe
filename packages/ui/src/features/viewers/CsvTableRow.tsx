@@ -113,7 +113,8 @@ interface CsvTableRowProps extends RowProps {
 export function CsvTableRow({ even, open, onToggle, numericCols, ...props }: CsvTableRowProps) {
   const { startLine } = props.row;
   function press(event: MouseEvent<HTMLElement>) {
-    const selecting = open && !!window.getSelection()?.toString();
+    const selection = window.getSelection();
+    const selecting = selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode);
     if (!selecting && !(event.target as Element).closest('button')) onToggle();
   }
   return (
@@ -127,7 +128,7 @@ export function CsvTableRow({ even, open, onToggle, numericCols, ...props }: Csv
         if (e.target === e.currentTarget && e.key === 'Enter') onToggle();
       }}
       className={cn(
-        'group text-foreground',
+        'group mf-editor-selectable text-foreground',
         open ? 'bg-muted' : even ? 'bg-background hover:bg-primary/5' : 'bg-muted/40 hover:bg-primary/5',
       )}
     >
