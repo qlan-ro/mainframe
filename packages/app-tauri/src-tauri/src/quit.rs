@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, RunEvent};
 
@@ -14,6 +14,9 @@ mod macos;
 mod question;
 #[cfg(target_os = "macos")]
 pub use macos::install_native_quit;
+
+/// WebKit writes local storage to disk about half a second after the page saves, and loses it if the app ends first.
+const LAST_SAVE: Duration = Duration::from_secs(1);
 
 #[repr(u8)]
 #[derive(Clone, Copy)]
@@ -157,18 +160,22 @@ fn start(app: &AppHandle, exit: Exit) {
     }
 }
 
+/// Returns when `cleanup` ends or `deadline` passes, and never before `LAST_SAVE`.
 fn supervise(
     deadline: Duration,
     cleanup: impl FnOnce() + Send + 'static,
 ) -> std::io::Result<Result<(), RecvTimeoutError>> {
+    let began = Instant::now();
     let (done, finished) = mpsc::channel();
-    std::thread::Builder::new()
+    let result = std::thread::Builder::new()
         .name("quit-cleanup".into())
         .spawn(move || {
             cleanup();
             let _ = done.send(());
-        })?;
-    Ok(finished.recv_timeout(deadline))
+        })
+        .map(|_| finished.recv_timeout(deadline));
+    std::thread::sleep(LAST_SAVE.saturating_sub(began.elapsed()));
+    result
 }
 
 fn emergency_stop() {
@@ -227,6 +234,21 @@ mod tests {
         assert!(matches!(shutdown.request(true), Request::Defer));
         shutdown.finish();
         assert!(matches!(shutdown.request(false), Request::Allow));
+    }
+
+    #[test]
+    fn quit_lasts_long_enough_for_webkit_to_write_the_last_save() {
+        let began = Instant::now();
+        assert_eq!(supervise(Duration::from_secs(13), || {}).unwrap(), Ok(()));
+        assert!(began.elapsed() >= Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_slow_daemon_stop_does_not_make_the_quit_wait_again() {
+        let began = Instant::now();
+        let stop = || std::thread::sleep(Duration::from_millis(1100));
+        assert_eq!(supervise(Duration::from_secs(13), stop).unwrap(), Ok(()));
+        assert!(began.elapsed() < Duration::from_secs(2));
     }
 
     #[test]

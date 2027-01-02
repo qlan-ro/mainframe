@@ -225,9 +225,9 @@ Rust modules under `src-tauri/src/`:
 | `terminal/` | A native pty (embedded terminal pane in the Workspace surface). |
 | `preview/` | Manages an embedded child webview used to preview a launched dev server, plus screen-region capture for it. |
 | `presence/` | OS idle-time detection (macOS implementation + a stub for other platforms), reported to this computer's daemon and to the paired one the window works with. |
-| `updater/` | Auto-update channel resolution and error classification. |
+| `updater/` | Auto-update channel resolution and error classification. Passes over a release whose `latest.json` names a `minimum_system_version` above this Mac's. |
 | `banner.rs`, `banner/` | Shows a banner while another app is in front. On macOS a press comes back through `arrivals.rs`. |
-| `quit.rs`, `quit/`, `main_window.rs` | What quitting and closing the window do. On macOS, ⌘Q asks the daemon (`GET /api/quit-work`) what would stop, and the window asks the person when something would. |
+| `quit.rs`, `quit/`, `main_window.rs` | What quitting and closing the window do. On macOS, ⌘Q asks the daemon (`GET /api/quit-work`) what would stop, and the window asks the person when something would. A quit or restart takes at least a second, so WebKit can write the last saved text to disk. |
 | `selected_text.rs` | macOS only: the “New session in Mainframe” entry of the Services menu. |
 | `arrivals.rs` | Keeps what reaches the app from outside (a pressed banner, a selected text, the quit question) until the window takes it. |
 | `mcp_bridge.rs` | Registers a `tauri-mcp` bridge plugin (dev/QA builds only, feature-gated) on a fixed loopback port so automated UI testing tools can drive the app. |

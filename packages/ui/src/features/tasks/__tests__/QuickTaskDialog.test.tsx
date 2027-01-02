@@ -277,4 +277,22 @@ describe('the saved draft', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(atCreate).toEqual(['Fix', 'Fix it']);
   });
+
+  it('is written at once when a quit hides the window, but only if something is unsaved', async () => {
+    const written: string[] = [];
+    vi.stubGlobal(
+      'indexedDB',
+      memoryDatabase((draft) => written.push(draft.fields.title)),
+    );
+    worker('quit');
+    render(<QuickTaskHarness />);
+    await screen.findByRole('dialog');
+    type('Last words');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(written).toEqual(['Last words']);
+    document.dispatchEvent(new Event('visibilitychange'));
+    hidden.mockRestore();
+    expect(written).toEqual(['Last words']);
+  });
 });

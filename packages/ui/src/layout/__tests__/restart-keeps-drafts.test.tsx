@@ -153,3 +153,24 @@ it.each([
   expect(inBox()).toEqual(kept ? after : nothing);
   expect(missing().includes(written.files)).toBe(kept);
 });
+
+it('brings the last keystrokes back once when the app quits before they were saved', async () => {
+  await openWindow();
+  await act(async () => box.setText('half a'));
+  await waitFor(() => expect(onDisk()).toContain('half a'));
+  await act(async () => box.setText(written.text));
+  // A quit hides the window and then ends the app. The page never gets `pagehide`.
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  document.dispatchEvent(new Event('visibilitychange'));
+  const stored = Array.from(localStorage, (_, i) => localStorage.key(i)!).map(
+    (key) => [key, localStorage.getItem(key)!] as const,
+  );
+  cleanup();
+  localStorage.clear();
+  for (const [key, value] of stored) localStorage.setItem(key, value);
+  await openWindow();
+  await waitFor(() => expect(inBox()).toEqual(after));
+  await settle();
+  expect(inBox()).toEqual(after);
+  expect(screen.queryByTestId('composer-unsent')).toBeNull();
+});
