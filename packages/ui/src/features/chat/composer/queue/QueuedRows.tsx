@@ -7,6 +7,7 @@ import { CircleAlert, XIcon } from 'lucide-react';
 import { PencilIcon } from '@/components/ui/glyphs';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
+import { firstClickOnly } from '@/lib/first-click';
 import { cn } from '@/lib/utils';
 import { confirmQueuedMessage } from '@/lib/api/chats';
 import { useChatExtras } from '../../runtime/chat-extras';
@@ -256,6 +257,7 @@ export function QueuedRows() {
           role="list"
           aria-label="Queued messages"
           data-testid="chat-composer-queue"
+          {...firstClickOnly}
           className="mb-2 flex max-h-40 flex-col gap-1.5 overflow-y-auto"
         >
           {rows.map((row, index) => (

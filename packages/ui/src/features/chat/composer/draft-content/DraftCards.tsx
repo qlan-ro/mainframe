@@ -8,6 +8,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { captureLabels } from '@/features/run/format-captures';
 import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { mfToast } from '@/lib/toast';
+import { onFirstClick } from '@/lib/first-click';
 import { cn } from '@/lib/utils';
 import { CodeLines, lineRange } from './CodeLines';
 import {
@@ -75,7 +76,7 @@ function GroupNote({
             variant="ghost"
             data-testid={`composer-note-remove-${item.id}`}
             aria-label={`Remove note on line ${item.startLine}`}
-            onClick={() => useDraftContent.getState().remove(threadId, item.id)}
+            onClick={onFirstClick(() => useDraftContent.getState().remove(threadId, item.id))}
           >
             <XIcon />
           </Button>

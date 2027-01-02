@@ -64,3 +64,23 @@ it('disables Fork with a reason', () => {
   fireEvent.click(screen.getByTestId('sessions-ctx-fork'));
   expect(on.onFork).not.toHaveBeenCalled();
 });
+
+it.each(['archive', 'pin'])('ignores the second click of a double click on %s, and keeps it from the row', (name) => {
+  on.onArchive.mockClear();
+  on.onPin.mockClear();
+  const openRow = vi.fn();
+  render(
+    <TooltipProvider>
+      <div onClick={openRow}>
+        <RowHoverActions {...on} pinned={false} temporary={false} />
+      </div>
+    </TooltipProvider>,
+  );
+  const action = screen.getByTestId(`sessions-row-action-${name}`);
+  fireEvent.click(action, { detail: 2 });
+  expect(on.onArchive).not.toHaveBeenCalled();
+  expect(on.onPin).not.toHaveBeenCalled();
+  fireEvent.click(action, { detail: 1 });
+  expect(name === 'pin' ? on.onPin : on.onArchive).toHaveBeenCalledOnce();
+  expect(openRow).not.toHaveBeenCalled();
+});

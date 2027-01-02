@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
+import { onFirstClick } from '@/lib/first-click';
 import { cn } from '@/lib/utils';
 import type { TodoStatus } from '@/lib/api/todos';
 import { STATUS_NAMES } from '../task-names';
@@ -58,7 +59,7 @@ function StatusButton({ id, status, project, onCycle }: Pick<Props, 'id' | 'stat
         aria-label={`${label}. Click to cycle.`}
         onClick={(event) => {
           event.stopPropagation();
-          onCycle();
+          onFirstClick(onCycle)(event);
         }}
         className="group/ring relative -my-1 -ml-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md focus-visible:focus-line-inset"
       >

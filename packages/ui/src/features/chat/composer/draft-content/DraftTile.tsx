@@ -17,6 +17,7 @@ import {
   AttachmentTitle,
 } from '@/components/ui/attachment';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { firstClickOnly } from '@/lib/first-click';
 import { cn } from '@/lib/utils';
 import { extTint, fileExtMeta } from '../../messages/file-ext-colors';
 import { ComposerHint } from '../composer-card-context';
@@ -120,6 +121,7 @@ export function RemoveTileButton({
       size="icon-xs"
       aria-label={label}
       className="absolute top-2 right-1 z-20 size-6 opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 rounded-sm text-muted-foreground hover:bg-foreground/8"
+      {...firstClickOnly}
       {...props}
     >
       <XIcon className="size-4" />

@@ -164,6 +164,54 @@ describe('TasksSidebarList — a sole project', () => {
   });
 });
 
+/** The rows on screen, top to bottom, as `id:status`. */
+const layout = () =>
+  screen
+    .queryAllByTestId(/^tasks-sidebar-cycle-/)
+    .map((dot) => `${dot.dataset.testid!.slice(20)}:${dot.getAttribute('aria-label')!.slice(8).split('.')[0]}`);
+
+describe('TasksSidebarList — clicks on a status dot', () => {
+  let daemon: Todo[];
+  const dot = () => screen.getByTestId('tasks-sidebar-cycle-2');
+  beforeEach(async () => {
+    daemon = [makeTodo({ id: 't-1', number: 1 }), makeTodo({ id: 't-2', number: 2 })];
+    mockProjects = [{ id: 'proj-1', name: 'Mainframe' }];
+    vi.mocked(todosApi.listTodos).mockImplementation(async () => daemon);
+    vi.mocked(todosApi.moveTodo).mockImplementation(async (_port, id, status) => {
+      daemon = daemon.map((todo) => (todo.id === id ? { ...todo, status } : todo));
+      return daemon.find((todo) => todo.id === id)!;
+    });
+    render_();
+    await screen.findByTestId('tasks-sidebar-row-2');
+  });
+
+  it('keeps the clicked task under the pointer, and moves it once the pointer leaves', async () => {
+    fireEvent.click(dot(), { detail: 1 });
+    await waitFor(() => expect(layout()).toEqual(['2:In progress', '1:Open']));
+    expect(screen.queryByTestId('tasks-sidebar-group-In progress')).toBeNull();
+    fireEvent.click(dot(), { detail: 1 });
+    await waitFor(() => expect(layout()).toEqual(['2:Done', '1:Open']));
+
+    fireEvent.mouseLeave(screen.getByTestId('tasks-sidebar-groups'));
+    expect(layout()).toEqual(['1:Open']);
+    expect(screen.getByTestId('tasks-sidebar-group-Done')).toBeInTheDocument();
+  });
+
+  it('counts a double click as one, and does not open the task', async () => {
+    fireEvent.click(dot(), { detail: 1 });
+    fireEvent.click(dot(), { detail: 2 });
+    await waitFor(() => expect(layout()).toEqual(['2:In progress', '1:Open']));
+    fireEvent.click(dot(), { detail: 3 });
+    expect(todosApi.moveTodo).toHaveBeenCalledOnce();
+    expect(useTasksModal.getState().edit).toBeNull();
+  });
+
+  it('moves the task at once for the keyboard, which has no pointer to leave the list', async () => {
+    fireEvent.click(dot(), { detail: 0 });
+    expect(await screen.findByTestId('tasks-sidebar-group-In progress')).toBeInTheDocument();
+  });
+});
+
 const updateIssue = vi.fn();
 function loadSharedProject() {
   const signal = new AbortController().signal;
@@ -189,6 +237,22 @@ describe('TasksSidebarList — with a shared project', () => {
 
     fireEvent.click(screen.getByTestId('tasks-sidebar-cycle-shared-iss-1'));
     expect(updateIssue).toHaveBeenCalledWith(ownerProject.id, 'iss-1', { status: 'in_progress', revision: 2 });
+  });
+
+  it('keeps a shared task in its place after a click, though the team’s newest change comes first', async () => {
+    const second = { ...sampleIssue, id: 'iss-2', updatedAt: '2020-01-01T00:00:00.000Z' };
+    const show = (...issues: object[]) => {
+      shared.work = { ...shared.work, snapshot: { projects: [ownerProject], issues } };
+    };
+    show(sampleIssue, second);
+    const { rerender } = render_();
+    await screen.findByTestId('tasks-sidebar-row-1');
+    const before = layout().map((row) => row.split(':')[0]);
+    fireEvent.click(screen.getByTestId('tasks-sidebar-cycle-shared-iss-2'), { detail: 1 });
+    show(sampleIssue, { ...second, status: 'in_progress', updatedAt: '2099-01-01T00:00:00.000Z' });
+    rerender(<TasksSidebarList />);
+    expect(layout()).toContain('shared-iss-2:In progress');
+    expect(layout().map((row) => row.split(':')[0])).toEqual(before);
   });
 
   it.each([

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Pressable } from 'react-native';
 import type { embedQueueRows } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { confirmQueuedMessage, resumeQueuedMessages, retryQueuedMessage, sendHeldQueueNow } from '../../../lib/api';
+import { useFirstTap } from '../../../hooks/useFirstTap';
 import { Text } from '../../ui/text';
 import { TRAY_ROW_HEIGHT, useTrayTheme } from '../activity/ComposerTray';
 
@@ -48,6 +49,7 @@ function headAction({ messageId, content, delivery, pauseReason, heldByWork }: Q
 export function QueueHeadAction({ chatId, head }: { chatId: string; head: QueueRow }) {
   const t = useTrayTheme();
   const [pending, setPending] = useState(false);
+  const firstTap = useFirstTap();
   const action = headAction(head);
   if (!action) return null;
   const run = () => {
@@ -63,7 +65,7 @@ export function QueueHeadAction({ chatId, head }: { chatId: string; head: QueueR
       accessibilityRole="button"
       accessibilityHint={action.hint}
       disabled={pending}
-      onPress={run}
+      onPress={firstTap(run)}
       style={{
         minHeight: TRAY_ROW_HEIGHT,
         paddingHorizontal: 8,

@@ -8,6 +8,7 @@ import { Archive, Pin, PinOff, Timer } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, type MVTheme } from '../theme/tokens';
 import { togglePin } from '../lib/archive-session';
+import { useFirstTap } from '../hooks/useFirstTap';
 import { Btn } from './ui/btn';
 import { Divider } from './ui/group';
 import { Spin } from './ui/spin';
@@ -65,6 +66,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const swipeableRef = useRef<SwipeableMethods>(null);
+  const firstTap = useFirstTap();
   const id = testID ?? `session-row-${session.id}`;
 
   const state = rowState(session, t);
@@ -107,7 +109,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
       )}
       <Pressable
         testID={`${id}-archive`}
-        onPress={() => onArchive(() => swipeableRef.current?.close())}
+        onPress={firstTap(() => onArchive(() => swipeableRef.current?.close()))}
         style={{
           width: ACTION_WIDTH,
           backgroundColor: t.text2,

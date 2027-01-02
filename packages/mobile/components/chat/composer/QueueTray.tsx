@@ -11,6 +11,7 @@ import {
   TrayHeader,
   useTrayTheme,
 } from '../activity/ComposerTray';
+import { useFirstTap } from '../../../hooks/useFirstTap';
 import { HeldSend, heldSummary, type HeldRow } from './HeldSend';
 import { QueueHeadAction, SEND_NOW_DETAIL, queueCount, type QueueRow } from './QueueHeadAction';
 import { QueuedMessage, preview, trouble, type TrayRow } from './QueuedMessage';
@@ -58,6 +59,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
   const { onEdit, onCopy, onRemove, onSendHeld } = actions;
   const t = useTrayTheme();
   const [expanded, setExpanded] = useState(false);
+  const firstTap = useFirstTap();
   const rows: TrayRow[] = [...heldRows.map((row) => ({ ...row, held: true as const })), ...queued];
   const head = rows[0];
   if (!head) return null;
@@ -113,6 +115,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
               onEdit={onEdit && fold(onEdit)}
               onCopy={fold(onCopy)}
               onRemove={onRemove}
+              firstTap={firstTap}
             />
           ))}
         </View>

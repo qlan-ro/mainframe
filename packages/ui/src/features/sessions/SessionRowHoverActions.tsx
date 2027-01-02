@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { ArchiveIcon, PinIcon, PinOffIcon, Trash2Icon } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
+import { onFirstClick } from '@/lib/first-click';
 import { cn } from '@/lib/utils';
 
 interface RowHoverActionsProps {
@@ -16,7 +17,7 @@ interface RowHoverActionsProps {
 const stop = (fn: () => void) => (e: MouseEvent) => {
   e.stopPropagation();
   e.preventDefault();
-  fn();
+  onFirstClick(fn)(e);
 };
 
 function ActionGlyph({

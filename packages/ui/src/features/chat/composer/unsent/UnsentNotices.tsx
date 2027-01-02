@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
 import { isDraftSessionId } from '@/store/layout-persist';
+import { onFirstClick } from '@/lib/first-click';
 import { mfToast } from '@/lib/toast';
 import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { change, drop, REMOVABLE, useRecordsOf } from '../../outbox/outbox';
@@ -82,7 +83,7 @@ function actions({ namesOnly, onRestore, onRetry, unarchive, onDiscard }: Notice
           size="icon-xs"
           aria-label={remove}
           data-testid="composer-unsent-discard"
-          onClick={onDiscard}
+          onClick={onFirstClick(onDiscard)}
         >
           <X />
         </Button>

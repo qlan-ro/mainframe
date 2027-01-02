@@ -5,6 +5,7 @@ import { FadingName } from '../../ui/fading-name';
 import { useTrayTheme } from '../activity/ComposerTray';
 import { useDraftPictureUpload } from '../../../store/picture-uploads';
 import type { SelectedImage } from '../Composer';
+import { useFirstTap } from '../../../hooks/useFirstTap';
 import { BOX_INSET } from './BoxLine';
 
 interface AttachmentThumbsProps {
@@ -31,18 +32,23 @@ export function AttachmentThumbs({
   onRemove,
   testID = 'composer-thumbs',
 }: AttachmentThumbsProps) {
+  const firstTap = useFirstTap();
   return (
     <View testID={testID} style={{ paddingLeft: BOX_INSET, paddingRight: BOX_INSET - 17, paddingTop: 2 }}>
       {images.map((img, idx) => (
-        <PictureRow key={img.uri} {...{ img, idx, draftKey, testID, onPreview, onRemove }} />
+        <PictureRow key={img.uri} {...{ img, idx, draftKey, testID, onPreview, onRemove, firstTap }} />
       ))}
     </View>
   );
 }
 
-type RowProps = Required<Omit<AttachmentThumbsProps, 'images'>> & { img: SelectedImage; idx: number };
+type RowProps = Required<Omit<AttachmentThumbsProps, 'images'>> & {
+  img: SelectedImage;
+  idx: number;
+  firstTap: ReturnType<typeof useFirstTap>;
+};
 
-function PictureRow({ img, idx, draftKey, testID, onPreview, onRemove }: RowProps) {
+function PictureRow({ img, idx, draftKey, testID, onPreview, onRemove, firstTap }: RowProps) {
   const t = useTrayTheme();
   const word = useUploadWord(draftKey, img.uri);
   return (
@@ -70,7 +76,7 @@ function PictureRow({ img, idx, draftKey, testID, onPreview, onRemove }: RowProp
         testID={`${testID}-remove-${idx}`}
         accessibilityRole="button"
         accessibilityLabel={`Remove ${img.name}`}
-        onPress={() => onRemove(idx)}
+        onPress={firstTap(() => onRemove(idx))}
         className="size-11 items-center justify-center"
       >
         <X size={16} color={t.text3} />

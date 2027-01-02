@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import React from 'react';
 
@@ -37,7 +37,31 @@ function toolbar(props: Partial<React.ComponentProps<typeof ComposerToolbar>> = 
   return { ...utils, ...handlers };
 }
 
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
 describe('ComposerToolbar send slot', () => {
+  it('does not stop the agent on a double tap on Send', () => {
+    const { getByTestId, rerender, onSend, onStop, ...handlers } = toolbar({ hasContent: true });
+    fireEvent.click(getByTestId('composer-send'));
+    expect(onSend).toHaveBeenCalledOnce();
+    const { onAttach, onOpenSheet } = handlers;
+    rerender(
+      <ComposerToolbar
+        {...{ config: CONFIG, onSend, onStop, onAttach, onOpenSheet }}
+        hasContent={false}
+        isEditing={false}
+        isWorking
+      />,
+    );
+    vi.advanceTimersByTime(330);
+    fireEvent.click(getByTestId('composer-stop'));
+    expect(onStop).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(600);
+    fireEvent.click(getByTestId('composer-stop'));
+    expect(onStop).toHaveBeenCalledOnce();
+  });
+
   it('is Send while idle', () => {
     const { getByTestId, queryByTestId } = toolbar();
 
@@ -48,6 +72,7 @@ describe('ComposerToolbar send slot', () => {
   it('becomes Stop while a turn runs and nothing is typed', () => {
     const { getByTestId, queryByTestId, onStop, onSend } = toolbar({ isWorking: true });
 
+    vi.advanceTimersByTime(600);
     fireEvent.click(getByTestId('composer-stop'));
 
     expect(onStop).toHaveBeenCalledTimes(1);

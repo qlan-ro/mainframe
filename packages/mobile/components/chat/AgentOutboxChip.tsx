@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useContext, useState, type ComponentProps } from 'react';
 import { Pressable, View } from 'react-native';
 import { Bot, CircleAlert, X } from 'lucide-react-native';
 import { FadingName } from '../ui/fading-name';
@@ -17,6 +17,7 @@ import {
   TrayHeader,
   useTrayTheme,
 } from './activity/ComposerTray';
+import { useFirstTap } from '../../hooks/useFirstTap';
 import { HiddenResults } from './activity/hidden-results';
 
 function usePendingSet() {
@@ -45,7 +46,7 @@ function IconAction({
   testID: string;
   label: string;
   disabled?: boolean;
-  onPress: () => void;
+  onPress: ComponentProps<typeof Pressable>['onPress'];
 }) {
   const t = useTrayTheme();
   return (
@@ -68,7 +69,13 @@ function IconAction({
   );
 }
 
-function StalledRow({ chatId, entry, onHide }: { chatId: string; entry: AgentOutboxEntry; onHide: () => void }) {
+interface StalledRowProps {
+  chatId: string;
+  entry: AgentOutboxEntry;
+  onHide: ComponentProps<typeof Pressable>['onPress'];
+}
+
+function StalledRow({ chatId, entry, onHide }: StalledRowProps) {
   const t = useTrayTheme();
   const { pending, run } = usePendingSet();
   const retry = () =>
@@ -126,6 +133,7 @@ function StalledResults({
 }) {
   const t = useTrayTheme();
   const [choice, setChoice] = useState<boolean>();
+  const firstTap = useFirstTap();
   const single = entries.length === 1;
   const expanded = choice ?? single;
   const summary = single ? 'Sub-agent’s result not delivered' : `${entries.length} sub-agent results not delivered`;
@@ -142,7 +150,12 @@ function StalledResults({
       />
       {expanded &&
         entries.map((entry) => (
-          <StalledRow key={entry.entryId} chatId={chatId} entry={entry} onHide={() => onHide(entry.entryId)} />
+          <StalledRow
+            key={entry.entryId}
+            chatId={chatId}
+            entry={entry}
+            onHide={firstTap(() => onHide(entry.entryId))}
+          />
         ))}
     </>
   );
@@ -153,6 +166,7 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
   const chats = useChatsStore((s) => s.chats);
   const [expanded, setExpanded] = useState(false);
   const { pending, run } = usePendingSet();
+  const firstTap = useFirstTap();
   const nameOf = useChatName();
   const titleOf = (id: string) => {
     const chat = chats.find((c) => c.id === id);
@@ -193,7 +207,7 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
               testID={`chat-agent-outbox-dismiss-${entry.entryId}`}
               label="Don't send this message"
               disabled={pending.has(entry.entryId)}
-              onPress={() => void cancel(entry.entryId)}
+              onPress={firstTap(() => void cancel(entry.entryId))}
             />
           </View>
         ))}
