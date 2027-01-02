@@ -52,3 +52,27 @@ async fn a_plan_without_text_keeps_its_card_and_its_session() {
         );
     }
 }
+
+/// Right after a restart the card can be answered before anything loaded the chat.
+#[tokio::test]
+async fn a_restored_plan_is_cleared_even_when_its_chat_was_not_loaded_yet() {
+    let handler = RecordingHandler::arc();
+    let deps = FakeDeps::with_chats(vec![test_chat("c1")]);
+    deps.set_project_path("/tmp");
+    deps.set_spawn_ok(true);
+    deps.set_history(Vec::new());
+    *deps.adapters.plan_handler.lock().unwrap() =
+        Some(handler.clone() as Arc<dyn PlanModeActionHandler>);
+    let mgr = Arc::new(ChatManager::new(deps));
+    mgr.attach_self();
+    let response = ControlResponse {
+        request_id: "restored-plan:c1-plan-1".into(),
+        ..clearing(Some("1. Fix it"))
+    };
+
+    mgr.respond_to_permission("c1", response).await.unwrap();
+
+    let calls = handler.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "on_approve_and_clear_context");
+}

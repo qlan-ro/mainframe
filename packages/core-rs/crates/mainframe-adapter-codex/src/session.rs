@@ -136,7 +136,7 @@ pub struct CodexSession {
     config: Arc<Mutex<PendingConfig>>,
     accepted: Mutex<AcceptedConfig>,
     /// `CodexSessionState::turn_mode`, readable while that state is locked.
-    turn_mode: Arc<Mutex<Option<mainframe_types::settings::PermissionMode>>>,
+    turn_mode: Arc<Mutex<Option<crate::session_state::TurnMode>>>,
     pid: AtomicI64,
     last_activity_ms: Arc<AtomicI64>,
     idle_intake: Mutex<Arc<idle_intake::Intake>>,

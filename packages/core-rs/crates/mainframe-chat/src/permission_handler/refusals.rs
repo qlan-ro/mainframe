@@ -7,9 +7,7 @@ use mainframe_types::sync::LockExt as _;
 use std::sync::Mutex;
 
 use super::{ChatPermissionHandler, PermissionError, is_exit_plan_mode};
-use crate::chat_manager::is_working;
 use crate::types::ActiveChat;
-use mainframe_adapter_api::adapter::InputQuiescence;
 
 impl ChatPermissionHandler {
     /// A chat that takes no more input can't carry out a plan.
@@ -46,17 +44,15 @@ impl ChatPermissionHandler {
         Ok(())
     }
 
-    /// Codex reports only its helper agents, so its session is asked for the commands. It is
-    /// busy with the turn itself while that waits on the plan.
+    /// Codex reports only its helper agents, so its session is asked for the commands. It may
+    /// report to the chat meanwhile, so the chat is not locked while it is asked.
     fn ends_background_work(&self, chat_id: &str, active: &Mutex<ActiveChat>) -> bool {
         let live = self.shared.deps.tracker_list_live(chat_id);
         if live.iter().any(|task| task.recovered != Some(true)) {
             return true;
         }
-        let active = active.lock_recover();
-        let session = active.session.as_ref().filter(|s| s.is_spawned());
-        !is_working(&active.chat)
-            && session.is_some_and(|s| s.work_quiescence() == InputQuiescence::Busy)
+        let session = active.lock_recover().session.clone();
+        session.is_some_and(|session| session.is_spawned() && session.runs_terminal())
     }
 
     /// Asked before the CLI hears the approval, so the gate stays open to another answer.

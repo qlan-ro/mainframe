@@ -37,6 +37,13 @@ pub struct SubAgentCard {
     pub last_message: Option<String>,
 }
 
+/// Codex takes the permissions of a turn apart from whether it plans.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TurnMode {
+    pub permissions: mainframe_types::settings::ExecutionMode,
+    pub plans: bool,
+}
+
 /// Per-session mutable state driven by the notification stream (owned by the
 /// session actor). Set/map fields are always-present, possibly empty collections.
 #[derive(Debug, Default)]
@@ -62,7 +69,7 @@ pub struct CodexSessionState {
     pub finished_plan: Option<String>,
     /// The mode the running turn was started in, which a later change does not reach.
     /// Its own lock: a sink asks for it while the turn's state is held.
-    pub turn_mode: Arc<std::sync::Mutex<Option<mainframe_types::settings::PermissionMode>>>,
+    pub turn_mode: Arc<std::sync::Mutex<Option<TurnMode>>>,
     pub last_usage: Option<LastUsage>,
     /// The id `turn_model::resolve_turn_model` settled on for the current/last
     /// turn — the id whose window the context percentage divides by.

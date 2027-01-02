@@ -37,6 +37,10 @@ pub trait AdapterSession: Send + Sync {
     fn work_quiescence(&self) -> InputQuiescence {
         self.input_quiescence()
     }
+    /// Whether a command the session started, unseen by the task tracker, still runs.
+    fn runs_terminal(&self) -> bool {
+        false
+    }
     fn native_compact(
         &self,
         _request: crate::idle_compaction::NativeCompactionRequest,
@@ -83,9 +87,7 @@ pub trait AdapterSession: Send + Sync {
     fn blocks_idle_offload(&self) -> bool {
         false
     }
-    /// Whether [`AdapterSession::steer`] can fold a message into a running
-    /// turn. Defaulted to `false`: an adapter without a steer mechanism keeps
-    /// today's behavior, and agents queue instead (`not_steerable`).
+    /// Whether [`AdapterSession::steer`] can fold a message into a running turn.
     fn supports_steer(&self) -> bool {
         false
     }
@@ -263,8 +265,7 @@ pub trait AdapterSession: Send + Sync {
     /// sources, so a fingerprint built from this list misses the moment
     /// `load_history`'s result would actually change.
     ///
-    /// The default, an empty list, means "do not cache": for an adapter that
-    /// cannot cheaply list and stat its own transcript files.
+    /// An empty list means "do not cache".
     fn history_sources(&self) -> BoxFuture<'_, Vec<PathBuf>> {
         Box::pin(async { Vec::new() })
     }
@@ -279,8 +280,7 @@ pub trait AdapterSession: Send + Sync {
         Box::pin(async move { state.is_null() })
     }
 
-    /// Stop a running background task by id. An adapter whose CLI cannot stop
-    /// one task keeps the default refusal.
+    /// Stop a running background task by id, where the CLI can stop a single one.
     fn stop_background_task(&self, _task_id: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(async { Err(AdapterError::Unsupported("stop a background task")) })
     }

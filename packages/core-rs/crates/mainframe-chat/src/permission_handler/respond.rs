@@ -64,8 +64,12 @@ impl ChatPermissionHandler {
         response: ControlResponse,
         mut active: Option<std::sync::Arc<std::sync::Mutex<crate::types::ActiveChat>>>,
     ) -> Result<(), PermissionError> {
-        let mut spawned = active.as_ref().is_some_and(Self::session_spawned);
         // A plan restored after a restart has no session, and clearing starts a new one.
+        if active.is_none() && clears_context(&response) {
+            self.lifecycle.load_chat(chat_id).await;
+            active = self.shared.active(chat_id);
+        }
+        let mut spawned = active.as_ref().is_some_and(Self::session_spawned);
         let clears_context = active.is_some() && clears_context(&response);
         // No turn waits on a finished plan, so its answer needs only a session to go on in.
         if !spawned && !clears_context && is_finished_plan(&response.request_id) {

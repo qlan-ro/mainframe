@@ -131,3 +131,27 @@ async fn a_running_turn_keeps_reporting_the_mode_it_was_started_in() {
     (handlers.on_notification)("turn/completed".into(), ended);
     assert_eq!(session.effective_permission_mode(), None);
 }
+
+#[tokio::test]
+async fn a_planning_turn_reports_the_permissions_it_was_started_with() {
+    use mainframe_types::settings::{ExecutionMode::*, PermissionMode};
+    for (permissions, plans, reported) in [
+        (Yolo, true, None),
+        (Default, true, Some(PermissionMode::Yolo)),
+        (Yolo, false, Some(PermissionMode::Plan)),
+    ] {
+        let (session, client, mut lines) = connected();
+        session.set_permission_mode(Yolo).await.unwrap();
+        session.set_plan_mode(true).await.unwrap();
+        let prompt = session.send_message("Plan it".into(), Vec::new(), None);
+        tokio::pin!(prompt);
+        let (_, rpc) = next_line(prompt.as_mut(), &mut lines).await;
+        client.test_acknowledge(rpc["id"].as_i64().unwrap());
+        prompt.await.unwrap();
+
+        session.set_permission_mode(permissions).await.unwrap();
+        session.set_plan_mode(plans).await.unwrap();
+
+        assert_eq!(session.effective_permission_mode(), reported);
+    }
+}

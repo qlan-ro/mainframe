@@ -21,6 +21,9 @@ impl AdapterSession for CodexSession {
     fn work_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         self.state.lock_recover().work_quiescence()
     }
+    fn runs_terminal(&self) -> bool {
+        !self.state.lock_recover().live_terminals.is_empty()
+    }
     fn native_compact(
         &self,
         request: NativeCompactionRequest,
@@ -280,14 +283,8 @@ impl AdapterSession for CodexSession {
         &'a self,
         _canonical: Option<&'a [ChatMessage]>,
     ) -> BoxFuture<'a, Result<std::borrow::Cow<'a, [ChatMessage]>, AdapterError>> {
-        Box::pin(
-            async {
-                self.load_scan_records_inner()
-                    .await
-                    .map(std::borrow::Cow::Owned)
-            }
-            .instrument(self.span.clone()),
-        )
+        let records = async { self.load_scan_records_inner().await.map(Into::into) };
+        Box::pin(records.instrument(self.span.clone()))
     }
 
     fn extract_plan_files(&self) -> BoxFuture<'_, Result<Vec<String>, AdapterError>> {
