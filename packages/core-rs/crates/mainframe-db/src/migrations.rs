@@ -16,6 +16,7 @@ mod v117_assistant_automations;
 mod v118_projectless_bots;
 mod v119_bot_faces;
 mod v120_assistant_follow_ups;
+mod v121_assistant_briefs;
 pub(crate) mod v31_segments;
 mod v33_idle_compaction;
 mod v34_external_mcp;
