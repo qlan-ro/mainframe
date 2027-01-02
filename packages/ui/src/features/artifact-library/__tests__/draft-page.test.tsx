@@ -121,23 +121,6 @@ it('keeps only what the running page itself saves, and nothing once that is turn
   expect(worker.saved).toEqual([{ plan: 'team' }]);
 });
 
-it('discards a draft at once and goes back to a list without it', async () => {
-  const user = userEvent.setup();
-  const draft = makeDraft({ entrypoint: 'brief.md' });
-  vi.mocked(listArtifactDrafts).mockResolvedValue([makeSummary(draft)]);
-  vi.mocked(getArtifactDraft).mockResolvedValue(draft);
-  render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={vi.fn()} />);
-  await screen.findByTestId('artifact-library-markdown-preview');
-  const menu = within(screen.getByTestId('artifact-bar')).getByRole('button', { name: 'Actions for Launch brief' });
-  await user.click(menu);
-  await user.click(await screen.findByRole('menuitem', { name: 'Discard draft' }));
-  await waitFor(() => expect(screen.queryByTestId('artifact-bar')).not.toBeInTheDocument());
-  await waitFor(() => expect(listArtifactDrafts).toHaveBeenCalled());
-  expect(screen.queryByTestId('artifact-library-draft-draft-1')).toBeNull();
-  act(() => storeDeletes([]));
-  expect(await screen.findByTestId('artifact-library-draft-draft-1')).toBeVisible();
-});
-
 async function openSavingPage(tab = false) {
   const draft = makeDraft();
   const worker = previewWorker();
@@ -269,4 +252,21 @@ it('retries failed entries when the worker reconnects without restarting the pag
   connection('connected');
   await waitFor(() => expect(worker.saved).toEqual([{ note: 'kept' }]));
   expect(screen.getByTestId('html-preview-frame')).toBe(frame);
+});
+
+it('discards a draft at once and goes back to a list without it', async () => {
+  const user = userEvent.setup();
+  const draft = makeDraft({ entrypoint: 'brief.md' });
+  vi.mocked(listArtifactDrafts).mockResolvedValue([makeSummary(draft)]);
+  vi.mocked(getArtifactDraft).mockResolvedValue(draft);
+  render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={vi.fn()} />);
+  await screen.findByTestId('artifact-library-markdown-preview');
+  const menu = within(screen.getByTestId('artifact-bar')).getByRole('button', { name: 'Actions for Launch brief' });
+  await user.click(menu);
+  await user.click(await screen.findByRole('menuitem', { name: 'Discard draft' }));
+  await waitFor(() => expect(screen.queryByTestId('artifact-bar')).not.toBeInTheDocument());
+  await waitFor(() => expect(listArtifactDrafts).toHaveBeenCalled());
+  expect(screen.queryByTestId('artifact-library-draft-draft-1')).toBeNull();
+  act(() => storeDeletes([]));
+  expect(await screen.findByTestId('artifact-library-draft-draft-1')).toBeVisible();
 });
