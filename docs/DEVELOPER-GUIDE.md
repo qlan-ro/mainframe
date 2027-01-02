@@ -189,9 +189,9 @@ Desktop-app dev/build/package commands now live in `packages/app-tauri` (Tauri C
 
 The npm package uses the existing GitHub Actions [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for `qlan-ro/mainframe` and `publish-types.yml`. If recreating the registration, leave Environment blank and explicitly allow `npm publish`.
 
-1. Refresh the design boards: on a new branch from `main`, run `pnpm design:refresh`, look at the changed boards and merge the PR. Without that, the release stops before its tag, and you can do this step then and rerun the failed jobs of "Release on Version Merge".
+1. Refresh the design boards: on a new branch from `main`, run `pnpm design:refresh`, look at the changed boards and merge the PR. Without that, the release stops before its tag, and you can do this step then and rerun the failed "Release on Version Merge".
 2. Merge the changesets version PR when the newest commit of `main` has a green `Main check` status. To get one now, run `gh workflow run main.yml`. Merging pushes the release tag.
-3. The Release workflow builds a draft and runs every check on the tagged commit. It publishes only when all of them pass. After a flaky failure, rerun the failed jobs of that run. After a real one, delete the draft and the tag, fix `main` and release the next version.
+3. The Release workflow builds a draft and runs every check but the speed tests on the tagged commit. It publishes only when all of them pass. After a flaky failure, rerun the failed jobs of that run. After a real one, delete the draft and the tag, fix `main` and release the next version.
 4. The Release workflow dispatches the npm publisher after publishing on GitHub. Publishing a draft from GitHub starts the same npm workflow through the release event.
 5. Verify the exact package version with `npm view @qlan-ro/mainframe-types@<version> version`. Prereleases use `next`. Stable versions older than `latest` get a version-specific `backfill-<version>` tag.
 

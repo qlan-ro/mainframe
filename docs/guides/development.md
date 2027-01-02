@@ -12,7 +12,7 @@ Run daemon Cargo commands inside `packages/core-rs` so rustup selects its pinned
 |---|---|
 | Run one heavy job at a time on this machine | `pnpm heavy <command>` |
 | Before a release: capture the desktop boards on GitHub and commit them | `pnpm design:refresh` |
-| Check `main` in full now | `gh workflow run main.yml` |
+| Check `main` now | `gh workflow run main.yml` |
 | Install JS dependencies | `pnpm install` |
 | Build JS packages | `pnpm build` |
 | Rebuild shared types after edits | `pnpm --filter @qlan-ro/mainframe-types build` |
@@ -45,7 +45,7 @@ For live branch testing, use the project's [test environment script](../../.agen
 
 ## The check of main
 
-Nothing runs on a pull request. [`main.yml`](../../.github/workflows/main.yml) checks `main` every three hours with every suite, the design check and the end-to-end tests, side by side. The speed tests run at night, and the Mac helper's tests only when they are needed (see below). [`suites.yml`](../../.github/workflows/suites.yml) lists them, and a release runs the same list on its own commit.
+Nothing runs on a pull request. [`main.yml`](../../.github/workflows/main.yml) checks `main` every three hours with the unit, daemon, shell, design and end-to-end suites, side by side. The speed tests run at night, and the Mac helper's tests only when they are needed (see below). [`suites.yml`](../../.github/workflows/suites.yml) lists them, and a release runs the same list on its own commit.
 
 - A scheduled run stops at once when the newest commit was already checked. `gh workflow run main.yml` checks it again.
 - The result is the commit status `Main check`. A cancelled run leaves none, so the next one checks the commit.

@@ -23,4 +23,9 @@ if ! download "${FIRST_LIMIT:-180}"; then
   while pgrep -x apt-get > /dev/null; do sleep 1; done
   download 420
 fi
-sudo env "PATH=$PATH" "${playwright[@]}" install-deps "${browsers[@]}"
+
+# Playwright would ask the mirror again, without a limit. This apt-get uses only what is here.
+offline=$(mktemp -d)
+printf '#!/bin/sh\n[ "$1" = update ] || exec /usr/bin/apt-get --no-download "$@"\n' > "$offline/apt-get"
+chmod 755 "$offline" "$offline/apt-get"
+sudo env "PATH=$offline:$PATH" "${playwright[@]}" install-deps "${browsers[@]}"
