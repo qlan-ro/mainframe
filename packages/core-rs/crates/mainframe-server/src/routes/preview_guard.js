@@ -165,13 +165,18 @@ function keepPage(downloads) {
 function keepLinks(network, downloads) {
   const stay = (event) => {
     for (const node of event.composedPath()) {
+      if (!network && /^http/.test(node.protocol)) {
+        event.preventDefault();
+        return;
+      }
       if (node.localName !== 'a' && node.localName !== 'area') continue;
-      const href = node.getAttribute('href') ?? node.getAttribute('xlink:href');
+      const href = node.getAttributeNS(null, 'href') ?? node.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
       if (href === null || href.startsWith('#')) continue;
       if (network && href.trim()) continue;
       if (downloads && node.hasAttribute('download') && /^(blob|data):/i.test(href)) continue;
       // Let a router handle an app path first. Remote addresses stay blocked in capture.
-      if (event.eventPhase === 1 && /^\/(?![\/\\])/.test(href) && !/^http/.test(node.protocol)) continue;
+      const path = href.trim().replace(/[\t\n\r]/g, '');
+      if (event.eventPhase === 1 && path && !/^(?:[a-z][\w+.-]*:|[\/\\]{2})/i.test(path)) continue;
       event.preventDefault();
     }
   };

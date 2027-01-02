@@ -77,6 +77,9 @@ for (const engine of [chromium, webkit]) {
         t,
         `<a download href="data:text/plain,ok"></a><a download></a>
         <a download href="https://example.invalid"></a><script>
+          const shadow = document.body.appendChild(document.createElement('a'));
+          shadow.setAttributeNS('urn:test', 'href', '#local');
+          shadow.setAttributeNS(null, 'href', 'https://example.invalid');
           document.querySelectorAll('a')[1].href = URL.createObjectURL(new Blob(['ok']));
           document.addEventListener('click', event => {
             top.postMessage(event.defaultPrevented, '*');
@@ -86,23 +89,23 @@ for (const engine of [chromium, webkit]) {
         </script>`,
         { downloads: true },
       );
-      await page.waitForFunction(() => messages.length === 3);
-      assert.deepEqual(await page.evaluate(() => messages), [false, false, true]);
+      await page.waitForFunction(() => messages.length === 4);
+      assert.deepEqual(await page.evaluate(() => messages), [false, false, true, true]);
     });
 
     test('a router can handle relative links before the preview cancels navigation', async (t) => {
       const page = await open(
         t,
-        `<a href="/notes">Notes</a><script>
+        `<a href="/notes">Notes</a><a href="notes">Notes</a><a href="./n">N</a><a href="?tab=2">Tab</a><script>
         document.addEventListener('click', event => {
           if (!event.defaultPrevented) event.target.textContent = 'Opened';
           top.postMessage(event.target.textContent, '*');
         });
-        document.querySelector('a').click();
+        document.querySelectorAll('a').forEach(link => link.click());
       </script>`,
       );
-      await page.waitForFunction(() => messages.length === 1);
-      assert.equal(await page.evaluate(() => messages[0]), 'Opened');
+      await page.waitForFunction(() => messages.length === 4);
+      assert.deepEqual(await page.evaluate(() => messages), Array(4).fill('Opened'));
     });
 
     test('cancelling close reopens the host with its last entries', async (t) => {
