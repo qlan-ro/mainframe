@@ -35,7 +35,7 @@ struct Server {
 }
 
 impl Server {
-    /// A project worker whose binaries are copies of `sleep`.
+    /// A project worker whose binaries are copies of `perl`. A `sleep` of uutils needs its own name to run.
     fn new() -> Self {
         let home = ScratchHome::new();
         let root = home.0.join(".mainframe-project-workers").join(ID);
@@ -54,7 +54,7 @@ impl Server {
         for name in ["mainframe-daemon", "mainframe-worker-gateway"] {
             // A copy made here could be open in another test's child, and then would not run.
             let copy = Command::new("cp")
-                .arg("/bin/sleep")
+                .arg("/usr/bin/perl")
                 .arg(release.join("bin").join(name))
                 .status();
             assert!(copy.unwrap().success());
@@ -64,8 +64,8 @@ impl Server {
 
     fn sh(&self, systemd: &str, linger: &str, call: &str) -> String {
         let (functions, _) = SCRIPT.split_once("\nop=").unwrap();
-        // `sleep` needs an operand, which the launchers don't pass.
-        let functions = functions.replace("exec env -i'", "exec env -i'; set -- \"$@\" 300");
+        // The stand-in needs something to do, which the launchers don't pass.
+        let functions = functions.replace("exec env -i'", "exec env -i'; set -- \"$@\" -e 'sleep 300'");
         let output = Command::new("/bin/sh")
             .args(["-c", &format!("{functions}\n{FAKES}\n{call}"), "sh"])
             .args(["project", ID])

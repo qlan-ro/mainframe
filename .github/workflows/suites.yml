@@ -163,7 +163,7 @@ jobs:
         working-directory: packages/app-tauri/src-tauri
         env:
           TAURI_CONFIG: '{"bundle":{"externalBin":[]},"build":{"frontendDist":null}}'
-        run: cargo test --locked
+        run: cargo test --locked --no-fail-fast
 
   computer-helper:
     name: 'Computer Use helper: build and tests'
