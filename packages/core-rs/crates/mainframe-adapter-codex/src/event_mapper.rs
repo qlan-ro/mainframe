@@ -9,7 +9,7 @@ use crate::collab_card;
 use crate::item_types::ThreadItem;
 pub(crate) use crate::parent_id_sink::ParentIdSink;
 use crate::quota_rate_limit::handle_account_rate_limits_updated;
-pub use crate::session_state::{CodexSessionState, CurrentTurnPlan, LastUsage};
+pub use crate::session_state::{CodexSessionState, CurrentTurnPlan, LastUsage, TurnMode};
 use crate::thread_item_render::render_completed_item;
 use crate::turn_lifecycle::{
     handle_plan_delta, handle_token_usage, handle_turn_completed, handle_turn_started,

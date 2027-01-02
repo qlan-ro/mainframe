@@ -1,6 +1,7 @@
 //! `CodexSessionState` and its two small value types, kept apart from
 //! `event_mapper.rs` to keep that file under the 300-line ceiling.
 
+use mainframe_types::sync::LockExt as _;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -37,6 +38,13 @@ pub struct SubAgentCard {
     pub last_message: Option<String>,
 }
 
+/// Codex takes the permissions of a turn apart from whether it plans.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TurnMode {
+    pub permissions: mainframe_types::settings::ExecutionMode,
+    pub plans: bool,
+}
+
 /// Per-session mutable state driven by the notification stream (owned by the
 /// session actor). Set/map fields are always-present, possibly empty collections.
 #[derive(Debug, Default)]
@@ -60,6 +68,9 @@ pub struct CodexSessionState {
     pub current_turn_plan: Option<CurrentTurnPlan>,
     /// The request id of the open approval card for a finished turn's plan.
     pub finished_plan: Option<String>,
+    /// The mode the running turn was started in, which a later change does not reach.
+    /// Its own lock: a sink asks for it while the turn's state is held.
+    pub turn_mode: Arc<std::sync::Mutex<Option<TurnMode>>>,
     pub last_usage: Option<LastUsage>,
     /// The id `turn_model::resolve_turn_model` settled on for the current/last
     /// turn — the id whose window the context percentage divides by.
@@ -145,6 +156,7 @@ impl CodexSessionState {
         self.turn_start_pending = false;
         self.unread_steers.clear();
         self.finished_plan = None;
+        *self.turn_mode.lock_recover() = None;
         self.running_tools.clear();
         self.maintenance.finish(false);
         self.presentation.clear();

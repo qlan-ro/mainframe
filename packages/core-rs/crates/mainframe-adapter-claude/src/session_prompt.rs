@@ -99,7 +99,7 @@ impl ClaudeSession {
             );
             return Err(AdapterError::NotSpawned(self.id.clone()));
         };
-        let granted = granted_modes(&response);
+        let granted = response.granted_modes();
         if granted.iter().any(|mode| *mode != PermissionMode::Plan) {
             self.set_plan_guard(true)?;
         }
@@ -213,22 +213,6 @@ impl ClaudeSession {
             }
         }
     }
-}
-
-/// The modes the answer moves the CLI into. None of them is `auto` or `bypassPermissions`.
-fn granted_modes(response: &ControlResponse) -> Vec<PermissionMode> {
-    use mainframe_types::adapter::ControlUpdate::SetMode;
-    if response.behavior != ControlBehavior::Allow {
-        return Vec::new();
-    }
-    let updates = response.updated_permissions.iter().flatten();
-    let grantable = updates.filter(|update| update.grantable());
-    grantable
-        .filter_map(|update| match update {
-            SetMode { mode, .. } => Some(*mode),
-            _ => None,
-        })
-        .collect()
 }
 
 pub(super) fn permission_line(request_id: &str, inner: Value) -> Vec<u8> {

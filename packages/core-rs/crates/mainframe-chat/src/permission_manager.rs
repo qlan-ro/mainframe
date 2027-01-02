@@ -8,6 +8,12 @@ use mainframe_types::chat::ChatMessage;
 const CANCELLED_MEMORY: usize = 32;
 
 const RESTORED_PREFIX: &str = "restored-";
+const FINISHED_PLAN_PREFIX: &str = "restored-plan:";
+
+/// Whether `request_id` asks again about a plan that no turn waits on.
+pub(crate) fn is_finished_plan(request_id: &str) -> bool {
+    request_id.starts_with(FINISHED_PLAN_PREFIX)
+}
 
 /// Whether `request_id` names a request restored from history, not one a live
 /// session raised.
@@ -249,6 +255,11 @@ impl PermissionManager {
         let waits =
             |name: &str, id: &str| name == "ExitPlanMode" || asked.iter().any(|call| call == id);
         let Some((name, id, input)) = unanswered_tool_call(messages, waits) else {
+            if let Some(plan) = finished_plan_request(chat_id, messages, asked) {
+                let request_id = plan.request_id.clone();
+                self.enqueue(chat_id, plan);
+                self.mark_raised(chat_id, &request_id);
+            }
             return;
         };
         // A tool call id is unique only within its session.
@@ -270,7 +281,7 @@ impl PermissionManager {
 mod clocks;
 mod restore;
 mod stop;
-pub(crate) use restore::unanswered_tool_call;
+pub(crate) use restore::{finished_plan_request, unanswered_tool_call};
 pub(crate) use stop::Withdrawal;
 
 #[cfg(test)]

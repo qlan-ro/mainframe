@@ -2,16 +2,6 @@ use super::*;
 use crate::config_transcripts::OwnedNativeSession;
 use mainframe_db::chats::{ResultTotals, TurnResult};
 
-/// Why a chat takes no more input.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReadOnly {
-    Moved,
-    /// Its final copy is on its way to another member. Ends when they have it or the offer ends.
-    HandingOver,
-    /// The removed bot's name.
-    Removed(String),
-}
-
 pub trait ChatStore: Send + Sync {
     fn chats_create_private_fork(
         &self,

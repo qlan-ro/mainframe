@@ -23,6 +23,14 @@ pub enum PermissionError {
          Wait for them to finish, or approve the plan without Clear context."
     )]
     BackgroundWork(String),
+    /// The session that is ended holds the only copy of what was planned.
+    #[error(
+        "This plan has no text to start a cleared session with. Approve it without Clear context, \
+         or ask for the plan in writing first."
+    )]
+    NoPlanText,
+    #[error("{0}")]
+    ReadOnly(String),
     /// The running session can't switch to the mode the plan was approved with.
     #[error(transparent)]
     ModeRefused(AdapterError),

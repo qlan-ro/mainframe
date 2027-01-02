@@ -8,6 +8,10 @@ impl SessionSinkImpl {
         }
         permissions.enqueue(&self.chat_id, request);
         drop(permissions);
+        self.raise_waiting();
+    }
+
+    pub(super) fn raise_waiting(&self) {
         let events = self.shared.gates_changed(&self.chat_id, false);
         let raised = !events.is_empty();
         self.publish_gates(events, raised);

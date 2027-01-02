@@ -273,3 +273,6 @@ async fn review_only_requests_cannot_be_approved_even_with_an_exact_echo() {
         assert!(mgr.has_pending_permission("c1"));
     }
 }
+
+#[path = "chat_manager_tests_granted_mode.rs"]
+mod granted_mode;

@@ -1,4 +1,5 @@
 use super::*;
+use crate::permission_manager::finished_plan_request;
 
 impl EventHandler {
     pub(crate) fn fail_plan_restart(&self, chat_id: &str) {
@@ -45,21 +46,13 @@ impl SessionSinkImpl {
         debug!(session_id, chat_id = self.chat_id, "session exited");
 
         self.shared.active_queue_echoes.remove(&self.chat_id);
-        let uncertain = self.shared.expose_uncertain_delivery(&self.chat_id, None);
-        self.pause_held_queue("Session ended");
-        if uncertain {
-            self.notify_surface(ChatSurfaceEvent::QueueChanged {
-                chat_id: self.chat_id.clone(),
-                refs: self.shared.queued_for_chat(&self.chat_id),
-            });
-        }
-        self.clear_exit_queue();
+        self.settle_exit_queue(expected);
 
         self.shared.deps.tracker_end_all_running(&self.chat_id);
         self.shared.deps.workflow_runs_stop_all(&self.chat_id);
 
         if !detached || expected.is_some() {
-            self.resolve_pending_gates();
+            self.end_gates(expected.is_none());
         }
         let interrupted = self.force_stopping.swap(false, Ordering::Relaxed);
         if expected != Some(true) {
@@ -73,6 +66,20 @@ impl SessionSinkImpl {
         self.shared.emit(DaemonEvent::ProcessStopped {
             process_id: session_id,
         });
+    }
+
+    fn settle_exit_queue(&self, expected: Option<bool>) {
+        let uncertain = self.shared.expose_uncertain_delivery(&self.chat_id, None);
+        if expected != Some(true) {
+            self.pause_held_queue("Session ended");
+        }
+        if uncertain {
+            self.notify_surface(ChatSurfaceEvent::QueueChanged {
+                chat_id: self.chat_id.clone(),
+                refs: self.shared.queued_for_chat(&self.chat_id),
+            });
+        }
+        self.clear_exit_queue();
     }
 
     fn active_session_id(cell: &Mutex<ActiveChat>) -> Option<String> {
@@ -131,6 +138,15 @@ impl SessionSinkImpl {
             });
         }
     }
+
+    fn end_gates(&self, crashed: bool) {
+        let asked = self.shared.asked_calls(&self.chat_id);
+        self.resolve_pending_gates();
+        if crashed {
+            self.ask_finished_plan_again(&asked);
+        }
+    }
+
     pub(super) fn resolve_pending_gates(&self) {
         let requests = self.permissions.lock_recover().end_session(&self.chat_id);
         for request_id in requests {
@@ -138,6 +154,19 @@ impl SessionSinkImpl {
                 chat_id: self.chat_id.clone(),
                 request_id,
             });
+        }
+    }
+
+    /// A finished plan needs no process to wait in, unlike what a turn asked.
+    fn ask_finished_plan_again(&self, asked: &[String]) {
+        if self.shared.stopping.load(Ordering::SeqCst) {
+            return;
+        }
+        let messages = self.messages.lock_recover().shared(&self.chat_id);
+        let plan =
+            messages.and_then(|messages| finished_plan_request(&self.chat_id, &messages, asked));
+        if let Some(plan) = plan {
+            self.handle_permission(plan, None);
         }
     }
 

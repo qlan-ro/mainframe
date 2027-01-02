@@ -112,6 +112,7 @@ mod read_state;
 mod reads;
 mod restart;
 mod resume_history;
+mod retire_fork;
 mod small_model;
 mod task_links;
 mod task_result_retry;
@@ -225,5 +226,7 @@ mod idle_compaction_rejections;
 mod idle_compaction_turn_race_tests;
 #[cfg(test)]
 mod idle_stop_tests;
+#[cfg(test)]
+mod plan_answer_tests;
 #[cfg(test)]
 mod session_lock_tests;

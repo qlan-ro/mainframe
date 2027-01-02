@@ -72,6 +72,37 @@ fn requests_restored_in_two_chats_have_their_own_ids_and_stay_answerable() {
     assert!(manager.is_raised("chat-1", &first));
 }
 
+/// Codex writes its plan as plain text, so only what was asked tells it from an answer.
+#[test]
+fn a_finished_plan_is_restored_only_while_its_answer_was_owed() {
+    let message = |id: &str, r#type: &str, text: &str| -> ChatMessage {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "chatId": "chat-1", "type": r#type, "timestamp": "",
+            "content": [{"type": "text", "text": text}]
+        }))
+        .unwrap()
+    };
+    let plan = message("plan-1", "assistant", "1. Fix it");
+    let prompt = message("u2", "user", "Go on");
+    for (case, history, asked, restored) in [
+        ("owed", vec![plan.clone()], "plan-1", true),
+        ("answered", vec![plan.clone()], "other", false),
+        ("a later turn", vec![plan, prompt], "plan-1", false),
+    ] {
+        let mut manager = PermissionManager::new();
+        manager.restore_pending_permission("chat-1", &history, &[asked.to_owned()]);
+        let cards = manager.pending("chat-1");
+        assert_eq!(cards.len(), usize::from(restored), "{case}");
+        if let Some(card) = cards.first() {
+            assert_eq!(card.tool_name, "ExitPlanMode");
+            assert_eq!(card.input["plan"], "1. Fix it");
+            assert!(
+                is_finished_plan(&card.request_id) && manager.is_raised("chat-1", &card.request_id)
+            );
+        }
+    }
+}
+
 #[test]
 fn history_restores_only_what_was_asked_and_nobody_holds_live() {
     let restored = ControlRequest {

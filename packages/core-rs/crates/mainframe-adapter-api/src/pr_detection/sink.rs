@@ -135,6 +135,10 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_result(data);
     }
 
+    fn on_result_with_plan(&self, data: SessionResult, plan: ControlRequest) {
+        self.inner.on_result_with_plan(data, plan);
+    }
+
     fn on_force_stopping(&self) {
         self.inner.on_force_stopping();
     }

@@ -118,6 +118,7 @@ impl PlanActionContext for ChatPlanActionCtx {
                 .deps
                 .chats_clear_session(&self.chat_id)
                 .map_err(|error| AdapterError::Message(error.to_string()))?;
+            self.shared.retire_fork(&self.chat_id);
         }
         if let Some(active) = self.active() {
             let mut guard = active.lock_recover();
