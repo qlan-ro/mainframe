@@ -163,7 +163,7 @@ async fn a_run_whose_question_was_never_recorded_as_accepted_ends_too() {
 }
 
 #[tokio::test]
-async fn a_removed_bot_finishes_its_running_turn_and_starts_no_other() {
+async fn a_removed_bot_finishes_its_running_turn_and_later_ones_are_ended() {
     let worker = Worker::start("shared-bot-removed").await;
     worker.live.exit_on_kill.store(true, Ordering::SeqCst);
     worker.answer("t-a", 200, lasting("m-a")).await;
