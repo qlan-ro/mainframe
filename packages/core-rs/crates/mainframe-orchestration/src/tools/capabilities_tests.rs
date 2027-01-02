@@ -76,12 +76,8 @@ async fn only_a_chat_without_a_project_is_told_the_projects() {
 
 #[tokio::test]
 async fn allowed_permission_modes_are_per_adapter_not_one_flat_list() {
-    // A Codex caller in `acceptEdits` (effective rank 1, same as
-    // `default` on Codex) must see `default` and `acceptEdits` allowed
-    // on Codex, but never `auto` — Codex has no distinct auto mode
-    // (`auto_mode: false`) even though its effective rank for `auto`
-    // happens to match — and only up through Claude's own rank-1 mode
-    // on Claude.
+    // Codex has no `auto` mode of its own (`auto_mode: false`), though it would
+    // rank the same, and Claude doesn't run inside Codex's sandbox.
     let port = FakePort::new();
     port.lock().adapters.push(crate::ports::AdapterView {
         id: "codex".into(),
@@ -103,10 +99,7 @@ async fn allowed_permission_modes_are_per_adapter_not_one_flat_list() {
         out["allowedPermissionModes"]["codex"],
         json!(["default", "acceptEdits"])
     );
-    assert_eq!(
-        out["allowedPermissionModes"]["claude"],
-        json!(["default", "acceptEdits"])
-    );
+    assert_eq!(out["allowedPermissionModes"]["claude"], json!([]));
 }
 
 #[tokio::test]
