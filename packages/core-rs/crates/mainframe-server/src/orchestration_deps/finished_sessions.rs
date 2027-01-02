@@ -66,7 +66,12 @@ impl FinishedSessions {
 
     /// The weekly rule's archive: a session the person has open stays.
     pub(crate) async fn archive_left_alone(&self, chat_id: &str) -> Result<(), PortError> {
-        self.archive(chat_id, true).await
+        self.chats.finished_session(chat_id).map_err(kept)?;
+        let closed = self.closed_prs(chat_id).await?;
+        if self.chats.is_on_screen(chat_id) {
+            return Err(stays("The user has it open."));
+        }
+        self.archive(chat_id, &closed).await
     }
 
     async fn created_prs(&self, chat_id: &str) -> Result<Vec<DetectedPr>, PortError> {
@@ -77,7 +82,15 @@ impl FinishedSessions {
         read.await.map_err(internal)
     }
 
-    async fn archive(&self, chat_id: &str, left_alone: bool) -> Result<(), PortError> {
+    async fn closed_prs(&self, chat_id: &str) -> Result<Vec<String>, PortError> {
+        let prs = self.created_prs(chat_id).await?;
+        for pr in &prs {
+            self.check_closed(pr).await?;
+        }
+        Ok(prs.into_iter().map(|pr| pr.url).collect())
+    }
+
+    async fn archive(&self, chat_id: &str, closed: &[String]) -> Result<(), PortError> {
         if self.chat(chat_id)?.status == ChatStatus::Archived {
             return Ok(());
         }
@@ -87,16 +100,10 @@ impl FinishedSessions {
             return Err(stays("This is a bot’s conversation."));
         }
         let seen = self.chats.finished_session(chat_id).map_err(kept)?;
+        // One found since the check doesn't count as activity in the chat.
         let prs = self.created_prs(chat_id).await?;
-        for pr in &prs {
-            self.check_closed(pr).await?;
-        }
-        // Asking GitHub takes a while. A new pull request doesn't count as activity in the chat.
-        if self.created_prs(chat_id).await? != prs {
+        if prs.iter().any(|pr| !closed.contains(&pr.url)) {
             return Err(stays("It just created a pull request."));
-        }
-        if left_alone && self.chats.is_on_screen(chat_id) {
-            return Err(stays("The user has it open."));
         }
         let archived = self.chats.archive_finished_session(chat_id, &seen).await;
         archived.map_err(kept)
@@ -136,8 +143,16 @@ impl FinishedSessions {
 }
 
 impl SessionArchive for FinishedSessions {
-    fn archive_finished<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
-        Box::pin(self.archive(chat_id, false))
+    fn closed_prs<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<Vec<String>, PortError>> {
+        Box::pin(self.closed_prs(chat_id))
+    }
+
+    fn archive_finished<'a>(
+        &'a self,
+        chat_id: &'a str,
+        closed: &'a [String],
+    ) -> BoxFuture<'a, Result<(), PortError>> {
+        Box::pin(self.archive(chat_id, closed))
     }
 
     fn restore<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<(), PortError>> {

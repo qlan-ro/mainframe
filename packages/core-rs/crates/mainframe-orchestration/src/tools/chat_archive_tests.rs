@@ -104,3 +104,33 @@ async fn only_a_bot_is_offered_the_tool() {
     port.lock().bots.clear();
     assert!(svc.refuse_unoffered(&ctx, Tool::ChatArchive).await.is_err());
 }
+
+/// The user stops the bot, or its CLI dies, while GitHub still answers.
+#[tokio::test]
+async fn a_call_dropped_during_the_check_takes_no_result() {
+    use crate::test_fixture::{finish, fixture};
+    let f = fixture();
+    f.port
+        .lock()
+        .bots
+        .insert("parent".into(), BotKind::Assistant);
+    let launch = json!({ "prompt": "go" });
+    let started = crate::tools::Tool::ChatLaunch
+        .run(&f.svc, &f.ctx, launch)
+        .await;
+    let child = started.unwrap()["chatId"].as_str().unwrap().to_owned();
+    finish(&f, &child, "all done").await;
+    let answers = Arc::new(tokio::sync::Notify::new());
+    f.port.lock().github_answers = Some(Arc::clone(&answers));
+
+    let archive = run(&f.svc, &f.ctx, json!({ "chatIds": [child] }));
+    let dropped = async {
+        tokio::task::yield_now().await;
+        drop(f.ctx.abandon_on_drop());
+        answers.notify_one();
+    };
+    let (out, ()) = tokio::join!(archive, dropped);
+
+    assert_eq!(out.unwrap()["results"], json!([]));
+    assert_ne!(f.tasks.all()[0].delivery, TaskDelivery::Acknowledged);
+}

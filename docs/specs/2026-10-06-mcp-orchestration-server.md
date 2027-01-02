@@ -159,7 +159,8 @@ notified. Nothing is deleted: the conversation and the worktree stay.
 - A session stays while it works, waits for the user, a task or a started chat, holds queued messages, has a timer
   or continues after a usage limit, or while its report hasn't reached the chat that waits for it. A report steered
   into the caller's running turn counts as received only when that turn ends. So `chat_archive` returns a report owed
-  to its caller in `results` and marks it received, as `chat_wait` does.
+  to its caller in `results` and marks it received, as `chat_wait` does. It asks GitHub first, so a call dropped
+  during that check takes no report.
 - The last session in a folder stays while a launch process runs there or it holds a tunnel, because archiving it
   stops both. A session also stays while a sub-agent still works, or for a side chat or anything open in a
   finished one, which an archive takes along.

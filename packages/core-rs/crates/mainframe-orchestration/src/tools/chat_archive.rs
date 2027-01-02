@@ -7,10 +7,11 @@ use mainframe_types::chat::NO_PROJECT_ID;
 use mainframe_types::orchestration::TaskDelivery;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::task::JoinHandle;
 
 use super::ToolDef;
 use crate::calls::CallCtx;
-use crate::errors::ToolError;
+use crate::errors::{PortError, ToolError};
 use crate::input::{Validate, check_id, id_schema, object_schema, parse_args};
 use crate::ports::{BotKind, ChatView};
 use crate::service::OrchestrationService;
@@ -74,41 +75,61 @@ pub(super) async fn run(
     let caller = svc.active_caller(ctx).await?;
     let bot = svc.move_requests.bot_kind(&caller.id).await?;
     let ids: BTreeSet<String> = input.chat_ids.into_iter().collect();
-    let (mut archives, mut results) = (Vec::new(), Vec::new());
+    // A task each: one slow check doesn't hold up the rest, and a dropped call cuts no archive short.
+    let mut checks = Vec::new();
     for id in ids {
-        let taken = take_result(svc, ctx, &caller, bot, &id).await;
-        // A task each: one slow check doesn't hold up the rest, and a dropped call cuts no archive short.
-        let archive = taken.map(|result| {
-            results.extend(result);
-            let (svc, chat_id) = (Arc::clone(svc), id.clone());
-            tokio::spawn(async move { svc.archive.archive_finished(&chat_id).await })
+        let check = in_care(svc, &caller, bot, &id).await.map(|chat| {
+            let (svc, chat_id) = (Arc::clone(svc), chat.id.clone());
+            let check = async move { svc.archive.closed_prs(&chat_id).await };
+            (chat, tokio::spawn(check))
         });
+        checks.push((id, check));
+    }
+    let mut checked = Vec::new();
+    for (id, check) in checks {
+        checked.push((id, finish(check).await));
+    }
+    // Only now: a call dropped after a result is taken loses that result.
+    let (mut archives, mut results) = (Vec::new(), Vec::new());
+    for (id, checked) in checked {
+        let archive = match checked {
+            Ok((chat, closed)) => take_result(svc, ctx, &chat.id).await.map(|result| {
+                results.extend(result);
+                let svc = Arc::clone(svc);
+                let archive = async move { svc.archive.archive_finished(&chat.id, &closed).await };
+                ((), tokio::spawn(archive))
+            }),
+            Err(why) => Err(why),
+        };
         archives.push((id, archive));
     }
     let (mut archived, mut kept) = (Vec::new(), Vec::new());
     for (id, archive) in archives {
-        let ended = match archive {
-            Ok(archive) => archive.await.map_err(ToolError::internal),
-            Err(why) => Err(why),
-        };
-        match ended.and_then(|archived| Ok(archived?)) {
-            Ok(()) => archived.push(id),
+        match finish(archive).await {
+            Ok(_) => archived.push(id),
             Err(why) => kept.push(json!({ "chatId": id, "reason": why.message })),
         }
     }
     Ok(json!({ "archived": archived, "kept": kept, "results": results }))
 }
 
-/// Hands over what a session in the bot's care still owes the bot. A result steered into this turn
-/// counts as received only once the turn ends, which would keep every session it just reported on.
+async fn finish<C, T>(
+    step: Result<(C, JoinHandle<Result<T, PortError>>), ToolError>,
+) -> Result<(C, T), ToolError> {
+    let (chat, running) = step?;
+    Ok((chat, running.await.map_err(ToolError::internal)??))
+}
+
+/// Hands over what a session still owes the bot. A result steered into this turn counts as
+/// received only once the turn ends, which would keep every session it just reported on.
 async fn take_result(
     svc: &OrchestrationService,
     ctx: &CallCtx,
-    caller: &ChatView,
-    bot: Option<BotKind>,
     chat_id: &str,
 ) -> Result<Option<Value>, ToolError> {
-    let chat = in_care(svc, caller, bot, chat_id).await?;
+    let Some(chat) = svc.port.chat(chat_id).await? else {
+        return Ok(None);
+    };
     let state = svc.state_of(&chat);
     if state != ChatState::Idle {
         return Ok(None);

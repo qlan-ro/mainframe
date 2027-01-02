@@ -80,7 +80,9 @@ fn with_gh(h: &Handoff, bin: &tempfile::TempDir, script: &str) -> FinishedSessio
 
 async fn archive_with_gh(h: &Handoff, chat_id: &str, script: &str) -> Result<(), PortError> {
     let bin = tempfile::tempdir().unwrap();
-    with_gh(h, &bin, script).archive_finished(chat_id).await
+    let sessions = with_gh(h, &bin, script);
+    let closed = SessionArchive::closed_prs(&sessions, chat_id).await?;
+    sessions.archive_finished(chat_id, &closed).await
 }
 
 async fn call_archive(h: &Handoff, chat_id: &str) -> Value {

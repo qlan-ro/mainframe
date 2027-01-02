@@ -62,7 +62,7 @@ async fn what_happens_while_github_answers_still_keeps_a_session() {
                     .ctx
                     .core
                     .db
-                    .call(move |db| Ok(db.chats.add_detected_prs(&id, &[created_pr(8)])?));
+                    .call(move |db| db.chats.add_detected_prs(&id, &[created_pr(8)]));
                 add.await.unwrap();
             }
             std::fs::write(&go, "").unwrap();

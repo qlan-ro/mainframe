@@ -34,7 +34,21 @@ impl FakePort {
 }
 
 impl SessionArchive for FakePort {
-    fn archive_finished<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
+    fn closed_prs<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<Vec<String>, PortError>> {
+        let slow = self.lock().github_answers.clone();
+        Box::pin(async move {
+            if let Some(answers) = slow {
+                answers.notified().await;
+            }
+            Ok(Vec::new())
+        })
+    }
+
+    fn archive_finished<'a>(
+        &'a self,
+        chat_id: &'a str,
+        _: &'a [String],
+    ) -> BoxFuture<'a, Result<(), PortError>> {
         let result = self.set_archived(chat_id, ChatStatus::Archived);
         Box::pin(async { result })
     }
