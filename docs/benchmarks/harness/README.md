@@ -59,7 +59,7 @@ To wait for a quiet Mac, set `BENCH_LOAD` (default 5) and `BENCH_GATE_END`, the 
 
 ### Profiling
 
-To name the cause of a slowdown, build an unminified bundle with React's profiler from `<worktree>/packages/ui` with `node .../ui/build_profile.mjs <outDir>`, keep daemons up with `pair.py hold`, and run `ui/profile.cjs <arm> <outDir>` (`PROFILE_LEG=away` for leaving the long chat) with `PW` set to the path of `@playwright/test` and `BENCH_PORT` to the arm's port. It runs in Chromium, so use it to find causes, never for headline numbers.
+To name the cause of a slowdown, build an unminified bundle with React's profiler from `<worktree>/packages/ui` with `VITE_DAEMON_PORT=<the arm's port> node .../ui/build_profile.mjs <outDir>`, keep daemons up with `pair.py hold`, and run `ui/profile.cjs <arm> <outDir>` (`PROFILE_LEG=away` for leaving the long chat) with `PW` set to the path of `@playwright/test` and `BENCH_PORT` to the arm's port. It runs in Chromium, so use it to find causes, never for headline numbers.
 
 ## Daemon: CPU instructions, wakeups, memory
 

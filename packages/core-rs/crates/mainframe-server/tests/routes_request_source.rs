@@ -109,6 +109,43 @@ async fn every_client_reads_and_writes() {
 }
 
 #[tokio::test]
+async fn a_strict_worker_asks_token_pages_for_their_token() {
+    let server = spawn_test_server_with(TestServerOptions {
+        auth_secret: Some(SECRET.into()),
+        strict_auth: true,
+        ..TestServerOptions::default()
+    })
+    .await;
+    let token = server.register_device_token(SECRET, "phone").await;
+    let bearer = format!("Bearer {token}");
+    let device = ("Authorization", bearer.as_str());
+    for (page, with_token, without) in [
+        (
+            "http://127.0.0.1:39827",
+            StatusCode::OK,
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            "http://tauri.localhost",
+            StatusCode::OK,
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            "http://localhost:3000",
+            StatusCode::FORBIDDEN,
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        let origin = ("Origin", page);
+        let path = "/api/projects";
+        let read = send(&server, Method::GET, path, &[origin, device], None).await;
+        assert_eq!(read, with_token, "{page}");
+        let read = send(&server, Method::GET, path, &[origin], None).await;
+        assert_eq!(read, without, "{page}");
+    }
+}
+
+#[tokio::test]
 async fn requests_from_elsewhere_are_refused_before_the_route_runs() {
     let server = spawn_test_server(Some(SECRET.into())).await;
     let dir = tempfile::tempdir().unwrap();
