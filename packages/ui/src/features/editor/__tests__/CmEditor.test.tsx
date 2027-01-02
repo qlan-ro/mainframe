@@ -52,6 +52,25 @@ describe('CmEditor', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['LF without a final newline', 'one\ntwo', 'ONE\ntwo'],
+    ['LF with a final newline', 'one\ntwo\n', 'ONE\ntwo\n'],
+    ['CRLF without a final newline', 'one\r\ntwo', 'ONE\r\ntwo'],
+    ['CRLF with a final newline', 'one\r\ntwo\r\n', 'ONE\r\ntwo\r\n'],
+    ['a disk reload to CRLF', 'one\ntwo', 'ONE\r\ntwo', 'one\r\ntwo'],
+    ['a disk reload to LF', 'one\r\ntwo', 'ONE\ntwo\n', 'one\ntwo\n'],
+  ])('keeps line endings in the buffer and on save for %s', (_, value, expected, reload?: string) => {
+    const onChange = vi.fn();
+    const onSave = vi.fn();
+    const { view, rerender } = renderEditor({ value, onChange, onSave });
+    if (reload) rerender({ value: reload });
+    expect(onChange).not.toHaveBeenCalled();
+    act(() => view().dispatch({ changes: { from: 0, to: 3, insert: 'ONE' } }));
+    runScopeHandlers(view(), new KeyboardEvent('keydown', { key: 's', ctrlKey: true }), 'editor');
+    expect.soft(onChange).toHaveBeenLastCalledWith(expected);
+    expect(onSave).toHaveBeenCalledWith(expected);
+  });
+
   it('restores selection from store on remount with same path', () => {
     const path = '/test/restore-sel.ts';
     act(() => {
