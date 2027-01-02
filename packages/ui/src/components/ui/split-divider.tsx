@@ -31,8 +31,8 @@ function clampFrac(frac: number, width: number, { minLeft, minRight }: Pick<Prop
 
 /**
  * The drag handle between two panels: a 1px hairline with a 9px drag target. The
- * target lies over the left panel only: the right one can hold a native webview, which sits
- * above the DOM and would swallow the press. `data-edge-handle` lets the left panel's scrollbar
+ * target lies over the left panel only: the right one can hold a web page, which
+ * would swallow the press. `data-edge-handle` lets the left panel's scrollbar
  * thumb share those pixels; it is also the keyboard's handle. On hover a 2px accent line appears. Dragging, or
  * an arrow key, calls onFrac with a share both panels' minimums allow.
  */

@@ -1,22 +1,21 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { PreviewHandle } from '@qlan-ro/mainframe-types';
+import type { WebPage } from '@qlan-ro/mainframe-types';
 import { usePageResponse } from '../use-page-response';
 
 let report!: (url: string) => void;
 const ask = vi.fn<() => Promise<Response>>();
 const retryIfBlank = vi.fn(async () => undefined);
-const handle = {
-  compositesAboveDom: true,
+const page = {
   retryIfBlank,
   onNavigate: (f: typeof report) => {
     report = f;
     return () => {};
   },
-} as unknown as PreviewHandle;
+} as unknown as WebPage;
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-const open = (url: string) => renderHook((visible) => usePageResponse(handle, url, visible), { initialProps: true });
+const open = (url: string) => renderHook((visible) => usePageResponse(page, url, visible), { initialProps: true });
 
 beforeEach(() => {
   vi.useFakeTimers();

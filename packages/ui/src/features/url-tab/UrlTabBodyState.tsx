@@ -4,32 +4,16 @@
  * Mirrors `PreviewBodyState`'s frames so the two tab kinds read as one surface.
  */
 import { FadeLabel } from '@/components/ui/fade-label';
-import type { ReactNode, RefObject } from 'react';
+import type { ReactNode } from 'react';
 import { StateRow } from '@/features/shared/StateRow';
 import type { UrlTabTarget } from './resolve-url-target';
 
 interface UrlTabBodyStateProps {
   target: UrlTabTarget;
   suggestions?: ReactNode;
-  device: 'desktop' | 'mobile';
-  anchorRef: RefObject<HTMLDivElement | null>;
+  /** The page, shown once its address is known. */
+  page: ReactNode;
   onRetry: () => void;
-}
-
-function LoadedBody({ device, anchorRef }: Pick<UrlTabBodyStateProps, 'device' | 'anchorRef'>) {
-  return (
-    <div data-testid="url-tab-body-loaded" className="absolute inset-0">
-      {device === 'desktop' ? (
-        <div ref={anchorRef} className="absolute inset-0" />
-      ) : (
-        <div className="flex h-full items-center justify-center bg-muted">
-          <div className="relative h-full w-full max-w-[392px] overflow-hidden border-x border-border bg-background">
-            <div ref={anchorRef} className="size-full" />
-          </div>
-        </div>
-      )}
-    </div>
-  );
 }
 
 function MessageBody({ testId, children }: { testId: string; children: ReactNode }) {
@@ -68,9 +52,13 @@ function FailedBody({
   );
 }
 
-export function UrlTabBodyState({ target, device, anchorRef, onRetry, suggestions }: UrlTabBodyStateProps) {
+export function UrlTabBodyState({ target, page, onRetry, suggestions }: UrlTabBodyStateProps) {
   if (target.kind === 'direct' || target.kind === 'tunnelled') {
-    return <LoadedBody device={device} anchorRef={anchorRef} />;
+    return (
+      <div data-testid="url-tab-body-loaded" className="absolute inset-0">
+        {page}
+      </div>
+    );
   }
 
   if (target.kind === 'pending') {

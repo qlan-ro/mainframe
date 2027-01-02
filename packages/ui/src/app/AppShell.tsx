@@ -123,14 +123,12 @@ function AuxiliaryHeader({ slot }: { slot: (element: HTMLElement | null) => void
  * MainSurface — the body switch (D1): `sidebarView` picks the view, this renders
  * exactly that view's content into the ONE `SidebarInset` chat/tasks/
  * automations/advisor/settings all share. Only one of the five is ever
- * mounted, so `<SurfaceHost />` (chat — panes, terminals, a native preview
- * webview) UNMOUNTS whenever a non-chat view is picked. That's safe because
+ * mounted, so `<SurfaceHost />` (chat — panes, terminals, a web
+ * page) UNMOUNTS whenever a non-chat view is picked. That's safe because
  * chat's own state (controllers, layout) lives in stores, not this tree —
- * "hiding is not closing" — and the preview webview's own unmount effect
- * (`useWebviewMount`) tears the native child webview down on unmount, so it
- * never floats above the Kanban board or any other view. Switching back to
- * Chats remounts `SurfaceHost`, which re-reads the same stores and re-mounts
- * the webview fresh.
+ * "hiding is not closing" — and a web page goes away with its `PageView`.
+ * Switching back to Chats remounts `SurfaceHost`, which re-reads the same
+ * stores and loads the page fresh.
  */
 function MainSurface({ port }: { port: number }) {
   const view = useUiPrefs((s) => s.sidebarView);

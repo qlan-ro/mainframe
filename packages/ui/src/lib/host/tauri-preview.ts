@@ -73,7 +73,6 @@ export function mountTauriPreview(container: HTMLElement, url: string, _opts?: P
         console.warn('[preview] tauri setVisible', e),
       );
     },
-    compositesAboveDom: true,
     navigate: (next: string): Promise<void> => enqueue(() => preview.previewNavigate(tabId, next)),
     retryIfBlank: (next) =>
       enqueue(() =>

@@ -56,6 +56,7 @@ it('asks for a note beside each pick, over a still of the page, until Escape', a
   await act(async () => element());
   expect(native.handle.capture).toHaveBeenCalledWith({ x: 0, y: 0, w: 800, h: 600 });
   expect(screen.getByRole('dialog')).toHaveAccessibleName('Note on .btn');
+  expect(document.querySelector('[data-page-cover] img')).toHaveAttribute('src', PNG);
   await waitFor(() => expect(native.handle.setVisible).toHaveBeenLastCalledWith(false));
   await write('Show when it resets');
   await addNote();

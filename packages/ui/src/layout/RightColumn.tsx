@@ -119,8 +119,6 @@ export function RightColumn({ host, workspace }: { host: HTMLElement | null; wor
           ref={rootRef}
           data-testid="right-column"
           data-mode={fits ? 'inline' : 'overlay'}
-          // A native preview draws above the page, so it steps aside for the floating column.
-          data-preview-overlay={fits ? undefined : ''}
           aria-label={NAMES[side]}
           style={{ width: WIDTH }}
           className={cn(
