@@ -1,6 +1,9 @@
 // Sidebar: archiving a session that has a worktree, and what the daemon kept.
 import type { Locator, Page } from '../../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 import { fetchRoute } from '../../../../../packages/e2e/fixtures/daemon.js';
+import { openChats, openView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
+import { CAPTURE_TIME } from '../../determinism.mts';
+import { settled } from '../../settled.mts';
 import { addStaticState } from '../../static-states.mts';
 import { escape, reload, stub } from '../../seed.mts';
 import type { CaptureArea, CaptureState } from '../../types.mts';
@@ -74,13 +77,20 @@ export function addHistoryBoard(area: CaptureArea) {
       const other = body.data.find((chat: { projectId: string }) => chat.projectId === vars.ledger);
       while (other && body.data.length < 100) {
         const n = body.data.length;
-        const updatedAt = new Date(Date.parse(other.updatedAt) - n * 1_000).toISOString();
+        const updatedAt = new Date(CAPTURE_TIME - 5 * 60_000 - n * 1_000).toISOString();
         body.data.push({ ...other, id: 'report-' + n, title: 'Reconcile invoice ' + n, updatedAt });
       }
       await route.fulfill({ response, json: body });
     });
     await reload(page);
-    await page.getByTestId('sessions-row').filter({ hasText: 'Reconcile invoice 12' }).waitFor();
+    const invoice = (n: number) => page.getByTestId('sessions-row').filter({ hasText: 'Reconcile invoice ' + n });
+    await invoice(12).waitFor();
+    // Remount the list with all 100 sessions so it cannot retain gaps measured for the six saved rows.
+    await openView(page, 'tasks');
+    await openChats(page);
+    await invoice(12).waitFor();
+    await settled(page);
     await page.getByTestId('sidebar-scroll').evaluate((el) => el.scrollTo({ top: 900 }));
+    await invoice(35).waitFor();
   });
 }

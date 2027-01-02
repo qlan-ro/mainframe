@@ -7,7 +7,7 @@ import { CAPTURE_TIME } from './determinism.mts';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { daemonFetch } from '../../../packages/e2e/fixtures/daemon.js';
+import { api, seedCoordinatorFace } from './seed-api.mts';
 import { waitConnected } from '../../../packages/e2e/helpers/tauri/wait.js';
 import { workspace } from '../../../packages/e2e/helpers/tauri/page-objects.js';
 import { createTauriChat } from '../../../packages/e2e/helpers/tauri/setup.js';
@@ -38,16 +38,6 @@ export const PATH_ALIASES: [string, string][] = [
   [PROJECTS_DIR.replaceAll('/', '/<wbr>'), '~/<wbr>Code'],
   [path.join(WORK_DIR, 'home'), '~'],
 ];
-
-async function api<T>(method: string, route: string, body?: unknown): Promise<T> {
-  const res = await daemonFetch(route, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${method} ${route} failed (${res.status} ${await res.text()})`);
-  return ((await res.json()) as { data: T }).data;
-}
 
 const DEFAULT_FILES: Record<string, string> = {
   'CLAUDE.md': '# Project\n\nUse pnpm. Run the tests before every commit.\n',
@@ -104,6 +94,7 @@ export async function seedLinkedProject(page: Page) {
     folders: expectedFolders,
   });
   fixture().aliases.set(id, 'checkout-project');
+  await seedCoordinatorFace(id, 'pip');
   await reload(page);
   return { id, addTests: () => api('PUT', `/api/projects/${id}/folders`, { expectedFolders, folders }) };
 }
@@ -264,6 +255,8 @@ const SESSIONS: ['atlas' | 'ledger', string][] = [
 export async function seedWorkbench(page: Page, atlasFiles?: Record<string, string>): Promise<Workbench> {
   const atlas = await seedProject('atlas-web', atlasFiles);
   const ledger = await seedProject('ledger-api');
+  await seedCoordinatorFace(atlas, 'pip');
+  await seedCoordinatorFace(ledger, 'nova');
   await reload(page);
   const chats: string[] = [];
   for (const [project, title] of SESSIONS) {
