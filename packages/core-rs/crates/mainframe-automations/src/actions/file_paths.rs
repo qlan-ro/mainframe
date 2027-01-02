@@ -53,8 +53,8 @@ fn resolved(path: &Path, links: u8) -> Result<PathBuf> {
         }
         last => folder.push(last),
     }
-    // `missing/../link` could not be read as a link, but its plain spelling can.
-    if folder != path {
+    // `missing/../link` and `link/` could not be read as a link, but the plain spelling can.
+    if folder.as_os_str() != path.as_os_str() {
         return resolved_again(&folder, links);
     }
     Ok(folder)
@@ -86,6 +86,8 @@ mod tests {
             ("missing/../data/new.json", "data/new.json"),
             ("dangling", "data/new.json"),
             ("missing/../dangling", "data/new.json"),
+            ("dangling/", "data/new.json"),
+            ("dangling/.", "data/new.json"),
             ("missing/../alias/new.json", "data/new.json"),
             ("missing/a/../../alias/b/../new.json", "data/new.json"),
         ] {

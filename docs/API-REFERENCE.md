@@ -138,7 +138,8 @@ a device token; polling clients use `GET /api/auth/pair-status` to learn when
 a code has been consumed. A 60-second sliding window caps failed confirms at
 10 per IP (`429 Too many attempts, try again later`).
 
-A caller on this computer needs no token for `POST /api/auth/pair`, but a device
+A caller on this computer needs no token for `POST /api/auth/pair`, unless the
+daemon runs with strict auth, as an SSH worker does. A device
 paired with such a code can't use `/api/voice`. For voice, the request that mints
 the code shows one of three things: the app's voice token or an already trusted
 device token as `Bearer`, or the `x-mainframe-pairing-key` header that
