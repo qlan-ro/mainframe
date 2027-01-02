@@ -33,7 +33,9 @@ export function previewIsOccluded(anchor: DOMRect): boolean {
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0 || !intersects(rect, anchor)) continue;
     const style = getComputedStyle(el);
-    if (style.visibility === 'visible' && style.opacity !== '0') return true;
+    // A window that fades in is at opacity 0 on its first frame, and nothing calls for a second check.
+    const fading = (el.getAnimations?.() ?? []).length > 0;
+    if (style.visibility === 'visible' && (style.opacity !== '0' || fading)) return true;
   }
   return false;
 }
