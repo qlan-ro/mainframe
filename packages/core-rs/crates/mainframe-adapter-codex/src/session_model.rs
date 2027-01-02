@@ -1,5 +1,6 @@
 use mainframe_adapter_api::AdapterError;
 use mainframe_types::model_choice::SessionEffort;
+use mainframe_types::settings::{ExecutionMode, PermissionMode};
 use mainframe_types::sync::LockExt as _;
 use serde_json::json;
 
@@ -10,6 +11,18 @@ pub(super) fn explicit_model(model: Option<&str>) -> Option<String> {
     non_empty(model)
         .filter(|model| *model != "default")
         .map(str::to_owned)
+}
+
+impl PendingConfig {
+    pub(super) fn reported_mode(&self) -> PermissionMode {
+        match self.permission_mode {
+            _ if self.plan_mode => PermissionMode::Plan,
+            ExecutionMode::Default => PermissionMode::Default,
+            ExecutionMode::AcceptEdits => PermissionMode::AcceptEdits,
+            ExecutionMode::Auto => PermissionMode::Auto,
+            ExecutionMode::Yolo => PermissionMode::Yolo,
+        }
+    }
 }
 
 impl CodexSession {
@@ -34,6 +47,13 @@ impl CodexSession {
             return Ok(Some(model));
         }
         Ok(model)
+    }
+
+    /// Codex fixes a turn's permissions when it starts, so a change made while one runs
+    /// counts from the next.
+    pub(super) fn running_mode(&self) -> Option<PermissionMode> {
+        let running = *self.turn_mode.lock_recover();
+        running.filter(|mode| *mode != self.config.lock_recover().reported_mode())
     }
 
     pub(super) fn read_effort(&self) -> SessionEffort {

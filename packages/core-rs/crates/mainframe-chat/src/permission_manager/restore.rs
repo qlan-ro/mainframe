@@ -1,8 +1,11 @@
 //! Finds the tool call that the history of a chat without a live session leaves open.
 use std::collections::HashSet;
 
+use mainframe_types::adapter::ControlRequest;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 use mainframe_types::content::LeafContent;
+
+use super::FINISHED_PLAN_PREFIX;
 
 pub(crate) type ToolCall<'a> = (
     &'a str,
@@ -56,14 +59,46 @@ pub(crate) fn unanswered_tool_call(
     None
 }
 
-fn ends_permission_search(msg: &ChatMessage) -> bool {
-    let has_user_text = msg.r#type == ChatMessageType::User
-        && msg
-            .content
-            .iter()
-            .any(|b| matches!(b, MessageContent::Leaf(LeafContent::Text { .. })));
+/// Asks again about a plan the last turn ended with. Codex writes one as plain text, and `asked`
+/// names that text when the person had not answered yet.
+pub(crate) fn finished_plan_request(
+    chat_id: &str,
+    messages: &[ChatMessage],
+    asked: &[String],
+) -> Option<ControlRequest> {
+    let turn = messages.iter().rev().filter(|msg| !is_queued(msg));
+    let plan = turn
+        .take_while(|msg| !has_user_text(msg))
+        .find(|msg| msg.r#type == ChatMessageType::Assistant && asked.contains(&msg.id))?;
+    let text: String = plan.content.iter().filter_map(text_of).collect();
+    (!text.trim().is_empty()).then(|| ControlRequest {
+        request_id: format!("{FINISHED_PLAN_PREFIX}{chat_id}-{}", plan.id),
+        tool_name: "ExitPlanMode".to_owned(),
+        tool_use_id: plan.id.clone(),
+        input: [
+            ("plan".to_owned(), text.into()),
+            ("allowedPrompts".to_owned(), serde_json::json!([])),
+        ]
+        .into(),
+        suggestions: Vec::new(),
+        decision_reason: None,
+        options: None,
+    })
+}
 
-    if has_user_text {
+fn text_of(block: &MessageContent) -> Option<&str> {
+    match block {
+        MessageContent::Leaf(LeafContent::Text { text, .. }) => Some(text),
+        _ => None,
+    }
+}
+
+fn has_user_text(msg: &ChatMessage) -> bool {
+    msg.r#type == ChatMessageType::User && msg.content.iter().any(|b| text_of(b).is_some())
+}
+
+fn ends_permission_search(msg: &ChatMessage) -> bool {
+    if has_user_text(msg) {
         return true;
     }
 

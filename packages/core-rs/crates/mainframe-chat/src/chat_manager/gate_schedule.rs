@@ -93,6 +93,14 @@ impl ChatShared {
         storage_event!(self, Some(chat_id); self.deps.asked_calls(chat_id), Vec::new())
     }
 
+    /// Whether a plan waits for the person, which queued prompts do not overtake.
+    pub(crate) fn plan_waits(&self, chat_id: &str) -> bool {
+        let pending = self.permissions.lock_recover().pending(chat_id);
+        pending
+            .iter()
+            .any(|request| request.tool_name == "ExitPlanMode")
+    }
+
     /// Asks again what `messages`, the history of a chat with no live
     /// session, leave waiting for the person.
     pub(crate) fn restore_request(&self, chat_id: &str, messages: &[ChatMessage]) {

@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_adapter_api::idle_compaction::{CompactionMetadata, NativeCompactionRequest};
 use mainframe_adapter_api::{HistoryPageFuture, WindowRequest, adapter::QueuedWriteCheck};
 use tracing::Instrument as _;
 impl AdapterSession for CodexSession {
@@ -22,17 +23,17 @@ impl AdapterSession for CodexSession {
     }
     fn native_compact(
         &self,
-        request: mainframe_adapter_api::idle_compaction::NativeCompactionRequest,
-    ) -> BoxFuture<
-        '_,
-        Result<mainframe_adapter_api::idle_compaction::CompactionMetadata, AdapterError>,
-    > {
+        request: NativeCompactionRequest,
+    ) -> BoxFuture<'_, Result<CompactionMetadata, AdapterError>> {
         Box::pin(async move {
             self.touch_activity();
             let result = self.compact_idle(request).await;
             self.touch_activity();
             result
         })
+    }
+    fn effective_permission_mode(&self) -> Option<mainframe_types::settings::PermissionMode> {
+        self.running_mode()
     }
     fn id(&self) -> &str {
         &self.id

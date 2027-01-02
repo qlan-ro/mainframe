@@ -82,3 +82,52 @@ async fn only_an_approved_plan_ends_plan_mode_and_a_new_prompt_withdraws_an_open
         assert_eq!(open == 0, behavior.is_none(), "{behavior:?}");
     }
 }
+
+/// After a restart nothing here knows the plan, but its answer still counts.
+#[tokio::test]
+async fn feedback_on_a_plan_from_before_this_process_starts_a_planning_turn() {
+    let (_, _, _, asked) = planned();
+    let (session, _client, mut lines) = connected();
+    session.config.lock().unwrap().plan_mode = true;
+    let response = answer(&asked, ControlBehavior::Deny, Some("Skip the docs"));
+    let revise = session.respond_to_permission(response);
+    tokio::pin!(revise);
+    let (_, rpc) = next_line(revise.as_mut(), &mut lines).await;
+    assert_eq!(rpc["method"], "turn/start");
+    assert_eq!(rpc["params"]["input"][0]["text"], "Skip the docs");
+}
+
+/// Codex can't change the permissions of a turn that runs, so the turn's own stay reported.
+#[tokio::test]
+async fn a_running_turn_keeps_reporting_the_mode_it_was_started_in() {
+    use mainframe_types::settings::{ExecutionMode, PermissionMode};
+    let (session, client, mut lines) = connected();
+    session
+        .set_permission_mode(ExecutionMode::Yolo)
+        .await
+        .unwrap();
+    let prompt = session.send_message("Go on".into(), Vec::new(), None);
+    tokio::pin!(prompt);
+    let (_, rpc) = next_line(prompt.as_mut(), &mut lines).await;
+    client.test_acknowledge(rpc["id"].as_i64().unwrap());
+    prompt.await.unwrap();
+    assert_eq!(session.effective_permission_mode(), None);
+
+    session
+        .set_permission_mode(ExecutionMode::Default)
+        .await
+        .unwrap();
+    assert_eq!(
+        session.effective_permission_mode(),
+        Some(PermissionMode::Yolo)
+    );
+
+    let handlers = handlers(&session);
+    let ended = json!({"threadId":"thread","turn":{"id":"turn","status":"completed"}});
+    (handlers.on_notification)(
+        "turn/started".into(),
+        json!({"threadId":"thread","turn":{"id":"turn"}}),
+    );
+    (handlers.on_notification)("turn/completed".into(), ended);
+    assert_eq!(session.effective_permission_mode(), None);
+}

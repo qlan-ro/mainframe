@@ -56,8 +56,8 @@ fn text_message(text: &str) -> ChatMessage {
     }
 }
 
-#[test]
-fn approval_actions_touch_only_their_own_request_and_chat() {
+#[tokio::test]
+async fn approval_actions_touch_only_their_own_request_and_chat() {
     for (answered, clear_session, left, session, context) in [
         ("r2", false, "r1", Some("sess-1"), (90, Some(90), Some(100))),
         ("r1", true, "r2", None, (0, None, None)),
@@ -90,12 +90,29 @@ fn approval_actions_touch_only_their_own_request_and_chat() {
         let pending = shared.permissions.lock().unwrap().pending("c1");
         assert_eq!(pending, [request(left)]);
 
+        let fork = mainframe_types::adapter::ForkSource {
+            source_session_id: "parent".into(),
+            resume_path: None,
+            last_turn_id: None,
+        };
+        let fork = crate::fork::PendingForkState {
+            fork_source: fork,
+            snapshot_dir: "/nonexistent/fork".into(),
+            provisional_title: String::new(),
+        };
+        deps.set_pending_fork("c1", fork);
         ctx.update_chat(PlanChatUpdate {
             plan_mode: Some(false),
             permission_mode: None,
             clear_vendor_session_id: clear_session,
         })
         .unwrap();
+        let fork = crate::chat_manager::ChatStore::get_pending_fork(deps.as_ref(), "c1").unwrap();
+        assert_eq!(
+            fork.is_none(),
+            clear_session,
+            "nothing starts from the fork again"
+        );
         let stored = deps.store.chats.lock().unwrap()["c1"].clone();
         assert_eq!(stored.vendor_session_id.as_deref(), session);
         let live = active.lock().unwrap().chat.clone();

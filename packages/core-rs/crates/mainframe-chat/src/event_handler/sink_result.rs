@@ -27,7 +27,8 @@ impl SessionSinkImpl {
         )
     }
 
-    pub(super) fn handle_result(&self, data: SessionResult) {
+    /// `plan` is one the turn ended with, asked about once the result is out.
+    pub(super) fn handle_result(&self, data: SessionResult, plan: Option<ControlRequest>) {
         let Some(cell) = self.shared.active(&self.chat_id) else {
             return;
         };
@@ -43,15 +44,16 @@ impl SessionSinkImpl {
         self.shared
             .active_queue_echoes
             .remove_if(&self.chat_id, |_, echo| !echo.task_result);
-        self.retire_fork();
+        self.shared.retire_fork(&self.chat_id);
         let held_queue = self.holds_turn_queue();
-        let remaining = if held_queue {
-            0
-        } else {
-            self.reconcile_result_queue().len()
-        };
+        let remaining = self.remaining_after_result(held_queue);
         let text = self.completion_text.lock_recover().take();
         let reason = self.result_reason(&data);
+        let planned = plan.is_some();
+        // Waits before the chat goes idle, so nothing queued starts a turn past it.
+        if let Some(plan) = plan {
+            self.permissions.lock_recover().enqueue(&self.chat_id, plan);
+        }
         let stopped = self.record_failure(&cell, &data, reason, (remaining, in_step));
         let limited = matches!(stopped, Some((StoppedBy::Limit { .. }, _)));
         let temporary = cell.lock_recover().chat.temporary;
@@ -72,10 +74,20 @@ impl SessionSinkImpl {
             }
             ChatUpdatedReason::Interrupted => {}
         }
+        if planned {
+            self.raise_waiting();
+        }
         if held_queue {
             self.release_held_queue_after_result(completed);
         }
         self.shared.schedule_idle_evaluation(&self.chat_id);
+    }
+
+    fn remaining_after_result(&self, held_queue: bool) -> usize {
+        if held_queue {
+            return 0;
+        }
+        self.reconcile_result_queue().len()
     }
 
     fn complete_run(&self, cell: &Arc<Mutex<ActiveChat>>, completed: bool) {
@@ -99,31 +111,6 @@ impl SessionSinkImpl {
             self.shared.schedule_maintenance_drain(&self.chat_id);
         } else {
             self.pause_held_queue("Error: Turn did not complete");
-        }
-    }
-
-    fn retire_fork(&self) {
-        if let Some(pending) = storage_event!(
-            self.shared, Some(&self.chat_id);
-            self.shared.deps.get_pending_fork(&self.chat_id)
-        ) {
-            storage_event!(
-                self.shared, Some(&self.chat_id);
-                self.shared.deps.clear_pending_fork(&self.chat_id)
-            );
-            let chat_id = self.chat_id.clone();
-            let snapshot_dir = pending.snapshot_dir;
-            tokio::spawn(async move {
-                if let Err(err) = tokio::fs::remove_dir_all(&snapshot_dir).await
-                    && err.kind() != std::io::ErrorKind::NotFound
-                {
-                    warn!(error = %err,
-                        chat_id,
-                        snapshot_dir,
-                        "failed to remove a retired fork's snapshot directory"
-                    );
-                }
-            });
         }
     }
 

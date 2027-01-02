@@ -103,6 +103,26 @@ fn failed_metadata_writes_preserve_live_updates_and_rate_limit_errors() {
         ChatSurfaceEvent::Usage { usage, .. } if usage.total_tokens == 420)));
 }
 
+fn tool_result(id: &str, is_error: bool) -> MessageContent {
+    serde_json::from_value(serde_json::json!({
+        "type": "tool_result", "toolUseId": id, "content": "", "isError": is_error
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_refused_plan_mode_is_not_shown_as_on() {
+    let (h, cell, _) = failing_harness();
+    let tool = serde_json::json!({
+        "type": "tool_use", "id": "tool-1", "name": "EnterPlanMode", "input": {}
+    });
+    let sink = h.sink("c1");
+    sink.on_message(vec![serde_json::from_value(tool).unwrap()], None);
+    assert_ne!(cell.lock().unwrap().chat.plan_mode, Some(true));
+    sink.on_tool_result(vec![tool_result("tool-1", true)], None);
+    assert_ne!(cell.lock().unwrap().chat.plan_mode, Some(true));
+}
+
 #[test]
 fn failed_message_state_writes_emit_working_and_plan_mode() {
     let (h, cell, _) = failing_harness();
@@ -111,7 +131,9 @@ fn failed_message_state_writes_emit_working_and_plan_mode() {
         "type": "tool_use", "id": "tool-1", "name": "EnterPlanMode", "input": {}
     }))
     .unwrap();
-    h.sink("c1").on_message(vec![tool], None);
+    let sink = h.sink("c1");
+    sink.on_message(vec![tool], None);
+    sink.on_tool_result(vec![tool_result("tool-1", false)], None);
     let events = h.deps.events();
     assert_storage_events(&events[..3], &["error", "chat.updated", "chat.updated"]);
     assert!(

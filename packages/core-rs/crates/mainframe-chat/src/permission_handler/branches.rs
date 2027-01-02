@@ -5,6 +5,7 @@
 
 use mainframe_adapter_api::adapter::InputQuiescence;
 use mainframe_types::chat_patch::ChatPatch;
+use mainframe_types::settings::{ExecutionMode, PermissionMode};
 use mainframe_types::sync::LockExt as _;
 use std::sync::{Arc, Mutex};
 
@@ -41,10 +42,7 @@ impl ChatPermissionHandler {
             self.plan_mode.handle_no_process(active, &response)?;
         }
 
-        if let Err(error) = self.lifecycle.start_chat_result(chat_id).await {
-            self.lifecycle.emit_start_error(chat_id, &error);
-            return Err(PermissionError::Restart(error));
-        }
+        self.start_session(chat_id).await?;
 
         if let Some(started) = self.shared.active(chat_id)
             && Self::session_spawned(&started)
@@ -74,6 +72,42 @@ impl ChatPermissionHandler {
             }
         }
         Ok(())
+    }
+
+    pub(super) async fn start_session(&self, chat_id: &str) -> Result<(), PermissionError> {
+        let started = self.lifecycle.start_chat_result(chat_id).await;
+        started.map_err(|error| {
+            self.lifecycle.emit_start_error(chat_id, &error);
+            PermissionError::Restart(error)
+        })
+    }
+
+    /// The agent works in the mode an answer granted, so the chat is set to it.
+    fn keep_granted_mode(
+        &self,
+        active: &Mutex<ActiveChat>,
+        response: &ControlResponse,
+    ) -> Result<(), PermissionError> {
+        let Some(granted) = response.granted_modes().pop() else {
+            return Ok(());
+        };
+        let mode = match granted {
+            PermissionMode::Default => Some(ExecutionMode::Default),
+            PermissionMode::AcceptEdits => Some(ExecutionMode::AcceptEdits),
+            _ => None,
+        };
+        let patch = ChatPatch {
+            permission_mode: mode,
+            plan_mode: Some(granted == PermissionMode::Plan),
+            ..Default::default()
+        };
+        let chat = {
+            let mut active = active.lock_recover();
+            active.chat.permission_mode = mode.or(active.chat.permission_mode);
+            active.chat.plan_mode = patch.plan_mode;
+            active.chat.clone()
+        };
+        Ok(self.shared.update_and_emit(chat, &patch)?)
     }
 
     pub(super) async fn handle_clear_context_permission(
@@ -114,6 +148,7 @@ impl ChatPermissionHandler {
         };
 
         session.respond_to_permission(response.clone()).await?;
+        self.keep_granted_mode(&active, &response)?;
         // Feedback on a finished Codex plan starts a turn that no send announced.
         if is_exit_plan_mode(&response) && session.turn_quiescence() == InputQuiescence::Busy {
             self.event_handler.turn_began(chat_id);
@@ -143,6 +178,8 @@ impl ChatPermissionHandler {
             self.plan_mode
                 .handle_escalation(chat_id, &active, response)
                 .await?;
+        } else if is_exit_plan_mode(&response) {
+            self.shared.schedule_maintenance_drain(chat_id);
         }
         Ok(())
     }

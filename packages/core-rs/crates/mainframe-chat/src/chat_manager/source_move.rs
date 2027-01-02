@@ -71,20 +71,10 @@ impl ChatManager {
     }
 
     pub fn refuse_if_read_only(&self, chat_id: &str) -> Result<(), SendError> {
-        let message = match self.shared.deps.read_only(chat_id)? {
-            None => return Ok(()),
-            Some(ReadOnly::Moved) => {
-                "This session moved to another worker. Continue it there.".to_owned()
-            }
-            Some(ReadOnly::HandingOver) => {
-                "This session is on its way to a teammate, who has its latest state. Take it back to continue here."
-                    .to_owned()
-            }
-            Some(ReadOnly::Removed(bot)) => {
-                format!("{bot} was removed. You can still read this chat.")
-            }
-        };
-        Err(AdapterError::DeliveryRejected(message).into())
+        match self.shared.deps.read_only(chat_id)? {
+            None => Ok(()),
+            Some(reason) => Err(AdapterError::DeliveryRejected(reason.refusal()).into()),
+        }
     }
 
     /// Pauses the queue of a chat that takes no more input, so what waits in

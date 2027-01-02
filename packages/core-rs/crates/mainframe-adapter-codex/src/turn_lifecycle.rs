@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use mainframe_adapter_api::{ControlRequest, SessionSink};
 use mainframe_types::adapter::{ContextUsage, MessageUsage, SessionResult};
+use mainframe_types::sync::LockExt as _;
 use nanoid::nanoid;
 use serde_json::json;
 
@@ -149,24 +150,24 @@ fn finish_parent(
     // in-flight agent-message accumulation — a stale delta for this turn
     // must find no current_turn_id to match against afterward.
     state.agent_message_partial.clear();
-    emit_parent_turn_result(params.turn, sink, state);
-    if let Some(plan) = plan {
-        ask_to_approve(plan, sink, state);
+    *state.turn_mode.lock_recover() = None;
+    let result = parent_turn_result(params.turn, state);
+    match plan {
+        Some(plan) => {
+            let request = ask_to_approve(plan, state);
+            sink.on_result_with_plan(result, request);
+        }
+        None => sink.on_result(result),
     }
 }
 
 /// Codex ends its turn with the plan and leaves asking about it to the client.
-/// Asked after the turn's result, which settles every card still open.
-fn ask_to_approve(
-    plan: CurrentTurnPlan,
-    sink: &Arc<dyn SessionSink>,
-    state: &mut CodexSessionState,
-) {
+fn ask_to_approve(plan: CurrentTurnPlan, state: &mut CodexSessionState) -> ControlRequest {
     let request_id = nanoid!();
     state.finished_plan = Some(request_id.clone());
-    sink.on_permission(ControlRequest {
-        // No tool call asked, so the card names none.
-        tool_use_id: request_id.clone(),
+    ControlRequest {
+        // No tool call asked. The plan's own id finds its text again after a restart.
+        tool_use_id: plan.id,
         request_id,
         tool_name: "ExitPlanMode".to_owned(),
         input: [
@@ -177,7 +178,7 @@ fn ask_to_approve(
         suggestions: Vec::new(),
         decision_reason: None,
         options: None,
-    });
+    }
 }
 
 fn settle_presentation(
@@ -199,11 +200,7 @@ fn settle_presentation(
     }
 }
 
-fn emit_parent_turn_result(
-    turn: TurnCompleted,
-    sink: &Arc<dyn SessionSink>,
-    state: &mut CodexSessionState,
-) {
+fn parent_turn_result(turn: TurnCompleted, state: &mut CodexSessionState) -> SessionResult {
     let is_error = turn.status == "failed" || turn.status == "interrupted";
     if is_error {
         tracing::warn!(
@@ -220,14 +217,14 @@ fn emit_parent_turn_result(
         cache_creation_input_tokens: None,
         cache_read_input_tokens: lu.cache_read_input_tokens,
     });
-    sink.on_result(SessionResult {
+    SessionResult {
         cut_off: turn.error.as_ref().and_then(cut_off),
         total_cost_usd: Some(0.0),
         usage,
         // Codex has no distinct per-turn context total (#423 is Claude-only), so the
         // adapter reports this turn's raw input usage as the context size. None (no
         // usage yet) keeps the stored size.
-        context_tokens: state.last_usage.as_ref().map(|lu| lu.input_tokens),
+        context_tokens: state.last_usage.take().map(|lu| lu.input_tokens),
         subtype: match turn.status.as_str() {
             "interrupted" => Some("interrupted".to_owned()),
             "failed" => Some("error_during_execution".to_owned()),
@@ -236,8 +233,7 @@ fn emit_parent_turn_result(
         },
         is_error: Some(is_error),
         result: turn.error.as_ref().map(explain_turn_error),
-    });
-    state.last_usage = None;
+    }
 }
 
 pub(crate) fn handle_token_usage(
