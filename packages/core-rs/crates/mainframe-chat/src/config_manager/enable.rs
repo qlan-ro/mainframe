@@ -41,6 +41,8 @@ impl ChatConfigManager {
             .deps
             .chat_project_path(&chat)
             .ok_or_else(|| NotFound::unnamed("Project"))?;
+        let branch = format!("{project}\n{branch_name}");
+        let _creating = self.changes.acquire(&branch).await;
         if let Some(worktree_path) = find_branch_worktree(&project, branch_name).await {
             self.attach_worktree(chat_id, &worktree_path, Some(branch_name))
                 .await?;

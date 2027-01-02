@@ -67,6 +67,7 @@ pub mod launch;
 pub mod lsp_routes;
 pub mod mcp;
 pub mod notifications;
+pub(crate) mod older_stores;
 mod preview_guard;
 pub(crate) mod private_forks;
 mod project_bot_chats;

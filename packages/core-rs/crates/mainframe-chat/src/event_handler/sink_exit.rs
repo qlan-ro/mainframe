@@ -54,7 +54,8 @@ impl SessionSinkImpl {
         if !detached || expected.is_some() {
             self.end_gates(expected.is_none());
         }
-        let interrupted = self.force_stopping.swap(false, Ordering::Relaxed);
+        let interrupted =
+            self.force_stopping.swap(false, Ordering::Relaxed) || expected == Some(false);
         if expected != Some(true) {
             self.clear_exit_state(
                 cell,

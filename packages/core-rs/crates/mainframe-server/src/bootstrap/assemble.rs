@@ -55,6 +55,7 @@ pub(super) async fn assemble(
             orchestration_events,
             keepalive: resources._keepalive_rx,
         },
+        _data_folder: bound.data_folder,
     })
 }
 

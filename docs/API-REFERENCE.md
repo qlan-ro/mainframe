@@ -514,6 +514,7 @@ Source: `routes/worktree.rs`.
 | `GET /api/worktrees/space?fresh=true` | Every linked worktree of every project, largest first, and why each one stays. Reading the folders takes a while, so it runs behind the answer: ask again while `measuring`. An answer is good for ten minutes, with `fresh` for 20 seconds | — | `{ measuring, worktrees }`; `worktrees` is `null` before the first reading and after one that failed, which `fresh` starts again, else `{ path, title, bytes, stays }[]`. `stays` is `null` when the worktree can go, else `{ reason, usedThisWeek }` |
 | `POST /api/worktrees/delete` | Delete one worktree that can go. Everything is checked again first. Ignored files that are nowhere else, linked secrets and built programs among them, make it stay. Its branch stays, and files its sessions link to are kept with them | `{ path }` | Empty. `409` with the reason when it has to stay, `404` when git no longer lists it |
 | `GET /api/disk` | What is left on the disk that holds the data directory | — | `{ freeBytes }` |
+| `GET /api/older-stores` | Files of older versions whose tasks or automations changed after they were imported | — | `{ holds, path }[]`, `holds` is `tasks` or `automations` |
 
 ### Worktree Switch Offers
 

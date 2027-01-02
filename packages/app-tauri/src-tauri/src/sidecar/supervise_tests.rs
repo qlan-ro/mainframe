@@ -5,6 +5,10 @@ use super::*;
 
 /// A daemon that dies with exit code 7 on its first `deaths` runs.
 fn dying_daemon(deaths: u32, daemon_port: u16) -> DaemonHandle {
+    daemon_exiting(7, deaths, daemon_port)
+}
+
+fn daemon_exiting(code: i32, deaths: u32, daemon_port: u16) -> DaemonHandle {
     let name = format!("mf-supervise-{deaths}-{}", std::process::id());
     let dir = std::env::temp_dir().join(name);
     let _ = std::fs::remove_dir_all(&dir);
@@ -12,7 +16,7 @@ fn dying_daemon(deaths: u32, daemon_port: u16) -> DaemonHandle {
     let daemon_bin = dir.join("daemon");
     let script = format!(
         "#!/bin/sh\ncd \"$(dirname \"$0\")\"\necho run >> runs\n\
-         [ $(wc -l < runs) -gt {deaths} ] && exec sleep 100\nexit 7\n"
+         [ $(wc -l < runs) -gt {deaths} ] && exec sleep 100\nexit {code}\n"
     );
     std::fs::write(&daemon_bin, script).unwrap();
     std::fs::set_permissions(&daemon_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -21,7 +25,7 @@ fn dying_daemon(deaths: u32, daemon_port: u16) -> DaemonHandle {
         shell_env: HashMap::new(),
         shell_env_resolved: false,
         daemon_port,
-        data_dir: None,
+        data_dir: Some(dir),
     })
     .unwrap()
 }
@@ -101,4 +105,24 @@ fn a_running_daemon_that_does_not_hold_the_port_is_not_the_one_that_answers() {
     server.join().unwrap();
     handle.stop();
     assert!(!handle.answers_on(port));
+}
+
+#[test]
+fn a_data_folder_in_use_is_reported_with_its_holder() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let handle = daemon_exiting(3, 98, port);
+    let dir = std::env::temp_dir().join(format!("mf-supervise-98-{}", std::process::id()));
+    std::fs::write(dir.join("daemon.lock"), "mainframe-daemon (process 7, port 31500)").unwrap();
+    handle.supervise(Duration::from_secs(1));
+
+    wait_until("the exit went unnoticed", || handle.failure().is_some());
+    handle.stop();
+    assert_eq!(
+        handle.failure().as_deref(),
+        Some(
+            "mainframe-daemon (process 7, port 31500) already works with this data. Mainframe starts once that copy is closed."
+        )
+    );
 }

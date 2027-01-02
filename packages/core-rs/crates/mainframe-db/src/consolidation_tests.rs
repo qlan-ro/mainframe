@@ -100,3 +100,33 @@ fn current_store_keeps_sync_identity_deleted_numbers_and_reservations() {
         1
     );
 }
+
+/// What 2.0.0-rc.10 to rc.12 kept about a task (`plugins/builtin/todos/migrations.ts`).
+#[test]
+fn a_task_store_of_the_release_candidates_is_imported_without_its_extra_columns() {
+    let dir = tempdir().unwrap();
+    let plugin = dir.path().join("plugins/todos");
+    std::fs::create_dir_all(&plugin).unwrap();
+    Connection::open(plugin.join("data.db"))
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE todos(id TEXT PRIMARY KEY, number INTEGER NOT NULL DEFAULT 0,
+                project_id TEXT NOT NULL DEFAULT '', title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'open', type TEXT NOT NULL DEFAULT 'feature',
+                priority TEXT NOT NULL DEFAULT 'medium', labels TEXT NOT NULL DEFAULT '[]',
+                assignees TEXT NOT NULL DEFAULT '[]', milestone TEXT,
+                dependencies TEXT NOT NULL DEFAULT '[]', order_index REAL NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT, state_reason TEXT,
+                author TEXT DEFAULT '', remote_repo TEXT, remote_number INTEGER, remote_url TEXT,
+                synced_at TEXT);
+            INSERT INTO todos(id, number, project_id, title, created_at, updated_at, closed_at)
+                VALUES('t', 7, 'p', 'one', 'c', 'u', 'x');",
+        )
+        .unwrap();
+
+    let db = DatabaseManager::open(&dir.path().join("mainframe.db")).unwrap();
+
+    let task = "SELECT number || ' ' || title FROM todos";
+    let task: String = db.connection().query_row(task, [], |r| r.get(0)).unwrap();
+    assert_eq!(task, "7 one");
+}

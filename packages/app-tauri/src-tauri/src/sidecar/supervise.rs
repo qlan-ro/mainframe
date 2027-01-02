@@ -38,7 +38,7 @@ impl DaemonHandle {
                         }
                         continue;
                     }
-                    Some(Ok(Some(status))) => exit_reason(status, config.daemon_port),
+                    Some(Ok(Some(status))) => exit_reason(status, &config),
                     Some(Err(error)) => {
                         tracing::warn!(%error, "daemon exit watch failed");
                         return;
@@ -63,8 +63,29 @@ impl DaemonHandle {
     }
 }
 
-fn exit_reason(status: ExitStatus, port: u16) -> String {
+/// Mirrors `DATA_FOLDER_IN_USE` of `mainframe-daemon`.
+const DATA_FOLDER_IN_USE: i32 = 3;
+
+/// The other daemon on the same data folder writes its name there.
+fn data_folder_holder(config: &SidecarConfig) -> String {
+    let dir = config.data_dir.clone();
+    let lock = dir.unwrap_or_else(crate::log_sink::data_dir).join("daemon.lock");
+    let holder = std::fs::read_to_string(lock).unwrap_or_default();
+    if holder.is_empty() {
+        return "Another copy of Mainframe".to_string();
+    }
+    holder
+}
+
+fn exit_reason(status: ExitStatus, config: &SidecarConfig) -> String {
     tracing::warn!(%status, "daemon exited on its own");
+    let port = config.daemon_port;
+    if status.code() == Some(DATA_FOLDER_IN_USE) {
+        let holder = data_folder_holder(config);
+        return format!(
+            "{holder} already works with this data. Mainframe starts once that copy is closed."
+        );
+    }
     let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .is_err_and(|error| error.kind() == ErrorKind::AddrInUse);
     if taken {
