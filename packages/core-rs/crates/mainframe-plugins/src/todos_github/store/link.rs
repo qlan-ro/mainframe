@@ -94,13 +94,17 @@ pub(crate) fn is_linked_in(
     )
 }
 
-/// Removes the link together with every pair, run and report row of the
-/// project, in one transaction. Todos and their touch stamps stay.
+/// Unlinking preserves tasks and local edit times but drops pending overwrites.
 pub(crate) async fn delete_link(ctx: &PluginContext, project_id: &str) -> Result<(), PluginError> {
     let project_id = project_id.to_string();
     ctx.db()?
         .call_mut(move |db| {
             let transaction = db.transaction()?;
+            transaction.execute(
+                "DELETE FROM github_touch WHERE field GLOB 'superseded:*'
+                 AND todo_id IN (SELECT todo_id FROM github_pairs WHERE project_id = ?)",
+                [&project_id],
+            )?;
             transaction.execute(
                 "DELETE FROM github_pairs WHERE project_id = ?",
                 [&project_id],

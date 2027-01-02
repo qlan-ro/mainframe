@@ -50,7 +50,7 @@ pub(super) async fn plan_pair(
     repo: &RepoRef,
     credential_label: &str,
     pair: &store::Pair,
-    baseline: &Baseline,
+    baseline: &mut Baseline,
 ) -> Result<Option<(Todo, Reconciliation)>, StopReason> {
     let Some(local) = repo::fetch(ctx, &pair.todo_id).await? else {
         return Ok(None);
@@ -80,10 +80,11 @@ pub(super) async fn plan_pair(
     };
 
     let todo_id = pair.todo_id.clone();
-    let touched = ctx
+    let (touched, superseded) = ctx
         .db()?
-        .call(move |db| Ok(touch::touch_times(db, &todo_id)?))
+        .call(move |db| Ok(touch::read(db, &todo_id)?))
         .await?;
+    baseline.superseded = superseded;
 
     let plan = reconcile::reconcile(
         &reconcile::LocalTask {
