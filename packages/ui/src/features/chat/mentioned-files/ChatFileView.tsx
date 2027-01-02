@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { CenteredState } from '@/features/shared/CenteredState';
 import { WorkspaceDocument } from '@/features/url-tab/WorkspaceDocument';
-import { cn } from '@/lib/utils';
 import { ZoomableImage } from '../parts/ZoomableImage';
 import { ChatFileText } from './ChatFileText';
 import { fileName } from './mentioned-files';
@@ -10,15 +9,13 @@ import type { ChatFile } from './use-chat-file';
 interface Props {
   path: string;
   file: ChatFile;
-  /** It has the screen to itself. */
-  full?: boolean;
   /** The zero-based line to show first, in a text file. */
   line?: number;
   onFailure: () => void;
 }
 
 /** A page fills the box it is given; an image keeps its size up to that. */
-export function ChatFileView({ path, file, full = false, line, onFailure }: Props) {
+export function ChatFileView({ path, file, line, onFailure }: Props) {
   const [ready, setReady] = useState(false);
   const title = fileName(path);
   if ('text' in file) return <ChatFileText path={path} text={file.text} line={line} />;
@@ -28,7 +25,7 @@ export function ChatFileView({ path, file, full = false, line, onFailure }: Prop
         <ZoomableImage
           src={file.image}
           alt={title}
-          className={cn('max-w-full object-contain', full ? 'max-h-[85dvh]' : 'max-h-100')}
+          className="max-h-[85dvh] max-w-full object-contain"
           onError={onFailure}
         />
       </div>

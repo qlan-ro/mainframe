@@ -99,7 +99,7 @@ export const usesMountedTranscript = (prefs: { transcriptScroller: TranscriptScr
 interface UiPrefsState {
   showRunningSteps: boolean;
   setShowRunningSteps: (showRunningSteps: boolean) => void;
-  /** The HTML pages and images a finished reply mentions show under it. Off by default while it is tested. */
+  /** The HTML pages a finished reply mentions show under it. Off by default while it is tested. */
   showMentionedFiles: boolean;
   setShowMentionedFiles: (shown: boolean) => void;
   finishedWork: FinishedWork;
