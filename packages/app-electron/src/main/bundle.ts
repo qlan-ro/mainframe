@@ -1,4 +1,5 @@
 /** What the app's page is served with. Kept free of Electron, so it can be tested everywhere. */
+import { readFile, realpath } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import { isAppAddress } from './address';
 
@@ -29,6 +30,16 @@ export function fileFor(root: string, address: string): string | null {
   if (path.includes('\0') || path.includes('\\')) return null;
   const file = join(root, path === '' || path === '/' ? 'index.html' : path);
   return file.startsWith(root + sep) ? file : null;
+}
+
+/** The content of a file from `fileFor`. Null when it is missing, or a link that leads out of `root`. */
+export async function readInside(root: string, file: string): Promise<Buffer | null> {
+  try {
+    const [inside, real] = await Promise.all([realpath(root), realpath(file)]);
+    return real.startsWith(inside + sep) ? await readFile(real) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Each project workspace has its own host under the worker domain. */

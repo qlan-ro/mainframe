@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { contentPolicy, fileFor, headersFor } from './bundle';
+import { contentPolicy, fileFor, headersFor, readInside } from './bundle';
 
 const ROOT = '/app/ui';
 
@@ -30,6 +31,22 @@ it.each([
   'https://localhost/index.html',
 ])('serves nothing for %s', (address) => {
   expect(fileFor(ROOT, address)).toBeNull();
+});
+
+it('follows no link out of its folder', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'mf-bundle-'));
+  const root = join(folder, 'ui');
+  mkdirSync(root);
+  writeFileSync(join(folder, 'secret'), 'secret');
+  writeFileSync(join(root, 'page.html'), 'page');
+  symlinkSync(join(folder, 'secret'), join(root, 'out.html'));
+  symlinkSync('page.html', join(root, 'in.html'));
+  const read = async (name: string) => (await readInside(root, join(root, name)))?.toString();
+  expect(await read('page.html')).toBe('page');
+  expect(await read('in.html')).toBe('page');
+  expect(await read('out.html')).toBeUndefined();
+  expect(await read('none.html')).toBeUndefined();
+  rmSync(folder, { recursive: true });
 });
 
 it('has the content policy of the Tauri window, which names no frame', () => {
