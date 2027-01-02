@@ -1,6 +1,6 @@
 /** The window around a jump target: what it shows, how it scrolls, and how it stays true to the chat. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { HistoryAroundResult } from '@qlan-ro/mainframe-types';
+import type { HistoryAroundResult, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { around, historyRig, ids, turns, type HistoryRig } from './acp-history-kit';
 import { chunk, deferred } from './acp-plane-kit';
@@ -179,6 +179,24 @@ it('scrolls both ways from its ends, and back into the tail', async () => {
   expect(h.history.isDetached).toBe(false);
   expect(h.state()?.detached).toBeUndefined();
   expect(h.windowIds()).toBeNull();
+});
+
+it('scrolls down past a compaction and on to the turns after it', async () => {
+  const h = await away();
+  const compaction = {
+    sessionUpdate: 'compaction_update',
+    compactionId: 'compact',
+    status: 'completed',
+    _meta: { '_mainframe.dev': { containerId: 'compact' } },
+  } satisfies SessionUpdate;
+  const page = around([3, 4]);
+  page.updates!.splice(2, 0, compaction);
+  h.historyAround.mockResolvedValueOnce(page).mockResolvedValueOnce(around([4, 5]));
+
+  expect(await h.history.loadLater()).toBe(true);
+  expect(h.windowIds()).toEqual([...ids(2, 3), 'compact', ...ids(4)]);
+  expect(await h.history.loadLater()).toBe(true);
+  expect(h.windowIds()).toEqual([...ids(2, 3), 'compact', ...ids(4, 5)]);
 });
 
 it('pages the live window for an export without moving the reader, and shows its error only at the tail', async () => {

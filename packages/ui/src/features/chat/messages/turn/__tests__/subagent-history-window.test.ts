@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
 import {
+  abandonSubagentPage,
   historyKey,
   loadSubagentPage,
   releaseSubagentHistory,
@@ -95,4 +96,23 @@ it('coalesces settlement refreshes and fetches again after the pending snapshot'
   resolveSnapshot({ hasMore: false });
   await initial;
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+it('ignores the answer to a page it gave up on, however far the reader went meanwhile', async () => {
+  const { request, load } = await opened();
+  await load('older', 5);
+  await load('newer', 2);
+  const answers = request.getMockImplementation()!;
+  let answer!: () => void;
+  const late = new Promise<void>((resolve) => (answer = resolve));
+  request.mockImplementationOnce((...cursor) => late.then(() => answers(...cursor)));
+  const abandoned = loadSubagentPage(key, request, 'newer');
+  abandonSubagentPage(key);
+  expect(await load('newer')).toEqual([3, 6]);
+  expect(await load('older', 3)).toEqual([0, 3]);
+
+  answer();
+  await abandoned;
+
+  expect(await load('newer')).toEqual([1, 4]);
 });
