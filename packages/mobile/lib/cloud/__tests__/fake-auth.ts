@@ -28,11 +28,13 @@ export function authState() {
   return {
     /** Answers the next polls give before the person finishes signing in. */
     polls: [] as Poll[],
+    profile: { id: 'james', name: 'James' },
     devices: 0,
     issued: 0,
     access: '',
     refresh: '',
     refreshes: 0,
+    replay: null as { token: string; until: number; reply: ReturnType<typeof ok> } | null,
     down: false,
     invitation: null as Refusal | null,
     declined: false,
@@ -53,13 +55,19 @@ function grant(auth: AuthState) {
 }
 
 function end(auth: AuthState) {
+  auth.replay = null;
   auth.access = '';
   auth.refresh = '';
 }
 
 function refresh(auth: AuthState, token: unknown) {
   auth.refreshes += 1;
-  if (token && token === auth.refresh) return grant(auth);
+  if (token && token === auth.refresh) {
+    const reply = grant(auth);
+    auth.replay = { token, until: Date.now() + 60_000, reply };
+    return reply;
+  }
+  if (auth.replay && token === auth.replay.token && Date.now() < auth.replay.until) return auth.replay.reply;
   end(auth);
   return refuse({ status: 401, code: 'unauthorized' });
 }
@@ -104,7 +112,7 @@ export function answerAuth(auth: AuthState, path: string, bearer: string | undef
     end(auth);
     return ok(null);
   }
-  if (path === '/v1/me') return ok({ id: 'james', name: 'James' });
+  if (path === '/v1/me') return ok(auth.profile);
   if (path.startsWith('/v1/invitations/')) return invitation(auth, path.split('/').pop()!, body);
   return undefined;
 }

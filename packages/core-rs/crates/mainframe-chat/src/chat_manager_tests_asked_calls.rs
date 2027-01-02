@@ -1,6 +1,7 @@
 //! What a restart asks again: a transcript that ends in an open call does not
 //! say whether the call waited for the person or was running.
 use super::*;
+use crate::chat_surface::{ChatSurface, ChatSurfaceEvent};
 use mainframe_adapter_api::test_support::FakeSession;
 use mainframe_types::adapter::{ControlRequest, ControlResponse};
 use serde_json::json;
@@ -104,4 +105,49 @@ async fn a_request_withdrawn_while_it_is_being_stored_is_not_stored_as_waiting()
     )
     .await
     .unwrap();
+}
+
+#[derive(Default)]
+struct Resolved(Mutex<Vec<String>>);
+
+impl ChatSurface for Resolved {
+    fn on_chat_surface_event(&self, event: ChatSurfaceEvent) {
+        if let ChatSurfaceEvent::GateResolved { request_id, .. } = event {
+            self.0.lock().unwrap().push(request_id);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_new_message_after_a_restart_drops_the_old_request_so_the_next_one_shows() {
+    let deps = deps_with_an_open_call();
+    *deps.adapters.spawn_ok.lock().unwrap() = true;
+    deps.set_asked_calls("c1", &["call".into()]).unwrap();
+    let surface = Arc::new(Resolved::default());
+    let manager = ChatManager::new(deps).with_chat_surface(surface.clone());
+    manager.load_chat("c1").await;
+    let open = || {
+        let raised = manager.shared.permissions.lock().unwrap().raised("c1");
+        let ids = raised.into_iter().map(|r| r.request_id);
+        ids.collect::<Vec<_>>()
+    };
+    let [old] = &open()[..] else {
+        panic!("the old request is asked again")
+    };
+
+    manager
+        .send_message("c1", "never mind, do this", None, None)
+        .await
+        .unwrap();
+    assert_eq!(*surface.0.lock().unwrap(), std::slice::from_ref(old));
+    let sink = manager.event_handler.build_sink("c1", None);
+    sink.on_permission(request());
+    assert_eq!(open(), ["ask"]);
+
+    let late = ControlResponse {
+        request_id: old.clone(),
+        ..allow()
+    };
+    manager.respond_to_permission("c1", late).await.unwrap();
+    assert_eq!(open(), ["ask"], "a late answer to the old request");
 }

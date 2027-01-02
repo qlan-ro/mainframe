@@ -53,6 +53,7 @@ async fn sessions_that_ended_before_the_desktop_went_idle_share_one_notice() {
     let mut desk = Desk::active().await;
     desk.end("Old failure", true, unread(true)).await;
     for _ in 0..45 {
+        tokio::task::yield_now().await;
         tokio::time::advance(std::time::Duration::from_secs(4 * 60)).await;
         desk.service.set_desktop_active("mac", true);
     }

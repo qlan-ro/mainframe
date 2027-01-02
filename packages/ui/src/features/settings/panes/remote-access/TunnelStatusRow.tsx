@@ -18,6 +18,15 @@ interface TunnelStatusRowProps {
 export function TunnelStatusRow({ state, url, onRetryVerify }: TunnelStatusRowProps): React.ReactElement | null {
   if (state === 'idle' || state === 'error') return null;
 
+  if (state === 'waiting') {
+    return (
+      <div className="flex items-center gap-2 rounded-md border border-border bg-card p-2.5">
+        <span className="size-2 shrink-0 rounded-full bg-warning-dot" />
+        <span className="flex-1 text-xs text-muted-foreground">Couldn’t open the tunnel. Mainframe keeps trying.</span>
+      </div>
+    );
+  }
+
   if (state === 'starting' || (state === 'verifying' && !url)) {
     return (
       <div className="flex items-center gap-2 p-2.5 bg-card border border-border rounded-md">

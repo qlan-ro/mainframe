@@ -176,14 +176,8 @@ impl ModelSession {
 
 impl Drop for ModelSession {
     fn drop(&mut self) {
-        self.0
-            .server
-            .ctx
-            .core
-            .adapter_registry
-            .get("claude")
-            .unwrap()
-            .kill_all();
+        let adapters = self.0.server.ctx.core.adapter_registry.clone();
+        tokio::spawn(async move { adapters.stop_sessions().await });
         self.manager().dispose();
     }
 }

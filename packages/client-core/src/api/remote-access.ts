@@ -7,6 +7,8 @@ export interface TunnelStatus {
   verified: boolean;
   /** A pairing opened it, and it closes with the pairing unless a device pairs. */
   pairing: boolean;
+  /** It didn't open when the worker started, and the worker will try again. */
+  waiting: boolean;
 }
 export interface TunnelSaveOutcome {
   saved: boolean;
@@ -65,6 +67,7 @@ function tunnelManagement(http: Http) {
       url: (d.url ?? null) as string | null,
       verified: d.verified,
       pairing: d.pairing === true,
+      waiting: d.waiting === true,
     };
   }
 

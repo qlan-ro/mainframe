@@ -8,7 +8,7 @@ import type {
 } from '@qlan-ro/mainframe-types';
 import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { HistoryLoadState } from '../acp-history';
-import { planeRig } from './acp-plane-kit';
+import { chunk, planeRig } from './acp-plane-kit';
 import { CHAT_ID, flushMicrotasks, type FakeAcpClient } from './acp-test-kit';
 
 type AroundParams = Parameters<NonNullable<FakeAcpClient['historyAround']>>[0];
@@ -47,8 +47,12 @@ export function around(numbers: number[], ends: { hasBefore?: boolean; hasAfter?
 
 const turnOf = (id: string) => Number(id.slice(1));
 
-/** `live` is what the live window holds, oldest turn first. */
-export async function historyRig(live: number[] = [5, 6], missing: Array<keyof MainframeCapabilities> = []) {
+/** `live` is what the live window holds, oldest turn first; `steps` adds that many items to a turn's answer. */
+export async function historyRig(
+  live: number[] = [5, 6],
+  missing: Array<keyof MainframeCapabilities> = [],
+  steps: Record<number, number> = {},
+) {
   const capabilities: MainframeCapabilities = { windowedHistory: true, historyAround: true, historyTrim: true };
   for (const name of missing) delete capabilities[name];
   const rig = planeRig(capabilities);
@@ -75,7 +79,10 @@ export async function historyRig(live: number[] = [5, 6], missing: Array<keyof M
 
   const attached = plane.attach(client);
   await flushMicrotasks();
-  for (const update of turns(...live)) client.emitUpdate(CHAT_ID, update);
+  for (const n of live) {
+    for (const update of turns(n)) client.emitUpdate(CHAT_ID, update);
+    for (let step = 0; step < (steps[n] ?? 0); step++) client.emitUpdate(CHAT_ID, chunk(`a${n}-${step}`, 'step'));
+  }
   rig.complete();
   await attached;
   plane.history.reset({ hasMore: live[0]! > 1, floorItemId: daemon.floor });

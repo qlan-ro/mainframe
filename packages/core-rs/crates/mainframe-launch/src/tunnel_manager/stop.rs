@@ -89,17 +89,4 @@ impl TunnelManager {
             }
         }
     }
-
-    /// Best-effort SIGTERM to every live child from a panic hook, which can
-    /// neither await the watchers nor block on a lock the panicking thread holds.
-    pub fn signal_all_on_panic(&self) {
-        let live = match self.live.try_lock() {
-            Ok(live) => live,
-            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
-            Err(TryLockError::WouldBlock) => return,
-        };
-        for pid in live.values().filter_map(|process| process.pid) {
-            crate::process::sweep::default_kill(i64::from(pid), Signal::Term, false);
-        }
-    }
 }

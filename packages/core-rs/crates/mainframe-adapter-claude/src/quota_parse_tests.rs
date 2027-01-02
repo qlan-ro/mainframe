@@ -147,3 +147,30 @@ fn fails_to_unknown_on_an_unrecognised_line_before_any_window() {
     assert_eq!(quota.status, ProviderQuotaStatus::Unknown);
     assert_eq!(quota.session, None);
 }
+
+#[test]
+fn an_unknown_line_with_a_wide_character_inside_the_compared_prefix_is_skipped() {
+    for line in ["Extra usage — off", "Current week — none"] {
+        let text = FIXTURE.replace("\n\nWhat's", &format!("\n{line}\n\nWhat's"));
+        assert_ne!(text, FIXTURE);
+        assert_eq!(
+            parse_claude_usage(&text, now()),
+            parse_claude_usage(FIXTURE, now()),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn wide_characters_around_the_reset_time_never_cost_the_percent() {
+    let good = "resets Jul 18 at 10:10am (Europe/Bucharest)";
+    for (line, resets_at) in [
+        ("· resets Jul 18 a— 10:10am (Europe/Bucharest)".into(), None),
+        (format!("İİİİİ — {good}"), Some(session_reset())),
+    ] {
+        let quota = parse_claude_usage(&format!("Current session: 19% used {line}"), now());
+        let session = quota.session.unwrap();
+        assert_eq!(session.used_percent, 19.0, "{line}");
+        assert_eq!(session.resets_at, resets_at, "{line}");
+    }
+}

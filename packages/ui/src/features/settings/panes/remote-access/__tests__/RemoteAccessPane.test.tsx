@@ -150,6 +150,49 @@ it('starts a quick tunnel and follows it through every state the daemon reports'
   expect(has('tunnel-url-copy-ready')).toBe(true);
 });
 
+it.each([
+  ['temporary', NO_CONFIG, 'quick-tunnel-toggle'],
+  ['own', SAVED, 'named-tunnel-toggle'],
+])('says that the %s address waits for another try, and stops that', async (_name, config, toggle) => {
+  api.getTunnelConfig.mockResolvedValue(config);
+  api.getTunnelStatus.mockResolvedValue({ ...IDLE, waiting: true });
+  api.stopTunnel.mockResolvedValue({ saved: true });
+  await openPane();
+  const text = 'Couldn’t open the tunnel. Mainframe keeps trying.';
+  expect(screen.getByText(text)).toBeInTheDocument();
+  expect(screen.getByTestId(toggle)).toBeChecked();
+
+  act(() => ws.emit({ type: 'tunnel:status', label: 'daemon', state: 'starting' }));
+  expect(screen.queryByText(text)).toBeNull();
+  await act(async () => ws.emit({ type: 'tunnel:status', label: 'daemon', state: 'error', error: 'offline' }));
+  expect(screen.getByText(text)).toBeInTheDocument();
+
+  await click(toggle);
+  expect(api.stopTunnel).toHaveBeenCalledOnce();
+  expect(api.startTunnel).not.toHaveBeenCalled();
+  expect(screen.queryByText(text)).toBeNull();
+});
+
+it.each([
+  ['temporary', NO_CONFIG, 'quick-tunnel-toggle'],
+  ['own', SAVED, 'named-tunnel-toggle'],
+])('says when a stop of the %s address failed or was not saved', async (_name, config, toggle) => {
+  api.getTunnelConfig.mockResolvedValue(config);
+  api.getDevices.mockResolvedValue([PHONE]);
+  api.getTunnelStatus.mockResolvedValue({ running: true, url: URL, verified: true });
+  api.stopTunnel.mockRejectedValueOnce(new Error('Network request failed'));
+  await openPane();
+  await click(toggle);
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t confirm the stop: Network request failed');
+  expect(screen.getByTestId(toggle)).toBeChecked();
+
+  api.stopTunnel.mockResolvedValueOnce({ saved: false, saveError: 'disk full' });
+  await click(toggle);
+  const unsaved = 'Stopped, but it will start again when the worker restarts: disk full';
+  expect(screen.getByRole('alert')).toHaveTextContent(unsaved);
+  expect(screen.getByTestId(toggle)).not.toBeChecked();
+});
+
 it('asks before it removes a paired device, then drops it from the list', async () => {
   api.getDevices.mockResolvedValue([{ deviceId: 'd1', deviceName: 'iPhone', createdAt: '2026-01-01', lastSeen: null }]);
   api.removeDevice.mockResolvedValue(undefined);

@@ -126,7 +126,7 @@ async fn a_codex_child_runs_at_the_first_effort_anyone_chose_and_reports_it() {
         let status = json!({ "taskId": out["taskId"] });
         let status = h.call(&h.parent, "task_status", status).await;
         assert_eq!(status["effort"], json!(sent), "{name}");
-        h.ctx.core.adapter_registry.kill_all();
+        h.ctx.core.adapter_registry.stop_sessions().await;
     }
 }
 
@@ -175,7 +175,7 @@ async fn an_effort_is_checked_against_the_model_codex_runs_and_the_child_keeps_t
         "{refused}"
     );
     assert_eq!(codex.turns().len(), 1);
-    h.ctx.core.adapter_registry.kill_all();
+    h.ctx.core.adapter_registry.stop_sessions().await;
 }
 
 /// A started Codex child that chose no effort, under a config of `high`.
@@ -253,7 +253,7 @@ async fn a_resumed_chat_is_tuned_for_the_provider_model_it_starts_on() {
     let turn = &codex.turns()[1];
     assert_eq!(turn["model"], "gpt-native");
     assert_eq!(turn["reasoning_effort"], "xhigh");
-    h.ctx.core.adapter_registry.kill_all();
+    h.ctx.core.adapter_registry.stop_sessions().await;
 }
 
 /// Sends a message and waits for the app-server's `count`th turn.
@@ -296,5 +296,5 @@ async fn a_slow_config_read_does_not_undo_an_effort_chosen_meanwhile() {
     std::fs::remove_file(&hold).unwrap();
     slow.await.unwrap();
     assert_eq!(next(), Some(Some(Medium)));
-    h.ctx.core.adapter_registry.kill_all();
+    h.ctx.core.adapter_registry.stop_sessions().await;
 }

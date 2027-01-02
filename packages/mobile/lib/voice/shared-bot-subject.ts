@@ -4,7 +4,7 @@ import { placedName } from '@qlan-ro/mainframe-client-core/sessions/view-model/p
 import { SharedBotVoiceTarget } from '@qlan-ro/mainframe-client-core/voice/shared-bot-target';
 import type { Account } from '../cloud/account';
 import type { SharedProject } from '../shared-bots/directory';
-import { addToDraft } from '../shared-bots/drafts';
+import { keepVoiceDraft } from '../shared-bots/drafts';
 import { sharedBotSource } from './shared-bot-source';
 import { reportOnline, type VoiceSubject } from './voice-session';
 
@@ -18,7 +18,7 @@ export function sharedBotSubject(account: Account, entry: SharedProject, bot: Sh
     workerName: bot.workerName,
     shared: true,
     target: async () => new SharedBotVoiceTarget(sharedBotSource(account, entry, bot, reportOnline)),
-    keepDraft: (text) => addToDraft(draft, text),
+    keepDraft: (text) => keepVoiceDraft(account, draft, text),
     open: () => router.push({ pathname: '/shared-bot', params: { projectId, membershipId, botId: bot.id } }),
   };
 }

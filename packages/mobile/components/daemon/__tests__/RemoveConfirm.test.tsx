@@ -12,6 +12,13 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('../../../lib/switch-server', () => ({ removeWorker: vi.fn().mockResolvedValue(true) }));
 
 import { removeWorker } from '../../../lib/switch-server';
+import {
+  composerDraftKey,
+  keepSendCopy,
+  startSend,
+  updateDraft,
+  useComposerDrafts,
+} from '../../../store/composer-drafts';
 import { confirmRemoveServer } from '../RemoveConfirm';
 
 const SERVER = { id: 's1', label: 'Studio', host: 'https://studio.mainframe.dev', pairedAt: 0 };
@@ -19,6 +26,7 @@ const SERVER = { id: 's1', label: 'Studio', host: 'https://studio.mainframe.dev'
 describe('confirmRemoveServer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
     vi.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
       const remove = buttons?.find((b) => b.text === 'Remove');
       remove?.onPress?.();
@@ -36,6 +44,37 @@ describe('confirmRemoveServer', () => {
     );
     expect(removeWorker).toHaveBeenCalledWith('s1');
     await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledExactlyOnceWith(true));
+  });
+
+  it.each([
+    ['text', (key: string) => updateDraft(key, () => ({ text: 'Hello', images: [] }))],
+    [
+      'a photo',
+      (key: string) =>
+        updateDraft(key, () => ({
+          text: '',
+          images: [{ uri: 'file:///fern.png', base64: 'ZmVybg==', mediaType: 'image/png', name: 'fern.png' }],
+        })),
+    ],
+    ['a pending send', (key: string) => startSend(key, { text: 'Hello', images: [] }, 'Hello')],
+    [
+      'a refused message',
+      (key: string) => keepSendCopy(key, { text: 'Hello', images: [] }, { id: 'a', key: 'a', state: 'refused' }),
+    ],
+  ] as const)('warns only for the worker with %s', (_, write) => {
+    write(composerDraftKey(SERVER.id, 'chat'));
+    confirmRemoveServer({ ...SERVER, id: 's2' });
+    confirmRemoveServer(SERVER);
+    const alerts = vi.mocked(Alert.alert).mock.calls;
+    expect(alerts[0]![1]).not.toMatch(/unsent/i);
+    expect(alerts[1]![1]).toMatch(/delete.*unsent messages/i);
+  });
+
+  it('does not warn about a message already queued on the worker', () => {
+    const key = composerDraftKey(SERVER.id, 'chat');
+    keepSendCopy(key, { text: 'Hello', images: [] }, { id: 'a', key: 'a', state: 'queued' });
+    confirmRemoveServer(SERVER);
+    expect(vi.mocked(Alert.alert).mock.calls[0]![1]).not.toMatch(/unsent/i);
   });
 
   it('offers another attempt when this phone cannot forget a worker', async () => {

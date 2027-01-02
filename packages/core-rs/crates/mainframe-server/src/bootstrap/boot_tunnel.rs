@@ -30,6 +30,10 @@ pub(crate) async fn open(ctx: &AppCtx, config: &MainframeConfig, first_wait: Dur
     });
     let boot = ctx.infra.tunnel_boot.write().await;
     let mut failed = fails_for_now(ctx, options.clone()).await;
+    ctx.infra
+        .tunnel_switch
+        .waiting
+        .store(failed, Ordering::Relaxed);
     drop(boot);
     let mut wait = first_wait;
     while failed {
@@ -41,10 +45,14 @@ pub(crate) async fn open(ctx: &AppCtx, config: &MainframeConfig, first_wait: Dur
         };
         // Clients need not wait for a repeated try, only for the first.
         let _open_to_clients = idle.downgrade();
-        if ctx.infra.tunnel_decided.load(Ordering::Relaxed) {
+        if ctx.infra.tunnel_switch.decided.load(Ordering::Relaxed) {
             return;
         }
         failed = fails_for_now(ctx, options.clone()).await;
+        ctx.infra
+            .tunnel_switch
+            .waiting
+            .store(failed, Ordering::Relaxed);
     }
 }
 

@@ -188,7 +188,7 @@ export function HistoryCleanup({ port }: { port: number }) {
           <DialogTitle>Clean up history</DialogTitle>
           <DialogDescription>
             Across all projects on {workerInSentence(label)}. Open, busy and pinned sessions and unsent drafts in this
-            app stay. Files, worktrees and provider transcripts stay on disk.
+            app stay. Project files, worktrees and provider transcripts stay on disk.
           </DialogDescription>
           <Segmented label="Cleanup schedule" options={scheduleOptions} value={mode} onChange={setMode} />
           {mode === 'now' ? (

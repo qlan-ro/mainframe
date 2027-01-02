@@ -16,6 +16,8 @@ use super::*;
 
 #[path = "tunnel_boot_tests.rs"]
 mod boot_tests;
+#[path = "tunnel_caller_gone_tests.rs"]
+mod caller_gone_tests;
 
 /// A config write that fails the way a full or read-only disk does.
 fn io_error(message: &str) -> ConfigError {

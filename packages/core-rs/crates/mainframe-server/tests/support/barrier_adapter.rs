@@ -94,7 +94,6 @@ impl Adapter for BarrierAdapter {
             interrupts: Arc::clone(&self.interrupts),
         })
     }
-    fn kill_all(&self) {}
 }
 
 struct BarrierSession {

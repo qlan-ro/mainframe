@@ -28,15 +28,16 @@ export function previewGroup(port: number, group: Group, days: number) {
 export function total(rows: Row[]) {
   return rows.reduce((n, { counts: c }) => n + c.chats + c.todos + c.runs, 0);
 }
+const amount = (n: number, name: string) => n + ' ' + (n === 1 ? name.replace(/s( |$)/, '$1') : name);
 export function describe(rows: Row[]) {
   return rows
     .flatMap(({ scope, counts: c }) => {
-      const amounts: [number, string][] = [
-        [c.runs, 'automation runs'],
-        [c.todos, 'completed tasks'],
-        [c.chats, scope === 'runs' ? 'automation sessions' : scopes[scope].toLowerCase()],
-      ];
-      return amounts.filter(([n]) => n).map(([n, name]) => n + ' ' + (n === 1 ? name.replace(/s( |$)/, '$1') : name));
+      const files = c.attachments ? ' with ' + amount(c.attachments, 'attached files') : '';
+      return [
+        c.runs && amount(c.runs, 'automation runs'),
+        c.todos && amount(c.todos, 'completed tasks') + files,
+        c.chats && amount(c.chats, scope === 'runs' ? 'automation sessions' : scopes[scope].toLowerCase()),
+      ].filter(Boolean);
     })
     .join(' and ');
 }

@@ -1,8 +1,10 @@
-import { useCallback, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { SearchItem } from '../shared/SearchItem';
 import { AddressRow } from './AddressRow';
 import { TunnelStatusRow } from './TunnelStatusRow';
 import { TunnelToggle } from './TunnelToggle';
+import { useStartStop } from './use-named-tunnel';
 import type { UseTunnelStatusResult } from './use-tunnel-status';
 
 interface QuickTunnelSectionProps {
@@ -14,14 +16,12 @@ interface QuickTunnelSectionProps {
 }
 
 export function QuickTunnelSection({ tunnel, offerSwitch, children }: QuickTunnelSectionProps): React.ReactElement {
-  const handleToggle = useCallback(async () => {
-    if (tunnel.kept) await tunnel.stop();
-    else await tunnel.start();
-  }, [tunnel]);
+  const [error, setError] = useState<string | null>(null);
+  const startStop = useStartStop(tunnel, setError);
 
   return (
     <div data-testid="settings-remote-access-quick-tunnel-section">
-      {offerSwitch && <TunnelToggle tunnel={tunnel} testId="quick-tunnel-toggle" onClick={() => void handleToggle()} />}
+      {offerSwitch && <TunnelToggle tunnel={tunnel} testId="quick-tunnel-toggle" onClick={startStop} />}
       <SearchItem words="Address temporary use your own address connector token Cloudflare">
         <AddressRow own={false}>{children}</AddressRow>
         <div role="status">
@@ -30,6 +30,7 @@ export function QuickTunnelSection({ tunnel, offerSwitch, children }: QuickTunne
             <p className="text-xs text-fail">{tunnel.errorMsg}</p>
           )}
         </div>
+        <FieldMessage error={error ?? undefined} />
       </SearchItem>
     </div>
   );

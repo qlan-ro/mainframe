@@ -81,7 +81,6 @@ impl mainframe_adapter_api::Adapter for CtxAdapter {
     ) -> Arc<dyn AdapterSession> {
         Arc::new(crate::test_support::FakeSession::default())
     }
-    fn kill_all(&self) {}
     fn get_context_files(
         &self,
         _project_path: &str,

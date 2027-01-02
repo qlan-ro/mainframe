@@ -118,7 +118,6 @@ impl Adapter for TestAdapter {
             spawn_no_persistence: self.spawn_no_persistence.clone(),
         })
     }
-    fn kill_all(&self) {}
 }
 
 struct TestSession {

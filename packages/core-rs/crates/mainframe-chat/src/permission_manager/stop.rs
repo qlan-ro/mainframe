@@ -6,7 +6,7 @@
 
 use mainframe_types::adapter::ControlRequest;
 
-use super::PermissionManager;
+use super::{PermissionManager, is_restored};
 
 /// What a Stop took from a chat's queue.
 #[derive(Debug, Default)]
@@ -21,6 +21,12 @@ impl PermissionManager {
     pub(crate) fn end_session(&mut self, chat_id: &str) -> Vec<String> {
         self.clear_interrupted(chat_id);
         let withdrawal = self.withdraw(chat_id, |_| true);
+        self.settle(chat_id, withdrawal)
+    }
+
+    /// A new turn began: what history left waiting is no longer asked.
+    pub(crate) fn end_restored(&mut self, chat_id: &str) -> Vec<String> {
+        let withdrawal = self.withdraw(chat_id, |request| is_restored(&request.request_id));
         self.settle(chat_id, withdrawal)
     }
 

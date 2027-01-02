@@ -250,8 +250,6 @@ impl Adapter for MockCliAdapter {
         ))
     }
 
-    fn kill_all(&self) {}
-
     fn create_plan_mode_handler(&self) -> Option<Arc<dyn PlanModeActionHandler>> {
         Some(Arc::new(MockPlanModeHandler))
     }
