@@ -15,6 +15,7 @@ import { reinitializeDraftAdapter } from '../initialize-draft';
 import { getDraftConfig, patchDraftConfig, setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
 import { isDraftDiscarded, markDraftDiscarded } from '../discarded-drafts';
+import { useOpenNewThreadDraft } from '../use-open-new-thread-draft';
 import { useSelectDraftProject } from '../use-select-draft-project';
 
 const threads = vi.hoisted(() => ({
@@ -104,6 +105,39 @@ it.each([new Error('daemon unreachable'), 'daemon unreachable'])(
     });
   },
 );
+
+it.each(['pending', 'failed'])('keeps Interactive after Undo of a %s project switch and New session', async (load) => {
+  threads.ids.mainThreadId = ID;
+  await pick('a');
+  patchDraftConfig(ID, { permissionMode: 'yolo' });
+  useDraftContent
+    .getState()
+    .add(ID, [{ kind: 'code', filePath: 'a', startLine: 1, endLine: 1, lineContent: 'a', note: 'n' }]);
+
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  vi.mocked(getProviderSettings).mockImplementationOnce(async () => {
+    if (load === 'failed') throw new Error('offline');
+    await pending;
+    return {};
+  });
+  const moving = pick('b');
+  if (load === 'failed') await moving;
+
+  const [, { action }] = toast.info.mock.lastCall as [string, { action: { onClick: () => void } }];
+  action.onClick();
+  expect(getDraftConfig(ID)?.projectId).toBe('a');
+  expect(draftItemsOf(ID)).toHaveLength(1);
+  patchDraftConfig(ID, { permissionMode: 'default' });
+
+  const open = renderHook(() => useOpenNewThreadDraft(), { wrapper }).result.current;
+  await open({ projectId: 'd' });
+  finish();
+  await moving;
+  expect(getDraftConfig(ID)).toMatchObject({ projectId: 'd', permissionMode: 'default' });
+});
 
 const pickSettings = { model: 'm', effort: 'high', permissionMode: 'default' } as const;
 
