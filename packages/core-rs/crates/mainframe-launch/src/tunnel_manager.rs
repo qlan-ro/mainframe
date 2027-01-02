@@ -91,6 +91,7 @@ fn tunnel_record_entry(command: &str, pid: Option<u32>, label: &str) -> Option<M
         group: false,
         label: label.to_string(),
         spawned_at: now_ms(),
+        folder: None,
     })
 }
 

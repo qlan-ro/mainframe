@@ -65,14 +65,17 @@ impl ChatManager {
         if self.is_chat_working(chat_id) || self.has_pending_permission(chat_id) {
             return Err(ConfigError::ChatBusy);
         }
-        let side_chat_id = self.side_chat_of(chat_id);
-        if std::iter::once(chat_id)
-            .chain(side_chat_id.as_deref())
-            .any(|id| self.shared.has_background_work(id))
-        {
+        if self.works_in_background(chat_id) {
             return Err(ConfigError::BackgroundWork);
         }
         Ok((input, side_chat))
+    }
+
+    /// Whether the chat or its side chat runs something its session would end with it.
+    pub(super) fn works_in_background(&self, chat_id: &str) -> bool {
+        let side_chat_id = self.side_chat_of(chat_id);
+        let mut ids = std::iter::once(chat_id).chain(side_chat_id.as_deref());
+        ids.any(|id| self.shared.has_background_work(id))
     }
 
     /// Every worktree rebind below stops and restarts the CLI, so each refuses

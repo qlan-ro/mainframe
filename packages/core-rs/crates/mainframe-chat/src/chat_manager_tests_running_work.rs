@@ -163,7 +163,12 @@ async fn a_side_chat_does_not_hold_the_servers_its_parent_leaves() {
 #[tokio::test]
 async fn continuing_in_the_project_stops_the_servers_of_the_deleted_worktree() {
     let gone = "/tmp/mainframe-test-deleted-worktree";
-    let (deps, mgr, _session) = manager(vec![chat_in("c1", Some(gone))]);
+    let (deps, mgr, session) = manager(vec![chat_in("c1", Some(gone))]);
+    session.works.store(true, Ordering::SeqCst);
+    let refused = mgr.continue_in_project_root("c1").await.unwrap_err();
+    assert!(matches!(refused, DegradedRecoveryError::BackgroundWork));
+    assert!(stopped(&deps).is_empty() && session.kills() == 0);
+    session.works.store(false, Ordering::SeqCst);
 
     mgr.continue_in_project_root("c1").await.unwrap();
 
@@ -219,7 +224,12 @@ async fn a_side_chat_holds_the_move_while_it_works_and_stops_with_its_parent() {
 
     side_session.works.store(false, Ordering::SeqCst);
     let held = mgr.lock_idle_for_move("c1").await.unwrap();
+    let key = format!("maintenance:{}", side.id);
+    let input = mgr.handoff_locks.get(&key);
+    assert!(input.try_lock().is_err(), "no message starts work now");
     mgr.stop_resting_source("c1", &held).await;
+    drop(held);
+    assert!(input.try_lock().is_ok());
     assert_eq!((parent.kills(), side_session.kills()), (1, 1));
 }
 

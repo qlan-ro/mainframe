@@ -10,11 +10,15 @@ fn invalid_targets_are_rejected() {
 
 /// Starts a group whose leader runs `script`, which writes a member's pid to `$PID_FILE`.
 async fn start_group(script: &str) -> (tokio::process::Child, u32) {
-    let dir = tempfile::tempdir().unwrap();
-    let pid_file = dir.path().join("member");
+    start_group_in(tempfile::tempdir().unwrap().path(), script).await
+}
+
+async fn start_group_in(dir: &std::path::Path, script: &str) -> (tokio::process::Child, u32) {
+    let pid_file = dir.join("member");
     let leader = tokio::process::Command::new("/bin/sh")
         .args(["-c", script])
         .env("PID_FILE", &pid_file)
+        .current_dir(dir)
         .stdin(Stdio::null())
         .process_group(0)
         .spawn()
@@ -58,8 +62,10 @@ async fn group_kill_takes_a_non_leader_group_member() {
 }
 
 #[tokio::test]
-async fn a_server_whose_first_process_ended_is_reaped_but_not_one_from_before_a_restart() {
-    let (mut leader, member) = start_group("sleep 60 & echo $! > \"$PID_FILE\"").await;
+async fn a_server_whose_first_process_ended_is_reaped_but_no_group_that_may_be_anothers() {
+    let (folder, elsewhere) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let script = "sleep 60 & echo $! > \"$PID_FILE\"";
+    let (mut leader, member) = start_group_in(folder.path(), script).await;
     let mut entry = launch(i64::from(leader.id().unwrap()));
     leader.wait().await.unwrap();
     let deps = SweepDeps {
@@ -67,10 +73,21 @@ async fn a_server_whose_first_process_ended_is_reaped_but_not_one_from_before_a_
         ..default_sweep_deps()
     };
 
-    assert!(matches!(reap_entry(&deps, &entry).await, Reap::Prune));
-    assert!(is_alive(member), "recorded before the computer started");
+    let path = |dir: &tempfile::TempDir| Some(dir.path().to_string_lossy().into_owned());
+    for (case, spawned_at, runs_in) in [
+        ("before the computer started", 0, path(&folder)),
+        ("a group elsewhere has its id", now_ms(), path(&elsewhere)),
+        ("recorded without a folder", now_ms(), None),
+    ] {
+        (entry.spawned_at, entry.folder) = (spawned_at, runs_in);
+        assert!(
+            matches!(reap_entry(&deps, &entry).await, Reap::Prune),
+            "{case}"
+        );
+        assert!(is_alive(member), "{case}");
+    }
 
-    entry.spawned_at = now_ms();
+    entry.folder = path(&folder);
     assert!(matches!(reap_entry(&deps, &entry).await, Reap::Reaped));
     poll(async || !is_alive(member)).await;
 }

@@ -23,6 +23,7 @@ fn tunnel(pid: i64) -> ManagedChildEntry {
         group: false,
         label: format!("preview:{pid}"),
         spawned_at: 0,
+        folder: None,
     }
 }
 
@@ -35,6 +36,7 @@ fn launch(pid: i64) -> ManagedChildEntry {
         group: true,
         label: format!("proj:{pid}"),
         spawned_at: 0,
+        folder: None,
     }
 }
 
@@ -111,7 +113,7 @@ async fn run(case: Case) {
     let kill_fails_for = case.kill_fails_for;
     let deps = SweepDeps {
         inspect: case.inspect,
-        has_orphans: Arc::new(|_| false),
+        has_orphans: Arc::new(|_| Box::pin(async { false })),
         kill: Arc::new(move |pid, signal, group| {
             sink.lock().unwrap().push((pid, signal, group));
             kill_fails_for != Some(pid)

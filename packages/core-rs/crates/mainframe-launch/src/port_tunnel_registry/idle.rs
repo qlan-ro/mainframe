@@ -27,7 +27,7 @@ impl PortTunnelRegistry {
     /// holds of tabs too once `apps_gone`: every app has been away that long.
     /// A tunnel that cannot be measured stays up.
     pub(super) async fn release_idle(&self, limit: Duration, apps_gone: bool) {
-        for port in self.measured_ports(apps_gone) {
+        for port in self.ready_ports() {
             let Some(usage) = self.manager.usage(&port_tunnel_label(port)).await else {
                 continue;
             };
@@ -42,12 +42,10 @@ impl PortTunnelRegistry {
         }
     }
 
-    fn measured_ports(&self, apps_gone: bool) -> Vec<u16> {
+    fn ready_ports(&self) -> Vec<u16> {
         self.lock()
             .iter()
-            .filter(|(_, entry)| {
-                matches!(entry, Entry::Ready { .. }) && (apps_gone || entry.holders().is_pinned())
-            })
+            .filter(|(_, entry)| matches!(entry, Entry::Ready { .. }))
             .map(|(port, _)| *port)
             .collect()
     }

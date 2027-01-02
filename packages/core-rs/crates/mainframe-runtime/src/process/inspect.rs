@@ -47,8 +47,17 @@ pub async fn cwd(pid: u32, path: Option<&ResolvedPath>) -> Option<String> {
 }
 
 pub async fn children(pid: u32, path: Option<&ResolvedPath>) -> std::io::Result<Vec<u32>> {
+    pgrep("-P", pid, path).await
+}
+
+/// The processes that belong to process group `pgid`.
+pub async fn group_members(pgid: u32, path: Option<&ResolvedPath>) -> std::io::Result<Vec<u32>> {
+    pgrep("-g", pgid, path).await
+}
+
+async fn pgrep(by: &str, id: u32, path: Option<&ResolvedPath>) -> std::io::Result<Vec<u32>> {
     let mut command = Command::new("pgrep");
-    command.args(["-P", &pid.to_string()]);
+    command.args([by, &id.to_string()]);
     if let Some(path) = path {
         path.apply(&mut command);
     }

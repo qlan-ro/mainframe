@@ -3,17 +3,22 @@
 //! bot's conversations.
 use super::*;
 use mainframe_types::sync::LockExt as _;
+use tokio::sync::OwnedMutexGuard;
+
+/// Holds the input locks of a chat and of its side chat, which stops with it.
+#[derive(Debug)]
+pub struct MoveGuard {
+    _chat: OwnedMutexGuard<()>,
+    _side_chat: Option<OwnedMutexGuard<()>>,
+}
 
 impl ChatManager {
-    /// Holds `chat_id`'s input lock while it is idle. Every send, queued input
-    /// and task result waits on the returned guard; once
+    /// Holds `chat_id`'s input lock, and its side chat's, while both are idle. Every
+    /// send, queued input and task result waits on the returned guard; once
     /// `session_moves::commit` records the move, each refuses for good.
-    pub async fn lock_idle_for_move(
-        &self,
-        chat_id: &str,
-    ) -> Result<tokio::sync::OwnedMutexGuard<()>, SendError> {
+    pub async fn lock_idle_for_move(&self, chat_id: &str) -> Result<MoveGuard, SendError> {
+        let guard = self.lock_moved_source(chat_id).await;
         let lock = self.handoff_locks.get(&format!("maintenance:{chat_id}"));
-        let guard = lock.clone().lock_owned().await;
         self.shared.maintenance.begin_move(chat_id, &lock);
         if let Some(reason) = self.move_blocker(chat_id)? {
             let message = format!("This session is not idle ({reason}). Move it once it is.");
@@ -22,12 +27,22 @@ impl ChatManager {
         Ok(guard)
     }
 
-    /// Waits for `chat_id`'s input lock whatever the chat is doing, for a
-    /// source that already moved.
-    pub async fn lock_moved_source(&self, chat_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
-        self.handoff_locks
-            .acquire(&format!("maintenance:{chat_id}"))
-            .await
+    /// Waits for the input locks of `chat_id` and its side chat whatever they are
+    /// doing, for a source that already moved.
+    pub async fn lock_moved_source(&self, chat_id: &str) -> MoveGuard {
+        let lock = async |id: &str| {
+            let key = format!("maintenance:{id}");
+            self.handoff_locks.acquire(&key).await
+        };
+        let chat = lock(chat_id).await;
+        let side_chat = match self.side_chat_of(chat_id) {
+            Some(id) => Some(lock(&id).await),
+            None => None,
+        };
+        MoveGuard {
+            _chat: chat,
+            _side_chat: side_chat,
+        }
     }
 
     /// Ends the provider session of a chat that moved, and its side chat's: its
@@ -35,7 +50,7 @@ impl ChatManager {
     /// tunnels end too, unless another chat runs in that directory. `held` is
     /// the chat's input lock. A session that will not stop keeps its handle, so a later
     /// call tries again.
-    pub async fn stop_moved_source(&self, chat_id: &str, held: &tokio::sync::OwnedMutexGuard<()>) {
+    pub async fn stop_moved_source(&self, chat_id: &str, held: &MoveGuard) {
         self.reread_move(chat_id);
         self.stop_resting_source(chat_id, held).await;
         self.lifecycle.release_moved_scope(chat_id).await;
@@ -43,11 +58,7 @@ impl ChatManager {
 
     /// [`Self::stop_moved_source`] for a chat that may still come back: its copy
     /// is on its way to another member.
-    pub async fn stop_resting_source(
-        &self,
-        chat_id: &str,
-        _held: &tokio::sync::OwnedMutexGuard<()>,
-    ) {
+    pub async fn stop_resting_source(&self, chat_id: &str, _held: &MoveGuard) {
         let side_chat_id = self.side_chat_of(chat_id);
         for id in side_chat_id.as_deref().into_iter().chain([chat_id]) {
             self.end_agent_calls(id).await;
@@ -57,7 +68,7 @@ impl ChatManager {
         }
     }
 
-    pub(super) fn side_chat_of(&self, chat_id: &str) -> Option<String> {
+    pub fn side_chat_of(&self, chat_id: &str) -> Option<String> {
         self.shared.chat_or_db(chat_id)?.side_chat_id
     }
 

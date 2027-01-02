@@ -8,8 +8,7 @@ use super::outgoing::{live_remote, row};
 use super::terms::{Agreed, Held, HoldUp, Travelling, Unseen, capture, capture_reviewed, held};
 use super::*;
 use crate::{respond::ok, routes::body::RequestJson};
-
-type Guard = tokio::sync::OwnedMutexGuard<()>;
+use mainframe_chat::chat_manager::MoveGuard as Guard;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

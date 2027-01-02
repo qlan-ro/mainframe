@@ -109,8 +109,8 @@ async fn a_tabs_tunnel_closes_once_its_app_is_gone_and_nobody_visits() {
         .await
         .unwrap();
     for (name, counters, apps_gone, up) in [
-        ("first measured", (0, 0), true, true),
         ("its app is there", (0, 0), false, true),
+        ("its app is still there", (0, 0), false, true),
         ("somebody visits", (2, 1), true, true),
         ("quiet again", (2, 0), true, false),
     ] {
@@ -122,6 +122,20 @@ async fn a_tabs_tunnel_closes_once_its_app_is_gone_and_nobody_visits() {
         let url = tunnel.manager.get_url(&port_tunnel_label(5173));
         assert_eq!(url.is_some(), up, "{name}");
     }
+}
+
+/// The time without visits counts while the app is there too, not from when it left.
+#[tokio::test]
+async fn a_tabs_tunnel_closes_at_the_first_check_after_its_app_was_away_for_long() {
+    let tunnel = Fixture::new().await;
+    let request = consumer("tab");
+    let start = tunnel.registry.start_with(5173, scope("chat-a"), request);
+    start.await.unwrap();
+
+    assert!(tunnel.check((0, 0), Duration::ZERO).await);
+    tunnel.registry.release_idle(Duration::ZERO, true).await;
+
+    assert_eq!(tunnel.registry.list(), vec![]);
 }
 
 #[tokio::test]
