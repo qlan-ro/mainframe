@@ -1,6 +1,6 @@
 //! Skill CRUD: create/update/delete `.claude/skills/*/SKILL.md`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use mainframe_types::skill::{AgentScope, CreateSkillInput, Skill, SkillScope};
 use tokio::fs;
@@ -87,11 +87,41 @@ pub async fn delete_skill(skill_id: &str, project_path: &str) -> Result<(), Skil
         return Err(SkillsError::CannotDeletePluginSkills);
     }
 
-    let skill_dir = Path::new(&skill.file_path)
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_default();
-    ignore_missing(fs::remove_dir_all(&skill_dir).await)
+    let path = owned_path(&skill, project_path).await?;
+    let linked_or_file = match fs::symlink_metadata(&path).await {
+        Ok(metadata) => !metadata.is_dir(),
+        Err(error) => return ignore_missing(Err(error)),
+    };
+    ignore_missing(if linked_or_file {
+        fs::remove_file(&path).await
+    } else {
+        fs::remove_dir_all(&path).await
+    })
+}
+
+/// What deleting `skill` may remove: a command's own file, or the skill's entry under `skills`.
+/// A skill's `file_path` has its links resolved, so it can point at a folder the skill only borrows.
+async fn owned_path(skill: &Skill, project_path: &str) -> Result<PathBuf, SkillsError> {
+    let root = match skill.scope {
+        SkillScope::Project => fs::canonicalize(project_path).await?,
+        _ => home_dir(),
+    };
+    let claude = root.join(".claude");
+    let file = Path::new(&skill.file_path);
+    let is_command = file
+        .strip_prefix(claude.join("commands"))
+        .is_ok_and(|command| command_name(command).is_some_and(|name| name == skill.name));
+    Ok(if is_command {
+        file.to_path_buf()
+    } else {
+        claude.join("skills").join(&skill.name)
+    })
+}
+
+/// `team/review.md` as the scan names it: `team:review`.
+fn command_name(command: &Path) -> Option<String> {
+    let group = command.parent()?.to_str()?;
+    Some(format!("{group}:{}", command.file_stem()?.to_str()?))
 }
 
 pub(super) fn ignore_missing(result: std::io::Result<()>) -> Result<(), SkillsError> {
