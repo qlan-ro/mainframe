@@ -40,6 +40,8 @@ impl Kind {
 }
 
 pub struct Question {
+    /// What the provider calls it: the key its answer goes back under.
+    pub key: String,
     pub text: String,
     pub options: Vec<String>,
     pub multi_select: bool,
@@ -54,6 +56,10 @@ pub fn questions(request: &ControlRequest) -> Vec<Question> {
     list.iter()
         .filter_map(|q| {
             let text = q.get("question")?.as_str()?.to_owned();
+            let id = q
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty());
             let options = q
                 .get("options")
                 .and_then(Value::as_array)
@@ -66,6 +72,7 @@ pub fn questions(request: &ControlRequest) -> Vec<Question> {
                 .unwrap_or_default();
             let multi_select = q.get("multiSelect").and_then(Value::as_bool) == Some(true);
             Some(Question {
+                key: id.unwrap_or(&text).to_owned(),
                 text,
                 options,
                 multi_select,

@@ -165,7 +165,7 @@ async fn a_question_is_answered_per_question_and_nothing_else() {
     let s = Server::start_live().await;
     let token = s.answering_key("default").await;
     let questions = json!({"questions":[
-        {"question":"Which database?","options":[{"label":"SQLite"},{"label":"Postgres"}]},
+        {"id":"db","question":"Which database?","options":[{"label":"SQLite"},{"label":"Postgres"}]},
         {"question":"Which checks?","multiSelect":true,"options":[{"label":"Lint"},{"label":"Tests"}]}
     ]});
     raise(&s, &token, request("req_1", "AskUserQuestion", questions)).await;
@@ -204,9 +204,9 @@ async fn a_question_is_answered_per_question_and_nothing_else() {
     )
     .await;
     assert_eq!(result["isError"], false);
-    let answers = s.live().answers();
-    let updated = answers[0].updated_input.as_ref().unwrap();
-    assert_eq!(updated["answers"], chosen);
+    let updated = s.live().answers()[0].updated_input.clone().unwrap();
+    let passed_on = json!({"db":"SQLite","Which checks?":["Lint","Tests"]});
+    assert_eq!(updated["answers"], passed_on);
     assert!(updated["questions"].is_array());
 }
 

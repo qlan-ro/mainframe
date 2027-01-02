@@ -136,7 +136,7 @@ fn deny(
 }
 
 /// Every question answered, nothing else: one string, or a list of strings
-/// for a multi-select question.
+/// for a multi-select question. Asked for by text, passed on by key.
 fn checked_answers(
     questions: &[Question],
     mut answers: Map<String, Value>,
@@ -164,7 +164,7 @@ fn checked_answers(
                 question.text
             )));
         }
-        checked.insert(question.text.clone(), value);
+        checked.insert(question.key.clone(), value);
     }
     if !answers.is_empty() {
         return Err(ToolError::invalid(
