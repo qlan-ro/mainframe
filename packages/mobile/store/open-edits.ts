@@ -1,6 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import { updateDraft, useComposerDrafts } from './composer-drafts';
-import { joinDrafts, without, type ComposerDraft, type OpenEdit } from './send-copies';
+import { joinDrafts, sameDraft, without, type ComposerDraft, type OpenEdit } from './send-copies';
 
 export const useOpenEdit = (key: string): OpenEdit | undefined => useComposerDrafts((s) => s.edits[key]);
 export const openEdit = (key: string): OpenEdit | undefined => useComposerDrafts.getState().edits[key];
@@ -18,6 +18,15 @@ export function endEdit(key: string, keep = false) {
   const { images } = edit.draft;
   updateDraft(key, (draft) => joinDrafts(draft, keep ? edit.draft : { text: '', images }));
   useComposerDrafts.setState(({ edits }) => ({ edits: without(edits, key) }));
+}
+
+/** The worker has the edit as it was in `saved`. What was changed since stays open, as a change to that. */
+export function settleEdit(key: string, saved: OpenEdit) {
+  const edit = openEdit(key);
+  if (edit?.id !== saved.id) return;
+  if (sameDraft(edit.draft, saved.draft)) return endEdit(key);
+  const content = saved.draft.text;
+  useComposerDrafts.setState(({ edits }) => ({ edits: { ...edits, [key]: { ...edit, content } } }));
 }
 
 /** Changes what the message box shows: the open edit, else the draft. */

@@ -30,7 +30,7 @@ function useSaveEdit({ edit, onSend }: Pick<Options, 'edit' | 'onSend'>) {
     setSaving(true);
     try {
       await onSend(content, edit.images);
-      if (mark.isUntouched()) edit.endEdit();
+      mark.settle();
     } catch (error) {
       const gone = error instanceof ApiRequestError && error.status === 409 && error.code === 'queued_message_gone';
       if (!gone) return say(error, 'Queued edit failed');

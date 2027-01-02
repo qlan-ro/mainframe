@@ -158,6 +158,23 @@ it('creates the session with the first spoken prompt, and moves there with voice
   expect(worker.prompts).toHaveLength(2);
 });
 
+it('leaves the text where it is when the screen was left before the spoken prompt was in', async () => {
+  const opened = Promise.withResolvers<void>();
+  const create = phone.created.getMockImplementation()!;
+  phone.created.mockImplementation(async (...args) => {
+    await opened.promise;
+    return create(...args);
+  });
+  const view = await talk();
+  await say('Label the seedlings');
+  view.unmount();
+  updateDraft(draftKey, () => ({ text: 'For another session', images: [] }));
+  opened.resolve();
+  await pass();
+  expect(worker.prompts).toHaveLength(1);
+  expect([written(draftKey), written(chatKey)]).toEqual(['For another session', undefined]);
+});
+
 it.each<[string, () => void]>([
   ['the person ends it', () => {}],
   ['there is no key', () => (far().api.hasKey = false)],

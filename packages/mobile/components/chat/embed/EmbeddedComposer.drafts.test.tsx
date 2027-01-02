@@ -151,6 +151,20 @@ it.each([
   await waitFor(() => expectDraft('Half-written note'));
 });
 
+it('asks before dropping words that were put back while the save was out', async () => {
+  const settle = deferBridge();
+  await writeDraft();
+  editRow(2);
+  fireEvent.change(draftField(), { target: { value: 'Repot the mint' } });
+  click('Save edit');
+  fireEvent.change(draftField(), { target: { value: 'Repot the basil' } });
+  await settle(() => true);
+  editRow(1);
+  expect(draftField()).toHaveValue('Repot the basil');
+  answer('Discard');
+  expect(draftField()).toHaveValue('Water the ferns');
+});
+
 it('closes the edit when the reply arrives for an untouched save', async () => {
   const settle = deferBridge();
   await writeDraft();

@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, type SetStateAction } from 'react';
 import type { SelectedImage } from '../Composer';
 import type { QueuedDraft } from './queued-draft';
 import { useStoredDraft } from '../../../store/composer-drafts';
-import { endEdit, openEdit, updateContent, useOpenEdit } from '../../../store/open-edits';
-import { sameDraft } from '../../../store/send-copies';
+import { endEdit, openEdit, settleEdit, updateContent, useOpenEdit } from '../../../store/open-edits';
 
 interface Options {
   copiedDraft?: QueuedDraft | null;
@@ -66,16 +65,12 @@ export function useComposerDraft(key: string, { copiedDraft, onCopiedDraftConsum
     ...(edit?.draft ?? draft),
     ...setters,
     isEditing: edit !== undefined,
-    /** Tells a late answer to a save whether its edit is still open, and still as it was saved. */
+    /** For a late answer to a save: what it was about, and whether that edit is still open. */
     mark: () => {
       const saved = openEdit(key);
-      const now = () => (saved && openEdit(key)?.id === saved.id ? openEdit(key) : undefined);
       return {
-        isOpen: () => now() !== undefined,
-        isUntouched: () => {
-          const current = now();
-          return saved !== undefined && current !== undefined && sameDraft(current.draft, saved.draft);
-        },
+        isOpen: () => saved !== undefined && openEdit(key)?.id === saved.id,
+        settle: () => saved && settleEdit(key, saved),
       };
     },
     endEdit: (keep?: boolean) => endEdit(key, keep),

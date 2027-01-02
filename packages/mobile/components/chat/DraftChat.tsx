@@ -38,9 +38,11 @@ export function DraftChat() {
     };
   }, []);
 
-  /** Once: a first message sent while voice is on is reported by both. */
+  /** What is still unsent goes along. Opens once: a first message sent while voice is on is reported by both. */
   const show = (chat: Chat) => {
-    if (!open.current || shown.current) return;
+    if (!open.current && !shown.current) return;
+    carryDraft(draftKey, composerDraftKey(useServersStore.getState().activeId, chat.id));
+    if (shown.current) return;
     shown.current = true;
     useDraftSessionStore.getState().clear();
     router.setParams({ chatId: chat.id });
@@ -67,10 +69,7 @@ export function DraftChat() {
           if (!images.length && !isSentAgain(draftKey) && voice.send(text)) return;
           const chat = await voice.around(text, (voiceChat) => sendFirstMessage(draftKey, text, images, voiceChat));
           if (!chat) return;
-          if (open.current || shown.current) {
-            finishSend(draftKey);
-            carryDraft(draftKey, composerDraftKey(useServersStore.getState().activeId, chat.id));
-          }
+          finishSend(draftKey);
           show(chat);
         }}
       />
