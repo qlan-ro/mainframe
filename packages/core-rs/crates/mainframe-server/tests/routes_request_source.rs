@@ -46,6 +46,15 @@ async fn reader(server: &TestServer, headers: &[(&str, &str)]) -> Option<String>
     Some(reader.to_str().unwrap().to_owned())
 }
 
+/// The client gets the answer, and so does its page if it has one.
+async fn assert_readable(server: &TestServer, client: &str, headers: &[(&str, &str)]) {
+    let read = send(server, Method::GET, "/api/projects", headers, None).await;
+    assert_eq!(read, StatusCode::OK, "{client}");
+    let page = headers.iter().find(|(name, _)| *name == "Origin");
+    let page = page.map(|(_, origin)| (*origin).to_owned());
+    assert_eq!(reader(server, headers).await, page, "{client}");
+}
+
 async fn projects(server: &TestServer) -> Vec<Value> {
     let response = reqwest::get(server.http_url("/api/projects")).await;
     let body: Value = response.unwrap().json().await.unwrap();
@@ -95,11 +104,7 @@ async fn every_client_reads_and_writes() {
             through_tunnel(&[("Origin", "tauri://localhost")]),
         ),
     ] {
-        let read = send(&server, Method::GET, "/api/projects", &headers, None).await;
-        assert_eq!(read, StatusCode::OK, "{client}");
-        let page = headers.iter().find(|(name, _)| *name == "Origin");
-        let page = page.map(|(_, origin)| (*origin).to_owned());
-        assert_eq!(reader(&server, &headers).await, page, "{client}");
+        assert_readable(&server, client, &headers).await;
         let state = Some(json!({ "state": "active" }));
         let route = "/api/device/activity";
         let write = send(&server, Method::POST, route, &headers, state).await;
