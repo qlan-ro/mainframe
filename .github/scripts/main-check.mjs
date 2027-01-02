@@ -2,9 +2,11 @@ const STATUS = 'Main check';
 // The nightly run used this marker, so the issue it left open is taken over.
 const issueMarker = '<!-- mainframe:nightly-failures -->';
 
+/** How the full run of a commit ended. Undefined without one, or while its report is not finished. */
 async function resultOf(github, repository, sha) {
   const { data } = await github.rest.repos.getCombinedStatusForRef({ ...repository, ref: sha, per_page: 100 });
-  return data.statuses.find(({ context }) => context === STATUS)?.state;
+  const state = data.statuses.find(({ context }) => context === STATUS)?.state;
+  return state === 'pending' ? undefined : state;
 }
 
 export async function wasChecked(github, { owner, repo }, sha) {
@@ -72,8 +74,8 @@ async function updateIssue(github, repository, { sha, result, run_id, url, runUr
 
   if (result === 'success') {
     if (!issue) return;
-    await issues.createComment({ ...target, body: `Main is [green again](${runUrl}) at ${link(sha, url)}.` });
     await issues.update({ ...target, state: 'closed' });
+    await issues.createComment({ ...target, body: `Main is [green again](${runUrl}) at ${link(sha, url)}.` });
     return;
   }
   const text = {
@@ -89,13 +91,10 @@ export async function report(github, { owner, repo, sha, result, run_id, attempt
   const repository = { owner, repo };
   const url = `${serverUrl}/${owner}/${repo}`;
   const runUrl = `${url}/actions/runs/${run_id}/attempts/${attempt_number}`;
+  const setStatus = (state) =>
+    github.rest.repos.createCommitStatus({ ...repository, sha, state, context: STATUS, target_url: runUrl });
+  // Pending until the issue is right, so that a commit whose report failed is checked again, after a rerun too.
+  await setStatus('pending');
   await updateIssue(github, repository, { sha, result, run_id, url, runUrl });
-  // Last, so that a commit whose issue could not be updated is checked and reported again.
-  await github.rest.repos.createCommitStatus({
-    ...repository,
-    sha,
-    state: result,
-    context: STATUS,
-    target_url: runUrl,
-  });
+  await setStatus(result);
 }

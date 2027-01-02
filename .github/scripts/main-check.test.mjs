@@ -145,6 +145,9 @@ test('a commit whose issue could not be updated is checked again', async () => {
   main.github.rest.issues.create = async () => {
     throw new Error('GitHub is down');
   };
-  await assert.rejects(main.run('d', 'failure'), /GitHub is down/);
-  assert.equal(await wasChecked(main.github, repo, sha('d')), false);
+  for (const before of [undefined, 'success']) {
+    main.states.set(sha('d'), before);
+    await assert.rejects(main.run('d', 'failure'), /GitHub is down/);
+    assert.equal(await wasChecked(main.github, repo, sha('d')), false);
+  }
 });
