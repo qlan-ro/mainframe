@@ -6,7 +6,7 @@ use std::sync::{Arc, Weak};
 use mainframe_chat::chat_manager::ChatManager;
 use mainframe_orchestration::errors::{ErrorCode, PortError, ToolError};
 use mainframe_orchestration::ports::{
-    Approval, BoxFuture, CredentialCall, CredentialUse, Sent, UsableCredential,
+    Approval, ApprovalRequest, BoxFuture, CredentialCall, CredentialUse, Sent, UsableCredential,
 };
 
 use crate::credential_http::{Outbound, Outgoing};
@@ -60,6 +60,10 @@ fn refused(refusal: Refusal) -> PortError {
              computer yet. If it is a Mac, the user has to open Mainframe on it. If it is a \
              server, they have to add it over SSH in Mainframe on their Mac, or start its daemon \
              with MAINFRAME_STRICT_AUTH=1 and pair the Mac with it.",
+        ),
+        Refusal::BotRemoved => (
+            ErrorCode::CredentialRefused,
+            "The bot of this chat was removed, so it can no longer use credentials.",
         ),
         Refusal::NeedsApproval => (
             ErrorCode::CredentialRefused,
@@ -148,7 +152,9 @@ impl CredentialUse for DaemonCredentialUse {
         &self,
         chat_id: &str,
         call: &CredentialCall,
-    ) -> BoxFuture<'_, Result<Approval, PortError>> {
+        waits_for: Option<&str>,
+    ) -> BoxFuture<'_, Result<ApprovalRequest, PortError>> {
+        let waits_for = waits_for.map(str::to_string);
         let (chat_id, name, access) = (chat_id.to_string(), call.credential.clone(), call.access());
         let outgoing = Outgoing::new(call.clone());
         Box::pin(async move {
@@ -166,16 +172,32 @@ impl CredentialUse for DaemonCredentialUse {
                 request.url.set_query(Some(&masked));
             }
             let preview = format!("{} {}", request.method, request.url);
-            let standing = self
+            let asked = self
                 .service
-                .ask_in(&chat_id, &name, access, (preview, target))
-                .await;
-            Ok(match standing.map_err(not_asked)? {
+                .ask_in(
+                    &chat_id,
+                    &name,
+                    access,
+                    (preview, target),
+                    waits_for.as_deref(),
+                )
+                .await
+                .map_err(not_asked)?;
+            let approval = match asked.standing {
                 Standing::Waiting => Approval::Waiting,
                 Standing::Approved => Approval::Approved,
                 Standing::Declined => Approval::Declined,
+                Standing::Withdrawn => Approval::Withdrawn,
                 Standing::Expired => Approval::Expired,
+            };
+            Ok(ApprovalRequest {
+                id: asked.request,
+                approval,
             })
         })
+    }
+
+    fn stopped_waiting(&self, request: &str) {
+        self.service.stopped_waiting(request);
     }
 }

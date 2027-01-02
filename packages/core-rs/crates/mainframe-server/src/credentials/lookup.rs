@@ -34,6 +34,8 @@ pub enum Refusal {
     /// it claims to be, or no Mac app is registered to approve.
     #[error("this session cannot use credentials")]
     NoGrant,
+    #[error("the bot of this session was removed")]
+    BotRemoved,
     #[error("the user has to approve this first")]
     NeedsApproval,
     #[error("the credential is not for this address")]
@@ -121,8 +123,12 @@ fn authorize(
     if !credential.access.allows_method(method) {
         return Ok(Err(Refusal::ReadOnly));
     }
-    let chat = credential_grants::chat_identity(db, &asked.chat_id)?
-        .filter(|chat| chat.project_id == asked.project_id && chat.bot_id == asked.bot_id);
+    let chat = credential_grants::chat_identity(db, &asked.chat_id)?;
+    if chat.as_ref().is_some_and(|chat| chat.bot_removed) {
+        return Ok(Err(Refusal::BotRemoved));
+    }
+    let chat =
+        chat.filter(|chat| chat.project_id == asked.project_id && chat.bot_id == asked.bot_id);
     let Some(chat) = chat else {
         return Ok(Err(Refusal::NoGrant));
     };

@@ -158,3 +158,46 @@ it('tells two requests for the same credential apart by what each one sends', as
     'DELETE https://api.example.com/items/2',
   ]);
 });
+
+it.each(['other_key', 'app_token_required'])('names the other Mac that approves its requests: %s', async (code) => {
+  const app = connect(worker, { id: 'studio' });
+  app.check.mockRejectedValue({ code, message: '' });
+  worker.waiting = [agentRequest()];
+  await show();
+  expect(document.querySelector('[data-sonner-toast]')).toHaveTextContent('Approve this on Studio.');
+  expect(screen.queryByTestId('credential-toast-review')).toBeNull();
+  const navigate = vi.fn();
+  setSessionNavigator(navigate);
+  fireEvent.click(screen.getByTestId('credential-toast-open'));
+  expect(navigate).toHaveBeenCalledWith('chat-1', undefined);
+
+  render(<SessionRequests chatId="chat-1" />);
+  const card = screen.getByRole('region', { name: 'Credential permission' });
+  expect(card).toHaveTextContent('Approve this on Studio.');
+  expect(card).not.toHaveTextContent('separate window');
+  expect(screen.queryByTestId('credential-review-req-agent')).toBeNull();
+  fireEvent.click(screen.getByTestId('credential-decline-req-agent'));
+  await wait(500);
+  expect(worker.waiting).toEqual([]);
+});
+
+it('names the other Mac when many of its requests wait', async () => {
+  const app = connect(worker, { id: 'studio' });
+  app.check.mockRejectedValue({ code: 'other_key', message: '' });
+  worker.waiting = ['a', 'b', 'c', 'd'].map(agentRequest);
+  await show();
+  expect(document.querySelector('[data-sonner-toast]')).toHaveTextContent('Approve them on Studio.');
+});
+
+it.each([
+  ['a second Mac this one controls', 'studio', false],
+  ['a server', 'box', true],
+  ['a worker added over SSH', 'ssh:box', true],
+])('keeps Review for %s', async (_what, id, plaintextAllowed) => {
+  const app = connect(worker, { id });
+  if (plaintextAllowed) app.check.mockRejectedValue({ code: 'other_key', message: '' });
+  worker.status = { ...worker.status, plaintextAllowed };
+  worker.waiting = [agentRequest()];
+  await show();
+  expect(screen.getByTestId('credential-toast-review')).toBeVisible();
+});

@@ -181,25 +181,40 @@ async fn wait(
     call: &CredentialCall,
     slice: Duration,
 ) -> Result<Option<CredentialAnswer>, ToolError> {
+    let store = &svc.stored_credentials;
     let deadline = Instant::now() + slice;
+    let mut asked: Option<String> = None;
+    let mut approved_before = false;
     loop {
-        let approval = svc.stored_credentials.ask(chat_id, call).await?;
+        let request = store.ask(chat_id, call, asked.as_deref()).await?;
         if ctx.abandoned.is_cancelled() {
+            store.stopped_waiting(&request.id);
             return Err(CallCtx::wait_cancelled());
         }
-        if let Sent::Answer(answer) = svc.stored_credentials.send(chat_id, call.clone()).await? {
+        if let Sent::Answer(answer) = store.send(chat_id, call.clone()).await? {
             return Ok(Some(answer));
         }
-        if let Some(end) = unsent(approval) {
+        // Another call can have used the approval up; then this one asks anew.
+        let approved = request.approval == Approval::Approved;
+        if approved && !std::mem::replace(&mut approved_before, approved) {
+            asked = Some(request.id);
+            continue;
+        }
+        if let Some(end) = unsent(request.approval) {
             return Err(end);
         }
         if Instant::now() >= deadline {
+            store.stopped_waiting(&request.id);
             return Ok(None);
         }
         tokio::select! {
-            () = ctx.abandoned.cancelled() => return Err(CallCtx::wait_cancelled()),
+            () = ctx.abandoned.cancelled() => {
+                store.stopped_waiting(&request.id);
+                return Err(CallCtx::wait_cancelled());
+            }
             () = tokio::time::sleep_until(deadline.min(Instant::now() + LOOK_EVERY)) => {}
         }
+        asked = Some(request.id);
     }
 }
 
@@ -215,6 +230,10 @@ fn unsent(approval: Approval) -> Option<ToolError> {
         Approval::Declined => (
             ErrorCode::CredentialRefused,
             "The user declined this. Nothing was sent. Ask them before you try again.",
+        ),
+        Approval::Withdrawn => (
+            ErrorCode::CredentialRefused,
+            "This request ended before the user answered it. Nothing was sent.",
         ),
         Approval::Expired => (
             ErrorCode::ApprovalExpired,

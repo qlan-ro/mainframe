@@ -11,6 +11,7 @@ use mainframe_services::workspace::env_file::{EnvFileError, fill_in};
 use mainframe_types::sync::LockExt as _;
 use serde::Serialize;
 
+use super::change::BOT_REMOVED;
 use super::{CredentialFailure, CredentialService};
 
 const MAX_PER_CHAT: usize = 5;
@@ -98,6 +99,11 @@ impl CredentialService {
         chat_id: &str,
         name: &str,
     ) -> Result<(), CredentialFailure> {
+        let _turn = self.changes.lock().await;
+        let chat = self.identity(chat_id).await?;
+        if chat.is_some_and(|chat| chat.bot_removed) {
+            return Err(CredentialFailure::InvalidGrant(BOT_REMOVED));
+        }
         let folder = self.folder_of(chat_id).await?;
         let folder = folder.ok_or(CredentialFailure::InvalidGrant("no such chat"))?;
         let git = mainframe_services::workspace::in_repository(&folder);

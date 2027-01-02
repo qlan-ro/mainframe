@@ -79,6 +79,8 @@ impl CredentialService {
         change: Change,
         sent: Option<SentValue>,
     ) -> Result<PendingRequest, CredentialFailure> {
+        // A removal either ends this request or refuses it, never neither.
+        let _turn = self.changes.lock().await;
         self.ask_for(change, sent, None).await
     }
 

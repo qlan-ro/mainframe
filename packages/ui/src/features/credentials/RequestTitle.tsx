@@ -1,6 +1,7 @@
 import type { CredentialRequest } from '@qlan-ro/mainframe-types';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Name } from './Name';
+import { useApprovedOn } from './requests';
 
 /** What a request wants, in one line. */
 export function RequestTitle({ request }: { request: CredentialRequest }) {
@@ -41,9 +42,10 @@ export function RequestTitle({ request }: { request: CredentialRequest }) {
 
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-/** What it may do, where it comes from as far as the worker knows, and how long there is to answer. */
+/** What it may do, where it comes from as far as the worker knows, and where and until when to answer. */
 export function RequestOrigin({ request }: { request: CredentialRequest }) {
   const { grant, valueFrom, expiresAt } = request;
+  const approveOn = useApprovedOn();
   return (
     <>
       {grant && (
@@ -56,6 +58,7 @@ export function RequestOrigin({ request }: { request: CredentialRequest }) {
           Sent from <Name text={valueFrom.deviceName} />.{' '}
         </>
       )}
+      {approveOn && `Approve this on ${approveOn}. `}
       Expires at {clock(expiresAt)}.
     </>
   );

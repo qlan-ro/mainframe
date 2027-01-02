@@ -125,6 +125,9 @@ async fn remove(
             Ok((removal, waited))
         })
         .await?;
+    if matches!(removal, BotRemoval::Removed(_)) {
+        end_credential_requests(&ctx).await;
+    }
     for chat in settled {
         ctx.chat.chat_manager.emit_chat_updated(&chat);
     }
@@ -134,6 +137,12 @@ async fn remove(
             "A project needs a coordinator. Replace it instead.".into(),
         )),
         BotRemoval::Missing => Err(ApiError::NotFound("Bot not found".into())),
+    }
+}
+
+async fn end_credential_requests(ctx: &AppCtx) {
+    if let Some(credentials) = &ctx.services.credentials {
+        credentials.bots_removed().await;
     }
 }
 
@@ -225,6 +234,7 @@ async fn replace_coordinator(
         CoordinatorReplace::Stale(current) => return Err(already_replaced(&current.name)),
         CoordinatorReplace::NeedsArchive(_) => return Err(ArchiveError::Changed.into()),
     };
+    end_credential_requests(&ctx).await;
     if coordinator.chat_id.is_none() {
         let chat = open_conversation(&ctx, &coordinator, None, None).await?;
         coordinator.chat_id = Some(chat.id);

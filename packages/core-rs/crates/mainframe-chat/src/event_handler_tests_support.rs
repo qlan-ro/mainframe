@@ -1,5 +1,6 @@
 use super::*;
 use crate::chat_manager::ChatStore;
+use crate::credential_waits::CredentialWaits;
 use crate::fork::PendingForkState;
 use crate::test_support::{FakeDeps, test_chat};
 use mainframe_services::quota::QuotaManager;

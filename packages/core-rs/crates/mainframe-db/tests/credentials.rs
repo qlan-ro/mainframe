@@ -236,13 +236,13 @@ fn a_bots_grant_reaches_its_own_chats_until_the_bot_is_removed() {
         [0, 1, 1, 1, 1],
         "a bot's chat needs the bot's"
     );
+    grant(conn, GranteeKind::EverySession, "c1", None);
 
-    let remove = "UPDATE project_bots SET removed_at = 'now' WHERE id = ?";
-    conn.execute(remove, [&chats.bot]).unwrap();
+    db.project_bots.remove_bot(&project, &chats.bot).unwrap();
     assert_eq!(
-        usable(&chats.consult),
-        1,
-        "the bot's row stays, its access does not"
+        all.map(usable),
+        [1, 0, 0, 0, 2],
+        "an older grant for the project does not bring a removed bot back"
     );
 }
 

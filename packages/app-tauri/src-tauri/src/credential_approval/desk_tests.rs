@@ -11,6 +11,9 @@ use super::secret::Secret;
 use super::wire::{Request, Rules};
 
 const LATER: Duration = Duration::from_secs(5);
+/// When the fake requests were made, and when they expire.
+const ASKED: i64 = 1_766_000_000_000;
+const EXPIRED: i64 = ASKED + 600_000;
 
 fn desk(keys: &FakeKeys) -> Desk {
     Desk::new(Box::new(keys.clone()), no_known_workers())
@@ -26,7 +29,7 @@ fn on_screen(request: Request) -> (Desk, Arc<FakeDaemon>, Instant) {
     let desk = desk(&FakeKeys::documented());
     let start = Instant::now();
     let id = daemon.state.lock().unwrap().request.id.clone();
-    assert_eq!(desk.open(daemon.as_worker(), &id), Ok(Shown::Now));
+    assert_eq!(desk.open(daemon.as_worker(), &id, ASKED), Ok(Shown::Now));
     desk.show(start).unwrap();
     (desk, daemon, start + LATER)
 }
@@ -58,7 +61,7 @@ fn a_request_that_was_just_shown_or_never_shown_is_not_approved() {
     let daemon = FakeDaemon::new(grant_request());
     let desk = desk(&FakeKeys::documented());
     let start = Instant::now();
-    desk.open(daemon.as_worker(), "req-1").unwrap();
+    desk.open(daemon.as_worker(), "req-1", ASKED).unwrap();
     assert_eq!(
         desk.approve("req-1", None, false, start + LATER),
         Err(Failure::TooSoon)
@@ -79,7 +82,7 @@ fn another_key_on_the_worker_signs_nothing() {
     let daemon = FakeDaemon::new(grant_request());
     daemon.change(|state| state.public_key = Some(OTHER.into()));
     let keys = FakeKeys::default();
-    let opened = desk(&keys).open(daemon.as_worker(), "req-1");
+    let opened = desk(&keys).open(daemon.as_worker(), "req-1", ASKED);
     assert_eq!(opened, Err(Failure::OtherKey));
     assert!(keys.seed.lock().unwrap().is_none(), "no key was needed");
 
@@ -101,7 +104,7 @@ fn another_key_on_the_worker_signs_nothing() {
 fn a_request_of_another_worker_signs_nothing() {
     let daemon = FakeDaemon::new(request_with(serde_json::json!({ "workerId": "worker-2" })));
     let desk = desk(&FakeKeys::documented());
-    let opened = desk.open(daemon.as_worker(), "req-1");
+    let opened = desk.open(daemon.as_worker(), "req-1", ASKED);
     assert_eq!(opened, Err(Failure::OtherWorker));
 
     let (desk, daemon, now) = on_screen(grant_request());
@@ -122,7 +125,7 @@ fn a_worker_that_gives_the_id_of_another_one_is_refused() {
         desk.connect(&real.paired_as(entry)).unwrap();
 
         let liar = FakeDaemon::new(grant_request());
-        let opened = desk.open(liar.paired_as("laptop"), "req-1");
+        let opened = desk.open(liar.paired_as("laptop"), "req-1", ASKED);
         assert_eq!(opened, Err(Failure::OtherWorker), "{entry}");
 
         liar.change(|state| {
@@ -130,7 +133,7 @@ fn a_worker_that_gives_the_id_of_another_one_is_refused() {
             state.worker_id = "worker-2".into();
             state.worker_id_with_key = Some("worker-1".into());
         });
-        let opened = desk.open(liar.paired_as("laptop"), "req-1");
+        let opened = desk.open(liar.paired_as("laptop"), "req-1", ASKED);
         assert_eq!(opened, Err(Failure::OtherWorker), "{entry}, with a key");
     }
 }
@@ -185,9 +188,9 @@ fn a_refusal_that_can_be_fixed_keeps_the_request() {
 fn a_request_on_screen_is_not_replaced_and_closing_leaves_it_waiting() {
     let (desk, daemon, now) = on_screen(grant_request());
     let other = FakeDaemon::new(request_with(serde_json::json!({ "id": "req-2" })));
-    let opened = desk.open(other.as_worker(), "req-2");
+    let opened = desk.open(other.as_worker(), "req-2", ASKED);
     assert_eq!(opened, Err(Failure::AlreadyOpen));
-    let again = desk.open(daemon.as_worker(), "req-1");
+    let again = desk.open(daemon.as_worker(), "req-1", ASKED);
     assert_eq!(again, Ok(Shown::Already));
 
     assert_eq!(desk.close().unwrap().request_id, "req-1");
@@ -196,7 +199,30 @@ fn a_request_on_screen_is_not_replaced_and_closing_leaves_it_waiting() {
         Err(Failure::NotOpen)
     );
     assert!(daemon.state.lock().unwrap().ended.is_none());
-    assert_eq!(desk.open(other.as_worker(), "req-2"), Ok(Shown::Now));
+    assert_eq!(desk.open(other.as_worker(), "req-2", ASKED), Ok(Shown::Now));
+}
+
+#[test]
+fn a_request_past_its_time_makes_room_for_the_next_one_though_its_window_is_open() {
+    let (desk, daemon, now) = on_screen(grant_request());
+    let next = FakeDaemon::new(request_with(serde_json::json!({
+        "id": "req-2", "expiresAt": EXPIRED + 600_000
+    })));
+    let early = desk.open(next.as_worker(), "req-2", EXPIRED - 1);
+    assert_eq!(early, Err(Failure::AlreadyOpen));
+    daemon.change(|state| state.ended = Some("request_expired"));
+    let again = desk.open(daemon.as_worker(), "req-1", EXPIRED);
+    assert_eq!(again, Err(Failure::Refused("request_expired".into())));
+
+    let opened = desk.open(next.as_worker(), "req-2", EXPIRED);
+    assert_eq!(opened, Ok(Shown::Now));
+    assert_eq!(
+        desk.approve("req-2", None, false, now),
+        Err(Failure::TooSoon),
+        "it has to be on screen first"
+    );
+    let old = desk.approve("req-1", None, false, now);
+    assert_eq!(old, Err(Failure::NotOpen));
 }
 
 #[test]
@@ -247,7 +273,7 @@ fn text_that_cannot_be_seen_and_fields_that_are_not_shown_are_refused() {
         ("chat grant without a chat", hidden_chat),
     ] {
         let daemon = FakeDaemon::new(request);
-        let opened = desk(&FakeKeys::documented()).open(daemon.as_worker(), "req-1");
+        let opened = desk(&FakeKeys::documented()).open(daemon.as_worker(), "req-1", ASKED);
         assert_eq!(opened, Err(Failure::NotShowable), "{case}");
     }
 }
@@ -266,14 +292,14 @@ fn the_window_gets_the_old_rules_and_the_chat_title_without_what_is_unseen() {
     };
     daemon.change(|state| state.rules = vec![old.clone()]);
     let desk = desk(&FakeKeys::documented());
-    desk.open(daemon.as_worker(), "req-1").unwrap();
+    desk.open(daemon.as_worker(), "req-1", ASKED).unwrap();
     assert_eq!(desk.show(Instant::now()).unwrap().before, Some(old));
 
     let (desk, daemon, _) = on_screen(grant_request());
     assert_eq!(desk.show(Instant::now()).unwrap().chat_title, None);
     desk.close();
     daemon.change(|state| state.chat_title = Some("Fix\u{202e} login\n".into()));
-    desk.open(daemon.as_worker(), "req-1").unwrap();
+    desk.open(daemon.as_worker(), "req-1", ASKED).unwrap();
     let title = desk.show(Instant::now()).unwrap().chat_title;
     assert_eq!(title.as_deref(), Some("Fix login"));
 }

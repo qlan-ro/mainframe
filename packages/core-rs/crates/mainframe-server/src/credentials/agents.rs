@@ -9,14 +9,18 @@ use mainframe_orchestration::ports::UsableCredential;
 use mainframe_types::credential::{CredentialAccess, GrantDuration, Grantee, GranteeKind};
 use mainframe_types::time::now_ms;
 
-use super::pending::Standing;
+use super::change::BOT_REMOVED;
+use super::pending::{Asked, Standing};
 use super::{Change, CredentialFailure, CredentialService, Lookup, Refusal};
 
 /// So that one session cannot take every place other sessions need.
 const MAX_WAITING_PER_CHAT: usize = 5;
 
 impl CredentialService {
-    async fn identity(&self, chat_id: &str) -> Result<Option<ChatIdentity>, CredentialFailure> {
+    pub(super) async fn identity(
+        &self,
+        chat_id: &str,
+    ) -> Result<Option<ChatIdentity>, CredentialFailure> {
         let id = chat_id.to_string();
         self.query(move |db| Ok(credential_grants::chat_identity(db.connection(), &id)?))
             .await
@@ -31,6 +35,9 @@ impl CredentialService {
         let Some(chat) = self.identity(chat_id).await? else {
             return Ok(Vec::new());
         };
+        if chat.bot_removed {
+            return Ok(Vec::new());
+        }
         self.query(move |db| {
             let db = db.connection();
             let mut usable = Vec::new();
@@ -79,16 +86,21 @@ impl CredentialService {
     }
 
     /// Asks a person to let this chat use `credential`, unless it already
-    /// waits for that. A bot's chat asks for the bot.
+    /// waits for that. A bot's chat asks for the bot. `waits_for` is the
+    /// request this call waited for before.
     pub(crate) async fn ask_in(
         &self,
         chat_id: &str,
         credential: &str,
         access: CredentialAccess,
         send: (String, String),
-    ) -> Result<Standing, CredentialFailure> {
+        waits_for: Option<&str>,
+    ) -> Result<Asked, CredentialFailure> {
         let chat = self.identity(chat_id).await?;
         let chat = chat.ok_or(CredentialFailure::InvalidGrant("no such chat"))?;
+        if chat.bot_removed {
+            return Err(CredentialFailure::InvalidGrant(BOT_REMOVED));
+        }
         let key = credential.to_string();
         let found = self
             .query(move |db| {
@@ -109,13 +121,22 @@ impl CredentialService {
         // An approval uses its request up before it stores the grant, and holds
         // this meanwhile. It also keeps two calls from asking twice.
         let _turn = self.changes.lock().await;
-        if let Some(standing) = self.pending.standing(&change, &send.1, now_ms()) {
-            return Ok(standing);
+        let standing = self.pending.standing(&change, &send.1, waits_for, now_ms());
+        if let Some(asked) = standing {
+            return Ok(asked);
         }
         if self.pending.waiting_in(chat_id, now_ms()) >= MAX_WAITING_PER_CHAT {
             return Err(CredentialFailure::TooManyRequests);
         }
-        self.ask_for(change, None, Some(send)).await?;
-        Ok(Standing::Waiting)
+        let request = self.ask_for(change, None, Some(send)).await?;
+        Ok(Asked {
+            request: request.id,
+            standing: Standing::Waiting,
+        })
+    }
+
+    /// A call that waited for the request went back to its agent.
+    pub(crate) fn stopped_waiting(&self, request: &str) {
+        self.pending.leave(request, now_ms());
     }
 }

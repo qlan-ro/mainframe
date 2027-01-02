@@ -15,7 +15,7 @@ use super::{Change, CheckedFields, CredentialFailure};
 
 mod standing;
 
-pub(crate) use standing::Standing;
+pub(crate) use standing::{Asked, Standing};
 
 const LIFETIME_MS: i64 = 10 * 60 * 1000;
 /// How long a finished request still answers with why it ended.
@@ -45,14 +45,19 @@ struct Entry {
     decided: Option<Decision>,
     /// Its time is up, also when the clock was set back since.
     expired: bool,
-    /// The agent that asked knows how it ended.
-    told: bool,
+    /// Calls that went back to their agent without an end. Each may be
+    /// repeated once and then hears it.
+    left: usize,
+    /// A call already used the grant this request led to.
+    spent: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Decision {
     Approved,
     Declined,
+    /// It ended without a person: what it asks for, or who asks, is gone.
+    Withdrawn,
 }
 
 /// A request taken out for its decision, which happens once.
@@ -139,7 +144,8 @@ impl PendingRequests {
             held,
             decided: None,
             expired: false,
-            told: false,
+            left: 0,
+            spent: false,
         };
         entries.insert(request.id.clone(), entry);
         Ok(request)

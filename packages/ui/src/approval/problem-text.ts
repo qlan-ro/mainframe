@@ -24,7 +24,7 @@ const FINAL: Record<string, Problem> = {
   },
   other_key: {
     title: 'Another key controls this worker',
-    text: 'Nothing was signed. Settings, Credentials explains how to reset it.',
+    text: 'Nothing was signed. Settings, Credentials explains what to do.',
   },
   other_worker: { title: 'The answer came from another worker', text: 'Nothing was signed.' },
   name_taken: { title: 'That name is taken', text: `${NOTHING} Ask again with another name.` },

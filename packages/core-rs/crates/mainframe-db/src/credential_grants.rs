@@ -9,6 +9,7 @@ use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::DbError;
+use crate::delegated_tasks::is_task;
 use crate::sql_types::{FromRow, SqlEnum, query_all, query_opt};
 
 const SELECT: &str = "SELECT id, credential_id, project_id, bot_id, access, duration, chat_id, \
@@ -26,6 +27,8 @@ pub struct ChatIdentity {
     pub bot_id: Option<String>,
     /// Another chat delegated a task to this one.
     pub delegated: bool,
+    /// It did the work of a bot that was removed, so no grant reaches it.
+    pub bot_removed: bool,
 }
 
 pub struct NewGrant<'a> {
@@ -65,7 +68,7 @@ impl FromRow for GrantRow {
 /// The chat's project and the bot it belongs to: its direct conversation, one
 /// of its consults, or a chat an older version started for a handoff from Home.
 pub fn chat_identity(db: &Connection, chat_id: &str) -> Result<Option<ChatIdentity>, DbError> {
-    Ok(db
+    let found = db
         .query_row(
             "SELECT c.id, c.project_id,
                  CASE WHEN EXISTS (SELECT 1 FROM delegated_tasks WHERE child_chat_id = c.id AND role <> 'session')
@@ -86,10 +89,36 @@ pub fn chat_identity(db: &Connection, chat_id: &str) -> Result<Option<ChatIdenti
                     project_id: row.get(1)?,
                     bot_id: row.get(2)?,
                     delegated: row.get(3)?,
+                    bot_removed: false,
                 })
             },
         )
-        .optional()?)
+        .optional()?;
+    let Some(mut chat) = found else {
+        return Ok(None);
+    };
+    chat.bot_removed = chat.bot_id.is_none() && worked_for_removed_bot(db, chat_id)?;
+    Ok(Some(chat))
+}
+
+/// Whether the chat is a removed bot's conversation or consult, or was started
+/// from one: a task at any time, a session of its own only after the removal.
+fn worked_for_removed_bot(db: &Connection, chat_id: &str) -> Result<bool, DbError> {
+    let sql = concat!(
+        "WITH RECURSIVE origin(chat_id, since) AS (
+             SELECT ?1, '9999'
+             UNION
+             SELECT t.parent_chat_id,
+                 CASE WHEN t.",
+        is_task!(),
+        " THEN o.since ELSE min(o.since, t.created_at) END
+             FROM delegated_tasks t JOIN origin o ON t.child_chat_id = o.chat_id)
+         SELECT EXISTS (
+             SELECT 1 FROM origin o JOIN project_bots b ON b.removed_at <= o.since AND (
+                 b.chat_id = o.chat_id
+                 OR b.id IN (SELECT bot_id FROM project_bot_consults WHERE chat_id = o.chat_id)))"
+    );
+    Ok(db.query_row(sql, [chat_id], |row| row.get(0))?)
 }
 
 /// How a person recognizes a grantee. Bots of different projects may share a
@@ -203,6 +232,9 @@ pub fn usable_for(
     chat: &ChatIdentity,
     target: Option<&str>,
 ) -> Result<Vec<CredentialGrant>, DbError> {
+    if chat.bot_removed {
+        return Ok(Vec::new());
+    }
     let sql = format!(
         "{SELECT} WHERE credential_id = ?1 AND ((project_id IS NULL AND bot_id IS NULL) OR (project_id = ?2 AND ?3 IS NULL) OR bot_id = ?3) \
          AND (chat_id IS NULL OR chat_id = ?4) AND (target IS NULL OR target = ?5) AND {LIVE} ORDER BY duration = 'once', created_at"

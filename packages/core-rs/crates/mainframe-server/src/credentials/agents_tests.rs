@@ -49,7 +49,10 @@ impl Agent {
     }
 
     async fn asks(&self, chat: &str, method: &str) -> Approval {
-        self.tools.ask(chat, &Self::call(method)).await.unwrap()
+        self.tools
+            .ask_once(chat, &Self::call(method))
+            .await
+            .unwrap()
     }
 
     /// Signs the one waiting request and returns what it was for.
@@ -265,7 +268,7 @@ async fn an_agent_on_a_server_without_a_key_learns_how_a_mac_gets_control() {
         mainframe_db::credentials::insert(db.connection(), &new)
     });
     insert.await.unwrap();
-    let PortError::Public(refused) = tools.ask(&world.chat, &get).await.unwrap_err() else {
+    let PortError::Public(refused) = tools.ask_once(&world.chat, &get).await.unwrap_err() else {
         panic!("the agent may read this")
     };
     assert_eq!(refused.code, ErrorCode::CredentialRefused);

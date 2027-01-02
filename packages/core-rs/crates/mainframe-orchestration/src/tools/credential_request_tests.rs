@@ -6,7 +6,7 @@ use mainframe_types::sync::LockExt as _;
 use super::*;
 use crate::errors::PortError;
 use crate::input::golden::{fixture_keys, schema_properties};
-use crate::ports::{BoxFuture, CredentialUse, UsableCredential};
+use crate::ports::{ApprovalRequest, BoxFuture, CredentialUse, UsableCredential};
 use crate::test_support::{FakeDrafts, FakePort, FakePreviews, call_ctx, chat_view, service_parts};
 use crate::tools::Tool;
 
@@ -54,7 +54,12 @@ impl CredentialUse for FakeStore {
         Box::pin(async { Ok(sent) })
     }
 
-    fn ask(&self, _: &str, _: &CredentialCall) -> BoxFuture<'_, Result<Approval, PortError>> {
+    fn ask(
+        &self,
+        _: &str,
+        _: &CredentialCall,
+        _: Option<&str>,
+    ) -> BoxFuture<'_, Result<ApprovalRequest, PortError>> {
         let mut state = self.0.lock_recover();
         let asked = state.asked;
         state.asked += 1;
@@ -62,8 +67,11 @@ impl CredentialUse for FakeStore {
             run(&mut state);
         }
         let approval = state.end.unwrap_or(Approval::Waiting);
-        Box::pin(async move { Ok(approval) })
+        let id = "request".into();
+        Box::pin(async move { Ok(ApprovalRequest { id, approval }) })
     }
+
+    fn stopped_waiting(&self, _: &str) {}
 
     fn ask_env_key(&self, chat: &str, name: &str) -> BoxFuture<'_, Result<(), PortError>> {
         self.0
@@ -265,4 +273,17 @@ async fn a_program_s_key_is_asked_for_by_name_and_the_call_does_not_wait() {
     }
     let asked = [("caller".to_string(), "POSTBOX_KEY".to_string())];
     assert_eq!(store.0.lock_recover().env_keys, asked);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_whose_approval_another_one_used_asks_again() {
+    let (svc, ctx, _port, store) = setup();
+    let used: OnAsk = Box::new(|state| {
+        state.end = Some(Approval::Approved);
+        state.on_ask = Some((3, Box::new(|state| state.end = None)));
+    });
+    store.0.lock_recover().on_ask = Some((2, used));
+    let out = run(&svc, &ctx, get(5_000)).await.unwrap();
+    assert_eq!(out["status"], "waiting_for_approval");
+    assert!(store.0.lock_recover().sent.is_empty());
 }

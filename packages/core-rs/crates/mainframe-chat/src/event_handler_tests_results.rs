@@ -163,6 +163,28 @@ fn a_temporary_chat_stores_no_failure_text() {
     assert_eq!(chat.failure_reason, None);
 }
 
+/// Chats whose agent waits for an approval of a stored credential.
+struct AsksFor(Mutex<HashSet<String>>);
+
+impl CredentialWaits for AsksFor {
+    fn waiting_chats(&self) -> HashSet<String> {
+        self.0.lock().unwrap().clone()
+    }
+    fn chats_to_approve(&self) -> HashSet<String> {
+        self.waiting_chats()
+    }
+    fn env_keys_of(&self, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn withdraw_env_keys(&self, _: &str, _: &[String]) {}
+    fn withdraw_approvals(&self, chat_id: &str) {
+        self.0.lock().unwrap().remove(chat_id);
+    }
+    fn withdraw_chat(&self, chat_id: &str) {
+        self.withdraw_approvals(chat_id);
+    }
+}
+
 #[test]
 fn an_exit_reports_a_failed_turn_only_when_nobody_asked_for_it() {
     use mainframe_types::chat::DisplayStatus::{Idle, Waiting};
@@ -194,6 +216,8 @@ fn an_exit_reports_a_failed_turn_only_when_nobody_asked_for_it() {
         let active = cell(ProcessState::Working, None);
         active.lock().unwrap().expected_exit = expected_exit;
         let h = Harness::new(active.clone());
+        let asks = Arc::new(AsksFor(Mutex::new(HashSet::from(["c1".to_string()]))));
+        assert!(h.shared.credential_waits.set(asks.clone()).is_ok());
         *h.deps.push.session_error.lock().unwrap() = true;
         let sink = h.handler.build_sink("c1", session.map(str::to_string));
         sink.on_permission(mainframe_types::adapter::ControlRequest {
@@ -213,6 +237,7 @@ fn an_exit_reports_a_failed_turn_only_when_nobody_asked_for_it() {
         assert_eq!(active.lock().unwrap().chat.process_state, state, "{case}");
         let pending = h.permissions().lock().unwrap().has_pending("c1");
         assert_eq!(pending, case == "detached", "{case}");
+        assert_eq!(asks.waiting_chats().is_empty(), case == "killed", "{case}");
         let updated: Vec<_> = h
             .deps
             .events()

@@ -35,8 +35,7 @@ const TEXT: Record<string, (worker: string) => string> = {
   not_paired: (worker) => `Pair ${worker} again to use its credentials.`,
   unknown_worker: (worker) => `Pair ${worker} again to use its credentials.`,
   insecure_transport: (worker) => `${worker} is connected without encryption, so nothing can be approved for it.`,
-  other_key: (worker) =>
-    `Another key controls credentials on ${worker}. Settings, Credentials explains how to reset it.`,
+  other_key: (worker) => `Another key controls credentials on ${worker}. Settings, Credentials explains what to do.`,
   other_worker: (worker) =>
     `${worker} doesn’t identify itself as the worker you paired, or this Mac knows that computer under another address. If you set it up anew, pair ${worker} again. Otherwise use it under the address you paired first.`,
   worker_records_unavailable: () =>
@@ -44,7 +43,7 @@ const TEXT: Record<string, (worker: string) => string> = {
   not_showable: () => 'This request can’t be shown safely, so it can’t be approved. Decline it.',
   app_token_required: (worker) =>
     `Nothing on ${worker} can be approved from this Mac. If ${worker} is a Mac, approve changes in Mainframe there. If it is a server, add it over SSH or start Mainframe there with MAINFRAME_STRICT_AUTH=1.`,
-  approved_on_that_mac: (worker) => `Changes on ${worker} are approved in Mainframe on that Mac.`,
+  approved_on_that_mac: (worker) => `Requests and changes on ${worker} are approved in Mainframe on that Mac.`,
   approved_nowhere: (worker) =>
     `Nothing on ${worker} can be approved yet. Add it over SSH, or start Mainframe there with MAINFRAME_STRICT_AUTH=1, then check again.`,
   app_keychain_unavailable: () =>

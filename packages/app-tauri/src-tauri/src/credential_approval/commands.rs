@@ -38,7 +38,8 @@ pub fn credential_request_open(
     }
     let worker = workers::find(&app, &worker_id)?;
     let desk = app.state::<Desk>();
-    match desk.open(worker, &request_id) {
+    let now = chrono::Utc::now().timestamp_millis();
+    match desk.open(worker, &request_id, now) {
         Ok(Shown::Already) => window::focus(&app),
         Ok(Shown::Now) => window::show(&app).inspect_err(|_| drop(desk.close())),
         Err(Failure::AlreadyOpen) => {

@@ -54,6 +54,12 @@ impl SessionSinkImpl {
         if !detached || expected.is_some() {
             self.end_gates(expected.is_none());
         }
+        if !detached
+            && expected.is_none()
+            && let Some(waits) = self.shared.credential_waits.get()
+        {
+            waits.withdraw_approvals(&self.chat_id);
+        }
         let interrupted =
             self.force_stopping.swap(false, Ordering::Relaxed) || expected == Some(false);
         if expected != Some(true) {

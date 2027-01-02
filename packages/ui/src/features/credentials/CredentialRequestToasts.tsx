@@ -8,7 +8,7 @@ import { openSessionById } from '@/lib/session-nav';
 import { mfToast } from '@/lib/toast';
 import { useSettingsStore } from '@/store/settings';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { putOff, requestEnded, syncRequests, useCredentialRequests } from './requests';
+import { putOff, requestEnded, syncRequests, useApprovedOn, useCredentialRequests } from './requests';
 import { RequestOrigin, RequestTitle } from './RequestTitle';
 import { reviewRequest } from './review-request';
 
@@ -45,15 +45,17 @@ interface BodyProps {
 }
 
 function ToastBody({ request, onReview, onLater }: BodyProps) {
+  const approveOn = useApprovedOn();
+  const many = approveOn ? `Approve them on ${approveOn}.` : 'They need your approval before anything changes.';
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="wrap-anywhere">
-        {request ? <RequestOrigin request={request} /> : 'They need your approval before anything changes.'}
-      </p>
+      <p className="wrap-anywhere">{request ? <RequestOrigin request={request} /> : many}</p>
       <div data-request-actions="" className="flex flex-wrap justify-end gap-1.5">
-        <button type="button" data-button="" data-testid="credential-toast-review" onClick={onReview}>
-          Review
-        </button>
+        {!(request && approveOn) && (
+          <button type="button" data-button="" data-testid="credential-toast-review" onClick={onReview}>
+            Review
+          </button>
+        )}
         <button type="button" data-button="" data-cancel="" data-testid="credential-toast-later" onClick={onLater}>
           Later
         </button>
