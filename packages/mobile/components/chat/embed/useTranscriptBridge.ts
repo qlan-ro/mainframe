@@ -165,7 +165,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
     if (event.kind === 'place' && !listed) void openPushedChat(event.targetChatId);
     else router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
   }
-  if (event.type === 'quote' && current && event.chatId === chatId) setComposerQuote(event.text);
+  if (event.type === 'quote' && current && event.chatId === chatId) setComposerQuote(chatId, event.text);
   if (event.type === 'take-back' && current && event.chatId === chatId) useTakenBack.setState({ message: event });
   if (event.type === 'open-link' && current && chatId && endpoint.current)
     openEmbedLink(event.url, document, endpoint.current);

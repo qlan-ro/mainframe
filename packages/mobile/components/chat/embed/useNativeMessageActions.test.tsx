@@ -2,7 +2,7 @@ import { readAloud } from '../../../lib/voice/read-aloud';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useNativeMessageActions } from './useNativeMessageActions';
-import { useComposerQuoteStore } from '../../../store/composer-quote';
+import { composerDraftKey, useComposerDrafts } from '../../../store/composer-drafts';
 
 const { show, copy } = vi.hoisted(() => ({ show: vi.fn(), copy: vi.fn() }));
 vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
@@ -45,7 +45,8 @@ it('routes native choices and invalidates a sheet when the chat changes', () => 
   choose(3);
   choose(4);
   expect(copy.mock.calls).toEqual([['Plant basil'], ['**Plant basil**']]);
-  expect(useComposerQuoteStore.getState().quote).toBe('**Plant basil**');
+  const { drafts } = useComposerDrafts.getState();
+  expect(drafts[composerDraftKey(null, 'first')]?.quote).toBe('**Plant basil**');
   expect(injectJavaScript.mock.calls[0][0]).toContain('mainframeTranscriptAction?.("1", 0)');
   rerender({ chatId: 'second' });
   choose(4);

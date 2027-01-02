@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard } from 'react-native';
 import { FIND_QUERY_MAX_LENGTH } from '@qlan-ro/mainframe-client-core/embed/bridge';
-import { useComposerQuoteStore } from '../../../store/composer-quote';
+import { useQuotesAsked } from '../../../store/composer-quote';
 import type { useTranscriptHost } from './TranscriptHost';
 
 /** The native find bar's state for one chat screen; the shared transcript page does the searching. */
@@ -35,9 +35,7 @@ export function useChatFind(chatId: string, focused: boolean, find: ReturnType<t
   // A quote goes to the message box, so Find makes room for it and keeps its word for the next time.
   useEffect(() => {
     if (!searching || !focused) return;
-    return useComposerQuoteStore.subscribe(({ quote }) => {
-      if (quote !== null) stepAside();
-    });
+    return useQuotesAsked.subscribe(stepAside);
   }, [searching, focused, stepAside]);
 
   const listing = searching && state?.listing === true;

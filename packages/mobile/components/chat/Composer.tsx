@@ -27,7 +27,6 @@ import { useKeyboardReturn } from './composer/useKeyboardReturn';
 import { useContextPicker } from '../../hooks/useContextPicker';
 import type { PickerItem } from '../../hooks/useContextPicker';
 import { useDraftSending } from '../../store/composer-drafts';
-import { useComposerQuoteStore } from '../../store/composer-quote';
 
 export interface SelectedImage {
   uri: string;
@@ -58,11 +57,6 @@ interface ComposerProps {
   adapterId?: string;
   copiedDraft?: QueuedDraft | null;
   onCopiedDraftConsumed?: () => void;
-  prefillText?: string | null;
-  onPrefillConsumed?: () => void;
-  isEditing?: boolean;
-  /** Ends the edit: on cancel, and once a save is confirmed while that edit is untouched. */
-  onEndEdit?: () => void;
   /** A turn is running: an empty composer's send slot, or one whose send is pending, becomes Stop. */
   isWorking?: boolean;
   /** Stop was tapped and the run has not settled yet. */
@@ -88,10 +82,6 @@ export const Composer = memo(function Composer({
   adapterId,
   copiedDraft,
   onCopiedDraftConsumed,
-  prefillText,
-  onPrefillConsumed,
-  isEditing,
-  onEndEdit,
   isWorking,
   isStopping,
   onStop,
@@ -121,22 +111,16 @@ export const Composer = memo(function Composer({
   const keyboard = useKeyboardReturn(inputRef, Boolean(takesQuotes));
   const focusInput = useCallback(() => inputRef.current?.focus(), []);
   const edit = useComposerDraft(draftKey, {
-    isEditing: Boolean(isEditing),
-    prefillText,
-    onPrefillConsumed,
     copiedDraft,
     onCopiedDraftConsumed,
     focus: focusInput,
   });
-  const { text, images, setText, setImages } = edit;
+  const { text, images, quote, refs, isEditing, setText, setImages, setQuote, addRef } = edit;
   const { handlePaste, pickFromLibrary, openCamera, removeImage } = useComposerImages(draftKey, images, setImages);
 
-  const quote = useComposerQuoteStore((s) => s.quote);
-  const clearQuote = useComposerQuoteStore((s) => s.clearQuote);
-
-  const { unsent, open: openUnsent, write } = useUnsentCard(draftKey, Boolean(isEditing), setText);
-  const hasContent = !unsent && (text.trim().length > 0 || images.length > 0 || quote !== null);
-  const headed = Boolean(isEditing) || (!unsent && images.length > 0) || quote !== null;
+  const { unsent, open: openUnsent, write } = useUnsentCard(draftKey, isEditing, setText);
+  const hasContent = !unsent && (text.trim().length > 0 || images.length > 0 || quote !== undefined);
+  const headed = isEditing || (!unsent && images.length > 0) || quote !== undefined;
   const compact = !focused && !isEditing && !hasContent && (unsent !== undefined || text.length === 0);
   const row = compact || bot !== null;
   const attach = () => {
@@ -144,18 +128,13 @@ export const Composer = memo(function Composer({
     setSheetVisible(true);
   };
 
-  const picker = useContextPicker({ text, chatId, projectId, projectPath, adapterId });
+  const picker = useContextPicker({ text, chatId, projectId, projectPath, adapterId, refs, onMention: addRef });
 
   const handleSelectItem = useCallback((item: PickerItem) => setText(picker.selectItem(item)), [picker, setText]);
 
   const { send, saving } = useComposerSend({
-    chatId,
     draftKey,
     edit,
-    isEditing: Boolean(isEditing),
-    onEndEdit,
-    expand: picker.expandSessionReferences,
-    markReferences: picker.markReferences,
     onSend,
   });
   const handleSend = (steer?: boolean) => {
@@ -198,9 +177,9 @@ export const Composer = memo(function Composer({
             }}
           >
             <BoxHead
-              {...{ draftKey, quote, clearQuote, images, unsent, sendDisabled, onEndEdit }}
+              {...{ draftKey, quote, images, unsent, sendDisabled, isEditing }}
+              clearQuote={() => setQuote(undefined)}
               voicePanel={voice?.panel}
-              isEditing={Boolean(isEditing)}
               onPreview={setPreviewIndex}
               onRemove={removeImage}
               onSendUnsent={() => handleSend()}
@@ -247,7 +226,7 @@ export const Composer = memo(function Composer({
                 config={config}
                 touch={shared}
                 hasContent={hasContent}
-                isEditing={!!isEditing}
+                isEditing={isEditing}
                 compact={compact}
                 line={bot !== null}
                 onAttach={attach}

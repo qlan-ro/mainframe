@@ -15,6 +15,8 @@ import {
   useDraftSending,
   useStoredDraft,
 } from '../../../store/composer-drafts';
+import { endEdit, openEdit, startEdit, useOpenEdit } from '../../../store/open-edits';
+import { isChanged } from '../../../store/send-copies';
 import { followDraftPictures } from '../../../store/picture-uploads';
 import { sendPictures } from './picture-send';
 import { useProjectsStore } from '../../../store/projects';
@@ -49,16 +51,15 @@ function useComposerState({ chatId, chat }: Props) {
   const { request, state, failure, tellUploads } = useTranscriptHost();
   const supportsSteer = useAdaptersStore((s) => adapterCanSteer(s.adapters, chat?.adapterId));
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === chat?.projectId));
-  const [editing, setEditing] = useState<{ messageId: string; content: string } | null>(null);
-  const [prefill, setPrefill] = useState<string | null>(null);
   const [serverId] = useState(() => useServersStore.getState().activeId);
   const draftKey = composerDraftKey(serverId, chatId);
+  const editing = useOpenEdit(draftKey);
   // An ordinary send is out: an edit would cover its draft and uncover it once the send is done.
   const sendPending = useDraftSending(draftKey);
   useDraftNotice(draftKey);
   const { images } = useStoredDraft(draftKey);
   useEffect(() => followDraftPictures(draftKey, chatId, images), [draftKey, chatId, images]);
-  const copies = useCopiedDrafts(chatId, sendPending || editing !== null);
+  const copies = useCopiedDrafts(chatId, sendPending || editing !== undefined);
   const current = state.chatId === chatId && !failure;
   const [focused, setFocused] = useState(false);
   const voice = useChatVoice(chat);
@@ -75,9 +76,6 @@ function useComposerState({ chatId, chat }: Props) {
     supportsSteer,
     project,
     editing,
-    setEditing,
-    prefill,
-    setPrefill,
     draftKey,
     sendPending,
     copies,
@@ -93,8 +91,18 @@ function useComposerState({ chatId, chat }: Props) {
 
 type ComposerState = ReturnType<typeof useComposerState>;
 
+/** Goes on once the open edit may go: one with unsaved changes is given up only when the person says so. */
+function leaveEdit(draftKey: string, go: () => void) {
+  const edit = openEdit(draftKey);
+  if (!edit || !isChanged(edit)) return go();
+  Alert.alert('Discard your changes?', 'The message you are editing has changes that are not saved.', [
+    { text: 'Keep editing', style: 'cancel' },
+    { text: 'Discard', style: 'destructive', onPress: go },
+  ]);
+}
+
 function Queue({ model }: { model: ComposerState }) {
-  const { chatId, state, editing, sendPending, draftKey, setEditing, setPrefill, copies, issue } = model;
+  const { chatId, state, editing, sendPending, draftKey, copies, issue } = model;
   return (
     <QueueTray
       chatId={chatId}
@@ -104,17 +112,19 @@ function Queue({ model }: { model: ComposerState }) {
       editLocked={sendPending}
       onEdit={(row) => {
         if (isDraftSending(draftKey)) return;
-        setEditing(row);
-        setPrefill(row.content);
+        if (openEdit(draftKey)?.messageId !== row.messageId) leaveEdit(draftKey, () => startEdit(draftKey, row));
       }}
-      onCopy={(row) => {
-        setEditing(null);
-        setPrefill(null);
-        copies.copy(row.content, row.attachmentIds ?? []);
-      }}
+      onCopy={(row) =>
+        leaveEdit(draftKey, () => {
+          endEdit(draftKey);
+          copies.copy(row.content, row.attachmentIds ?? []);
+        })
+      }
       onRemove={(row) => {
         void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).then(
-          () => setEditing((current) => (current?.messageId === row.messageId ? null : current)),
+          () => {
+            if (openEdit(draftKey)?.messageId === row.messageId) endEdit(draftKey);
+          },
           () =>
             Alert.alert(
               'Could not remove queued message',
@@ -137,23 +147,7 @@ function Queue({ model }: { model: ComposerState }) {
 }
 
 function MessageBox({ model, onWrote }: { model: ComposerState; onWrote?: () => void }) {
-  const {
-    voice,
-    setFocused,
-    current,
-    state,
-    chatId,
-    draftKey,
-    chat,
-    project,
-    supportsSteer,
-    editing,
-    copies,
-    prefill,
-    setPrefill,
-    setEditing,
-    stop,
-  } = model;
+  const { voice, setFocused, current, state, chatId, draftKey, chat, project, supportsSteer, copies, stop } = model;
   const lost = useLostWorker() !== undefined;
   return (
     <Composer
@@ -173,12 +167,8 @@ function MessageBox({ model, onWrote }: { model: ComposerState; onWrote?: () => 
       isWorking={current && (state.running || state.stopping)}
       isStopping={current && state.stopping}
       canSteer={current && (state.running || state.hasMessages) && !state.stopping && supportsSteer}
-      isEditing={editing !== null}
       copiedDraft={copies.draft}
       onCopiedDraftConsumed={copies.consumed}
-      prefillText={prefill}
-      onPrefillConsumed={() => setPrefill(null)}
-      onEndEdit={() => setEditing(null)}
       onStop={stop}
       onSend={sendMessage(model, onWrote)}
     />

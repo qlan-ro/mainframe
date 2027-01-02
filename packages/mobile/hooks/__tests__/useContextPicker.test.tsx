@@ -29,12 +29,12 @@ function chat(id: string, title: string, extra: Record<string, unknown> = {}): C
   } as unknown as Chat;
 }
 
+const mention = vi.fn();
 function setup(text: string) {
-  return renderHook(
-    ({ text }) =>
-      useContextPicker({ text, chatId: 'current', projectId: 'p1', projectPath: '/repo', adapterId: 'claude' }),
-    { initialProps: { text } },
-  );
+  const project = { chatId: 'current', projectId: 'p1', projectPath: '/repo', adapterId: 'claude' };
+  return renderHook(({ text }) => useContextPicker({ ...project, text, refs: {}, onMention: mention }), {
+    initialProps: { text },
+  });
 }
 
 beforeEach(() => {
@@ -184,8 +184,7 @@ describe('chat mentions', () => {
     await waitFor(() =>
       expect(result.current.items).toMatchObject([{ type: 'chat', title: 'Northwind / Coordinator' }]),
     );
-    const draft = result.current.selectItem(result.current.items[0]!);
-    expect(result.current.expandSessionReferences(draft.trim())).toContain('ask @session[Northwind Coordinator]');
+    expect(result.current.selectItem(result.current.items[0]!)).toBe('ask @Northwind Coordinator ');
     useBots.setState({ bots: new Map() });
     useProjectsStore.setState({ projects: [] });
   });
@@ -223,24 +222,14 @@ describe('chat mentions', () => {
     expect(resolveSessionTranscripts).toHaveBeenCalledTimes(1);
   });
 
-  it('inserts the label and expands to the wire form with a reference line at send', async () => {
+  it('inserts the label and says which transcript it stands for', async () => {
     vi.mocked(resolveSessionTranscripts).mockResolvedValue([{ chatId: 'a', state: 'resolved', path: '/t/a.jsonl' }]);
     const { result } = setup('compare with @fix');
     await waitFor(() => expect(result.current.items.some((i) => i.type === 'chat')).toBe(true));
 
     const draft = result.current.selectItem(result.current.items.find((i) => i.type === 'chat')!);
     expect(draft).toBe('compare with @Fix login bug ');
-    const wire = 'Referenced session @session[Fix login bug]: /t/a.jsonl\n\ncompare with @session[Fix login bug]';
-    expect(result.current.expandSessionReferences(draft.trim())).toBe(wire);
-    const drop = result.current.markReferences();
-    expect(result.current.expandSessionReferences(draft.trim())).toBe(wire);
-    drop();
-    expect(result.current.expandSessionReferences('@Fix login bug/main.rs')).toBe('@Fix login bug/main.rs');
-  });
-
-  it('leaves text without chat mentions untouched', () => {
-    const { result } = setup('hello');
-    expect(result.current.expandSessionReferences('hello @src/a.ts')).toBe('hello @src/a.ts');
+    expect(mention).toHaveBeenCalledExactlyOnceWith('Fix login bug', '/t/a.jsonl');
   });
 
   it('does not offer chats on a slash trigger', async () => {

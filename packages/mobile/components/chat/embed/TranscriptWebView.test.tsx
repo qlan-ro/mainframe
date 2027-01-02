@@ -15,20 +15,17 @@ vi.mock('react-native-webview', async () => {
 });
 vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));
 
-import { useComposerQuoteStore } from '../../../store/composer-quote';
 import { TranscriptWebView } from './TranscriptWebView';
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  useComposerQuoteStore.setState({ quote: null });
-});
+beforeEach(() => vi.clearAllMocks());
 
 it.each([
-  ['  the selected words \n', 'the selected words'],
-  ['  ', null],
-])('quotes the selection %j into the composer as %j', (selectedText, quote) => {
-  render(<TranscriptWebView document="http://127.0.0.1:1/transcript.html" />);
+  ['  the selected words \n', [['the selected words']]],
+  ['  ', []],
+])('quotes the selection %j as %j', (selectedText, quotes) => {
+  const onQuote = vi.fn();
+  render(<TranscriptWebView document="http://127.0.0.1:1/transcript.html" onQuote={onQuote} />);
   const item = f.props.menuItems?.find(({ label }) => label === 'Quote');
   act(() => f.props.onCustomMenuSelection?.({ nativeEvent: { ...item!, selectedText } }));
-  expect(useComposerQuoteStore.getState().quote).toBe(quote);
+  expect(onQuote.mock.calls).toEqual(quotes);
 });

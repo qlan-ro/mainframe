@@ -5,6 +5,7 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import { createHarness } from '@qlan-ro/mainframe-client-core/test/voice-fakes';
 import { agent, answerCallsWith, FakeSocket, FakeWorker, state } from '../../../lib/voice/__tests__/fake-worker';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
+import type { ComposerDraft } from '../../../store/composer-drafts';
 import type { Composer } from '../Composer';
 
 const phone = vi.hoisted(() => ({
@@ -57,10 +58,9 @@ vi.mock('../../../lib/voice/voice-platform', () => {
 vi.mock('../ChatHeader', () => ({ ChatHeader: () => null }));
 vi.mock('../Composer', () => ({
   Composer: ({ draftKey, onSend, voice }: ComponentProps<typeof Composer>) => {
-    const sendTyped = async () => {
-      const draft = useComposerDrafts.getState().drafts[draftKey]!;
+    const send = async (draft: ComposerDraft) => {
       startSend(draftKey, draft, draft.text);
-      await Promise.resolve(onSend(draft.text, [])).then(
+      await Promise.resolve(onSend(draft.text, draft.images)).then(
         () => finishSend(draftKey),
         () => failSend(draftKey),
       );
@@ -70,8 +70,8 @@ vi.mock('../Composer', () => ({
       <>
         {voice?.panel}
         {voice?.button}
-        <button onClick={() => void onSend('Name this plant', [photo])}>Send photo</button>
-        <button onClick={() => void sendTyped()}>Send typed</button>
+        <button onClick={() => void send({ text: 'Name this plant', images: [photo] })}>Send photo</button>
+        <button onClick={() => void send(useComposerDrafts.getState().drafts[draftKey]!)}>Send typed</button>
       </>
     );
   },
@@ -158,6 +158,23 @@ it('creates the session with the first spoken prompt, and moves there with voice
   expect(worker.prompts).toHaveLength(2);
 });
 
+it('leaves the text where it is when the screen was left before the spoken prompt was in', async () => {
+  const opened = Promise.withResolvers<void>();
+  const create = phone.created.getMockImplementation()!;
+  phone.created.mockImplementation(async (...args) => {
+    await opened.promise;
+    return create(...args);
+  });
+  const view = await talk();
+  await say('Label the seedlings');
+  view.unmount();
+  updateDraft(draftKey, () => ({ text: 'For another session', images: [] }));
+  opened.resolve();
+  await pass();
+  expect(worker.prompts).toHaveLength(1);
+  expect([written(draftKey), written(chatKey)]).toEqual(['For another session', undefined]);
+});
+
 it.each<[string, () => void]>([
   ['the person ends it', () => {}],
   ['there is no key', () => (far().api.hasKey = false)],
@@ -215,6 +232,25 @@ it('takes voice along with a first message that has a photo, and reads its answe
   expect(heard()).toEqual(['A fern.']);
 });
 
+it('leaves the text of a new session opened while a photo still goes to the last one', async () => {
+  const taken = Promise.withResolvers<void>();
+  phone.ordinary.mockImplementation(async (_server, _guard, _chat, text) => {
+    worker.typed(text);
+    await taken.promise;
+  });
+  const view = await talk();
+  fireEvent.click(screen.getByText('Send photo'));
+  await pass();
+  await say('Water them too');
+  expect(phone.shown).toHaveBeenCalledOnce();
+  view.unmount();
+  updateDraft(draftKey, () => ({ text: 'For another session', images: [] }));
+  useDraftSessionStore.getState().init('orchard', 'codex');
+  taken.resolve();
+  await pass();
+  expect([written(draftKey), written(chatKey)]).toEqual(['For another session', 'Half a thought']);
+});
+
 it.each([
   { name: 'unchanged, past voice and under its key', edit: undefined, aloud: [] },
   { name: 'edited, through voice', edit: 'A whole thought', aloud: ['A whole thought'] },
@@ -230,6 +266,21 @@ it.each([
   expect(new Set(phone.ordinary.mock.calls.map((call) => call[5].key)).size).toBe(1);
   act(() => worker.emit(agent('a1', 'Noted.'), state('idle')));
   expect(heard()).toEqual(['Noted.']);
+});
+
+it('keeps the session of a first photo that loses its answer after voice opened the chat', async () => {
+  const lost = Promise.withResolvers<void>();
+  phone.ordinary.mockReturnValueOnce(lost.promise);
+  const view = await talk();
+  fireEvent.click(screen.getByText('Send photo'));
+  await pass();
+  await say('Water them too');
+  expect(phone.shown).toHaveBeenCalledOnce();
+  view.unmount();
+  lost.reject(new UnconfirmedSend());
+  await pass();
+  expect(useDraftSessionStore.getState().sessions[draftKey]?.chatId).toBe('seedlings');
+  expect(useComposerDrafts.getState().sentAs[draftKey]?.key).toBe(phone.ordinary.mock.calls[0]![5].key);
 });
 
 it('sends a photo to the session of a spoken first message whose answer was lost', async () => {

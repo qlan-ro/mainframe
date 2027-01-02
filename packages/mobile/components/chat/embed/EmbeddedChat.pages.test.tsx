@@ -119,9 +119,9 @@ it('leaves the page before the chat on a swipe back, and lets other navigation t
 });
 
 it('says where a quote went while a page hides the message box', () => {
-  act(() => setComposerQuote('New invoices round only the total.'));
+  act(() => setComposerQuote('garden', 'New invoices round only the total.'));
   expect(useToastStore.getState().message).toBeNull();
   show({ kind: 'file', title: 'spring-prices.md' });
-  act(() => setComposerQuote('Delivery is free from May.'));
+  act(() => setComposerQuote('garden', 'Delivery is free from May.'));
   expect(useToastStore.getState().message).toBe('Added to your message');
 });

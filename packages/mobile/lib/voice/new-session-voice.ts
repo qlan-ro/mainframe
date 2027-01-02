@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { carryDraft, composerDraftKey } from '../../store/composer-drafts';
+import { isDraftSending } from '../../store/composer-drafts';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
 import { useServersStore, type Server } from '../../store/servers';
 import { openFirstSession } from '../first-message';
@@ -34,8 +34,8 @@ export function newSessionVoice({ draftKey, projectId, server, show }: NewSessio
       if (!made) return;
       const { chat, subject } = made;
       moveVoice(draftKey, subject);
-      carryDraft(draftKey, composerDraftKey(server.id, chat.id));
-      useDraftSessionStore.getState().forget(draftKey);
+      // A message still out may come back, and is then sent to this session again.
+      if (!isDraftSending(draftKey)) useDraftSessionStore.getState().forget(draftKey);
       if (isActive()) show(chat);
     },
   });

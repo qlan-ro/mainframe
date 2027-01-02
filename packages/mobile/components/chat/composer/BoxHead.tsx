@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { UnsentMessage } from '../../../lib/unsent-message';
+import { endEdit } from '../../../store/open-edits';
 import type { SelectedImage } from '../Composer';
 import { AttachmentThumbs } from './AttachmentThumbs';
 import { EditingBanner } from './EditingBanner';
@@ -10,8 +11,7 @@ interface Props {
   draftKey: string;
   voicePanel?: ReactNode;
   isEditing: boolean;
-  onEndEdit?: () => void;
-  quote: string | null;
+  quote?: string;
   clearQuote: () => void;
   images: SelectedImage[];
   onPreview: (index: number) => void;
@@ -28,7 +28,7 @@ export function BoxHead(props: Props) {
   return (
     <>
       {props.voicePanel}
-      {isEditing ? <EditingBanner onCancel={props.onEndEdit} /> : null}
+      {isEditing ? <EditingBanner onCancel={() => endEdit(draftKey)} /> : null}
       {unsent && (
         <UnsentCard
           draftKey={draftKey}

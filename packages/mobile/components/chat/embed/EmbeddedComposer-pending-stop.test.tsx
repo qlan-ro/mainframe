@@ -24,7 +24,6 @@ vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ t
 vi.mock('expo', () => ({ requireOptionalNativeModule: () => null, requireNativeModule: () => ({}) }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
 vi.mock('expo-image-picker', () => ({}));
-vi.mock('expo-file-system', () => ({}));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', async (original) => {
   const icons = await original<Record<string, unknown>>();
@@ -35,12 +34,7 @@ vi.mock('lucide-react-native', async (original) => {
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 vi.mock('../../../lib/api', () => ({ getQueuedAttachment, ApiRequestError: class extends Error {} }));
 vi.mock('../../../hooks/useContextPicker', () => ({
-  useContextPicker: () => ({
-    isOpen: false,
-    items: [],
-    expandSessionReferences: (text: string) => text,
-    markReferences: () => () => {},
-  }),
+  useContextPicker: () => ({ isOpen: false, items: [] }),
 }));
 vi.mock('../composer/useComposerConfig', () => ({
   useComposerConfig: () => ({ modelLabel: 'Sonnet', perm: { label: 'Interactive' }, planSupported: false }),
@@ -238,6 +232,8 @@ it('ends an open edit when Copy is picked and lands the copy on the restored dra
   fireEvent.change(view.getByTestId('composer-input'), { target: { value: 'Look at this closely' } });
   fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
   fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
+  const buttons = vi.mocked(Alert.alert).mock.lastCall?.[2];
+  act(() => buttons?.find(({ text }) => text === 'Discard')?.onPress?.());
 
   expect(view.queryByTestId('composer-cancel-edit')).toBeNull();
   expect(draftText(view)).toBe('');

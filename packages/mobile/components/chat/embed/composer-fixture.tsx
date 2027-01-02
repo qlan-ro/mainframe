@@ -5,8 +5,8 @@ import { beforeEach, expect, vi } from 'vitest';
 import type { ComposerToolbar } from '../composer/ComposerToolbar';
 import type { AttachmentSheet } from '../AttachmentSheet';
 import { useComposerDrafts } from '../../../store/composer-drafts';
-import { useComposerQuoteStore } from '../../../store/composer-quote';
 import { useServersStore } from '../../../store/servers';
+import { files } from '../../../vitest.file-system-mock';
 
 const { request, rows, voice, gate, tellUploads, uploadPicture } = vi.hoisted(() => ({
   tellUploads: vi.fn(),
@@ -103,7 +103,7 @@ beforeEach(() => {
   uploadPicture.mockReset().mockRejectedValue(new Error('offline'));
   voice.send.mockReset().mockReturnValue(false);
   voice.expect.mockReset();
-  useComposerQuoteStore.setState({ quote: null });
+  files.clear();
   useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
   useServersStore.setState({ servers: ['north', 'south'].map(worker), activeId: 'north' });
   vi.spyOn(Alert, 'alert').mockReset();
@@ -112,7 +112,25 @@ beforeEach(() => {
 const worker = (id: string) => ({ id, label: id, host: `https://${id}.example`, pairedAt: 1 });
 
 export { request, voice, gate, tellUploads, uploadPicture };
-export const savedStorage = disk;
+
+/** Ends the app and starts it again with what it had stored. */
+export async function restartApp() {
+  const saved = disk.get('composer-drafts')!;
+  const photos = [...files];
+  useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
+  for (const [name, data] of photos) files.set(name, data);
+  disk.set('composer-drafts', saved);
+  await act(async () => useComposerDrafts.persist.rehydrate());
+}
+export const savedDrafts = () => disk.get('composer-drafts');
+/** Answers the last question the app asked. */
+export const answer = (label: string) =>
+  act(() =>
+    vi
+      .mocked(Alert.alert)
+      .mock.lastCall?.[2]?.find(({ text }) => text === label)
+      ?.onPress?.(),
+  );
 export const draftField = () => screen.getByTestId('composer-input');
 export const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 export const editRow = (n: number) => {
