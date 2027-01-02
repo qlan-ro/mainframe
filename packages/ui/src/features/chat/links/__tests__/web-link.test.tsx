@@ -42,11 +42,17 @@ describe('where it opens', () => {
   const ARTIFACT = 'https://claude.ai/artifact/V1LAdjrXoKC7jVLpHnV1D2';
   const PREVIEW = '/api/artifact-preview/V1/179/index';
   const click = () => fireEvent.click(link());
+  const middle = () => {
+    const event = new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true });
+    fireEvent(link(), event);
+    expect(event.defaultPrevented).toBe(true);
+  };
   const pick = (row: string) => () => {
     fireEvent.contextMenu(link());
     fireEvent.click(screen.getByTestId(row));
   };
   it.each([
+    ['a web page in the browser on middle click', WEB, 'workspace', middle, { external: WEB }],
     ['a web page in a workspace tab by default', WEB, 'workspace', click, { tab: WEB }],
     ['a web page in the browser when the setting says so', WEB, 'browser', click, { external: WEB }],
     ['a web page in a tab from the menu', WEB, 'browser', pick('chat-link-open-in-app'), { tab: WEB }],

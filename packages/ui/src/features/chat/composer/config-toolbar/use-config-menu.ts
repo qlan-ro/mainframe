@@ -31,6 +31,7 @@ function permissionControl({ tuning, chat, unattended, choosePermission }: MenuI
     autoAllowed: tuning.adapter?.capabilities.autoMode === true,
     asking: unattended.open,
     resendsSame: tuning.draftMode,
+    sent: tuning.pendingPermission,
     onSelect: choosePermission,
   };
 }
@@ -51,6 +52,7 @@ function menuProps(input: MenuInput): ModelMenuProps {
     setAdapter: tuning.setAdapter,
     setModel: tuning.setModel,
     draftMode: tuning.draftMode,
+    pendingEffort: tuning.pendingEffort,
     setEffort: tuning.setEffort,
     setFeature: tuning.setFeature,
     hideProviderSwitch: variant === 'side',

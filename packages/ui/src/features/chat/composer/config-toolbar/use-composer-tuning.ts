@@ -46,6 +46,8 @@ export interface ComposerTuningHook {
   switchProvider: (request: ProviderSwitchRequest, onSettled?: () => void) => void;
   /** Before the first message: the provider, at `model` when given, else its starting model. */
   setAdapter: (adapterId: string, model?: string, effort?: EffortLevel) => Promise<void>;
+  pendingPermission?: () => ExecutionMode | undefined;
+  pendingEffort?: () => EffortLevel | null | undefined;
   setPermissionMode: (mode: ExecutionMode) => void;
   /** True while bound to a `__LOCALID_*` draft with no daemon chat yet. */
   draftMode: boolean;

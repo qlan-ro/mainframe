@@ -1,6 +1,6 @@
 /** The composer's permissions control and its stand-in in the combined chip, through the real toolbar. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, CLAUDE, extras, openPermissions, renderToolbar, seedCatalog } from './toolbar-rig';
+import { api, CLAUDE, extras, openPermissions, renderToolbar, seedCatalog, toastError } from './toolbar-rig';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AdapterInfo, Chat, ExecutionMode, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { setDraftConfig } from '@/features/sessions/runtime/draft-config';
@@ -165,6 +165,27 @@ describe('turning Unattended on', () => {
     });
   }
 
+  it.each(['cancel', 'refusal'])('starts the next arrow at Auto-Edits after %s', async (outcome) => {
+    seedCatalog(withAuto(true));
+    renderToolbar({ id: outcome, permissionMode: 'acceptEdits' });
+    showOnly('composer-permission-mode-select');
+    await openPermissions();
+    const track = screen.getByRole('slider', { name: 'Permissions' });
+    const press = (...keys: string[]) => keys.forEach((key) => fireEvent.keyDown(track, { key }));
+    if (outcome === 'cancel') {
+      press('End', 'Enter');
+      fireEvent.click(await screen.findByTestId('composer-unattended-confirm-cancel'));
+      await waitFor(() => expect(track).toHaveFocus());
+    } else {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      api.setOption.mockRejectedValueOnce(new Error('refused'));
+      press('ArrowRight', 'Enter');
+      await waitFor(() => expect(toastError).toHaveBeenCalled());
+    }
+    press('ArrowLeft', 'Enter');
+    expect(api.setOption.mock.lastCall?.[3]).toBe('default');
+  });
+
   it.each([
     ['the permissions control in a wide composer', 'composer-permission-mode-select'],
     ['the chip that stands in for it in a narrow one', 'composer-model-permission-select'],
@@ -188,4 +209,17 @@ describe('turning Unattended on', () => {
       expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', `asked-from-${testId}`, 'mode', 'yolo');
     },
   );
+});
+
+it.each(['names', 'keys'])('can take Auto-Edits back with %s before the server replies', async (how) => {
+  renderToolbar({ permissionMode: 'default' });
+  await openPermissions();
+  if (how === 'names') {
+    fireEvent.click(option('acceptEdits'));
+    fireEvent.click(option('default'));
+  } else {
+    const track = screen.getByRole('slider', { name: 'Permissions' });
+    for (const key of ['ArrowRight', 'Enter', 'Home', 'Enter']) fireEvent.keyDown(track, { key });
+  }
+  expect(api.setOption.mock.calls.map((call) => call[3])).toEqual(['acceptEdits', 'default']);
 });

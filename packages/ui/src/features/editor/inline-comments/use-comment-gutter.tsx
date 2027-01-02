@@ -25,6 +25,7 @@ export interface UseCommentGutterOptions {
 }
 
 export interface UseCommentGutterResult {
+  locateNote: UseFileNotesResult['locateNote'];
   /** Extensions to install on the hosting view (LSP + comment gutter). */
   commentExtensions: Extension[];
   /** Pass to the host view's `onViewReady` so gutter callbacks resolve the view. */
@@ -45,7 +46,7 @@ export function useCommentGutter({
   source,
 }: UseCommentGutterOptions): UseCommentGutterResult {
   const { viewRef, view, handleViewReady } = useGutterView(onViewReady);
-  const ownModel = useFileNotes({ filePath, source });
+  const ownModel = useFileNotes({ filePath, source: injectedModel ? undefined : source });
   const model = injectedModel ?? ownModel;
   const { portalEntries, openPortalForWidget, closePortal } = useCommentPortals();
   const widgets = useCommentViewSync({ view, model: enableComments ? model : undefined, source });
@@ -63,7 +64,7 @@ export function useCommentGutter({
   }, [view, portalEntries]);
 
   const portals = useNoteRows(view, widgets, model, filePath, portalEntries, closePortal, onOpenComment);
-  return { commentExtensions, handleViewReady, portals };
+  return { commentExtensions, handleViewReady, portals, locateNote: model.locateNote };
 }
 
 function useGutterView(onViewReady: UseCommentGutterOptions['onViewReady']) {

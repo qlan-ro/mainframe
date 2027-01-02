@@ -6,14 +6,18 @@ import { useMemo } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { create } from 'zustand';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
+import { useAdaptersStore } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
-import { useDraftConfigStore, type DraftCfg } from '../runtime/draft-config';
+import { rememberPicks, useDraftConfigStore, type DraftCfg } from '../runtime/draft-config';
 import { useRunOnHandoff } from '../run-on/run-on-handoff';
 import { resolveDefaultAdapterId } from './default-adapter';
-import { resolveDraftDefaults } from './resolve-draft-defaults';
+import { resolveDraftDefaults, supportedDraft } from './resolve-draft-defaults';
 
 export type UnplacedChoice = Partial<
-  Pick<DraftCfg, 'adapterId' | 'model' | 'effort' | 'permissionMode' | 'fast' | 'ultracode' | 'adaptiveThinking'>
+  Pick<
+    DraftCfg,
+    'picks' | 'adapterId' | 'model' | 'effort' | 'permissionMode' | 'fast' | 'ultracode' | 'adaptiveThinking'
+  >
 >;
 
 const useChoices = create<{ byDraft: ReadonlyMap<string, UnplacedChoice> }>(() => ({ byDraft: new Map() }));
@@ -31,9 +35,21 @@ export function forgetUnplacedChoice(localId: string): void {
 /** Another provider starts on its own model and effort; the permissions stay. */
 export function chooseUnplaced(localId: string, choice: UnplacedChoice): void {
   const before = unplacedChoice(localId);
-  const mode = before?.permissionMode;
-  const kept = choice.adapterId ? mode && { permissionMode: mode } : before;
-  useChoices.setState((s) => ({ byDraft: new Map(s.byDraft).set(localId, { ...kept, ...choice }) }));
+  const id =
+    choice.adapterId ??
+    before?.adapterId ??
+    resolveDefaultAdapterId(
+      useSettingsStore.getState().general.defaultAdapterId,
+      Object.values(useAdaptersStore.getState().byId),
+    );
+  const kept =
+    choice.adapterId && id !== before?.adapterId
+      ? { ...before?.picks?.providers?.[id], ...(before?.permissionMode && { permissionMode: before.permissionMode }) }
+      : before;
+  const picks = rememberPicks(choice.picks ?? before?.picks, id, choice);
+  useChoices.setState((s) => ({
+    byDraft: new Map(s.byDraft).set(localId, { ...kept, adapterId: id, ...choice, ...picks }),
+  }));
 }
 
 /** A new session that waits for its project. Run on asks for the project itself. */
@@ -54,6 +70,10 @@ export function useUnplacedDraft(localId: string | null, adapters: AdapterInfo[]
     const id = choice?.adapterId ?? resolveDefaultAdapterId(defaultAdapterId, adapters);
     const adapter = adapters.find((candidate) => candidate.id === id);
     if (!adapter?.models.length) return undefined;
-    return { ...resolveDraftDefaults(null, adapter, providers[id], null, choice?.model), ...choice, adapterId: id };
+    return supportedDraft(adapter, {
+      ...resolveDraftDefaults(null, adapter, providers[id], null, choice?.model),
+      ...choice,
+      adapterId: id,
+    });
   }, [waiting, choice, defaultAdapterId, adapters, providers]);
 }

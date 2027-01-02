@@ -18,7 +18,7 @@ import { usePhoneWidth, type Device } from '@/features/preview/use-phone-width';
 import { useLayoutStore } from '@/store/layout';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useAddressFocus } from './address-focus';
-import type { UrlTabTarget } from './resolve-url-target';
+import { composeTunnelUrl, isSameTunnel, type UrlTabTarget } from './resolve-url-target';
 import { UrlTabBodyState } from './UrlTabBodyState';
 import { UrlTabDnsNotice } from './UrlTabDnsNotice';
 import { useUrlTabTunnel } from './use-url-tab-tunnel';
@@ -66,8 +66,13 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
   const response = usePageResponse(handle, loadUrl, visible);
   usePreviewVisibility(handle, visible && !response.failed, occluded);
   const commit = (next: string) => {
-    rememberAddress(effectiveProjectId, next);
-    setUrlTabTarget(tabId, next, urlTabTitle(next));
+    const saved = target.kind === 'tunnelled' && isSameTunnel(target.url, next) ? composeTunnelUrl(url, next) : next;
+    rememberAddress(effectiveProjectId, saved);
+    if (saved === url && handle && loadUrl) {
+      void handle.navigate(loadUrl).catch(() => console.warn('[url-tab] navigation failed'));
+      return;
+    }
+    setUrlTabTarget(tabId, saved, urlTabTitle(saved));
   };
   const phoneWidth = usePhoneWidth(containerRef, device);
   const { pointing, note } = usePreviewCapture(handle, visible && !response.failed, anchorRef);

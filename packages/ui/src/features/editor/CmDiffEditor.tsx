@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { EditorState, type Extension, type Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { makeRoomForNotes, roomField } from './inline-comments/room-for-notes';
+import { diffConfig } from '../review/locate-note';
 import { MergeView } from '@codemirror/merge';
 import { applyTextEdits } from '@/lib/editor/apply-text-edits';
 import type { LangPackId } from '@/lib/editor/file-types';
@@ -166,6 +167,7 @@ export function CmDiffEditor({
           makeRoomForNotes(() => mergeViewRef.current),
         ],
       },
+      diffConfig,
       parent: hostRef.current,
       collapseUnchanged: reviewRanges ? { margin: 3, minSize: 4 } : undefined,
       highlightChanges: true,

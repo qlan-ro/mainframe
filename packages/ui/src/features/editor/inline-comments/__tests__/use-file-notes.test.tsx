@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, act } from '@testing-library/react';
+import { Chunk } from '@codemirror/merge';
+import { render, renderHook, act } from '@testing-library/react';
 import { CmEditorWithComments } from '../CmEditorWithComments';
 import { useFileNotes, type UseFileNotesResult } from '../use-file-notes';
 
@@ -38,4 +39,22 @@ describe('file notes model', () => {
     rerender(<Harness mountEditor />);
     expect(container.querySelector('[data-testid^="editor-note-row-"]')).toBeNull();
   });
+});
+
+it('places comments once for each version even while typing', () => {
+  using comparisons = vi.spyOn(Chunk, 'build');
+  const { result, rerender } = renderHook((source: string) => useFileNotes({ filePath: 'comments.ts', source }), {
+    initialProps: 'alpha\nbeta\n',
+  });
+  let id = '';
+  act(() => {
+    id = result.current.addNote({ startLine: 2, endLine: 2, lineContent: 'beta' });
+    result.current.addNote({ startLine: 1, endLine: 1, lineContent: 'alpha' });
+  });
+  rerender('first\nalpha\nbeta\n');
+  for (const text of ['a', 'ab', 'abc']) act(() => result.current.setText(id, text));
+  expect(result.current.getNotesForLine(3)[0]).toMatchObject({ id, text: 'abc' });
+  rerender('another\nfirst\nalpha\nbeta\n');
+  expect(result.current.getNotesForLine(4)[0]).toMatchObject({ id, text: 'abc' });
+  expect(comparisons).toHaveBeenCalledTimes(2);
 });

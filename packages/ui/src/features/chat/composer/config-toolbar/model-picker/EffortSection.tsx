@@ -71,6 +71,7 @@ export function EffortSection({ props, model, provider, busy }: EffortSectionPro
           pending={null}
           disabled={busy}
           onAsk={(asked) => setAsking(asked != null)}
+          sent={props.pendingEffort}
           onCommit={(id) => props.setEffort(id as EffortLevel)}
         />
       )}
