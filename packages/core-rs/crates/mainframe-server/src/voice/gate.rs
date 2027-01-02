@@ -29,7 +29,8 @@ pub(crate) async fn voice_gate(
         tracing::warn!("voice request rejected: not a personal worker");
         return VoiceError::AccessDenied.into_response();
     }
-    let has_device_token = request.extensions().get::<TokenPayload>().is_some();
+    let device = request.extensions().get::<TokenPayload>();
+    let has_device_token = device.is_some_and(|device| !device.unproven);
     let allowed = is_app_or_device(
         &ctx,
         peer,

@@ -32,7 +32,19 @@ async fn assert_opens(server: &TestServer, query: &str, client: &str, headers: H
     }
 }
 
-const LOCAL_CLIENTS: [(&str, Headers); 10] = [
+async fn development_server(secret: Option<&str>, strict_auth: bool) -> TestServer {
+    spawn_test_server_with(TestServerOptions {
+        auth_secret: secret.map(Into::into),
+        strict_auth,
+        development_origins: DEVELOPMENT,
+        ..TestServerOptions::default()
+    })
+    .await
+}
+
+const DEVELOPMENT: &str = "http://localhost:5174,http://127.0.0.1:4173";
+
+const LOCAL_CLIENTS: [(&str, Headers); 9] = [
     ("scripts and the test harness", &[]),
     ("localhost by name", &[("Host", "localhost:31415")]),
     ("localhost by IPv6 address", &[("Host", "[::1]:31415")]),
@@ -42,12 +54,8 @@ const LOCAL_CLIENTS: [(&str, Headers); 10] = [
         "desktop app on a worker over SSH",
         &[("Host", "127.0.0.1:52011"), ("Origin", "tauri://localhost")],
     ),
-    (
-        "desktop app on Windows",
-        &[("Origin", "http://tauri.localhost")],
-    ),
-    ("dev server", &[("Origin", "http://localhost:5174")]),
-    ("built UI", &[("Origin", "http://127.0.0.1:4173")]),
+    ("named dev server", &[("Origin", "http://localhost:5174")]),
+    ("named built UI", &[("Origin", "http://127.0.0.1:4173")]),
     (
         "phone simulator",
         &[
@@ -119,7 +127,7 @@ const REMOTE_CLIENTS: [(&str, Headers); 7] = [
 
 #[tokio::test]
 async fn every_client_opens_every_socket() {
-    let server = spawn_test_server(Some(SECRET.into())).await;
+    let server = development_server(Some(SECRET), false).await;
     let token = server.register_device_token(SECRET, "phone").await;
     let query = format!("?token={token}");
     for (client, headers) in LOCAL_CLIENTS {
@@ -131,8 +139,23 @@ async fn every_client_opens_every_socket() {
     }
 }
 
-const ELSEWHERE: [Headers; 9] = [
+/// Only the phone and a desktop app on Windows send these. Without a token they are let in
+/// by no daemon.
+const TOKEN_PAGES: [Headers; 2] = [
+    &[("Origin", "http://127.0.0.1:39827")],
+    &[("Origin", "http://tauri.localhost")],
+];
+
+const ELSEWHERE: [Headers; 13] = [
     &[("Origin", "https://site.example")],
+    &[("Origin", "http://localhost:3000")],
+    &[("Origin", "http://127.0.0.1:3000")],
+    &[("Origin", "http://localhost")],
+    &[
+        ("Host", "studio.example.com"),
+        ("X-Forwarded-For", "203.0.113.9"),
+        ("Origin", "http://localhost:3000"),
+    ],
     &[("Origin", "null")],
     &[("Origin", "http://localhost.site.example")],
     &[("Origin", "http://127.0.0.1:31415@site.example")],
@@ -151,7 +174,7 @@ const ELSEWHERE: [Headers; 9] = [
 async fn upgrades_from_elsewhere_are_refused() {
     let server = spawn_test_server(Some(SECRET.into())).await;
     let token = server.register_device_token(SECRET, "phone").await;
-    for headers in ELSEWHERE {
+    for headers in ELSEWHERE.into_iter().chain(TOKEN_PAGES) {
         for path in ["/", OTHER_SOCKETS[0], OTHER_SOCKETS[1]] {
             let target = format!("{path}?token={token}");
             let status = upgrade(&server, &target, headers).await;
@@ -162,7 +185,7 @@ async fn upgrades_from_elsewhere_are_refused() {
 
 #[tokio::test]
 async fn local_addresses_open_without_a_secret() {
-    let server = spawn_test_server(None).await;
+    let server = development_server(None, false).await;
     for (client, headers) in LOCAL_CLIENTS {
         assert_opens(&server, "", client, headers).await;
     }
@@ -193,17 +216,16 @@ async fn forwarded_upgrades_need_a_token() {
 
 #[tokio::test]
 async fn a_strict_worker_checks_the_source_and_the_token() {
-    let server = spawn_test_server_with(TestServerOptions {
-        auth_secret: Some(SECRET.into()),
-        strict_auth: true,
-        ..TestServerOptions::default()
-    })
-    .await;
+    let server = development_server(Some(SECRET), true).await;
     let token = server.register_device_token(SECRET, "desktop").await;
     let query = format!("?token={token}");
     for (client, headers) in LOCAL_CLIENTS.into_iter().chain(REMOTE_CLIENTS) {
         assert_opens(&server, &query, client, headers).await;
         assert_eq!(upgrade(&server, "/", headers).await, 401, "{client}");
+    }
+    for headers in TOKEN_PAGES {
+        assert_opens(&server, &query, "a page over SSH", headers).await;
+        assert_eq!(upgrade(&server, "/", headers).await, 401, "{headers:?}");
     }
     for headers in ELSEWHERE {
         let status = upgrade(&server, &format!("/{query}"), headers).await;

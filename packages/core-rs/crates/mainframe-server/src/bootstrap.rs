@@ -1,6 +1,7 @@
 use std::future::Future;
 use std::sync::{Arc, RwLock};
 
+use crate::cors_origin::PageOrigins;
 use crate::ctx::{AppCtx, GitFactory, Services};
 use crate::db::Db;
 use crate::wiring::plugin_host_db::DaemonPluginHostDb;
@@ -65,6 +66,7 @@ pub struct Bootstrap {
     resolved_path: mainframe_runtime::ResolvedPath,
     auth_secret: Option<String>,
     strict_auth: bool,
+    page_origins: PageOrigins,
     gateway: Option<Gateway>,
     version: String,
 }
@@ -89,6 +91,7 @@ impl Bootstrap {
             resolved_path,
             auth_secret,
             strict_auth: false,
+            page_origins: PageOrigins::default(),
             gateway: None,
             version,
         }
@@ -96,6 +99,11 @@ impl Bootstrap {
 
     pub fn strict_auth(mut self, strict: bool) -> Self {
         self.strict_auth = strict;
+        self
+    }
+
+    pub fn page_origins(mut self, origins: PageOrigins) -> Self {
+        self.page_origins = origins;
         self
     }
 

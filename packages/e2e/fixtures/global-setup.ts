@@ -4,8 +4,8 @@ import { createRequire } from 'module';
 import { readdirSync, readFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { DAEMON_PORT, ensureDaemonPortFree } from './daemon.ts';
-import { assertRunServes, beginRun, ensurePortFree, harnessPort, isServing, recordStarted } from './port-guard.ts';
+import { DAEMON_PORT, PREVIEW_BASE, PREVIEW_PORT, ensureDaemonPortFree } from './daemon.ts';
+import { assertRunServes, beginRun, ensurePortFree, isServing, recordStarted } from './port-guard.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // The vite app is `packages/ui` (`@qlan-ro/mainframe-ui`). `packages/app-tauri` is the Rust/Tauri
@@ -13,10 +13,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UI_DIR = path.resolve(__dirname, '../../../packages/ui');
 const DIST_ASSETS = path.join(UI_DIR, 'dist', 'assets');
 const PNPM = 'pnpm';
-
-export const PREVIEW_PORT = harnessPort('MF_E2E_PREVIEW_PORT', '4317');
-if (String(PREVIEW_PORT) === DAEMON_PORT) throw new Error('The preview and the daemon need a port each.');
-export const PREVIEW_BASE = `http://127.0.0.1:${PREVIEW_PORT}`;
 
 /**
  * Refuse to run without an explicit adapter mode.

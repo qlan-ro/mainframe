@@ -11,7 +11,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 
 use super::auth::is_webhook_ingress;
-use crate::cors_origin::{is_allowed_origin, is_own_origin};
+use crate::cors_origin::is_own_origin;
 use crate::ctx::AppCtx;
 use crate::net::{has_local_host, is_loopback_request};
 use crate::respond::fail;
@@ -33,25 +33,25 @@ pub(crate) async fn check_source(
     if is_webhook_ingress(path) {
         return next.run(req).await;
     }
-    if !origin_allowed(&req) {
+    if !origin_allowed(&req, &ctx, ctx.core.needs_token(peer, req.headers())) {
         return refused(path, "Origin not allowed");
     }
     // A local request also names this machine.
-    let trusted = ctx.core.auth_secret.is_none() || is_loopback_request(peer, req.headers());
-    if trusted && !path.starts_with(SHARED_BOT) && !has_local_host(req.headers()) {
+    let is_local = ctx.core.auth_secret.is_none() || is_loopback_request(peer, req.headers());
+    if is_local && !path.starts_with(SHARED_BOT) && !has_local_host(req.headers()) {
         return refused(path, "Host not allowed");
     }
     next.run(req).await
 }
 
-fn origin_allowed(req: &Request) -> bool {
+fn origin_allowed(req: &Request, ctx: &AppCtx, needs_token: bool) -> bool {
     let Some(origin) = req.headers().get(ORIGIN) else {
         return true;
     };
     let Ok(origin) = origin.to_str() else {
         return false;
     };
-    is_allowed_origin(Some(origin))
+    ctx.core.page_origins.allows(origin, needs_token)
         || is_own_origin(origin, req.headers())
         || (origin == "null"
             && req.method() == Method::GET

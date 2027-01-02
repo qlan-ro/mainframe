@@ -195,14 +195,14 @@ async fn options_preflight_returns_204_with_cors_headers() {
     let server = spawn_test_server(None).await;
     let resp = reqwest::Client::new()
         .request(Method::OPTIONS, server.http_url("/health"))
-        .header("Origin", "http://localhost:5173")
+        .header("Origin", "tauri://localhost")
         .send()
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
     assert_eq!(
         resp.headers().get("access-control-allow-origin").unwrap(),
-        "http://localhost:5173"
+        "tauri://localhost"
     );
     assert_eq!(
         resp.headers().get("x-content-type-options").unwrap(),
@@ -211,20 +211,20 @@ async fn options_preflight_returns_204_with_cors_headers() {
 }
 
 #[tokio::test]
-async fn echoes_localhost_origin_but_not_foreign_origin() {
+async fn only_the_app_may_read_an_answer() {
     let server = spawn_test_server(None).await;
     let client = reqwest::Client::new();
 
-    let local = client
-        .get(server.http_url("/health"))
-        .header("Origin", "http://localhost:5173")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(
-        local.headers().get("access-control-allow-origin").unwrap(),
-        "http://localhost:5173"
-    );
+    for method in [Method::OPTIONS, Method::GET] {
+        let local = client
+            .request(method, server.http_url("/health"))
+            .header("Origin", "http://localhost:5173")
+            .send()
+            .await
+            .unwrap();
+        let reader = local.headers().get("access-control-allow-origin");
+        assert!(reader.is_none(), "a page on a local port");
+    }
 
     let foreign = client
         .get(server.http_url("/health"))

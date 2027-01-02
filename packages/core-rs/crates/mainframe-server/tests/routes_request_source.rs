@@ -2,7 +2,7 @@
 //! Each first-party client is a row, with the headers it really sends.
 #![allow(clippy::unwrap_used, reason = "Test assertions and scenarios")]
 
-use crate::support::{TestServer, spawn_test_server};
+use crate::support::{TestServer, TestServerOptions, spawn_test_server, spawn_test_server_with};
 use reqwest::{Client, Method, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -38,6 +38,23 @@ async fn send(
     response.status()
 }
 
+/// The page that a browser lets read the answer.
+async fn reader(server: &TestServer, headers: &[(&str, &str)]) -> Option<String> {
+    let request = Client::new().get(server.http_url("/api/projects"));
+    let response = with_headers(request, headers).send().await.unwrap();
+    let reader = response.headers().get("access-control-allow-origin")?;
+    Some(reader.to_str().unwrap().to_owned())
+}
+
+/// The client gets the answer, and so does its page if it has one.
+async fn assert_readable(server: &TestServer, client: &str, headers: &[(&str, &str)]) {
+    let read = send(server, Method::GET, "/api/projects", headers, None).await;
+    assert_eq!(read, StatusCode::OK, "{client}");
+    let page = headers.iter().find(|(name, _)| *name == "Origin");
+    let page = page.map(|(_, origin)| (*origin).to_owned());
+    assert_eq!(reader(server, headers).await, page, "{client}");
+}
+
 async fn projects(server: &TestServer) -> Vec<Value> {
     let response = reqwest::get(server.http_url("/api/projects")).await;
     let body: Value = response.unwrap().json().await.unwrap();
@@ -46,7 +63,12 @@ async fn projects(server: &TestServer) -> Vec<Value> {
 
 #[tokio::test]
 async fn every_client_reads_and_writes() {
-    let server = spawn_test_server(Some(SECRET.into())).await;
+    let server = spawn_test_server_with(TestServerOptions {
+        auth_secret: Some(SECRET.into()),
+        development_origins: "http://localhost:5174",
+        ..TestServerOptions::default()
+    })
+    .await;
     let token = server.register_device_token(SECRET, "phone").await;
     let bearer = format!("Bearer {token}");
     let device = ("Authorization", bearer.as_str());
@@ -69,10 +91,9 @@ async fn every_client_reads_and_writes() {
         ),
         ("desktop app", vec![("Origin", "tauri://localhost")]),
         (
-            "desktop app on Windows",
-            vec![("Origin", "http://tauri.localhost")],
+            "named dev server",
+            vec![("Origin", "http://localhost:5174")],
         ),
-        ("dev server", vec![("Origin", "http://localhost:5174")]),
         ("phone", through_tunnel(&[])),
         (
             "transcript page on the phone",
@@ -83,8 +104,7 @@ async fn every_client_reads_and_writes() {
             through_tunnel(&[("Origin", "tauri://localhost")]),
         ),
     ] {
-        let read = send(&server, Method::GET, "/api/projects", &headers, None).await;
-        assert_eq!(read, StatusCode::OK, "{client}");
+        assert_readable(&server, client, &headers).await;
         let state = Some(json!({ "state": "active" }));
         let route = "/api/device/activity";
         let write = send(&server, Method::POST, route, &headers, state).await;
@@ -94,11 +114,52 @@ async fn every_client_reads_and_writes() {
 }
 
 #[tokio::test]
+async fn a_strict_worker_asks_token_pages_for_their_token() {
+    let server = spawn_test_server_with(TestServerOptions {
+        auth_secret: Some(SECRET.into()),
+        strict_auth: true,
+        ..TestServerOptions::default()
+    })
+    .await;
+    let token = server.register_device_token(SECRET, "phone").await;
+    let bearer = format!("Bearer {token}");
+    let device = ("Authorization", bearer.as_str());
+    for (page, with_token, without) in [
+        (
+            "http://127.0.0.1:39827",
+            StatusCode::OK,
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            "http://tauri.localhost",
+            StatusCode::OK,
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            "http://localhost:3000",
+            StatusCode::FORBIDDEN,
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        let origin = ("Origin", page);
+        let path = "/api/projects";
+        let read = send(&server, Method::GET, path, &[origin, device], None).await;
+        assert_eq!(read, with_token, "{page}");
+        let read = send(&server, Method::GET, path, &[origin], None).await;
+        assert_eq!(read, without, "{page}");
+    }
+}
+
+#[tokio::test]
 async fn requests_from_elsewhere_are_refused_before_the_route_runs() {
     let server = spawn_test_server(Some(SECRET.into())).await;
     let dir = tempfile::tempdir().unwrap();
     for headers in [
         &[("Origin", "https://site.example")][..],
+        &[("Origin", "http://localhost:3000")],
+        &[("Origin", "http://127.0.0.1:3000")],
+        &[("Origin", "http://127.0.0.1:39827")],
+        &[("Origin", "http://localhost:3000"), TUNNEL[0], TUNNEL[1]],
         &[("Origin", "null")],
         &[("Origin", "https://site.example"), TUNNEL[0], TUNNEL[1]],
         &[("Host", "site.example")],

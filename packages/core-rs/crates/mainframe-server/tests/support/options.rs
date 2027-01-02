@@ -53,6 +53,8 @@ pub struct TestServerOptions {
     pub personal_worker: bool,
     /// `true` makes it a worker that is reached over SSH.
     pub strict_auth: bool,
+    /// `MAINFRAME_DEV_ORIGINS`.
+    pub development_origins: &'static str,
     /// `Some` makes it a worker dedicated to that bot.
     pub shared_bot: Option<SharedBotConfig>,
 }
@@ -67,15 +69,29 @@ impl Default for TestServerOptions {
             voice: VoiceServices::default(),
             personal_worker: true,
             strict_auth: false,
+            development_origins: "",
             shared_bot: None,
         }
+    }
+}
+
+pub(super) fn port_tunnels(
+    dir: &Path,
+    stub: Option<TunnelStub>,
+    broadcast: &tokio::sync::broadcast::Sender<DaemonEvent>,
+) -> Arc<mainframe_launch::PortTunnelRegistry> {
+    match stub {
+        Some(stub) => build_port_tunnels(dir, stub, broadcast),
+        None => Arc::new(mainframe_launch::PortTunnelRegistry::new(Arc::new(
+            mainframe_launch::TunnelManager::new(None),
+        ))),
     }
 }
 
 /// `PortTunnelRegistry` over a `TunnelManager` pointed at a stub script. The
 /// stubs mirror `mainframe-launch`'s own, which are `cfg(test)`-private to that
 /// crate and unreachable here.
-pub(super) fn build_port_tunnels(
+fn build_port_tunnels(
     dir: &Path,
     stub: TunnelStub,
     broadcast: &tokio::sync::broadcast::Sender<DaemonEvent>,

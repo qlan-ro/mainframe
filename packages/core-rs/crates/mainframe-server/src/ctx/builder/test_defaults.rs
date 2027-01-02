@@ -48,6 +48,7 @@ impl AppCtxBuilder {
             port: self.port.unwrap_or(0),
             auth_secret: self.auth_secret.take().flatten(),
             strict_auth: self.strict_auth,
+            page_origins: std::mem::take(&mut self.page_origins),
             gateway_key: self.gateway_key.take(),
             personal_worker: self.personal_worker.unwrap_or(true),
         }

@@ -110,6 +110,10 @@ async fn no_action_reaches_a_guarded_folder_through_a_link_or_another_spelling()
         "file",
         "unborn",
         "gone/../own/config.json",
+        "gone/../file",
+        "gone/../unborn",
+        "gone/../folder/config.json",
+        "gone/../folder/new.json",
     ] {
         for to in [home.join(path), PathBuf::from(path)] {
             for (action, params) in [

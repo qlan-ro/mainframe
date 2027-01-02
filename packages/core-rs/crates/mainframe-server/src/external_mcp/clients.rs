@@ -6,7 +6,7 @@ use axum::{
     extract::Request,
     extract::{ConnectInfo, Path, State},
     http::StatusCode,
-    middleware::{Next, from_fn},
+    middleware::{Next, from_fn_with_state},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -18,22 +18,23 @@ use crate::{
     respond::{ApiError, ok, ok_empty},
 };
 
-pub fn router() -> Router<Arc<AppCtx>> {
+pub fn router(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/external-mcp/clients", get(list).post(create))
         .route(
             "/api/external-mcp/clients/{id}",
             axum::routing::delete(revoke),
         )
-        .route_layer(from_fn(local_only))
+        .route_layer(from_fn_with_state(Arc::clone(ctx), local_only))
 }
 
 async fn local_only(
+    State(ctx): State<Arc<AppCtx>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     req: Request,
     next: Next,
 ) -> Response {
-    if !super::auth::local_request(peer, req.headers(), true) {
+    if !super::auth::local_request(peer, req.headers(), Some(&ctx.core.page_origins)) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let mut response = next.run(req).await;

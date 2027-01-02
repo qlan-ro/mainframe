@@ -22,6 +22,9 @@ mod target;
 
 pub use commands::{init, PersonalWorkers};
 #[cfg(test)]
+pub(crate) use ports::Master;
+pub(crate) use session::Sessions;
+#[cfg(test)]
 pub(crate) use store::random_hex;
 pub(crate) use store::replace_file;
 

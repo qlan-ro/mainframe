@@ -63,7 +63,7 @@ If you prefer to manage the tunnel process independently — for example, runnin
 
 ```bash
 # Terminal 1: run the named tunnel yourself
-cloudflared tunnel run --token <TOKEN>
+TUNNEL_TOKEN=<TOKEN> cloudflared tunnel run
 
 # Terminal 2: start the daemon with the known URL
 TUNNEL_URL=https://mainframe.example.com mainframe

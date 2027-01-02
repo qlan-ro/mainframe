@@ -47,7 +47,7 @@ pub use fields::{
     Action, CheckedCredential, CheckedFields, CheckedGrant, ValueSender, ValueSource,
 };
 pub use lookup::{Lookup, Refusal};
-pub(crate) use origin::{check_native, check_origin};
+pub(crate) use origin::check_native;
 pub use pending::PendingRequest;
 pub(crate) use pending::Standing;
 pub(crate) use transport::is_private_transport;

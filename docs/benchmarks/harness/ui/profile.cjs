@@ -1,6 +1,6 @@
 // One leg (the return by default) in Chromium on the profiling bundles: renders and self time per component, plus a CPU profile.
 // Prints component and function names, counts and ms only.
-// PW=<@playwright/test> BENCH_DIR=... BENCH_CHAT=... node profile.cjs <arm> <uiDir> [legs], while `pair.py hold` runs.
+// PW=<@playwright/test> BENCH_DIR=... BENCH_CHAT=... BENCH_PORT=... node profile.cjs <arm> <uiDir> [legs], while `pair.py hold` runs.
 const fs = require('fs'),
   http = require('http'),
   path = require('path');
@@ -75,7 +75,7 @@ const hook = () => {
     );
     fs.createReadStream(f).pipe(r);
   });
-  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  await new Promise((r) => s.listen(Number(process.env.BENCH_PORT) + 1000, '127.0.0.1', r));
   const br = await chromium.launch();
   const p = await br.newPage({ viewport: { width: 1280, height: 720 } });
   await p.addInitScript(hook);

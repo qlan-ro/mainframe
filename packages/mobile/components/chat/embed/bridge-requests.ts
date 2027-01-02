@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { randomUUID } from 'expo-crypto';
 import type { WebView } from 'react-native-webview';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type {
@@ -39,9 +40,12 @@ type Lane = { settled: Promise<CommandOutcome>; leavable: Promise<unknown> };
  * written. The project's rules overtake them too: the send ahead is what waits for the rules. A held Send
  * still waiting when a Stop overtakes it is dropped: the Stop may change the held rows it was bound to, so
  * the user reviews them first.
+ *
+ * Each command carries `secret`, which the page's own events then prove themselves with.
  */
 export function useBridgeRequests(document: string, generation: string) {
   const web = useRef<WebView<unknown>>(null);
+  const [secret] = useState(randomUUID);
   const sequence = useRef(0);
   const page = useRef(0);
   const pending = useRef<Pending>(new Map());
@@ -77,17 +81,17 @@ export function useBridgeRequests(document: string, generation: string) {
       const transmit = (): Promise<CommandOutcome> =>
         overtaken()
           ? Promise.resolve('held_changed')
-          : deliver({ web, document, command, open, current, id: String(++sequence.current), pending });
+          : deliver({ web, document, secret, command, open, current, id: String(++sequence.current), pending });
       const outcome = await schedule(lanes.current, command, transmit);
       if (outcome === 'queued_message_gone') throw new ApiRequestError('Conflict', [], 409, outcome);
       if (outcome === 'held_changed') throw new HeldBatchChanged();
       if (outcome === 'page-reset' && command.type === 'send') throw new UnconfirmedSend();
       return commandDiagnostic(command.type, outcome, started);
     },
-    [document],
+    [document, secret],
   );
 
-  return { web, request, acknowledge };
+  return { web, secret, request, acknowledge };
 }
 
 /** Starts `transmit` once every command that `command` waits for is settled; at once when there is none. */
@@ -110,6 +114,7 @@ function schedule(lanes: Map<string, Lane>, command: BridgeCommand, transmit: ()
 type Delivery = {
   web: { current: WebView<unknown> | null };
   document: string;
+  secret: string;
   command: BridgeCommand;
   open: () => boolean;
   current: () => boolean;
@@ -118,9 +123,9 @@ type Delivery = {
 };
 
 /** Writes one command and settles with its acknowledgement. A send is written again until it has one. */
-function deliver({ web, document, command, open, current, id, pending }: Delivery): Promise<CommandOutcome> {
+function deliver({ web, document, secret, command, open, current, id, pending }: Delivery): Promise<CommandOutcome> {
   if (!web.current || !open()) return Promise.resolve('unavailable');
-  const message = JSON.stringify({ ...command, version: 1, requestId: id });
+  const message = JSON.stringify({ ...command, version: 1, requestId: id, secret });
   const inject = () => {
     if (!current()) return;
     web.current?.injectJavaScript(

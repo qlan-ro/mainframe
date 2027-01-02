@@ -67,7 +67,7 @@ Path parameters use axum's `{param}` syntax (the old Express docs wrote
 | Bind address | `127.0.0.1` only — the daemon never listens on a non-loopback interface. Remote access goes through the cloudflared tunnel (below), not a wider bind. |
 | Body limit | 30 MB on every request (`tower_http::limit::RequestBodyLimitLayer`, matches the old `express.json({ limit: '30mb' })`) |
 | Compression | Negotiated gzip/brotli on HTTP responses (Rust-side addition; the WS upgrade route is excluded so it never passes through the compressor) |
-| CORS | Any `Origin` that resolves as a local/packaged-app origin is echoed back on `Access-Control-Allow-Origin`; `OPTIONS` gets a bare `204`; every response carries `X-Content-Type-Options: nosniff` |
+| CORS | The `Origin` of [a page that may call the daemon](#authentication) is echoed back on `Access-Control-Allow-Origin`; `OPTIONS` gets a bare `204`; every response carries `X-Content-Type-Options: nosniff` |
 
 The router is assembled in
 `packages/core-rs/crates/mainframe-server/src/http.rs::build_app()`, which
@@ -91,8 +91,12 @@ and saves one. Startup fails if the daemon cannot resolve the secret.
 
 - **Origin and Host come first.** An HTTP route or a WebSocket upgrade (`/`,
   `/lsp/…`, `/acp/…`) answers `403` when the request carries an `Origin` other
-  than a local one, a packaged-app one or the address the request was sent to.
-  The phone app's sockets send that last one. A request with no `Origin` passes,
+  than the app's (`tauri://localhost`) or the address the request was sent to.
+  The phone app's sockets send that last one. No page on a local port is
+  accepted. A development or test run names the exact addresses of its pages in
+  [`MAINFRAME_DEV_ORIGINS`](guides/running-the-daemon.md). A caller who needs a
+  token may also send `http://127.0.0.1:39827`, the chat page inside the phone
+  app, or `http://tauri.localhost`, the app on Windows. A request with no `Origin` passes,
   as native clients send none. The files of a saved artifact also accept the
   origin `null`, which their sandboxed page sends. A request that counts as
   loopback must name `localhost`, `127.0.0.1` or `[::1]` in `Host`, or it gets
@@ -112,7 +116,7 @@ and saves one. Startup fails if the daemon cannot resolve the secret.
 - **Always exempt, regardless of secret**: `GET /health`, and three of the
   pairing endpoints — `POST /api/auth/confirm`, `GET /api/auth/status`, `GET
   /api/auth/pair-status` (a client can't hold a device token before it has
-  paired). `GET /api/auth/pair` is *not* exempt — pairing is initiated from an
+  paired). `POST /api/auth/pair` is *not* exempt — pairing is initiated from an
   already-trusted device.
 - **Webhook ingress is exempt by path**: any `POST
   /api/automation-webhooks/<hookId>` (exactly one non-empty path segment)
@@ -137,6 +141,13 @@ Pairing flow (`auth.rs`): `POST /api/auth/pair` mints a 6-character code
 a device token; polling clients use `GET /api/auth/pair-status` to learn when
 a code has been consumed. A 60-second sliding window caps failed confirms at
 10 per IP (`429 Too many attempts, try again later`).
+
+A caller on this computer needs no token for `POST /api/auth/pair`, unless the
+daemon runs with strict auth, as an SSH worker does. A device
+paired with such a code can't use `/api/voice`. For voice, the request that mints
+the code shows one of three things: the app's voice token or the token of a
+device that can use voice itself as `Bearer`, or the `x-mainframe-pairing-key` header that
+`mainframe pair` sends. Devices paired before this rule keep voice.
 
 ## Response Envelope
 

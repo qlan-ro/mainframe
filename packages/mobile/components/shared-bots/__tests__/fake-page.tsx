@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { WebViewProps } from 'react-native-webview';
 import type { embedBotChat } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
@@ -7,11 +7,13 @@ type Chat = ReturnType<typeof embedBotChat.parse>;
 /** The transcript page as the phone sees it: it answers commands, and shows the rows it was last sent. */
 export const WebView = forwardRef(function FakePage({ onMessage }: WebViewProps, ref) {
   const [chat, setChat] = useState<Chat>();
+  const secret = useRef<string>(undefined);
   const post = (event: object) =>
-    onMessage?.({ nativeEvent: { data: JSON.stringify({ version: 1, ...event }) } } as never);
+    onMessage?.({ nativeEvent: { data: JSON.stringify({ version: 1, secret: secret.current, ...event }) } } as never);
   useImperativeHandle(ref, () => ({
     injectJavaScript(script: string) {
       const command = JSON.parse(/mainframeTranscriptReceive\?\.\((.*)\); true;$/.exec(script)![1]!);
+      secret.current = command.secret;
       setChat(command.chat);
       queueMicrotask(() => post({ type: 'result', requestId: command.requestId, ok: true }));
     },

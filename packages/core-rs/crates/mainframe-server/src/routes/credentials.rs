@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use axum::extract::{ConnectInfo, Path, Request, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::middleware::{Next, from_fn};
+use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Extension, Router};
@@ -17,7 +17,7 @@ use mainframe_types::credential::CredentialPurpose;
 use serde::Deserialize;
 
 use crate::credentials::{
-    Approval, Change, CredentialFailure, CredentialService, SentValue, check_native, check_origin,
+    Approval, Change, CredentialFailure, CredentialService, SentValue, check_native,
     is_private_transport,
 };
 use crate::ctx::AppCtx;
@@ -196,14 +196,21 @@ async fn remove_grant(
     Ok(ok_empty())
 }
 
-pub(super) async fn app_origins_only(request: Request, next: Next) -> Response {
-    match check_origin(request.headers()) {
-        Ok(()) => next.run(request).await,
-        Err(refused) => refused.into_response(),
+/// Unlike `middleware/source.rs`, this refuses the address the request was sent to.
+pub(super) async fn app_origins_only(
+    State(ctx): State<Arc<AppCtx>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if ctx.core.sent_by_own_page(peer, request.headers()) {
+        next.run(request).await
+    } else {
+        CredentialFailure::OriginNotAllowed.into_response()
     }
 }
 
-pub fn router() -> Router<Arc<AppCtx>> {
+pub fn router(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/credentials", get(list))
         .route("/api/credentials/status", get(status))
@@ -219,7 +226,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/credentials/{id}/retry/{chat}", post(retry))
         .route("/api/credentials/{id}/grants", get(grants))
         .route("/api/credentials/{id}/grants/{grant}", delete(remove_grant))
-        .layer(from_fn(app_origins_only))
+        .layer(from_fn_with_state(Arc::clone(ctx), app_origins_only))
         .layer(from_fn(private))
 }
 

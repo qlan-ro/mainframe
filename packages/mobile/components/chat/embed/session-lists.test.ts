@@ -8,7 +8,7 @@ const fast = { type: 'boolean', configId: 'fast', name: 'Fast', currentValue: tr
 const review = { name: 'review', description: 'Review', origin: { source: 'skill' } };
 /** A page event as the WebView delivers it, received while `first` is open. */
 const page = (event: object) => {
-  const decoded = decodeEmbedEvent(JSON.stringify({ version: 1, ...event }));
+  const decoded = decodeEmbedEvent(JSON.stringify({ version: 1, secret: 'secret', ...event }), 'secret');
   if (decoded) receiveSessionLists(decoded, 'first');
 };
 

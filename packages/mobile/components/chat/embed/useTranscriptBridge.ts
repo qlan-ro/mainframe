@@ -34,7 +34,7 @@ export function useTranscriptBridge(
   bot?: string,
 ) {
   const { ready, state, failure, setReadyGeneration, setState, setFailure } = usePageState(generation);
-  const { web, request, acknowledge } = useBridgeRequests(document, generation);
+  const { web, secret, request, acknowledge } = useBridgeRequests(document, generation);
   const trackSends = useSendCopies(generation);
   const page = { ready, generation, changed: state };
   const { showRunningSteps, showMentionedFiles } = display;
@@ -54,6 +54,7 @@ export function useTranscriptBridge(
 
   const receiver: Receiver = {
     document,
+    secret,
     generation,
     chatId,
     ready,
@@ -102,6 +103,7 @@ export function useStartupTimeout(waiting: boolean, generation: string, setFailu
 
 type Receiver = {
   document: string;
+  secret: string;
   generation: string;
   chatId?: string;
   ready: boolean;
@@ -134,8 +136,9 @@ function transcriptState(event: Extract<BridgeEvent, { type: 'chat-state' }>): t
 
 function receiveTranscriptEvent(data: string, context: Receiver) {
   const { document, generation, chatId, ready, opened, endpoint, setFailure } = context;
-  const event = decodeEmbedEvent(data);
-  if (!event) return;
+  const event = decodeEmbedEvent(data, context.secret);
+  // `ready` comes without the secret, so a frame can repeat it; the page says it once.
+  if (!event || (event.type === 'ready' && ready)) return;
   // Parked behind the list, the page keeps its chat: what changes there is current when it comes back.
   const followed = chatId ?? (opened.current || undefined);
   const current = ready && chatId === opened.current;

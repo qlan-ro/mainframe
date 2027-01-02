@@ -9,6 +9,9 @@ export * from './bars';
 export * from './bot-chat';
 export const embedRequestId = z.string().min(1).max(128);
 
+/** In every command, and in every event after the first one: a frame inside the page can post too, but never learns it. */
+export const embedSecret = z.object({ secret: z.string().min(1) });
+
 export function httpUrl(value: string): URL | undefined {
   try {
     const url = new URL(value);
@@ -232,7 +235,7 @@ export const embedTakeBack = z.object({
   attachmentIds: z.array(z.string()).optional(),
 });
 
-export type EmbedEvent = { version: typeof EMBED_VERSION } & (
+export type EmbedEvent = { version: typeof EMBED_VERSION; secret?: string } & (
   | z.output<typeof embedSessionCommands>
   | z.output<typeof embedSessionConfig>
   | z.output<typeof embedMessageActions>

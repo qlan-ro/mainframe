@@ -29,7 +29,7 @@ fn services_ctx(
     services: Services,
     quota: Arc<dyn QuotaService>,
     automations: Option<Arc<AutomationsEngine>>,
-    voice: Arc<VoiceService>,
+    voice: Option<Arc<VoiceService>>,
     credentials: Arc<CredentialService>,
 ) -> ServicesCtx {
     let cli_updates = crate::cli_update::CliUpdateManager::for_daemon(core);
@@ -41,7 +41,7 @@ fn services_ctx(
         provider_setup: ProviderSetup::for_daemon(core, cli_updates.clone()),
         cli_updates,
         automations,
-        voice,
+        voice: voice_over(voice, Some(&credentials)),
         credentials: Some(credentials),
     }
 }
@@ -68,10 +68,10 @@ impl AppCtxBuilder {
             port: required!(self, port),
             auth_secret: required!(self, auth_secret),
             strict_auth: self.strict_auth,
+            page_origins: self.page_origins,
             gateway_key: self.gateway_key,
             personal_worker: self.personal_worker.unwrap_or_else(from_env),
         };
-        let credentials = required!(self, credentials);
         let chat_manager = with_command_env(required!(self, chat_manager), &core);
         Ok(AppCtx {
             services: services_ctx(
@@ -79,8 +79,8 @@ impl AppCtxBuilder {
                 services,
                 required!(self, quota),
                 required!(self, automations),
-                voice_over(self.voice, Some(&credentials)),
-                credentials,
+                self.voice,
+                required!(self, credentials),
             ),
             core,
             infra: InfraCtx {
