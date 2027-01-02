@@ -206,18 +206,6 @@ impl Adapter for ClaudeAdapter {
         session
     }
 
-    fn kill_all(&self) {
-        let all: Vec<Arc<ClaudeSession>> = self.sessions.lock_recover().values().cloned().collect();
-        for session in all {
-            tokio::spawn(async move {
-                if let Err(err) = session.kill().await {
-                    tracing::warn!(error = ?err, "failed to kill claude session during killAll");
-                }
-            });
-        }
-        self.sessions.lock_recover().clear();
-    }
-
     fn live_sessions(&self) -> Vec<Arc<dyn AdapterSession>> {
         let sessions = self.sessions.lock_recover();
         let live = sessions.values().cloned();

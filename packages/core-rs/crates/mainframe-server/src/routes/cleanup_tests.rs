@@ -1,4 +1,5 @@
 use super::route_test_support::RouteClient;
+use mainframe_plugins::attachment_context::{AttachmentUpload, FsAttachmentContext};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
@@ -54,6 +55,26 @@ async fn cleanup_rechecks_pins_and_requires_explicit_confirmation() {
 }
 
 #[tokio::test]
+async fn cleanup_removes_archived_chats_whose_last_turn_was_stopped_or_cut_off() {
+    let (client, _, _) = RouteClient::with_chat().await;
+    seed(
+        &client,
+        "INSERT INTO chats(id,adapter_id,project_id,status,created_at,updated_at,queue_pause_reason)
+        SELECT v.column1,adapter_id,project_id,v.column2,'2001-01-01','2001-01-01',v.column3
+        FROM chats, (VALUES ('stopped','archived','Stopped'),('cut-off','archived','Session ended'),
+          ('waiting','archived','Stopped'),('ended','ended','Stopped')) v;
+        UPDATE chats SET archived_at='2001-01-01' WHERE status='archived';
+        INSERT INTO idle_compaction_queue(uuid,chat_id,payload) VALUES ('q','waiting','{}')",
+    )
+    .await;
+    assert_eq!(client.data(PREVIEW, request("archived")).await["chats"], 2);
+    let body = confirmed(&client, "archived").await;
+    assert_eq!(client.data(DELETE, body).await["chats"], 2);
+    client.data("GET /api/chats/waiting", "").await;
+    assert_eq!(client.data(PREVIEW, request("ended")).await["chats"], 0);
+}
+
+#[tokio::test]
 async fn cleanup_keeps_a_chat_that_waits_for_its_recipient() {
     let (client, _, _) = RouteClient::with_chat().await;
     seed(
@@ -84,10 +105,23 @@ async fn cleanup_preserves_unresolved_references_and_numbers() {
     .await;
     let data_dir = &client.ctx.core.data_dir;
     let attachments = data_dir.join("plugins/todos/attachments");
-    for id in ["old", "open"] {
-        std::fs::create_dir_all(attachments.join(id)).unwrap();
-        std::fs::write(attachments.join(id).join("a.png"), "png").unwrap();
-    }
+    let store = FsAttachmentContext::new(attachments.clone());
+    let attach = async |id: &str, name: &str| {
+        let file = AttachmentUpload {
+            filename: name.into(),
+            mime_type: "image/png".into(),
+            data: "cG5n".into(),
+        };
+        store.save(id, file).await.unwrap();
+    };
+    attach("old", "a.png").await;
+    attach("open", "c.png").await;
+    let outdated = confirmed(&client, "todos").await;
+    attach("old", "b.pdf").await;
+    let (status, _) = client.send(DELETE, outdated).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let preview = client.data(PREVIEW, request("todos")).await;
+    assert_eq!(preview["attachments"], 2);
     let body = confirmed(&client, "todos").await;
     assert!(
         attachments.join("old").exists(),

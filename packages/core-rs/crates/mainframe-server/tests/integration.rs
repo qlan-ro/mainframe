@@ -94,6 +94,8 @@ mod acp_ws_subagents;
 mod acp_ws_tool_timing;
 #[path = "adapter_effective_model.rs"]
 mod adapter_effective_model;
+#[path = "bootstrap_panics.rs"]
+mod bootstrap_panics;
 #[path = "bootstrap_routes.rs"]
 mod bootstrap_routes;
 #[path = "chat_background_activity.rs"]

@@ -40,13 +40,7 @@ impl Resources {
         let background_tasks =
             Arc::new(BackgroundTaskTracker::new().with_resolved_path(resolved_path.clone()));
         let claude_workflows = Arc::new(ClaudeWorkflowStore::new());
-        let adapters = adapters(
-            bound,
-            &background_tasks,
-            &claude_workflows,
-            &tunnel_manager,
-            &broadcast,
-        );
+        let adapters = adapters(bound, &background_tasks, &claude_workflows, &broadcast);
         let services = Services {
             attachments: Arc::new(AttachmentStore::new(data_dir.join("attachments"))),
             push: Arc::new(push_service(&bound.db, PushService::new()).await),
@@ -142,7 +136,6 @@ fn adapters(
     bound: &BoundBootstrap,
     background_tasks: &Arc<BackgroundTaskTracker>,
     claude_workflows: &Arc<ClaudeWorkflowStore>,
-    tunnel_manager: &Arc<TunnelManager>,
     broadcast: &broadcast::Sender<DaemonEvent>,
 ) -> Arc<AdapterRegistry> {
     let resolved_path = &bound.input.resolved_path;
@@ -177,8 +170,7 @@ fn adapters(
     spawn_task_event_bridge(Arc::clone(background_tasks), broadcast.clone());
     spawn_workflow_run_bridge(claude_workflows, broadcast.clone());
 
-    // Kill adapters and cloudflared before the default panic hook to avoid orphaning them.
-    install_panic_cleanup(&adapters, tunnel_manager);
+    log_panics();
     // Configure before serve so no request can trigger an unconfigured probe.
     adapters.configure_refresh(Arc::new(DaemonRefreshDeps {
         db: db.clone(),
@@ -189,19 +181,12 @@ fn adapters(
     adapters
 }
 
-fn install_panic_cleanup(adapters: &Arc<AdapterRegistry>, tunnel_manager: &Arc<TunnelManager>) {
-    {
-        let panic_adapters = Arc::clone(adapters);
-        let panic_tunnel = Arc::clone(tunnel_manager);
-        let default_hook = std::panic::take_hook();
-        std::panic::set_hook(Box::new(move |info| {
-            tracing::error!(panic = %info, "Uncaught exception");
-            // Launch teardown needs async I/O; the next boot sweep handles those children.
-            panic_adapters.kill_all();
-            panic_tunnel.signal_all_on_panic();
-            default_hook(info);
-        }));
-    }
+fn log_panics() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!(panic = %info, "a task panicked");
+        default_hook(info);
+    }));
 }
 
 #[cfg(test)]

@@ -245,7 +245,6 @@ impl Adapter for FakeAdapter {
     fn create_session(&self, _options: SessionOptions) -> Arc<dyn AdapterSession> {
         Arc::new(StubSession)
     }
-    fn kill_all(&self) {}
 }
 
 // ─── the injected RefreshDeps fake ───────────────────────────────────────────────

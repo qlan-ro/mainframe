@@ -80,7 +80,7 @@ async fn child_asks_first(version: &str, plan_mode: bool) -> bool {
         .await
         .expect("the child reached its command");
     let outcome = (asked(), ran());
-    registry.kill_all();
+    registry.stop_sessions().await;
     assert_ne!(outcome.0, outcome.1, "asked and ran");
     outcome.0
 }

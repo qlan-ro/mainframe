@@ -110,6 +110,26 @@ export function addWorkers(area: CaptureArea) {
       },
     ],
   });
+  area.groups.push({
+    board: 'Settings-Workers',
+    before: async (page) => {
+      await stubUsage(page);
+      await stub(page, '**/api/tunnel/status', { running: false, verified: false, url: null, waiting: true });
+      await stub(page, '**/api/auth/devices', [{ deviceId: 'phone', deviceName: 'Studio phone', createdAt: at(0) }]);
+    },
+    seed: async ({ page }) => {
+      await seedWorkbench(page);
+      await openPane(page, 'remote-access');
+      await page.getByText('Mainframe keeps trying').waitFor();
+      await parkPointer(page);
+    },
+    states: [
+      {
+        id: 'tunnel-waits',
+        caption: '**No network at the start.** The worker tries again by itself until the switch is turned off.',
+      },
+    ],
+  });
 }
 
 const STATUS: CredentialStatus = {

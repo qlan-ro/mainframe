@@ -62,7 +62,6 @@ impl Adapter for CatalogAdapter {
     ) -> Arc<dyn AdapterSession> {
         unreachable!("the catalog test never starts a session")
     }
-    fn kill_all(&self) {}
 }
 
 fn model(id: &str) -> AdapterModel {

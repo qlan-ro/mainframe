@@ -1,7 +1,6 @@
 use super::*;
 use crate::{config::Config, connection::Connection, grok::background::Background};
 use mainframe_adapter_api::{ContextFiles, ImageInput, SessionSink, adapter::InputQuiescence};
-use mainframe_runtime::process::Signal;
 use mainframe_types::{
     adapter::{AdapterProcess, AdapterProcessStatus, ControlResponse, SessionSpawnOptions},
     chat::{ChatMessage, ResolvedTuning},
@@ -48,11 +47,6 @@ impl Session {
             .clone()
             .filter(|l| !l.connection.process.exit().exited())
             .ok_or_else(|| AdapterError::NotSpawned(self.id.clone()))
-    }
-    pub fn stop(&self) {
-        if let Ok(l) = self.active() {
-            l.connection.process.signal(Signal::Kill)
-        }
     }
     async fn start(
         &self,

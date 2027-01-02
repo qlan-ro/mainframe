@@ -60,6 +60,21 @@ impl ChatShared {
             .collect()
     }
 
+    pub(crate) fn end_restored_requests(self: &Arc<Self>, chat_id: &str) -> Vec<ChatSurfaceEvent> {
+        let ended = self.permissions.lock_recover().end_restored(chat_id);
+        if ended.is_empty() {
+            return Vec::new();
+        }
+        let chat = chat_id.to_owned();
+        let resolved = ended
+            .into_iter()
+            .map(|request_id| ChatSurfaceEvent::GateResolved {
+                chat_id: chat.clone(),
+                request_id,
+            });
+        resolved.chain(self.raise_due(chat_id)).collect()
+    }
+
     /// Stores which calls wait for the person. An app that is closing answers
     /// nothing, so what waited then still waits after it.
     pub(crate) fn remember_asked(&self, chat_id: &str) {

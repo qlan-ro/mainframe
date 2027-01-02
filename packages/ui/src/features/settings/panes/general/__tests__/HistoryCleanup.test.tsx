@@ -30,6 +30,7 @@ async function openCleanup() {
         delegated: 0,
         runs: 0,
         todos: body.scope === 'todos' ? 3 : 0,
+        attachments: body.scope === 'todos' ? 4 : 0,
         preview: body.scope,
       },
     });
@@ -54,7 +55,11 @@ it('deletes nothing until a kind is ticked, then leaves out sessions opened sinc
   expect(deletes()).toHaveLength(0);
   await user.click(screen.getByRole('checkbox', { name: 'Archived sessions' }));
   await user.click(screen.getByRole('checkbox', { name: 'Completed tasks' }));
-  expect(screen.getByText('This deletes 2 archived sessions and 3 completed tasks. You can’t undo it.')).toBeVisible();
+  const question = 'This deletes 2 archived sessions and 3 completed tasks with 4 attached files. You can’t undo it.';
+  expect(screen.getByText(question)).toBeVisible();
+  expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+    /Project files, worktrees and provider transcripts stay/,
+  );
   useRecentChats.setState({ chats: [{ workerId: 'local', id: 'just-opened' }] });
   handoffDraft('offloaded', { text: 'unfinished', attachments: [] });
   useDraftContent.setState({

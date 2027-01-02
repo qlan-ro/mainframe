@@ -75,20 +75,26 @@ impl PairingTunnel {
     }
 }
 
-/// Opens an address that closes with the pairing, and saves nothing.
+/// Opens an address that closes with the pairing, and saves nothing. A stop waits for `unstopped`
+/// and then finds the claim.
 pub(super) async fn start(
     ctx: &Arc<AppCtx>,
     options: Option<mainframe_launch::TunnelStartOptions>,
+    unstopped: tokio::sync::MutexGuard<'_, u64>,
 ) -> Response {
     let manager = &ctx.infra.tunnel_manager;
     let claims = &ctx.infra.pairing_tunnel;
     let url_before = ctx.tunnel_url();
     let id = claims.claim(url_before);
+    drop(unstopped);
     let started = manager.start(ctx.core.port, "daemon", options).await;
     let held = claims.holds(id);
     match started {
         Ok(url) if held => {
-            ctx.infra.tunnel_decided.store(true, Ordering::Relaxed);
+            ctx.infra
+                .tunnel_switch
+                .decided
+                .store(true, Ordering::Relaxed);
             ctx.set_tunnel_url(Some(url.clone()));
             close_when_abandoned(ctx.clone(), id, LEASE);
             ok(json!({ "url": url }))

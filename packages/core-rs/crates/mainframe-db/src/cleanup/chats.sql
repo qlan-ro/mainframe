@@ -1,6 +1,7 @@
 SELECT c.id, c.automation_run_id, c.status, c.updated_at, task.id IS NOT NULL,
   COALESCE(
-    c.pinned=0 AND c.temporary=0 AND c.queue_pause_reason IS NULL
+    c.pinned=0 AND c.temporary=0
+    AND (c.status='archived' OR c.queue_pause_reason IS NULL)
     AND COALESCE(c.process_state,'idle')='idle'
     AND julianday(c.updated_at) < julianday('now',printf('-%d days',?1))
     AND (c.status <> 'archived' OR julianday(c.archived_at) < julianday('now',printf('-%d days',?1)))

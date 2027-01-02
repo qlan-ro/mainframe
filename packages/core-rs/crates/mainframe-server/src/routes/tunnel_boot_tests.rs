@@ -78,3 +78,46 @@ async fn a_stop_ends_the_tries() {
     .expect("no more tries");
     assert_eq!(ctx.infra.tunnel_manager.get_url("daemon"), None);
 }
+
+#[tokio::test]
+async fn the_status_says_that_the_tunnel_waits_to_try_again_until_someone_stops_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = offline_ctx(dir.path());
+    let store = FakeStore::holding_named_tunnel();
+    let waiting = async || body_of(get_status(State(ctx.clone())).await).await.1["data"].clone();
+    assert_eq!(waiting().await["waiting"], false);
+
+    let config = named_tunnel();
+    let person = async {
+        tried(dir.path(), 1).await;
+        let status = waiting().await;
+        assert_eq!(status["running"], false);
+        assert_eq!(status["waiting"], true);
+        stop_with(&ctx, None, &store).await;
+        assert_eq!(waiting().await["waiting"], false);
+    };
+    tokio::select! {
+        () = open(&ctx, &config, LIMIT) => panic!("the boot gave up"),
+        () = person => {}
+    }
+}
+
+#[tokio::test]
+async fn a_tunnel_that_opened_or_never_can_is_not_waiting() {
+    for online in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = offline_ctx(dir.path());
+        if online {
+            std::fs::write(dir.path().join("online"), "").unwrap();
+        } else {
+            std::fs::remove_file(dir.path().join("named-cloudflared.sh")).unwrap();
+        }
+        let config = named_tunnel();
+        let boot = open(&ctx, &config, WAIT);
+        tokio::time::timeout(LIMIT, boot).await.expect("one try");
+        let (_, status) = body_of(get_status(State(ctx.clone())).await).await;
+        assert_eq!(status["data"]["running"], online);
+        assert_eq!(status["data"]["waiting"], false);
+        ctx.infra.tunnel_manager.stop_all().await;
+    }
+}

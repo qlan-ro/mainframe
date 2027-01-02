@@ -82,7 +82,6 @@ impl Adapter for StubAdapter {
             pager: self.pager.clone(),
         })
     }
-    fn kill_all(&self) {}
     fn write_short(
         &self,
         prompt: String,

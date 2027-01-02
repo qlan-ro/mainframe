@@ -247,17 +247,6 @@ impl Adapter for CodexAdapter {
         session
     }
 
-    fn kill_all(&self) {
-        let drained: Vec<Arc<CodexSession>> = self.sessions.lock_recover().drain(..).collect();
-        for session in drained {
-            tokio::spawn(async move {
-                if let Err(err) = session.kill().await {
-                    tracing::warn!(error = %err, "failed to kill codex session during killAll");
-                }
-            });
-        }
-    }
-
     fn live_sessions(&self) -> Vec<Arc<dyn AdapterSession>> {
         let sessions = self.sessions.lock_recover();
         let live = sessions.iter().cloned();

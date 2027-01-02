@@ -99,11 +99,15 @@ impl Wire {
         let code = exit.wait().await;
         self.pending.lock_recover().clear();
         self.gates.cancel_all(&self);
-        if let Some(s) = &self.sink
-            && self.stream.lock_recover().live
+        let Some(sink) = &self.sink else { return };
         {
-            s.on_exit(code)
+            let mut stream = self.stream.lock_recover();
+            if !stream.live {
+                return;
+            }
+            stream.flush(Some(&**sink));
         }
+        sink.on_exit(code)
     }
     pub fn write(&self, frame: Value) -> Result<()> {
         let mut bytes = serde_json::to_vec(&frame)?;

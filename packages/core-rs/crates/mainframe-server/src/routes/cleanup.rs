@@ -18,7 +18,7 @@ use mainframe_db::{
     DbError,
     cleanup::{Plan, Scope, cleanup},
 };
-use mainframe_plugins::attachment_context::FsAttachmentContext;
+use mainframe_plugins::{PluginError, attachment_context::FsAttachmentContext};
 use mainframe_types::events::DaemonEvent;
 use serde::Deserialize;
 use serde_json::json;
@@ -68,8 +68,12 @@ async fn handle(ctx: Arc<AppCtx>, body: Bytes, execute: bool) -> Response {
     }
 }
 
-fn fingerprint(selection: &Selection, plan: &Plan) -> Result<String, DbError> {
-    let bytes = serde_json::to_vec(&(selection.scope, selection.days, plan))?;
+fn fingerprint(
+    selection: &Selection,
+    plan: &Plan,
+    attachments: &[String],
+) -> Result<String, DbError> {
+    let bytes = serde_json::to_vec(&(selection.scope, selection.days, plan, attachments))?;
     Ok(URL_SAFE_NO_PAD.encode(Sha256::digest(bytes)))
 }
 
@@ -77,7 +81,8 @@ fn collect(
     db: &mainframe_db::DatabaseManager,
     ctx: &AppCtx,
     selection: &Selection,
-    execute: bool,
+    confirmed: Option<&str>,
+    attachments: &[String],
 ) -> Result<Plan, DbError> {
     let viewers = DaemonChatViewers::new(ctx.chat.facade_hub.clone(), ctx.infra.ws_clients.clone());
     let protected = |id: &str| {
@@ -92,13 +97,26 @@ fn collect(
         selection.scope,
         selection.days,
         protected,
-        execute,
-        |plan| Ok(selection.preview.as_ref() == Some(&fingerprint(selection, plan)?)),
+        confirmed.is_some(),
+        |plan| Ok(confirmed == Some(&*fingerprint(selection, plan, attachments)?)),
     )
 }
 
+fn todo_attachments(data_dir: &Path) -> FsAttachmentContext {
+    FsAttachmentContext::new(data_dir.join("plugins/todos/attachments"))
+}
+
+async fn todo_attachment_ids(data_dir: &Path, plan: &Plan) -> Result<Vec<String>, PluginError> {
+    let store = todo_attachments(data_dir);
+    let mut ids = Vec::new();
+    for todo_id in plan.todos.keys() {
+        ids.extend(store.list(todo_id).await?.into_iter().map(|file| file.id));
+    }
+    Ok(ids)
+}
+
 async fn delete_todo_attachments(data_dir: &Path, plan: &Plan) {
-    let store = FsAttachmentContext::new(data_dir.join("plugins/todos/attachments"));
+    let store = todo_attachments(data_dir);
     for todo_id in plan.todos.keys() {
         if let Err(err) = store.delete_all(todo_id).await {
             tracing::error!(todo_id, error = %err, "failed to remove a deleted task's attachments");
@@ -110,17 +128,19 @@ async fn run(
     ctx: Arc<AppCtx>,
     selection: Selection,
     execute: bool,
-) -> Result<Option<serde_json::Value>, DbError> {
+) -> Result<Option<serde_json::Value>, PluginError> {
     let db = ctx.core.db.clone();
     let (ctx, selection, plan) = db
         .call(move |db| {
-            let plan = collect(db, &ctx, &selection, false)?;
+            let plan = collect(db, &ctx, &selection, None, &[])?;
             Ok((ctx, selection, plan))
         })
         .await?;
-    let preview = fingerprint(&selection, &plan)?;
+    let attachments = todo_attachment_ids(&ctx.core.data_dir, &plan).await?;
+    let preview = fingerprint(&selection, &plan, &attachments)?;
     let result = json!({
         "preview":preview, "chats":plan.chats.len(), "runs":plan.runs.len(), "todos":plan.todos.len(),
+        "attachments":attachments.len(),
         "archived":plan.chats.values().filter(|chat|chat.archived()).count(),
         "delegated":plan.chats.values().filter(|chat|chat.delegated).count()
     });
@@ -136,8 +156,8 @@ async fn run(
     let deleted = db
         .call(move |db| {
             let _claims = claims;
-            let checked = collect(db, &ctx, &selection, true)?;
-            if fingerprint(&selection, &checked)? != preview {
+            let checked = collect(db, &ctx, &selection, Some(&preview), &attachments)?;
+            if fingerprint(&selection, &checked, &attachments)? != preview {
                 return Ok(None);
             }
             for id in checked.chats.into_keys() {

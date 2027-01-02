@@ -65,7 +65,6 @@ impl mainframe_adapter_api::Adapter for DualAdapter {
             ..dual_history_session()
         })
     }
-    fn kill_all(&self) {}
 }
 
 fn create_dual_chat(deps: &DaemonChatDeps) -> Chat {

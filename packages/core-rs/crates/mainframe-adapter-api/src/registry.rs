@@ -73,12 +73,6 @@ impl AdapterRegistry {
         self.adapters.iter().map(|e| e.value().clone()).collect()
     }
 
-    pub fn kill_all(&self) {
-        for a in self.adapters.iter() {
-            a.value().kill_all();
-        }
-    }
-
     /// Stops every session at once, each with its own grace period, and waits for all of them.
     pub async fn stop_sessions(&self) {
         let mut stops = JoinSet::new();

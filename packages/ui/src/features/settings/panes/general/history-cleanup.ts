@@ -29,6 +29,8 @@ export interface Counts {
   delegated: number;
   runs: number;
   todos: number;
+  /** Files attached to those tasks. They are deleted with them. */
+  attachments: number;
 }
 
 function protectedIds() {

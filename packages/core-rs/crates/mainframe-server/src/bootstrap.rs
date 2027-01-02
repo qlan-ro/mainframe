@@ -44,6 +44,7 @@ mod assemble;
 pub(crate) mod boot_tunnel;
 mod lifecycle;
 mod resources;
+mod running;
 pub use lifecycle::ReadyDaemon;
 
 #[derive(Debug, thiserror::Error)]
@@ -133,7 +134,9 @@ impl Bootstrap {
 impl BoundBootstrap {
     pub async fn build(self) -> Result<Daemon, BootError> {
         let resources = resources::Resources::new(&self).await;
-        assemble::assemble(self, resources).await
+        running::Running::among(&resources)
+            .stopped_by_panic(assemble::assemble(self, resources))
+            .await
     }
 }
 

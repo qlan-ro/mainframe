@@ -81,6 +81,7 @@ def turn(params):
         form()
         assert read()["method"] == "session/cancel"
         assert read()["result"] == {"action": "cancel"}
+        chunk("agent_message_chunk", "Half an")
         read()
     if params["prompt"][0]["text"] == "stop":
         form()
@@ -92,6 +93,10 @@ def turn(params):
         assert read()["result"]["outcome"] == {"outcome": "cancelled"}
         return {"stopReason": "cancelled"}
     if params["prompt"][0]["text"] == "exit":
+        sys.exit(7)
+    if params["prompt"][0]["text"] == "crash":
+        chunk("agent_message_chunk", "Half an")
+        chunk("agent_message_chunk", " answer")
         sys.exit(7)
     if params["prompt"][0]["text"] == "agy":
         return agy_turn()
