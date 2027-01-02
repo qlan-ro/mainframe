@@ -69,6 +69,11 @@ export interface CmEditorProps {
 
 type Compartments = ReturnType<typeof createEditorCompartments>;
 
+function fileText(state: EditorState, source: string): string {
+  const separator = source.match(/\r\n?|\n/)?.[0];
+  return state.doc.sliceString(0, state.doc.length, separator);
+}
+
 function editorExtensions(props: RefObject<CmEditorProps>, compartments: Compartments) {
   const { language, readOnly, extraExtensions } = props.current;
   return [
@@ -78,7 +83,7 @@ function editorExtensions(props: RefObject<CmEditorProps>, compartments: Compart
     compartments.readOnly.of(EditorState.readOnly.of(readOnly)),
     EditorView.updateListener.of((update) => {
       const external = update.transactions.some((tr) => tr.annotation(externalValueUpdate));
-      if (update.docChanged && !external) props.current.onChange(update.state.doc.toString());
+      if (update.docChanged && !external) props.current.onChange(fileText(update.state, props.current.value));
       if (update.selectionSet || update.docChanged) {
         const pos = update.state.selection.main.head;
         const line = update.state.doc.lineAt(pos);
@@ -90,7 +95,7 @@ function editorExtensions(props: RefObject<CmEditorProps>, compartments: Compart
         key: 'Mod-s',
         run(view) {
           if (!props.current.onSave) return false;
-          props.current.onSave(view.state.doc.toString());
+          props.current.onSave(fileText(view.state, props.current.value));
           return true;
         },
       },
@@ -143,7 +148,7 @@ function useEditorView(props: CmEditorProps, key: string, compartments: Compartm
       if (historyRef && (undoDepth(view.state) || redoDepth(view.state))) {
         historyRef.current = {
           key: documentKey,
-          value: view.state.doc.toString(),
+          value: fileText(view.state, latest.current.value),
           history: view.state.field(historyField),
         };
       }
