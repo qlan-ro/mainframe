@@ -713,7 +713,7 @@
       "y": 0
     },
     "Projects-Page.dc.html": {
-      "h": 3824,
+      "h": 4796,
       "page": "projects",
       "title": "A project’s page",
       "w": 3024,
@@ -721,7 +721,7 @@
       "y": 1248
     },
     "Projects-Bots.dc.html": {
-      "h": 2060,
+      "h": 3032,
       "page": "projects",
       "title": "Bots",
       "w": 3024,
@@ -729,7 +729,7 @@
       "y": 6204
     },
     "Projects-Shared.dc.html": {
-      "h": 3032,
+      "h": 4004,
       "page": "projects",
       "title": "A shared project",
       "w": 3024,
