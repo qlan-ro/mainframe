@@ -53,7 +53,7 @@ assemble() {
   for recipe in areas/*.mts; do python3 build.py "$(basename "$recipe" .mts)"; done
   python3 ../foundations/build.py
   node ../../tools/instances.mjs --save .work/*.receipt.json
-  node ../../tools/check.mjs
+  node ../../tools/check.mjs --fresh-boards
 }
 
 case $AREA in

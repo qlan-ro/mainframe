@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
-# Two attempts with a time limit each. The second one uses Ubuntu's own mirror instead of Azure's.
+# Downloads with a time limit, once more from Ubuntu's own mirror instead of Azure's if that fails, and then installs.
+# Only downloads are limited: stopping an installation would leave dpkg locked and half done.
 set -euo pipefail
 read -ra browsers <<< "$BROWSERS"
 packages="$HOME/.cache/playwright-apt"
 mkdir -p "$packages/partial"
 echo "Dir::Cache::Archives \"$packages\";" | sudo tee /etc/apt/apt.conf.d/99playwright-cache > /dev/null
+download_only=$(mktemp)
+echo 'APT::Get::Download-Only "true";' > "$download_only"
+playwright=(node packages/e2e/node_modules/@playwright/test/cli.js)
 
-install() {
+download() {
   # As root, because a time limit cannot stop an apt-get that Playwright started with sudo.
-  sudo env "PATH=$PATH" timeout --kill-after=10 "$1" \
-    node packages/e2e/node_modules/@playwright/test/cli.js install-deps "${browsers[@]}" &&
-    timeout --kill-after=10 "$1" node packages/e2e/node_modules/@playwright/test/cli.js install "${browsers[@]}"
+  sudo env "PATH=$PATH" "APT_CONFIG=$download_only" timeout --kill-after=10 "$1" "${playwright[@]}" install-deps "${browsers[@]}" &&
+    timeout --kill-after=10 "$1" "${playwright[@]}" install "${browsers[@]}"
 }
 
-install "${FIRST_LIMIT:-180}" && exit
-echo '::warning::The browsers did not install in time. Trying once more from another mirror.'
-sudo grep -rl 'azure\.archive\.ubuntu\.com' /etc/apt | sudo xargs --no-run-if-empty sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g'
-# The first attempt may have been stopped between unpacking and configuring.
-sudo dpkg --configure -a
-install 420
+if ! download "${FIRST_LIMIT:-180}"; then
+  echo '::warning::The browsers did not download in time. Trying once more from another mirror.'
+  sudo find /etc/apt -type f -exec sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g' {} +
+  # A stopped apt-get may need a moment to let go of its lock.
+  while pgrep -x apt-get > /dev/null; do sleep 1; done
+  download 420
+fi
+sudo env "PATH=$PATH" "${playwright[@]}" install-deps "${browsers[@]}"

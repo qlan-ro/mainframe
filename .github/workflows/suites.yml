@@ -10,6 +10,10 @@ on:
         description: Run the Mac helper's tests. There are few Mac runners.
         type: boolean
         required: true
+      fresh-boards:
+        description: Fail when the desktop design boards are stale, instead of only saying so.
+        type: boolean
+        default: false
 
 jobs:
   scripts:
@@ -53,7 +57,7 @@ jobs:
 
       - name: Design canvas consistency
         if: ${{ !cancelled() }}
-        run: node design/tools/check.mjs
+        run: node design/tools/check.mjs ${{ inputs.fresh-boards && '--fresh-boards' || '' }}
 
       - name: ACP harness self-tests
         if: ${{ !cancelled() }}

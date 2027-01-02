@@ -2,16 +2,16 @@
 
 Redraws an area's product boards from an app the tool starts itself: the real UI against the Rust daemon in mock mode, started by the e2e harness (`packages/e2e`). It never touches the installed Mainframe. Product boards are never drawn by hand.
 
-After a UI change, `pnpm design:refresh` runs this on GitHub and commits the boards. Locally:
+Before a release, `pnpm design:refresh` runs this on GitHub and commits the boards. An ordinary PR does not refresh them. Locally:
 
 ```bash
-bash design/canvas/capture/run.sh all                   # refresh every desktop board after a UI change
+bash design/canvas/capture/run.sh all                   # refresh every desktop board
 bash design/canvas/capture/run.sh shell                 # every board of the area
 bash design/canvas/capture/run.sh shell Shell-TitleBar  # only these boards
 CAPTURE_SKIP_BUILD=1 bash design/canvas/capture/run.sh shell  # reuse the UI bundle of the last run
 ```
 
-Stage new source files before capture. Use individual areas and boards with `CAPTURE_OUTPUT` to preview a recipe. Only a full capture writes the input and output hashes in `../desktop-capture.json`. The full command rebuilds the shared types before building the UI once, collects all areas before writing the canvas and checks the result. A partial refresh after a shared UI change fails the final check. The bundle can only be reused while the UI fingerprint matches.
+Stage new source files before capture. Use individual areas and boards with `CAPTURE_OUTPUT` to preview a recipe. Only a full capture writes the input and output hashes in `../desktop-capture.json`. The full command rebuilds the shared types before building the UI once, collects all areas before writing the canvas and checks the result. A partial refresh after a shared UI change leaves the other boards stale, and the final check says so. The bundle can only be reused while the UI fingerprint matches.
 
 Each state's DOM is written into `design/canvas/project/<Board>.dc.html` with the app's built CSS in the board's helmet. The board's entry in `canvas.json` keeps its place and page; only its size and title follow the capture, and a new board lands below the others on its page. The script warns when a board has grown into a neighbour.
 

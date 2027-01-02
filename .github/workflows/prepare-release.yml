@@ -6,7 +6,34 @@ on:
     branches: [main]
 
 jobs:
+  # Before the tag exists. Both jobs read the newest main, so after a refresh is merged, a rerun of this one goes on.
+  boards:
+    name: Design boards are fresh
+    if: >-
+      github.event.pull_request.merged == true &&
+      startsWith(github.event.pull_request.title, 'chore: version packages')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm --filter mainframe install --frozen-lockfile --ignore-scripts
+      - run: node design/tools/check.mjs --fresh-boards
+      - name: Say how to go on
+        if: failure()
+        run: |
+          echo '::error::The release stopped before its tag: the design check failed on main. If the boards are stale, run pnpm design:refresh on a new branch from main and merge it. Then rerun the failed jobs of this run.'
+
   release:
+    needs: boards
     # In changesets pre mode the version PR title gains the pre-tag suffix
     # ("chore: version packages (rc)"), so match on prefix — this covers the
     # normal title, every pre-mode tag, and the stable title after `pre exit`.
