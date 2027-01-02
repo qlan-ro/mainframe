@@ -67,11 +67,17 @@ impl CredentialService {
         }
     }
 
-    /// Ends what removed bots and their chats ask for. Called once a removal
-    /// is stored. Their grants stay and reach nobody.
-    pub(crate) async fn bots_removed(&self) {
-        // An approval or a new request that holds this is over before the look.
+    /// Runs `removal` while nothing is asked for, approved or filled in, then
+    /// ends what removed bots and their chats ask for. Their grants stay and
+    /// reach nobody.
+    pub(crate) async fn while_removing<T>(&self, removal: impl Future<Output = T>) -> T {
         let _turn = self.changes.lock().await;
+        let removed = removal.await;
+        self.end_removed().await;
+        removed
+    }
+
+    async fn end_removed(&self) {
         let requests = self.pending.list(now_ms());
         let keys = self.env_keys.chats();
         let gone = self.query(move |db| Ok(without_bot(db, &requests, keys)?));

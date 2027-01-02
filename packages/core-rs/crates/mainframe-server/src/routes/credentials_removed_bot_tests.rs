@@ -1,13 +1,16 @@
 //! A bot that was removed: no chat of it may ask for a credential or use one.
 
+use std::time::Duration;
+
 use mainframe_db::ConsultQuestion;
+use mainframe_runtime::test_support::poll_until;
 use mainframe_types::credential::{CredentialAccess, GrantDuration, Grantee};
 use serde_json::{Value, json};
 
 use super::call_tests::get;
 use super::waiting_tests::Desk;
 use crate::credentials::test_support::{World, bot, code, project};
-use crate::credentials::{Change, CredentialFailure};
+use crate::credentials::{Change, CredentialFailure, EnvKeyFailure};
 
 impl Desk {
     async fn removes_finch(&self) {
@@ -206,4 +209,45 @@ async fn a_request_for_a_coordinator_ends_when_it_is_replaced() {
         .collect();
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].grantee, bot(finch));
+}
+
+#[tokio::test]
+async fn a_removal_waits_its_turn_and_a_key_filled_in_after_it_goes_nowhere() {
+    let desk = Desk::new().await;
+    let (world, service) = (&desk.world, &desk.world.service);
+    let (finch, direct) = world.finch.clone();
+    let folder = tempfile::tempdir().unwrap();
+    let place = [
+        folder.path().to_str().unwrap().into(),
+        world.project.clone(),
+    ];
+    let set = "UPDATE projects SET path = ?1 WHERE id = ?2";
+    let moved = world
+        .db
+        .call(move |db| Ok::<_, mainframe_db::DbError>(db.connection().execute(set, place)?));
+    assert_eq!(moved.await.unwrap(), 1);
+    service.ask_env_key(&direct, "POSTBOX_KEY").await.unwrap();
+    let key = service.env_keys(&direct).remove(0).id;
+    let removed = async || {
+        let (project, finch) = (world.project.clone(), finch.clone());
+        let bot = world
+            .db
+            .call(move |db| db.project_bots.get(&project, &finch));
+        bot.await.unwrap().unwrap().removed_at.is_some()
+    };
+
+    let deciding = world.deciding().await;
+    let ((), (early, answered)) = tokio::join!(desk.removes_finch(), async {
+        let (most, step) = (Duration::from_millis(300), Duration::from_millis(10));
+        let early = poll_until(most, step, &removed).await.is_ok();
+        drop(deciding);
+        (
+            early,
+            service.answer_env_key(&key, Some("made-up-value")).await,
+        )
+    });
+    assert!(!early, "a grant being stored would outlive the bot");
+    assert!(removed().await);
+    assert!(matches!(answered, Err(EnvKeyFailure::NotFound)));
+    assert!(!folder.path().join(".env.local").exists());
 }

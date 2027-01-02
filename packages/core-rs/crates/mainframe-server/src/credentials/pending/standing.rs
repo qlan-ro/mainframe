@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use mainframe_types::credential::{CredentialGrant, GrantDuration};
+use mainframe_types::sync::LockExt as _;
 
 use super::{Decision, Entry, PendingRequests};
 use crate::credentials::Change;
@@ -62,7 +63,9 @@ impl PendingRequests {
 
     /// A call stopped waiting for the request before it heard an end.
     pub(in crate::credentials) fn leave(&self, id: &str, now_ms: i64) {
-        if let Some(entry) = self.current(now_ms).get_mut(id) {
+        let mut entries = self.current(now_ms);
+        let entry = entries.get_mut(id);
+        if let Some(entry) = entry.filter(|entry| entry.decided != Some(Decision::Withdrawn)) {
             entry.left += 1;
         }
     }
@@ -74,9 +77,17 @@ impl PendingRequests {
         }
     }
 
+    /// How often the chat's agent stopped. A call that started before the
+    /// latest stop has nobody left to ask for.
+    pub(in crate::credentials) fn stops(&self, chat_id: &str) -> u64 {
+        let stops = self.stops.lock_recover();
+        stops.get(chat_id).copied().unwrap_or_default()
+    }
+
     /// Ends every undecided request of the chat. A later turn asks afresh.
     /// Whether there was one.
     pub(in crate::credentials) fn withdraw_chat(&self, chat_id: &str, now_ms: i64) -> bool {
+        *self.stops.lock_recover().entry(chat_id.into()).or_default() += 1;
         let asked_there = |entry: &Entry| entry.change.chat_id() == Some(chat_id);
         !self.withdraw(asked_there, now_ms).is_empty()
     }

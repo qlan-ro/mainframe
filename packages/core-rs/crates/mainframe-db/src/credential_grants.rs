@@ -65,23 +65,33 @@ impl FromRow for GrantRow {
     }
 }
 
+/// The coordinator handoff `h` went to: the one in place when it was made.
+macro_rules! handed_to {
+    () => {
+        "(SELECT x.id FROM project_bots x
+          WHERE x.project_id = h.project_id AND x.coordinator = 1
+            AND (x.removed_at IS NULL OR x.removed_at > h.created_at)
+          ORDER BY x.removed_at IS NULL, x.removed_at LIMIT 1)"
+    };
+}
+
 /// The chat's project and the bot it belongs to: its direct conversation, one
 /// of its consults, or a chat an older version started for a handoff from Home.
 pub fn chat_identity(db: &Connection, chat_id: &str) -> Result<Option<ChatIdentity>, DbError> {
     let found = db
         .query_row(
-            "SELECT c.id, c.project_id,
+            concat!("SELECT c.id, c.project_id,
                  CASE WHEN EXISTS (SELECT 1 FROM delegated_tasks WHERE child_chat_id = c.id AND role <> 'session')
                  THEN NULL ELSE (
                      SELECT b.id FROM project_bots b
                      WHERE b.project_id = c.project_id AND b.removed_at IS NULL AND (
                          b.chat_id = c.id
                          OR b.id IN (SELECT bot_id FROM project_bot_consults WHERE chat_id = c.id)
-                         OR (b.coordinator = 1 AND EXISTS (
-                             SELECT 1 FROM assistant_handoffs WHERE chat_id = c.id)))
+                         OR b.id = (SELECT ", handed_to!(), " FROM assistant_handoffs h
+                             WHERE h.chat_id = c.id ORDER BY h.created_at LIMIT 1))
                      ORDER BY b.chat_id IS c.id DESC LIMIT 1) END,
                  EXISTS (SELECT 1 FROM delegated_tasks WHERE child_chat_id = c.id AND role <> 'session')
-             FROM chats c WHERE c.id = ? AND c.deleted_at IS NULL",
+             FROM chats c WHERE c.id = ? AND c.deleted_at IS NULL"),
             [chat_id],
             |row| {
                 Ok(ChatIdentity {
@@ -101,22 +111,33 @@ pub fn chat_identity(db: &Connection, chat_id: &str) -> Result<Option<ChatIdenti
     Ok(Some(chat))
 }
 
-/// Whether the chat is a removed bot's conversation or consult, or was started
-/// from one: a task at any time, a session of its own only after the removal.
+/// Whether the chat is or was a removed bot's conversation or consult, or was
+/// started from one: a task at any time, a session of its own only after the
+/// removal.
 fn worked_for_removed_bot(db: &Connection, chat_id: &str) -> Result<bool, DbError> {
     let sql = concat!(
         "WITH RECURSIVE origin(chat_id, since) AS (
              SELECT ?1, '9999'
              UNION
-             SELECT t.parent_chat_id,
-                 CASE WHEN t.",
+             SELECT t.parent_chat_id, o.since
+             FROM delegated_tasks t JOIN origin o ON t.child_chat_id = o.chat_id
+             WHERE t.",
         is_task!(),
-        " THEN o.since ELSE min(o.since, t.created_at) END
-             FROM delegated_tasks t JOIN origin o ON t.child_chat_id = o.chat_id)
+        "    UNION
+             SELECT c.created_by_chat_id,
+                 CASE WHEN c.parent_chat_id = c.created_by_chat_id THEN o.since
+                 ELSE min(o.since, c.created_at) END
+             FROM chats c JOIN origin o ON c.id = o.chat_id
+             WHERE c.created_by_chat_id IS NOT NULL)
          SELECT EXISTS (
              SELECT 1 FROM origin o JOIN project_bots b ON b.removed_at <= o.since AND (
                  b.chat_id = o.chat_id
-                 OR b.id IN (SELECT bot_id FROM project_bot_consults WHERE chat_id = o.chat_id)))"
+                 OR b.id IN (SELECT bot_id FROM project_bot_past_chats WHERE chat_id = o.chat_id)
+                 OR b.id IN (SELECT bot_id FROM project_bot_consults WHERE chat_id = o.chat_id)
+                 OR b.id = (SELECT ",
+        handed_to!(),
+        " FROM assistant_handoffs h
+                     WHERE h.chat_id = o.chat_id ORDER BY h.created_at LIMIT 1)))"
     );
     Ok(db.query_row(sql, [chat_id], |row| row.get(0))?)
 }

@@ -191,11 +191,14 @@ async fn wait(
             store.stopped_waiting(&request.id);
             return Err(CallCtx::wait_cancelled());
         }
+        let approved = request.approval == Approval::Approved;
+        if !approved && let Some(end) = unsent(request.approval) {
+            return Err(end);
+        }
         if let Sent::Answer(answer) = store.send(chat_id, call.clone()).await? {
             return Ok(Some(answer));
         }
         // Another call can have used the approval up; then this one asks anew.
-        let approved = request.approval == Approval::Approved;
         if approved && !std::mem::replace(&mut approved_before, approved) {
             asked = Some(request.id);
             continue;

@@ -202,6 +202,7 @@ async fn a_bot_asks_for_itself_and_its_grant_reaches_no_other_chat() {
     assert!(agent.sends(&world.chat, "GET").await);
 }
 
+mod ended;
 mod scope;
 
 #[tokio::test]

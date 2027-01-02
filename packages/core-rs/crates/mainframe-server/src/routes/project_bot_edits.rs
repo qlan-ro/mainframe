@@ -9,7 +9,7 @@ use axum::response::Response;
 use axum::routing::{post, put};
 use mainframe_chat::chat_manager::ArchiveError;
 use mainframe_db::orchestration::chats_awaiting_decision;
-use mainframe_db::{BotRemoval, BotSettingsSave, CoordinatorReplace};
+use mainframe_db::{BotRemoval, BotSettingsSave, CoordinatorReplace, DatabaseManager, DbError};
 use mainframe_types::bot_face::BotFaceUpdate;
 use mainframe_types::project_bots::{
     BotEditUpdate, COORDINATOR_NAME, CoordinatorReplacement, DelegationUpdate, ProjectBot,
@@ -114,20 +114,14 @@ async fn remove(
 ) -> Result<Response, ApiError> {
     let id = require_place(&ctx, &project_id).await?.id;
     let _opening = lock_conversation(&ctx, &bot_id).await;
-    let (removal, settled) = ctx
-        .core
-        .db
-        .call(move |db| {
-            let mut waited = chats_awaiting_decision(db.connection())?;
-            let removal = db.project_bots.remove_bot(&id, &bot_id)?;
-            let waiting = chats_awaiting_decision(db.connection())?;
-            waited.retain(|chat| !waiting.contains(chat));
-            Ok((removal, waited))
-        })
-        .await?;
-    if matches!(removal, BotRemoval::Removed(_)) {
-        end_credential_requests(&ctx).await;
-    }
+    let (removal, settled) = removing(&ctx, move |db| {
+        let mut waited = chats_awaiting_decision(db.connection())?;
+        let removal = db.project_bots.remove_bot(&id, &bot_id)?;
+        let waiting = chats_awaiting_decision(db.connection())?;
+        waited.retain(|chat| !waiting.contains(chat));
+        Ok((removal, waited))
+    })
+    .await?;
     for chat in settled {
         ctx.chat.chat_manager.emit_chat_updated(&chat);
     }
@@ -140,10 +134,24 @@ async fn remove(
     }
 }
 
-async fn end_credential_requests(ctx: &AppCtx) {
-    if let Some(credentials) = &ctx.services.credentials {
-        credentials.bots_removed().await;
-    }
+/// Stores a removal that no credential request or approval can overlap. It
+/// runs in its own task, so a caller that hangs up cannot let one in.
+async fn removing<T: Send + 'static>(
+    ctx: &AppCtx,
+    removal: impl FnOnce(&DatabaseManager) -> Result<T, DbError> + Send + 'static,
+) -> Result<T, ApiError> {
+    let (db, credentials) = (ctx.core.db.clone(), ctx.services.credentials.clone());
+    let task = tokio::spawn(async move {
+        let stored = db.call(removal);
+        match credentials {
+            Some(credentials) => credentials.while_removing(stored).await,
+            None => stored.await,
+        }
+    });
+    let stored = task
+        .await
+        .map_err(|err| ApiError::internal("bot removal", err))?;
+    Ok(stored?)
 }
 
 async fn set_face(
@@ -215,7 +223,7 @@ async fn replace_coordinator(
     let _opening = lock_conversation(&ctx, &next.previous_id).await;
     let replace = |closing| {
         let (project, next) = (id.clone(), next.clone());
-        ctx.core.db.call(move |db| {
+        removing(&ctx, move |db| {
             let _closing = closing;
             db.project_bots.replace_coordinator(&project, &next)
         })
@@ -234,7 +242,6 @@ async fn replace_coordinator(
         CoordinatorReplace::Stale(current) => return Err(already_replaced(&current.name)),
         CoordinatorReplace::NeedsArchive(_) => return Err(ArchiveError::Changed.into()),
     };
-    end_credential_requests(&ctx).await;
     if coordinator.chat_id.is_none() {
         let chat = open_conversation(&ctx, &coordinator, None, None).await?;
         coordinator.chat_id = Some(chat.id);

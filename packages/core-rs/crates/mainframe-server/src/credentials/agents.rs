@@ -96,6 +96,7 @@ impl CredentialService {
         send: (String, String),
         waits_for: Option<&str>,
     ) -> Result<Asked, CredentialFailure> {
+        let stops = self.pending.stops(chat_id);
         let chat = self.identity(chat_id).await?;
         let chat = chat.ok_or(CredentialFailure::InvalidGrant("no such chat"))?;
         if chat.bot_removed {
@@ -121,6 +122,9 @@ impl CredentialService {
         // An approval uses its request up before it stores the grant, and holds
         // this meanwhile. It also keeps two calls from asking twice.
         let _turn = self.changes.lock().await;
+        if self.pending.stops(chat_id) != stops {
+            return Err(CredentialFailure::InvalidGrant("the agent was stopped"));
+        }
         let standing = self.pending.standing(&change, &send.1, waits_for, now_ms());
         if let Some(asked) = standing {
             return Ok(asked);

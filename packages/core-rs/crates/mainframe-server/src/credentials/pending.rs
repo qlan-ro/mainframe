@@ -67,13 +67,16 @@ pub(super) struct Taken {
 }
 
 #[derive(Default)]
-pub(super) struct PendingRequests(Mutex<HashMap<String, Entry>>);
+pub(super) struct PendingRequests {
+    entries: Mutex<HashMap<String, Entry>>,
+    stops: Mutex<HashMap<String, u64>>,
+}
 
 impl PendingRequests {
     /// The requests at `now_ms`: expired ones without their value, and old
     /// ones gone.
     fn current(&self, now_ms: i64) -> MutexGuard<'_, HashMap<String, Entry>> {
-        let mut entries = self.0.lock_recover();
+        let mut entries = self.entries.lock_recover();
         entries.retain(|_, entry| now_ms < entry.request.expires_at + REMEMBERED_MS);
         for entry in entries.values_mut() {
             if entry.request.expires_at <= now_ms {
@@ -292,7 +295,7 @@ mod tests {
     }
 
     fn held(requests: &PendingRequests) -> usize {
-        let entries = requests.0.lock().unwrap();
+        let entries = requests.entries.lock().unwrap();
         entries.values().filter(|e| e.held.is_some()).count()
     }
 

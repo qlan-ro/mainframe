@@ -212,14 +212,25 @@ async fn a_declined_call_and_a_stopped_turn_send_nothing() {
     assert!(store.0.lock_recover().sent.is_empty());
 }
 
+/// Another approval can cover the call at the moment its own request ends.
 #[tokio::test]
-async fn a_request_nobody_answered_is_not_told_as_a_refusal() {
-    let (svc, ctx, _port, store) = setup();
-    store.0.lock_recover().end = Some(Approval::Expired);
-    let err = run(&svc, &ctx, get(60_000)).await.unwrap_err();
-    assert_eq!(err.code, ErrorCode::ApprovalExpired);
-    assert!(err.message.contains("did not decline"), "{}", err.message);
-    assert!(store.0.lock_recover().sent.is_empty());
+async fn a_request_that_ended_sends_nothing_and_says_why() {
+    use ErrorCode::{ApprovalExpired, CredentialRefused};
+    for (end, code, says) in [
+        (Approval::Declined, CredentialRefused, "declined this"),
+        (Approval::Withdrawn, CredentialRefused, "ended before"),
+        (Approval::Expired, ApprovalExpired, "did not decline"),
+    ] {
+        let (svc, ctx, _port, store) = setup();
+        let ends: OnAsk = Box::new(move |state| {
+            (state.approved, state.end) = (true, Some(end));
+        });
+        store.0.lock_recover().on_ask = Some((1, ends));
+        let err = run(&svc, &ctx, get(60_000)).await.unwrap_err();
+        assert_eq!(err.code, code);
+        assert!(err.message.contains(says), "{}", err.message);
+        assert!(store.0.lock_recover().sent.is_empty());
+    }
 }
 
 #[tokio::test]

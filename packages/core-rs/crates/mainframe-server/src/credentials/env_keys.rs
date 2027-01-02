@@ -93,6 +93,13 @@ impl CredentialService {
         .await
     }
 
+    async fn folder_to_fill(&self, chat_id: &str) -> Result<Option<String>, CredentialFailure> {
+        match self.identity(chat_id).await? {
+            Some(chat) if !chat.bot_removed => self.folder_of(chat_id).await,
+            _ => Ok(None),
+        }
+    }
+
     /// Asks once per name while it waits.
     pub(crate) async fn ask_env_key(
         &self,
@@ -138,18 +145,19 @@ impl CredentialService {
 
     /// Writes the key, or goes on without it for `None`. A key that could not
     /// be written is asked for still. The chat waits until [`Self::env_key_told`].
+    /// A removed bot gets none.
     pub(crate) async fn answer_env_key(
         &self,
         id: &str,
         value: Option<&str>,
     ) -> Result<EnvKeyRequest, EnvKeyFailure> {
+        let _turn = self.changes.lock().await;
         let request = self
             .env_keys
             .set_answered(id, true)
             .ok_or(EnvKeyFailure::NotFound)?;
         if let Some(value) = value {
-            let folder = self.folder_of(&request.chat_id).await;
-            let written = match folder {
+            let written = match self.folder_to_fill(&request.chat_id).await {
                 Ok(Some(folder)) => fill_in(&folder, &request.name, value)
                     .await
                     .map_err(Into::into),

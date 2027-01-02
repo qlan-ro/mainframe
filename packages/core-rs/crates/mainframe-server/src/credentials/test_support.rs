@@ -161,6 +161,11 @@ impl World {
         });
     }
 
+    /// As long as this is held, a change is being decided.
+    pub(crate) async fn deciding(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.service.changes.lock().await
+    }
+
     /// An approved agent credential for [`HOST`], holding [`SECRET`].
     pub(crate) async fn credential(&self, name: &str) -> String {
         let change = create(name, CredentialPurpose::Agent);
