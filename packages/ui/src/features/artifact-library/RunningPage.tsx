@@ -9,6 +9,7 @@ import type {
 import type { ArtifactPreviewsApi } from '@/lib/api/artifact-previews';
 import { errorMessage } from './draft-files';
 import { PagePermissions } from './PagePermissions';
+import { useLeavePage } from './tab-context';
 import { useSavedPageData } from './use-saved-page-data';
 
 /** One version of an artifact that the person asked to run. */
@@ -26,6 +27,7 @@ function usePageStorage(
   previews: ArtifactPreviewsApi,
   target: ArtifactPreviewTarget,
   enabled: boolean,
+  src?: string,
 ) {
   const [saveError, setSaveError] = useState('');
   const save = useCallback(
@@ -39,18 +41,17 @@ function usePageStorage(
     (e: unknown) => setSaveError(`What this page saved couldn’t be kept. ${errorMessage(e, '')}`.trim()),
     [],
   );
-  const saved = useSavedPageData(frame, save, saveFailed, enabled);
+  const saved = useSavedPageData(frame, save, saveFailed, enabled, src);
   return { saved, saveError, setSaveError };
 }
 
-function useRunningPage(run: PageRun, path: string) {
+function useOpenedPage(run: PageRun, path: string) {
   // Mounted per version and file. Reading that version again must not restart the page.
   const [{ previews, target, bundle }] = useState(run);
   const frame = useRef<HTMLIFrameElement>(null);
   const [page, setPage] = useState<OpenedPage>();
   const [allowed, setAllowed] = useState<ArtifactPreviewPermissions>();
   const [failure, setFailure] = useState('');
-  const [problem, setProblem] = useState('');
   const [attempt, again] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     let current = true;
@@ -68,27 +69,41 @@ function useRunningPage(run: PageRun, path: string) {
       current = false;
     };
   }, [previews, target, bundle, path, attempt]);
-  const { saved, saveError, setSaveError } = usePageStorage(frame, previews, target, !!page?.permissions.savedData);
+  return { frame, page, setPage, allowed, setAllowed, failure, setFailure, again, previews, target };
+}
+
+function useRunningPage(run: PageRun, path: string) {
+  const { frame, page, setPage, allowed, setAllowed, failure, setFailure, again, previews, target } = useOpenedPage(
+    run,
+    path,
+  );
+  const [problem, setProblem] = useState('');
+  const { saved, saveError, setSaveError } = usePageStorage(frame, previews, target, !!allowed?.savedData, page?.src);
   function restart() {
     setFailure('');
     setPage(undefined);
     again();
   }
-  async function allow(next: ArtifactPreviewPermissions) {
-    setSaveError('');
+  const leave = useLeavePage();
+  function allow(next: ArtifactPreviewPermissions) {
+    const revoke = (allowed?.network && !next.network) || (allowed?.actions && !next.actions);
+    if (!next.savedData || revoke) return void change(next, !!revoke);
+    leave(() => void change(next, false));
+  }
+  async function change(next: ArtifactPreviewPermissions, revoke: boolean) {
     setProblem('');
-    // The page stops first: it must not run on with what is being taken away.
     setPage(undefined);
     setAllowed(next);
+    if (!next.savedData) setSaveError('');
     try {
-      await saved();
-      await previews.setPreviewPermissions(target, next);
+      const updated = previews.setPreviewPermissions(target, next);
+      await Promise.all([updated, revoke && next.savedData && saved()]);
     } catch (e) {
       setProblem(errorMessage(e, 'Couldn’t change what this page may do.'));
     }
     restart();
   }
-  return { frame, page, allowed, failure, problem: problem || saveError, restart, allow };
+  return { frame, page, allowed, failure, problem: problem || saveError, restart: () => leave(restart), allow };
 }
 
 function Starting({ onRetry }: { onRetry: () => void }) {

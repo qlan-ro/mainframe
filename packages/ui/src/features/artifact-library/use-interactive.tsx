@@ -1,3 +1,4 @@
+import { useLeavePage } from './tab-context';
 import { useMemo, useState } from 'react';
 import { MousePointerClick } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
@@ -24,11 +25,12 @@ interface Page {
 }
 
 export function useInteractive({ version, file, runnable, unsaved = false }: Page) {
+  const leave = useLeavePage();
   const [allowed, setAllowed] = useState('');
   const html = file?.previewKind === 'html' ? file.text : null;
   const offered = useMemo(() => runnable && !!html && isInteractive(html), [runnable, html]);
   const interactive = offered && !unsaved && allowed === version;
-  return { offered, unsaved, interactive, toggle: () => setAllowed(interactive ? '' : version) };
+  return { offered, unsaved, interactive, toggle: () => leave(() => setAllowed(interactive ? '' : version)) };
 }
 
 export function InteractiveToggle({ offered, unsaved, interactive, toggle }: ReturnType<typeof useInteractive>) {

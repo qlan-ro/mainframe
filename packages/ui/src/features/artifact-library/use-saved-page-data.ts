@@ -1,81 +1,139 @@
 import { type RefObject, useCallback, useContext, useLayoutEffect, useRef } from 'react';
 import type { ArtifactPreviewDataMessage } from '@qlan-ro/mainframe-types';
+import { useIsConnected } from '@/app/ConnectionStatusContext';
+import { requestConfirm } from '@/lib/confirm-bridge';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { registerPageClose } from '@/store/artifact-tab';
 import { PageOwner } from './tab-context';
 
 type PageData = ArtifactPreviewDataMessage['data'];
+type Save = (data: PageData) => Promise<void>;
 
-function saveQueue(save: (data: PageData) => Promise<void>, onFailure: (error: unknown) => void) {
+function rejectedSize(error: unknown) {
+  return error && typeof error === 'object' && 'status' in error && (error.status === 400 || error.status === 413);
+}
+
+function saveQueue(save: Save, onFailure: (error: unknown) => void) {
   let waiting: PageData | undefined;
   let failed: PageData | undefined;
   let running: Promise<void> | undefined;
+  const current = sameWorkerCheck();
+  async function write(data: PageData) {
+    if (!current()) throw new Error('The worker changed.');
+    await save(data);
+  }
   async function drain() {
     while (waiting) {
-      const data: PageData = { ...failed, ...waiting };
+      const fresh: PageData = waiting;
+      const data: PageData = { ...failed, ...fresh };
       waiting = undefined;
       try {
-        await save(data);
+        await write(data);
         failed = undefined;
       } catch (error) {
+        const previous = failed;
         failed = data;
+        if (previous && rejectedSize(error) && Object.keys(fresh).length) {
+          try {
+            await write(fresh);
+            for (const key of Object.keys(fresh)) delete failed[key];
+          } catch (next) {
+            error = next;
+          }
+        }
         onFailure(error);
       }
     }
     running = undefined;
   }
+  function add(data: PageData) {
+    waiting = { ...waiting, ...data };
+    running ??= drain();
+  }
   return {
-    add(data: PageData) {
-      waiting = { ...waiting, ...data };
-      running ??= drain();
+    add,
+    async retry() {
+      await running;
+      if (failed && !running) add({});
+      await running;
+      return !failed && !running;
     },
-    done: () => running,
   };
 }
 
 function closePage(host: Window) {
-  return new Promise<void>((resolve) => {
-    function finish() {
+  return new Promise<boolean>((resolve) => {
+    function finish(closed: boolean) {
       clearTimeout(timer);
       window.removeEventListener('message', receive);
-      resolve();
+      resolve(closed);
     }
     function receive({ source, data }: MessageEvent) {
-      if (source === host && data?.type === 'mainframe-preview-closed') finish();
+      if (source === host && data?.type === 'mainframe-preview-closed') finish(true);
     }
-    const timer = setTimeout(finish, 2000);
+    const timer = setTimeout(() => finish(false), 2000);
     window.addEventListener('message', receive);
     host.postMessage('mainframe-preview-close', '*');
   });
 }
 
+async function flush(retry: () => Promise<boolean>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), 2000);
+  });
+  return Promise.race([retry(), timeout]).finally(() => clearTimeout(timer));
+}
+
+function pageCloser(frame: RefObject<HTMLIFrameElement | null>, retry: () => Promise<boolean>) {
+  let closing: Promise<boolean> | undefined;
+  async function finish() {
+    const host = frame.current?.contentWindow;
+    const closed = host && (await closePage(host));
+    const saved = await flush(retry);
+    if (!host || frame.current?.contentWindow !== host) return false;
+    if (closed && saved) return true;
+    const discard = await requestConfirm({
+      title: 'Leave without saving?',
+      body: 'This page couldn’t confirm its last save. You may lose recent changes.',
+      confirmLabel: 'Leave anyway',
+      cancelLabel: 'Stay',
+      destructive: true,
+    });
+    if (!discard && host === frame.current?.contentWindow) host.postMessage('mainframe-preview-resume', '*');
+    return discard;
+  }
+  return () =>
+    (closing ??= finish().finally(() => {
+      closing = undefined;
+    }));
+}
+
 export function useSavedPageData(
   frame: RefObject<HTMLIFrameElement | null>,
-  save: (data: PageData) => Promise<void>,
+  save: Save,
   onFailure: (error: unknown) => void,
   enabled: boolean,
+  src?: string,
 ) {
   const owner = useContext(PageOwner);
-  const saved = useRef<() => Promise<void> | undefined>(undefined);
+  const retry = useRef<() => Promise<boolean>>(undefined);
+  const connected = useIsConnected();
   useLayoutEffect(() => {
     const queue = saveQueue(save, onFailure);
+    retry.current = queue.retry;
     function receive({ source, data }: MessageEvent<Partial<ArtifactPreviewDataMessage> | null>) {
       if (!source || source !== frame.current?.contentWindow) return;
       if (data?.type === 'mainframe-preview-data' && data.data) queue.add(data.data);
     }
-    let closing: Promise<void> | undefined;
-    const finish = async () => {
-      const host = frame.current?.contentWindow;
-      if (enabled && host) await closePage(host);
-      await queue.done();
-    };
-    const stop = () => (closing ??= finish());
-    saved.current = queue.done;
-    const unregister = enabled && owner ? registerPageClose(owner, stop) : undefined;
     window.addEventListener('message', receive);
-    return () => {
-      window.removeEventListener('message', receive);
-      unregister?.();
-    };
-  }, [enabled, frame, owner, save, onFailure]);
-  return useCallback(async () => saved.current?.(), []);
+    return () => window.removeEventListener('message', receive);
+  }, [enabled, frame, save, onFailure]);
+  useLayoutEffect(() => {
+    if (enabled && owner && src && retry.current) return registerPageClose(owner, pageCloser(frame, retry.current));
+  }, [enabled, owner, src, frame, save, onFailure]);
+  useLayoutEffect(() => {
+    if (connected && enabled) void retry.current?.();
+  }, [connected, enabled]);
+  return useCallback(() => retry.current && flush(retry.current), []);
 }

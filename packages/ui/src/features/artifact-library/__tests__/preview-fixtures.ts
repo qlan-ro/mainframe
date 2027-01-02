@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+import { fireEvent } from '@testing-library/react';
 import type { ArtifactPreviewPermissions, ArtifactPreviewTarget } from '@qlan-ro/mainframe-types';
 import type { ArtifactPreviewsApi } from '@/lib/api/artifact-previews';
 
@@ -31,4 +33,15 @@ export function previewWorker() {
     },
   };
   return { api, saved, opened, permissionsOf: of };
+}
+
+export function saveOnClose(frame: HTMLIFrameElement, last?: Record<string, string>) {
+  const source = frame.contentWindow!;
+  vi.spyOn(source, 'postMessage').mockImplementation((message) => {
+    if (message !== 'mainframe-preview-close') return;
+    if (last)
+      fireEvent(window, new MessageEvent('message', { source, data: { type: 'mainframe-preview-data', data: last } }));
+    last = undefined;
+    fireEvent(window, new MessageEvent('message', { source, data: { type: 'mainframe-preview-closed' } }));
+  });
 }

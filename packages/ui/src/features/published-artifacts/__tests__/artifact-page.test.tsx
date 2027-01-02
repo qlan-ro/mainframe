@@ -9,7 +9,8 @@ import {
 } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import { jamesMember, oliviaMember, sampleIssue } from '../../cloud-team/__tests__/fixtures';
 import { ArtifactPage } from '../ArtifactPage';
-import { previewWorker } from '../../artifact-library/__tests__/preview-fixtures';
+import { PageOwner } from '../../artifact-library/tab-context';
+import { previewWorker, saveOnClose } from '../../artifact-library/__tests__/preview-fixtures';
 import { encodeTextToBase64 } from '../../artifact-library/draft-files';
 import { Toaster } from '@/components/ui/sonner';
 import { getHost } from '@/lib/host';
@@ -61,7 +62,7 @@ function open(
   const onEdit = vi.fn(async () => {});
   const onVersion = vi.fn();
   render(
-    <>
+    <PageOwner value={{}}>
       <ArtifactPage
         api={api}
         previews={previewWorker().api}
@@ -81,7 +82,7 @@ function open(
         {...props}
       />
       {beside}
-    </>,
+    </PageOwner>,
   );
   return { user: userEvent.setup(), writes, onEdit, onVersion };
 }
@@ -204,14 +205,17 @@ it('keeps an HTML version still until the reader runs it, and shows its source o
     files: [{ path: 'index.html', contentBase64: btoa('<h1>Hi</h1><script>document.title = 1</script>') }],
   };
   const worker = previewWorker();
+  const target = { kind: 'published', id: 'shared', version: 1 } as const;
+  await worker.api.setPreviewPermissions(target, { network: false, actions: false, savedData: true });
   const { user } = open(v1, { previews: worker.api });
   expect(await screen.findByTestId('artifact-library-html-iframe')).toHaveAttribute('sandbox', '');
   await user.click(screen.getByRole('button', { name: 'Interactive' }));
   expect(await screen.findByTestId('html-preview-frame')).toHaveAttribute('sandbox', 'allow-scripts');
   expect(screen.getByTestId('artifact-permissions')).toHaveTextContent('only for v1');
-  const target = { kind: 'published', id: 'shared', version: 1 };
   expect(worker.opened).toEqual([{ target, path: 'index.html', bundled: true }]);
+  saveOnClose(screen.getByTestId('html-preview-frame'), { last: 'notes' });
   await user.click(screen.getByRole('button', { name: 'Source' }));
+  expect(worker.saved).toEqual([{ last: 'notes' }]);
   expect(screen.queryByTestId('html-preview-frame')).not.toBeInTheDocument();
   expect(screen.getByTestId('artifact-library-text-preview')).toHaveTextContent('document.title');
 });

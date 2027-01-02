@@ -7,10 +7,10 @@ export type ArtifactLocation = { projectId: string } & (
 );
 
 type Pending = { kind: 'draft' | 'shared'; discard: () => void };
-const pageClosers = new WeakMap<object, () => Promise<void>>();
+const pageClosers = new WeakMap<object, () => Promise<boolean>>();
 const pending = new WeakMap<ArtifactLocation, Pending>();
 
-export function registerPageClose(owner: object, close: () => Promise<void>) {
+export function registerPageClose(owner: object, close: () => Promise<boolean>) {
   pageClosers.set(owner, close);
   return () => {
     if (pageClosers.get(owner) === close) pageClosers.delete(owner);
@@ -20,8 +20,8 @@ export function registerPageClose(owner: object, close: () => Promise<void>) {
 export function afterPageClose(owner: object, move: () => void) {
   const close = pageClosers.get(owner);
   if (!close) return move();
-  void close().then(() => {
-    if (pageClosers.get(owner) !== close) return;
+  void close().then((ready) => {
+    if (!ready || pageClosers.get(owner) !== close) return;
     pageClosers.delete(owner);
     move();
   });

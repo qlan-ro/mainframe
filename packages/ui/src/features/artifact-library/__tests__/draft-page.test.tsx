@@ -3,9 +3,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { editArtifactDraft, getArtifactDraft, listArtifactDrafts } from '@/lib/api/artifacts';
 import { artifactPreviews } from '@/lib/api/artifact-previews';
+import { ConnectionStatusProvider, type ConnectionStatus } from '@/app/ConnectionStatusContext';
+import { useLayoutStore } from '@/store/layout';
+import { ArtifactTabContext } from '../tab-context';
 import { ArtifactLibrary } from '../ArtifactLibrary';
 import { makeDraft, makeSummary, PROJECT_ID } from './draft-fixtures';
-import { previewWorker } from './preview-fixtures';
+import { previewWorker, saveOnClose } from './preview-fixtures';
 import { storeDeletes } from '../../undo-delete/pending';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 
@@ -135,7 +138,7 @@ it('discards a draft at once and goes back to a list without it', async () => {
   expect(await screen.findByTestId('artifact-library-draft-draft-1')).toBeVisible();
 });
 
-async function openSavingPage() {
+async function openSavingPage(tab = false) {
   const draft = makeDraft();
   const worker = previewWorker();
   const target = { kind: 'draft', id: draft.id, version: 1 } as const;
@@ -143,10 +146,22 @@ async function openSavingPage() {
   vi.mocked(artifactPreviews).mockReturnValue(worker.api);
   vi.mocked(listArtifactDrafts).mockResolvedValue([makeSummary(draft)]);
   vi.mocked(getArtifactDraft).mockResolvedValue(draft);
-  render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={vi.fn()} />);
+  const artifact = tab ? { projectId: PROJECT_ID, draftId: draft.id } : null;
+  if (artifact) {
+    const tabs = [{ id: 'notes', kind: 'artifact' as const, title: 'Notes', artifact }];
+    useLayoutStore.setState({ run: { panes: [{ id: 'pane', tabs, active: 'notes' }], dir: 'v', flex: [1] } });
+  }
+  const library = (state: ConnectionStatus['state']) => (
+    <ConnectionStatusProvider value={{ state, daemonStatus: '' }}>
+      <ArtifactTabContext value={artifact}>
+        <ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={vi.fn()} />
+      </ArtifactTabContext>
+    </ConnectionStatusProvider>
+  );
+  const { rerender } = render(library('connected'));
   fireEvent.click(await screen.findByRole('button', { name: 'Interactive' }));
   const frame = await screen.findByTestId<HTMLIFrameElement>('html-preview-frame');
-  return { frame, worker };
+  return { frame, worker, connection: (state: ConnectionStatus['state']) => rerender(library(state)) };
 }
 
 it('retries failed keys with later changes and clears the save warning', async () => {
@@ -170,15 +185,88 @@ it('waits for the page to close and its last save before leaving', async () => {
     await last;
     await save(...args);
   };
-  const source = frame.contentWindow!;
-  vi.spyOn(source, 'postMessage').mockImplementation((message) => {
-    if (message !== 'mainframe-preview-close') return;
-    pageSaves(frame, { last: 'notes' });
-    fireEvent(window, new MessageEvent('message', { source, data: { type: 'mainframe-preview-closed' } }));
-  });
+  saveOnClose(frame, { last: 'notes' });
   fireEvent.click(screen.getByTestId('artifact-back'));
   expect(frame.isConnected).toBe(true);
   finish();
   await waitFor(() => expect(frame.isConnected).toBe(false));
   expect(worker.saved).toEqual([{ last: 'notes' }]);
+});
+
+it('retries a failed write on Back even if pagehide has nothing to add', async () => {
+  const { frame, worker } = await openSavingPage();
+  vi.spyOn(worker.api, 'savePreviewData').mockRejectedValueOnce(new Error('Offline'));
+  pageSaves(frame, { plan: 'one' });
+  await screen.findByRole('alert');
+  saveOnClose(frame);
+  fireEvent.click(screen.getByTestId('artifact-back'));
+  await waitFor(() => expect(frame.isConnected).toBe(false));
+  expect(worker.saved).toEqual([{ plan: 'one' }]);
+});
+
+it.each(['artifact-interactive', 'artifact-view-edit', 'artifact-permission-network', 'artifact-file-brief.md'])(
+  'flushes pagehide on %s',
+  async (id) => {
+    const { frame, worker } = await openSavingPage();
+    saveOnClose(frame, { last: 'one' });
+    if (id.startsWith('artifact-file-')) await userEvent.click(screen.getByTestId('artifact-file'));
+    await userEvent.click(await screen.findByTestId(id));
+    await waitFor(() => expect(frame.isConnected).toBe(false));
+    expect(worker.saved).toEqual([{ last: 'one' }]);
+  },
+);
+
+it('keeps the failed final write when discard is cancelled and Back is tried again', async () => {
+  const { frame, worker } = await openSavingPage();
+  const fail = vi.spyOn(worker.api, 'savePreviewData').mockRejectedValue(new Error('Offline'));
+  saveOnClose(frame, { last: 'one' });
+  fireEvent.click(screen.getByTestId('artifact-back'));
+  await userEvent.click(await screen.findByTestId('confirm-dialog-cancel'));
+  fail.mockRestore();
+  await userEvent.click(screen.getByTestId('artifact-back'));
+  await waitFor(() => expect(frame.isConnected).toBe(false));
+  expect(worker.saved).toEqual([{ last: 'one' }]);
+});
+
+it('offers a way out of a workspace tab with a stalled save and missing host acknowledgement', async () => {
+  const { frame, worker } = await openSavingPage(true);
+  worker.api.savePreviewData = () => new Promise(() => {});
+  pageSaves(frame, { plan: 'one' });
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      for (let i = 0; i < 2; i++) useLayoutStore.getState().closeRunTab('pane', 'notes');
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(useLayoutStore.getState().run?.panes[0]?.tabs).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    await act(async () => {});
+    expect(useLayoutStore.getState().run?.panes[0]?.tabs.some((t) => t.id === 'notes')).toBeFalsy();
+  } finally {
+    vi.useRealTimers();
+    useLayoutStore.setState({ run: null });
+  }
+});
+
+it('keeps smaller changes when a larger key exceeds the shared limit', async () => {
+  const { frame, worker } = await openSavingPage();
+  const save = worker.api.savePreviewData;
+  worker.api.savePreviewData = (target, data) =>
+    data.large ? Promise.reject(Object.assign(new Error('Too large'), { status: 400 })) : save(target, data);
+  pageSaves(frame, { large: 'value' });
+  await screen.findByRole('alert');
+  pageSaves(frame, { small: 'ok' });
+  await waitFor(() => expect(worker.saved).toContainEqual({ small: 'ok' }));
+  expect(screen.getByRole('alert')).toBeVisible();
+});
+
+it('retries failed entries when the worker reconnects without restarting the page', async () => {
+  const { frame, worker, connection } = await openSavingPage();
+  connection('disconnected');
+  vi.spyOn(worker.api, 'savePreviewData').mockRejectedValueOnce(new Error('Offline'));
+  pageSaves(frame, { note: 'kept' });
+  await screen.findByRole('alert');
+  connection('connected');
+  await waitFor(() => expect(worker.saved).toEqual([{ note: 'kept' }]));
+  expect(screen.getByTestId('html-preview-frame')).toBe(frame);
 });

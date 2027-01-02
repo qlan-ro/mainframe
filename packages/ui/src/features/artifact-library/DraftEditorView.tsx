@@ -1,3 +1,4 @@
+import { useLeavePage } from './tab-context';
 /** An open private draft: its actions bar over the page or its text. */
 import { useCallback, useMemo, useState } from 'react';
 import { AlertCircleIcon, Eye, FileDiff, Pencil, MessageSquare } from 'lucide-react';
@@ -197,6 +198,7 @@ const openFile = (draft: Props['draft'], file: DecodedDraftFile, edits: DraftEdi
 
 export function DraftEditorView(props: Props) {
   const { source, draft, access, onReload, onBack, onClose } = props;
+  const leave = useLeavePage();
   const [picked, setView] = useState<DraftViewName>(props.initialView);
   const comparable = !!draft.agentChange && !props.newer;
   const view = picked === 'changes' && !comparable ? 'preview' : picked;
@@ -218,7 +220,7 @@ export function DraftEditorView(props: Props) {
         path={view === 'changes' ? undefined : editor.file?.path}
         changed={Object.keys(editor.edits)}
         onPath={editor.setPath}
-        {...draftNavigation(props, comments, comparable, setView)}
+        {...draftNavigation(props, comments, comparable, (next) => leave(() => setView(next)))}
         view={view}
         onReload={editor.dirty ? undefined : onReload}
         onBack={onBack}
@@ -252,7 +254,7 @@ export function DraftEditorView(props: Props) {
         newer={props.newer}
         dirty={editor.dirty}
         comparing={view === 'changes'}
-        onCompare={() => setView('changes')}
+        onCompare={() => leave(() => setView('changes'))}
         onDecided={props.onUpdated}
         onStale={props.onRefresh}
       />
