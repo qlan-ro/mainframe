@@ -15,8 +15,12 @@ function locked(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const env = { ...process.env, MAINFRAME_HEAVY_LOCK: join(dir, 'lock') };
   delete env.MAINFRAME_HEAVY;
-  const start = (detached, command) => {
-    const child = spawn(process.execPath, [script, ...command], { env, detached, stdio: ['ignore', 'pipe', 'pipe'] });
+  const start = (detached, command, [shell, ...prefix] = ['env']) => {
+    const child = spawn(shell, [...prefix, process.execPath, script, ...command], {
+      env,
+      detached,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     const output = { text: '' };
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => (output.text += chunk));
     return { child, output, closed: once(child, 'close') };
@@ -24,6 +28,7 @@ function locked(t) {
   const heavy = (...command) => start(false, command);
   /** In a process group of its own, as an agent's shell runs it. */
   heavy.apart = (...command) => start(true, command);
+  heavy.timed = (...command) => start(false, command, ['sh', '-c', '"$@"; status=$?; times; exit $status', 'sh']);
   return { dir, heavy };
 }
 
@@ -40,6 +45,29 @@ test('a second job waits, says for what without its arguments, and passes on the
   assert.equal(status, 3);
   assert.match(second.output.text, /^Waiting for sh on .+ to finish\.\nmine\n$/);
   assert.doesNotMatch(second.output.text, /secret/);
+});
+
+test('waiting costs almost no CPU, and the job starts soon after the lock is free', async (t) => {
+  const { dir, heavy } = locked(t);
+  const go = join(dir, 'go');
+  const first = heavy('sh', '-c', `echo started; until [ -e '${go}' ]; do sleep 0.05; done`);
+  await once(first.child.stdout, 'data');
+  // `times` of the shell counts every process that the waiting job started.
+  const second = heavy.timed('echo', 'mine');
+  await once(second.child.stderr, 'data');
+  await sleep(4000);
+  const at = (event) => event.then(() => Date.now());
+  const times = Promise.all([at(first.closed), at(once(second.child.stdout, 'data'))]);
+  writeFileSync(go, '');
+  const [freed, started] = await times;
+  const delay = started - freed;
+  const [status] = await second.closed;
+  assert.equal(status, 0);
+  assert.match(second.output.text, /^mine$/m);
+  const used = [...second.output.text.matchAll(/(\d+)m([\d.]+)s/g)].map(([, min, sec]) => min * 60 + Number(sec));
+  assert.equal(used.length, 4, second.output.text);
+  assert.ok(used[2] + used[3] < 2, `waiting used CPU: ${second.output.text}`);
+  assert.ok(delay < 4000, `started after ${delay} ms`);
 });
 
 test('a process left behind keeps the lock under the name of its job', async (t) => {

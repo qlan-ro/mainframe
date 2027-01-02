@@ -5,11 +5,13 @@ import { once } from 'node:events';
 import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const LOCK = process.env.MAINFRAME_HEAVY_LOCK ?? `/tmp/mainframe-heavy-${process.getuid?.() ?? 0}.lock`;
 /** Shorter than the ten minutes after which an agent's command is cut. */
 const WAIT_SECONDS = 540;
+const RETRY_MS = 1000;
 const BUSY = 75;
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
@@ -33,20 +35,30 @@ function holder() {
 }
 
 /** Locks the open file itself, so the lock outlives this helper and ends with the last process that holds `fd`. */
-async function locked(fd, seconds) {
-  const args = [...(MAC ? ['-s', '-t'] : ['-w']), String(seconds), '3'];
-  const child = spawn(MAC ? 'lockf' : 'flock', args, { stdio: ['ignore', 'ignore', 'ignore', fd] });
+async function locked(fd) {
+  const [tool, ...args] = MAC ? ['lockf', '-s', '-t', '0', '3'] : ['flock', '-n', '3'];
+  const child = spawn(tool, args, { stdio: ['ignore', 'ignore', 'ignore', fd] });
   const [code] = await once(child, 'close');
   return code === 0;
+}
+
+/** Asks again and again, because `lockf` uses a full core while it waits for an open file. */
+async function lockedInTime(fd) {
+  const end = Date.now() + WAIT_SECONDS * 1000;
+  while (Date.now() < end) {
+    await sleep(RETRY_MS);
+    if (await locked(fd)) return true;
+  }
+  return false;
 }
 
 /** Waits for the machine. Undefined when that took too long. */
 async function takeLock(tool, cwd) {
   if (process.env.MAINFRAME_HEAVY) return { release() {} };
   const fd = openSync(LOCK, 'a');
-  if (!(await locked(fd, 0))) {
+  if (!(await locked(fd))) {
     process.stderr.write(`Waiting for ${holder()} to finish.\n`);
-    if (!(await locked(fd, WAIT_SECONDS))) return void closeSync(fd);
+    if (!(await lockedInTime(fd))) return void closeSync(fd);
   }
   const branch = spawnSync('git', ['branch', '--show-current'], { cwd, encoding: 'utf8' }).stdout?.trim();
   const since = new Date().toTimeString().slice(0, 5);

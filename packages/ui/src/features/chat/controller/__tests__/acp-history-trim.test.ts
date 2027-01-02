@@ -49,18 +49,12 @@ it('cuts the window back to its newest page on both sides, and pages the rest ba
 
 it('cuts very long turns before the count, and always keeps the newest two', async () => {
   useUiPrefs.setState({ historyTurns: 5 });
-  const long = (turn: number) => [
-    ...turns(turn),
-    ...Array.from({ length: 600 }, (_, step) => chunk(`a${turn}-${step}`, 'step')),
-  ];
-  const h = await historyRig([]);
-  for (const update of [1, 2, 3, 4].flatMap(long)) h.client.emitUpdate(CHAT_ID, update);
-  h.history.reset({ hasMore: false, floorItemId: 'u1' });
+  const h = await historyRig([1, 2, 3, 4], [], { 4: 1000 });
 
   expect(await h.history.trim()).toBe(true);
 
   expect(h.liveIds()?.[0]).toBe('u3');
-  expect(h.liveIds()).toHaveLength(1204);
+  expect(h.liveIds()).toHaveLength(1004);
 });
 
 it('keeps older turns until the rows that stay may start at one', async () => {
