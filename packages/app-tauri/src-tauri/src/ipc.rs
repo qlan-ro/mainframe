@@ -35,7 +35,6 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sy
         owns_daemon,
         commands::fs::show_item_in_folder,
         commands::fs::open_path,
-        commands::fs::read_file_base64,
         commands::fs::get_platform,
         tunnel_keep_awake,
         commands::copy_file::copy_file,

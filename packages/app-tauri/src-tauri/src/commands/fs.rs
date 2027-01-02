@@ -1,30 +1,14 @@
 use std::path::Path;
 
-use crate::daemon_place::DaemonPlace;
-
 /// Validates that `path` canonicalizes to somewhere under the user home dir.
 fn validate_under_home(path: &str) -> Result<std::path::PathBuf, String> {
     let home = dirs::home_dir().ok_or_else(|| "cannot determine home directory".to_string())?;
-    validate_under(&home, path)
-}
-
-fn validate_under(home: &Path, path: &str) -> Result<std::path::PathBuf, String> {
     let canonical = std::fs::canonicalize(path)
         .map_err(|e| format!("cannot resolve path '{}': {e}", path))?;
-    if !canonical.starts_with(home) {
+    if !canonical.starts_with(&home) {
         return Err(format!("path '{}' is outside the home directory", path));
     }
     Ok(canonical)
-}
-
-/// The path a file viewer may read.
-fn readable(path: &str, home: &Path, daemon: &DaemonPlace) -> Option<std::path::PathBuf> {
-    let canonical = validate_under(home, path).ok()?;
-    if daemon.is_secret(&canonical) {
-        tracing::warn!("refused to read a secret file of the daemon");
-        return None;
-    }
-    Some(canonical)
 }
 
 /// Reveal `path` in the system file manager:
@@ -136,45 +120,6 @@ fn is_bundle(_path: &Path) -> bool {
     false
 }
 
-/// Read a binary file from disk and return its contents as a base64-encoded
-/// string. Path must canonicalize under the home directory.
-/// Returns `None` if the file doesn't exist, is outside home or holds a secret
-/// of the daemon.
-// `async` so Tauri runs this on the async runtime instead of the main/UI
-// thread — a multi-MB read won't stall the webview.
-#[tauri::command]
-pub async fn read_file_base64(path: String) -> Result<Option<String>, String> {
-    let home = dirs::home_dir();
-    // A profile that changes HOME gives the daemon another folder than the app's own.
-    let places = DaemonPlace::of_this_process().following(&crate::daemon_place());
-    let readable = |home: &Path| readable(&path, home, &places);
-    let Some(canonical) = home.as_deref().and_then(readable) else {
-        return Ok(None);
-    };
-    match std::fs::read(&canonical) {
-        Ok(bytes) => Ok(Some(base64_encode(&bytes))),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("read_file_base64 '{}': {e}", path)),
-    }
-}
-
-/// Minimal base64 encoder (RFC 4648, no line wrapping). Avoids adding a crate.
-fn base64_encode(input: &[u8]) -> String {
-    const CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = Vec::with_capacity(input.len().div_ceil(3) * 4);
-    for chunk in input.chunks(3) {
-        let b0 = chunk[0] as usize;
-        let b1 = if chunk.len() > 1 { chunk[1] as usize } else { 0 };
-        let b2 = if chunk.len() > 2 { chunk[2] as usize } else { 0 };
-        out.push(CHARS[(b0 >> 2) & 0x3f]);
-        out.push(CHARS[((b0 << 4) | (b1 >> 4)) & 0x3f]);
-        out.push(if chunk.len() > 1 { CHARS[((b1 << 2) | (b2 >> 6)) & 0x3f] } else { b'=' });
-        out.push(if chunk.len() > 2 { CHARS[b2 & 0x3f] } else { b'=' });
-    }
-    // SAFETY: only ASCII chars from CHARS table
-    unsafe { String::from_utf8_unchecked(out) }
-}
-
 /// Returns the current OS: "macos", "windows", or "linux".
 #[tauri::command]
 pub fn get_platform() -> String {
@@ -184,22 +129,6 @@ pub fn get_platform() -> String {
 #[cfg(test)]
 mod tests {
     use super::ensure_openable;
-
-    #[cfg(unix)]
-    #[test]
-    fn the_viewer_opens_no_stored_credentials_in_a_moved_data_folder() {
-        use super::readable;
-        use crate::daemon_place::tests::Home;
-
-        let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
-        let opens = |name: &str| {
-            let file = home.data_dir.join(name);
-            std::fs::write(&file, "{}").unwrap();
-            readable(&file.to_string_lossy(), &home.root, &home.place()).is_some()
-        };
-        assert!(!opens("automation-credentials.json"));
-        assert!(opens("notes.json"));
-    }
 
     fn scratch_dir(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("mf-open-path-{name}-{}", std::process::id()));

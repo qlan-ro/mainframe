@@ -39,6 +39,11 @@ pub(super) struct Supervisor<L> {
     not_before: Option<Instant>,
 }
 
+/// A link in the path can come to lead elsewhere. A running helper stays where it started.
+fn behind_links(dir: &Path) -> PathBuf {
+    dir.canonicalize().unwrap_or_else(|_| dir.into())
+}
+
 impl<L: Launcher> Supervisor<L> {
     pub(super) fn new(launcher: L) -> Self {
         Self {
@@ -62,11 +67,8 @@ impl<L: Launcher> Supervisor<L> {
             return Status::Off;
         }
         let data_dir = self.launcher.data_dir();
-        if self
-            .running
-            .as_ref()
-            .is_some_and(|running| running.data_dir != data_dir)
-        {
+        let moved = |running: &Running| running.data_dir != behind_links(&data_dir);
+        if self.running.as_ref().is_some_and(moved) {
             self.quit();
         }
         match &self.running {
@@ -84,15 +86,15 @@ impl<L: Launcher> Supervisor<L> {
         if self.not_before.is_some_and(|time| now < time) {
             return Status::Starting;
         }
-        self.launch(now, data_dir)
+        self.launch(now, &data_dir)
     }
 
-    fn launch(&mut self, now: Instant, data_dir: PathBuf) -> Status {
-        match self.launcher.launch(&data_dir) {
+    fn launch(&mut self, now: Instant, data_dir: &Path) -> Status {
+        match self.launcher.launch(data_dir) {
             Ok(helper) => {
                 self.running = Some(Running {
                     helper,
-                    data_dir,
+                    data_dir: behind_links(data_dir),
                     since: now,
                     quitting: false,
                 });

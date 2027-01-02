@@ -52,10 +52,6 @@ struct OwnedChild {
 
 impl OwnedChild {
     fn started(&mut self, process: Child, place: DaemonPlace) {
-        let place = match &self.place {
-            Some(earlier) => place.following(earlier),
-            None => place,
-        };
         self.process = Some(process);
         self.place = Some(Arc::new(place));
     }

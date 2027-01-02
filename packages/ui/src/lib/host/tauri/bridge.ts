@@ -159,17 +159,6 @@ export async function copyFile(name: string, content: string): Promise<void> {
   await invoke<void>('copy_file', { name, content });
 }
 
-/**
- * Reads a binary file from disk and returns its contents as a base64 string.
- * Path must be under the user home directory.
- * Returns null in browser dev mode or when the file is not found.
- * Used by image and PDF viewers which cannot work with UTF-8 text.
- */
-export async function readFileBase64(path: string): Promise<string | null> {
-  if (!IS_TAURI) return null;
-  return invoke<string | null>('read_file_base64', { path });
-}
-
 /** The shell shows no banner while its window is in front. */
 export async function showBanner(...[title, body = '', opens]: Parameters<HostBridge['notify']>): Promise<boolean> {
   return IS_TAURI && invoke<boolean>('show_banner', { title, body, opens: opens ?? null });

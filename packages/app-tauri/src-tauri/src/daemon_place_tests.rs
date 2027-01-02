@@ -1,3 +1,5 @@
+use mainframe_config::CONFIG_FILE;
+
 use super::*;
 use crate::env_boot::test_support::scratch_dir;
 
@@ -64,60 +66,5 @@ fn a_secret_the_daemon_makes_on_its_first_start_is_found_and_kept() {
     for later in [r#"{"authSecret":"edited"}"#, "{not json"] {
         home.configure(later);
         assert!(has_secret(&place, "made"));
-    }
-}
-
-#[test]
-fn the_files_with_secrets_are_known_in_both_folders_under_any_name() {
-    let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
-    let place = home.place();
-    for dir in [&home.config_dir, &home.data_dir] {
-        for name in SECRET_FILES
-            .into_iter()
-            .chain(["config.json.invalid.17", "notes.json"])
-        {
-            let file = dir.join(name);
-            if !file.exists() {
-                std::fs::write(&file, "{}").unwrap();
-            }
-            let hard = dir.join(format!("copy-{name}"));
-            let soft = dir.join(format!("link-{name}"));
-            std::fs::hard_link(&file, &hard).unwrap();
-            std::os::unix::fs::symlink(&file, &soft).unwrap();
-            for path in [&file, &hard, &soft] {
-                assert_eq!(place.is_secret(path), name != "notes.json", "{path:?}");
-            }
-        }
-        assert!(!place.is_secret(&dir.join("missing.json")));
-    }
-}
-
-#[test]
-fn a_folder_the_daemon_left_keeps_its_secrets() {
-    let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
-    let left = home.data_dir.join("automation-credentials.json");
-    std::fs::write(&left, "{}").unwrap();
-    let before = home.place();
-    home.configure("{}");
-    assert!(home.place().following(&before).is_secret(&left));
-}
-
-#[test]
-fn a_folder_behind_a_link_keeps_its_secrets_when_the_link_moves_on() {
-    let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
-    let [first, second] = ["first", "second"].map(|name| home.root.join(name));
-    for dir in [&first, &second] {
-        std::fs::create_dir(dir).unwrap();
-        std::fs::write(dir.join("automation-credentials.json"), "{}").unwrap();
-    }
-    let lead_to = |dir: &Path| std::os::unix::fs::symlink(dir, &home.data_dir).unwrap();
-    std::fs::remove_dir(&home.data_dir).unwrap();
-    lead_to(&first);
-    let before = home.place();
-    std::fs::remove_file(&home.data_dir).unwrap();
-    lead_to(&second);
-    let now = home.place().following(&before);
-    for dir in [&first, &second] {
-        assert!(now.is_secret(&dir.join("automation-credentials.json")));
     }
 }

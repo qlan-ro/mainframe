@@ -154,9 +154,6 @@ fn a_restarted_daemon_is_followed_to_the_folder_it_now_uses() {
     wait_until("the app still uses the old folder", || {
         handle.place().unwrap().data_dir == home.config_dir
     });
-    let left = home.data_dir.join("shell-env.json");
-    std::fs::write(&left, "{}").unwrap();
-    assert!(handle.place().unwrap().is_secret(&left));
     handle.stop();
 }
 
