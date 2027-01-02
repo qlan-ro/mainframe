@@ -13,7 +13,7 @@ impl ChatManager {
     /// ([`Self::forget_live_chat`]). A session that will not stop keeps its
     /// handle and the chat's state.
     pub(super) async fn teardown_live_chat(&self, chat: &Chat) -> Result<(), AdapterError> {
-        self.stop_live_chat(chat).await?;
+        self.stop_live_chat(chat, &[&chat.id]).await?;
         self.forget_live_chat(chat);
         Ok(())
     }
@@ -27,17 +27,25 @@ impl ChatManager {
         }
     }
 
-    /// Kills the chat's tasks, then its session.
-    pub(super) async fn stop_live_chat(&self, chat: &Chat) -> Result<(), AdapterError> {
+    /// Kills the chat's tasks, then its session. `going` are the chats that end
+    /// with it: what any other chat runs in the worktree is left alone.
+    pub(super) async fn stop_live_chat(
+        &self,
+        chat: &Chat,
+        going: &[&str],
+    ) -> Result<(), AdapterError> {
         let cell = self.get_active(&chat.id);
         let session = cell.as_ref().and_then(|c| c.lock_recover().session.clone());
         // A side chat's worktree_path mirrors its parent's (rule 2's seed), so
         // sweeping it here would SIGTERM the parent's own background work
         // (`## Established facts`, kill_tasks_for_chat). Pass no sweep path.
-        let worktree_sweep_path = if is_side_chat(chat) {
-            None
-        } else {
-            chat.worktree_path.clone()
+        let worktree_sweep_path = match &chat.worktree_path {
+            Some(path)
+                if !is_side_chat(chat) && !self.shared.worktree_used_beyond(going, path).await =>
+            {
+                Some(path.clone())
+            }
+            _ => None,
         };
         self.shared
             .deps
@@ -90,6 +98,9 @@ impl ChatManager {
         self.teardown_live_chat(&chat)
             .await
             .map_err(DiscardError::SessionWouldNotStop)?;
+        if !side_chat {
+            self.lifecycle.release_folder_of(&chat).await;
+        }
         self.shared.deps.attachment_delete_chat(chat_id).await;
         if !side_chat
             && let Some(scratch_path) = &chat.scratch_path

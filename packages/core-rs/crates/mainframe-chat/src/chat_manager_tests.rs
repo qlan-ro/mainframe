@@ -23,6 +23,9 @@ mod adapter_window;
 #[path = "chat_manager_audit_send_tests.rs"]
 mod chat_manager_audit_send_tests;
 
+#[path = "chat_manager_tests_running_work.rs"]
+mod running_work;
+
 #[path = "chat_manager_tests_prompt_withdrawal.rs"]
 mod prompt_withdrawal;
 

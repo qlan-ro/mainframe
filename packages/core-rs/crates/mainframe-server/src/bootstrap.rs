@@ -31,7 +31,7 @@ use mainframe_types::events::DaemonEvent;
 use tokio::sync::broadcast;
 use tracing::info;
 
-use crate::wiring::events::spawn_task_event_bridge;
+use crate::wiring::events::{spawn_task_event_bridge, spawn_work_ended_bridge};
 use crate::wiring::quota::register_quota_sources;
 use crate::wiring::reconcile::{spawn_reconcile, spawn_worktree_backfill};
 use crate::wiring::refresh::DaemonRefreshDeps;

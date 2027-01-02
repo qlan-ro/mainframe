@@ -30,8 +30,8 @@ impl ChatManager {
             .await
     }
 
-    /// Ends the provider session of a chat that moved: its agent's timers live
-    /// there and would start turns on the original. Its launch processes and
+    /// Ends the provider session of a chat that moved, and its side chat's: its
+    /// agent's timers live there and would start turns on the original. Its launch processes and
     /// tunnels end too, unless another chat runs in that directory. `held` is
     /// the chat's input lock. A session that will not stop keeps its handle, so a later
     /// call tries again.
@@ -48,10 +48,17 @@ impl ChatManager {
         chat_id: &str,
         _held: &tokio::sync::OwnedMutexGuard<()>,
     ) {
-        self.end_agent_calls(chat_id).await;
-        if let Err(error) = self.lifecycle.stop_with_tasks(chat_id).await {
-            tracing::warn!(chat_id, %error, "the session of a moved chat did not stop");
+        let side_chat_id = self.side_chat_of(chat_id);
+        for id in side_chat_id.as_deref().into_iter().chain([chat_id]) {
+            self.end_agent_calls(id).await;
+            if let Err(error) = self.lifecycle.stop_with_tasks(id).await {
+                tracing::warn!(chat_id = id, %error, "the session of a moved chat did not stop");
+            }
         }
+    }
+
+    pub(super) fn side_chat_of(&self, chat_id: &str) -> Option<String> {
+        self.shared.chat_or_db(chat_id)?.side_chat_id
     }
 
     /// Tells every client where the chat went, after that was recorded.
@@ -113,7 +120,17 @@ impl ChatManager {
             let missing = format!("Session {chat_id} not found");
             return Err(AdapterError::DeliveryRejected(missing).into());
         };
-        Ok(self.shared.open_work(&chat)?)
+        if let Some(work) = self.shared.open_work(&chat)? {
+            return Ok(Some(work));
+        }
+        let Some(side_chat_id) = &chat.side_chat_id else {
+            return Ok(None);
+        };
+        let side_chat = self.try_get_chat(side_chat_id)?;
+        let works = side_chat
+            .map(|side| self.shared.open_work(&side))
+            .transpose()?;
+        Ok(works.flatten().map(|_| "work in its side chat"))
     }
 }
 

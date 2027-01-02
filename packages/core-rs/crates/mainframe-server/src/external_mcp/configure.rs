@@ -70,6 +70,7 @@ async fn switch(
                     .unwrap_or_else(|| chat.adapter_id.clone()),
                 model: input.model.clone(),
                 tuning: None,
+                end_scheduled: false,
             },
             &|fresh| check_current(client, chat, input, fresh),
         )

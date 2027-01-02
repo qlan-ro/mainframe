@@ -162,6 +162,9 @@ pub struct SwitchProviderRequest {
     pub model: Option<String>,
     #[serde(default)]
     pub tuning: Option<SessionTuning>,
+    /// The person agreed to lose what the current provider has scheduled.
+    #[serde(default)]
+    pub end_scheduled: bool,
 }
 
 impl ProviderSwitchMarker {

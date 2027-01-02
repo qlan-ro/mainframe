@@ -161,13 +161,8 @@ impl ChatConfigManager {
         chat_id: &str,
         rebind: &LiveRebind<'_>,
     ) -> Result<Option<String>, ConfigError> {
-        if let Some(old) = rebind.old_worktree
-            && let Some(fut) = self
-                .shared
-                .deps
-                .stop_launch_processes(rebind.project_id, old)
-        {
-            fut.await;
+        if let Some(chat) = self.shared.chat_or_db(chat_id) {
+            self.lifecycle.leave_folder_of(&chat).await;
         }
         relocate_transcripts(
             self.shared.deps.as_ref(),

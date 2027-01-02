@@ -34,10 +34,23 @@ impl ChatShared {
     }
 
     /// Whether the chat's agent set a timer, which ends with its process.
-    pub(super) fn has_timers(&self, chat_id: &str) -> bool {
+    pub(crate) fn has_timers(&self, chat_id: &str) -> bool {
+        !self.timers(chat_id).is_empty()
+    }
+
+    fn timers(&self, chat_id: &str) -> Vec<String> {
         let shown = self.messages.lock_recover().shared(chat_id);
-        shown
-            .is_some_and(|messages| !crate::scheduled_work::pending(&messages, now_ms()).is_empty())
+        shown.map_or_else(Vec::new, |messages| {
+            crate::scheduled_work::pending(&messages, now_ms())
+        })
+    }
+
+    /// The titles of the timers that wait in the session running now.
+    pub(super) fn live_timers(&self, chat_id: &str) -> Vec<String> {
+        match self.session_work(chat_id) {
+            Some(_) => self.timers(chat_id),
+            None => Vec::new(),
+        }
     }
 
     /// What a chat's row shows as working, side chat or not.
@@ -56,13 +69,27 @@ impl ChatShared {
     }
 
     /// A provider's own agents and terminals outlive the turn that started them.
+    fn session_work(&self, chat_id: &str) -> Option<InputQuiescence> {
+        let cell = self.active(chat_id)?;
+        let session = cell.lock_recover().session.clone()?;
+        session.is_spawned().then(|| session.work_quiescence())
+    }
+
     fn provider_works(&self, chat_id: &str) -> bool {
-        let session = self
-            .active(chat_id)
-            .and_then(|cell| cell.lock_recover().session.clone());
-        session.is_some_and(|session| {
-            session.is_spawned() && session.work_quiescence() != InputQuiescence::Quiet
-        })
+        let work = self.session_work(chat_id);
+        work.is_some_and(|work| work != InputQuiescence::Quiet)
+    }
+
+    /// Commands and agents that end with the chat's session. One recovered after
+    /// a restart runs on by itself.
+    pub(crate) fn has_own_tasks(&self, chat_id: &str) -> bool {
+        let live = self.deps.tracker_list_live(chat_id);
+        live.iter().any(|task| task.recovered != Some(true))
+    }
+
+    /// [`Self::has_own_tasks`], or work only the provider session knows about.
+    pub(crate) fn has_background_work(&self, chat_id: &str) -> bool {
+        self.has_own_tasks(chat_id) || self.session_work(chat_id) == Some(InputQuiescence::Busy)
     }
 
     fn waits_for_person(&self, chat_id: &str) -> bool {
@@ -93,7 +120,7 @@ impl ChatShared {
             Some("working")
         } else if self.waits_for_person(id) {
             Some("pending request")
-        } else if !self.deps.tracker_list_live(id).is_empty() || self.provider_works(id) {
+        } else if self.has_own_tasks(id) || self.provider_works(id) {
             Some("background tasks")
         } else {
             None

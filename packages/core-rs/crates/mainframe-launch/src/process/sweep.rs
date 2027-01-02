@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use mainframe_runtime::process::Signal;
 use mainframe_runtime::process::identity::Inspection;
+use mainframe_types::time::now_ms;
 use tokio::time::sleep;
 
 use super::child_registry::{ChildRegistryPort, ManagedChildEntry};
@@ -40,8 +41,12 @@ fn current_platform() -> SweepPlatform {
     }
 }
 
+/// Whether a launch tree still has members although its first process ended.
+pub type HasOrphansFn = Arc<dyn Fn(&ManagedChildEntry) -> bool + Send + Sync>;
+
 pub struct SweepDeps {
     pub inspect: InspectFn,
+    pub has_orphans: HasOrphansFn,
     pub kill: KillFn,
     /// Platform override; None resolves to the host platform.
     pub platform: Option<SweepPlatform>,
@@ -93,10 +98,19 @@ pub(crate) fn default_kill(pid: i64, kind: Signal, group: bool) -> bool {
     }
 }
 
+/// A group's id names no other group while a member lives, except after a
+/// restart of the computer, which ended every recorded child.
+fn default_has_orphans(entry: &ManagedChildEntry) -> bool {
+    let booted_at = now_ms() - mainframe_runtime::process::uptime_ms();
+    entry.spawned_at >= booted_at
+        && u32::try_from(entry.pid).is_ok_and(mainframe_runtime::process::is_group_alive)
+}
+
 /// Default process inspection and signal delivery.
 pub fn default_sweep_deps() -> SweepDeps {
     SweepDeps {
         inspect: Arc::new(mainframe_runtime::process::identity::inspect),
+        has_orphans: Arc::new(default_has_orphans),
         kill: Arc::new(default_kill),
         platform: None,
         grace: None,
@@ -160,7 +174,8 @@ enum Reap {
 
 async fn reap_entry(deps: &SweepDeps, entry: &ManagedChildEntry) -> Reap {
     let identity = identity_matches(entry, deps);
-    if identity != Some(true) {
+    let leaderless = identity.is_none() && entry.group && (deps.has_orphans)(entry);
+    if identity != Some(true) && !leaderless {
         tracing::debug!(
             pid = entry.pid,
             kind = ?entry.kind,

@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use mainframe_adapter_api::adapter::InputQuiescence;
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 
 use crate::agent_message_partial::AgentMessagePartialState;
@@ -118,6 +119,7 @@ impl CodexSessionState {
         self.turn_start_pending
             || self.current_turn_id.is_some()
             || !self.maintenance.ready()
+            || self.work_quiescence() != InputQuiescence::Quiet
             || !self.agent_task_ids.is_empty()
             || self
                 .sub_agent_cards

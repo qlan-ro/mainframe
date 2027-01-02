@@ -111,6 +111,7 @@ async fn run(case: Case) {
     let kill_fails_for = case.kill_fails_for;
     let deps = SweepDeps {
         inspect: case.inspect,
+        has_orphans: Arc::new(|_| false),
         kill: Arc::new(move |pid, signal, group| {
             sink.lock().unwrap().push((pid, signal, group));
             kill_fails_for != Some(pid)

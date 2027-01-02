@@ -29,6 +29,7 @@ pub use reach::GroupGuard;
 pub use signal::child_exited_unreaped;
 pub use signal::{
     Signal, Target, Terminated, is_alive, is_group_alive, signal, terminate, terminate_with,
+    uptime_ms,
 };
 
 #[cfg(unix)]

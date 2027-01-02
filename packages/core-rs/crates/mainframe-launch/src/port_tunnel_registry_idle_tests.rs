@@ -52,7 +52,7 @@ impl Fixture {
 
     async fn check(&self, counters: (u32, u32), limit: Duration) -> bool {
         *self.counters.lock().unwrap() = counters;
-        self.registry.release_idle(limit).await;
+        self.registry.release_idle(limit, false).await;
         self.manager.get_url(&port_tunnel_label(5173)).is_some()
     }
 }
@@ -101,13 +101,37 @@ async fn an_unused_tunnel_stays_up_for_the_tab_showing_it() {
 }
 
 #[tokio::test]
+async fn a_tabs_tunnel_closes_once_its_app_is_gone_and_nobody_visits() {
+    let tunnel = Fixture::new().await;
+    tunnel
+        .registry
+        .start_with(5173, scope("chat-a"), consumer("tab"))
+        .await
+        .unwrap();
+    for (name, counters, apps_gone, up) in [
+        ("first measured", (0, 0), true, true),
+        ("its app is there", (0, 0), false, true),
+        ("somebody visits", (2, 1), true, true),
+        ("quiet again", (2, 0), true, false),
+    ] {
+        *tunnel.counters.lock().unwrap() = counters;
+        tunnel
+            .registry
+            .release_idle(Duration::ZERO, apps_gone)
+            .await;
+        let url = tunnel.manager.get_url(&port_tunnel_label(5173));
+        assert_eq!(url.is_some(), up, "{name}");
+    }
+}
+
+#[tokio::test]
 async fn a_tunnel_that_cannot_be_measured_stays_up() {
     let dir = tempfile::tempdir().unwrap();
     let (manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
     registry.start(5173, scope("chat-a")).await.unwrap();
 
     for _ in 0..3 {
-        registry.release_idle(Duration::ZERO).await;
+        registry.release_idle(Duration::ZERO, true).await;
     }
 
     assert!(manager.get_url(&port_tunnel_label(5173)).is_some());
