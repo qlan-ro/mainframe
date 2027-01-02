@@ -59,13 +59,6 @@ function useDiskRead(options: UseFileWatchReloadOptions) {
   const invalidate = useCallback(() => {
     generation.current++;
   }, []);
-  const onSaved = useCallback(() => {
-    invalidate();
-    setDeletedOnDisk(false);
-    setDiskConflict(null);
-    setReadError(null);
-  }, [invalidate]);
-
   const retry = useCallback(async () => {
     if (!projectId) return;
     const request = ++generation.current;
@@ -91,25 +84,32 @@ function useDiskRead(options: UseFileWatchReloadOptions) {
       setReadError(missing ? null : message);
     }
   }, [projectId, port, path, chatId, draftFolder, bufferKey, onSilentReload, viewRef]);
-  return { diskConflict, setDiskConflict, deletedOnDisk, readError, retry, invalidate, onSaved };
+  return { diskConflict, setDiskConflict, deletedOnDisk, readError, retry, invalidate };
 }
 
 export function useFileWatchReload(options: UseFileWatchReloadOptions): UseFileWatchReloadResult {
   const { path, bufferKey, enabled, projectId, chatId, draftFolder, viewRef, onSilentReload } = options;
-  const { diskConflict, setDiskConflict, deletedOnDisk, readError, retry, invalidate, onSaved } = useDiskRead(options);
+  const { diskConflict, setDiskConflict, deletedOnDisk, readError, retry, invalidate } = useDiskRead(options);
+  const active = useRef<typeof retry | null>(null);
   useEffect(() => {
     if (!enabled || !path) return;
+    active.current = retry;
     const fileContext = projectId ? { projectId, chatId } : undefined;
     const watched = (draftFolder && toFileRef(path, { projectPath: draftFolder }).absolute) || path;
     const unregister = daemonWs.onFileChange(watched, retry);
     daemonWs.subscribeFile(watched, fileContext);
     if (useEditorStore.getState().getBuffer(bufferKey)?.dirty) void retry();
     return () => {
+      active.current = null;
       invalidate();
       unregister();
       daemonWs.unsubscribeFile(watched, fileContext);
     };
   }, [bufferKey, path, enabled, projectId, chatId, draftFolder, retry, invalidate]);
+
+  const onSaved = () => {
+    if (active.current === retry) void retry();
+  };
 
   const reload = () => {
     if (!diskConflict) return;

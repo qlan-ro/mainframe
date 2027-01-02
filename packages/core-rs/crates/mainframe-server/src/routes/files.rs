@@ -145,6 +145,9 @@ async fn write_file(
     if let Err(err) = ctx.core.own_files.check(&full).await {
         return err.into_response();
     }
+    if let Err(err) = external::check_save_size(Path::new(&full), content) {
+        return err.into_response();
+    }
     let expected = parsed.get("base").and_then(serde_json::Value::as_str);
     match save_if_unchanged(Path::new(&full), content.as_bytes(), expected).await {
         Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {

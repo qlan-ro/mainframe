@@ -20,11 +20,7 @@ pub(super) async fn read_file(
 ) -> Response {
     let external = matches!(source, Source::External);
     let copy = path.as_ref().to_string_lossy().into_owned();
-    let limit = if is_base64 || is_html(path.as_ref()) {
-        10 * MIB
-    } else {
-        TEXT_LIMIT
-    };
+    let limit = document_limit(path.as_ref(), is_base64);
     let bytes = match bounded_read::read(path, limit).await {
         Ok(bytes) => bytes,
         Err(error) => return document_error(error, limit, external).into_response(),
@@ -49,6 +45,28 @@ pub(super) async fn read_file(
         data["content"] = text.into_owned().into();
     }
     ok(data)
+}
+
+fn document_limit(path: &Path, is_base64: bool) -> u64 {
+    if is_base64 || is_html(path) {
+        10 * MIB
+    } else {
+        TEXT_LIMIT
+    }
+}
+
+pub(super) fn check_save_size(path: &Path, content: &str) -> Result<(), ApiError> {
+    let limit = document_limit(path, false);
+    if content.len() as u64 > limit {
+        return Err(ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            format!(
+                "Shorten the file to {} MiB or less and try again.",
+                limit / MIB
+            ),
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn is_html(path: &Path) -> bool {

@@ -205,3 +205,53 @@ async fn editor_disk_only_one_writer_can_replace_a_version() {
         "one" | "two"
     ));
 }
+
+#[tokio::test]
+async fn editor_disk_requires_a_base_only_for_replacements() {
+    let (server, id, dir) = project_server().await;
+    let route = server.http_url(&format!("/api/projects/{id}/files"));
+    let send = |body| reqwest::Client::new().put(&route).json(&body).send();
+    let existing = json!({"path":"hello.txt","content":"mine"});
+    let missing = json!({"path":"new.txt","content":"mine","base":"old"});
+    assert_eq!(send(existing).await.unwrap().status(), StatusCode::CONFLICT);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("hello.txt")).unwrap(),
+        "hello world\n"
+    );
+    assert_eq!(send(missing).await.unwrap().status(), StatusCode::CONFLICT);
+    assert!(!dir.path().join("new.txt").exists());
+    let create = json!({"path":"new.txt","content":"mine"});
+    assert_eq!(send(create).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("new.txt")).unwrap(),
+        "mine"
+    );
+}
+
+#[tokio::test]
+async fn editor_disk_rejects_unreadable_sizes_before_saving() {
+    let (server, id, dir) = project_server().await;
+    let route = server.http_url(&format!("/api/projects/{id}/files"));
+    for (name, mib) in [("note.txt", 2), ("page.HTML", 10)] {
+        let path = dir.path().join(name);
+        fs::write(&path, "old").unwrap();
+        let limit = mib * 1024 * 1024;
+        let send = |content: String| {
+            reqwest::Client::new()
+                .put(&route)
+                .json(&json!({"path":name,"content":content,"base":"old"}))
+                .send()
+        };
+        let oversized = "é".repeat(limit / 2) + "!";
+        let rejected = send(oversized).await.unwrap();
+        assert_eq!(rejected.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert!(rejected.text().await.unwrap().contains(&format!(
+            "Shorten the file to {mib} MiB or less and try again."
+        )));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "old");
+        assert_eq!(
+            send("a".repeat(limit)).await.unwrap().status(),
+            StatusCode::OK
+        );
+    }
+}

@@ -88,7 +88,6 @@ async function agentWrites(content: string) {
   await act(async () => listeners.forEach((listener) => listener()));
 }
 const conflict = () => screen.queryByTestId('editor-tab-disk-conflict');
-
 beforeEach(() => {
   disk.content = 'v1';
   listeners.clear();
@@ -270,4 +269,32 @@ it('offers the current disk text when a save beats the watch notification', asyn
   await click('editor-tab-reload');
   expect(screen.getByTestId('editor-value')).toHaveTextContent('newer');
   expect(screen.queryByTestId('editor-tab-save-error')).toBeNull();
+});
+
+it.each([false, true])('rechecks changes before the save reply with further edits = %s', async (edited) => {
+  await open();
+  type('mine');
+  const pending = deferred<void>();
+  vi.mocked(saveProjectFile).mockReturnValueOnce(pending.promise);
+  const writing = editor.onSave?.('mine');
+  if (edited) type('more');
+  await agentWrites('v3');
+  await act(async () => {
+    pending.resolve();
+    await writing;
+  });
+  const buffers = [...useEditorStore.getState().buffers.values()];
+  expect(buffers).toMatchObject([{ value: edited ? 'more' : 'v3', dirty: edited }]);
+  expect(Boolean(conflict())).toBe(edited);
+});
+
+it('lets the user shorten a rejected save and try again', async () => {
+  await open();
+  type('long');
+  vi.mocked(saveProjectFile).mockRejectedValueOnce(new Error('File too large'));
+  await save('long');
+  expect([...useEditorStore.getState().buffers.values()]).toMatchObject([{ value: 'long', dirty: true }]);
+  type('ok');
+  await save('ok');
+  expect(disk.content).toBe('ok');
 });

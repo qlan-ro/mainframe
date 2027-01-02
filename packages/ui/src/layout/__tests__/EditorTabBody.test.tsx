@@ -119,6 +119,7 @@ it('keeps unsaved edits in their own worktree across opens, disk changes and sav
   await act(async () => diskChange());
   expect(screen.getByText('New disk content')).toBeVisible();
   const second = edit('Saved');
+  vi.mocked(getProjectFile).mockResolvedValueOnce('Saved');
   vi.mocked(saveProjectFile).mockResolvedValueOnce(undefined);
   await act(async () => {
     fireEvent.keyDown(second, { key: 's', ctrlKey: true });
