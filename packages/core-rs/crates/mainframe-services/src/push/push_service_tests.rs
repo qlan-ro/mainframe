@@ -119,6 +119,7 @@ async fn holding_an_answered_and_an_open_request() -> (Arc<PushService>, Receive
 async fn an_open_request_reaches_the_phone_once_every_desktop_is_idle() {
     let (service, mut received) = holding_an_answered_and_an_open_request().await;
     for _ in 0..45 {
+        tokio::task::yield_now().await;
         tokio::time::advance(Duration::from_secs(4 * 60)).await;
         service.set_desktop_active("mac", true);
     }
@@ -127,6 +128,7 @@ async fn an_open_request_reaches_the_phone_once_every_desktop_is_idle() {
     service.set_desktop_active("laptop", false);
     assert!(recipients(&service).is_empty(), "the mac is still active");
 
+    assert!(received.try_recv().is_err(), "held while the Mac is active");
     service.set_desktop_active("mac", false);
 
     assert_eq!(received.recv().await.unwrap()["title"], "open");
