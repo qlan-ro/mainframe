@@ -40,7 +40,7 @@ The [journey audit](JOURNEYS.md#evidence-and-limits) covers revision `135069c72`
 
 **Private specialists (confirmed).** A specialist without a project exists once and answers from any of its owner's chats, in its own folder. A private project specialist belongs to one member in one project. Sharing a reviewed template derived from either leaves the original bot private. Only project owners edit shared settings.
 
-**Shared specialists (D35, confirmed).** A shared bot uses its project worker's provider account. Show who started each session. Other authorized members can read the whole session and follow it live. They select the bot to ask a question in their own ongoing conversation. They can still follow a teammate's session under **Sessions**. They cannot steer, approve or stop someone else's run by default. A sleeping worker makes its bot and history unavailable. Opening a client never starts a substitute bot.
+**Shared specialists (D35, confirmed).** A shared bot uses its project worker's provider account. Show who started each session. Other authorized members can read the whole session and follow it live. They select the bot to ask a question in their own ongoing conversation. They can still follow a teammate's session under **Sessions**. They cannot steer, approve or stop someone else's run by default. The project owner can stop any run. A sleeping worker makes its bot and history unavailable. Opening a client never starts a substitute bot.
 
 **Revisions (default).** Each session keeps the revision it started with. Edits to the bot apply to new sessions. Under [the proposed template rule](INTERACTIONS.md#x23--one-template-two-private-bots), changing a specialist template leaves existing bots alone.
 

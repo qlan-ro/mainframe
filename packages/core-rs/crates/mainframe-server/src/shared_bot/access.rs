@@ -1,90 +1,19 @@
-//! The worker's configuration and Cloud's answer to "may this ticket use
+//! Cloud's answer to "may this ticket use
 //! this bot now?". Anything other than a matching active grant denies.
 
 use std::time::Duration;
 
 use axum::http::{HeaderMap, header};
-use reqwest::Url;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use super::config::SharedBotConfig;
+use super::ended::Receipts;
 use crate::routes::project_bot_skills::normalize;
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_ANSWER_BYTES: usize = 512 * 1024;
 const MAX_TICKET: usize = 1024;
-const VARS: [&str; 5] = [
-    "MAINFRAME_SHARED_BOT_ID",
-    "MAINFRAME_WORKER_PROJECT_ID",
-    "MAINFRAME_WORKER_ID",
-    "MAINFRAME_CLOUD_URL",
-    "MAINFRAME_SHARED_PROJECT_ID",
-];
-
-/// Why the shared bot configuration was refused.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct ConfigError(String);
-
-/// Which bot this daemon runs, for which Cloud project and worker, and the
-/// local project its conversations live in.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SharedBotConfig {
-    pub bot_id: String,
-    pub cloud_project_id: String,
-    pub worker_id: String,
-    pub cloud_url: Url,
-    pub project_id: String,
-}
-
-impl SharedBotConfig {
-    /// The configuration from the environment; `None`, logged, when it is
-    /// incomplete or invalid, so the routes stay off.
-    #[must_use]
-    pub fn from_env() -> Option<Self> {
-        Self::from_vars(|name| std::env::var(name).ok()).unwrap_or_else(|error| {
-            tracing::error!(%error, "shared bot routes are off");
-            None
-        })
-    }
-
-    pub fn from_vars(get: impl Fn(&str) -> Option<String>) -> Result<Option<Self>, ConfigError> {
-        if get("MAINFRAME_SHARED_BOT_ID").is_none() && get("MAINFRAME_SHARED_PROJECT_ID").is_none()
-        {
-            return Ok(None);
-        }
-        if get("MAINFRAME_WORKSPACE_ID").is_some() || get("MAINFRAME_QUEUE_CLOUD_URL").is_some() {
-            return Err(ConfigError(
-                "A private workspace cannot host a shared bot.".into(),
-            ));
-        }
-        let mut values = Vec::with_capacity(VARS.len());
-        for name in VARS {
-            let value = get(name).filter(|v| !v.trim().is_empty());
-            values.push(value.ok_or_else(|| ConfigError(format!("{name} is not set")))?);
-        }
-        let [bot_id, cloud_project_id, worker_id, url, project_id] =
-            <[String; 5]>::try_from(values)
-                .map_err(|_| ConfigError("incomplete configuration".to_owned()))?;
-        Ok(Some(Self {
-            bot_id,
-            cloud_project_id,
-            worker_id,
-            cloud_url: cloud_url(&url).map_err(ConfigError)?,
-            project_id,
-        }))
-    }
-}
-
-/// HTTPS, or plain HTTP to this machine for a local test service.
-fn cloud_url(text: &str) -> Result<Url, String> {
-    let url = Url::parse(text).map_err(|_| "MAINFRAME_CLOUD_URL is not a URL".to_owned())?;
-    let loopback = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
-    match url.scheme() {
-        "https" => Ok(url),
-        "http" if loopback => Ok(url),
-        _ => Err("MAINFRAME_CLOUD_URL must use https".to_owned()),
-    }
-}
 
 /// The bot definition Cloud holds for this worker.
 #[derive(Debug, Clone, Deserialize)]
@@ -111,6 +40,7 @@ pub(super) struct CloudBot {
 #[derive(Debug)]
 pub(super) struct Access {
     pub membership_id: String,
+    pub project_owner: bool,
     pub bot: CloudBot,
     pub project_instructions: String,
     pub knowledge: Vec<String>,
@@ -126,16 +56,29 @@ pub(super) enum Denied {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct CheckBody<'a> {
+struct Question<'a> {
     project_id: &'a str,
     worker_id: &'a str,
     bot_id: &'a str,
-    ticket: &'a str,
+    #[serde(flatten)]
+    about: About<'a>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+enum About<'a> {
+    Ticket(&'a str),
+    Receipt(&'a str),
 }
 
 #[derive(Deserialize)]
-struct Answer {
-    data: Introspection,
+struct Answer<T> {
+    data: T,
+}
+
+#[derive(Deserialize)]
+struct Standing {
+    active: bool,
 }
 
 #[derive(Deserialize)]
@@ -143,6 +86,10 @@ struct Answer {
 struct Introspection {
     active: bool,
     membership_id: Option<String>,
+    /// An older Cloud sends neither this nor a receipt.
+    #[serde(default)]
+    project_owner: bool,
+    receipt: Option<String>,
     bot: Option<CloudBot>,
     project_instructions: Option<String>,
     project_knowledge: Option<Vec<String>>,
@@ -151,6 +98,7 @@ struct Introspection {
 pub(super) struct Gate {
     config: SharedBotConfig,
     http: reqwest::Client,
+    receipts: Receipts,
 }
 
 impl Gate {
@@ -160,7 +108,25 @@ impl Gate {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .unwrap_or_default();
-        Self { config, http }
+        let receipts = Receipts::default();
+        Self {
+            config,
+            http,
+            receipts,
+        }
+    }
+
+    pub(super) fn bot_id(&self) -> &str {
+        &self.config.bot_id
+    }
+
+    /// Whether Cloud says that the member's access ended. Anything but a clear answer is a no.
+    pub(super) async fn has_ended(&self, membership_id: &str) -> bool {
+        let Some(receipt) = self.receipts.of(membership_id) else {
+            return false;
+        };
+        let asked = self.ask::<Standing>("standing", About::Receipt(&receipt));
+        matches!(asked.await, Ok(Standing { active: false }))
     }
 
     /// Asks Cloud about the bearer ticket in `headers`.
@@ -180,16 +146,21 @@ impl Gate {
         {
             return Err(Denied::Unauthorized);
         }
+        let found = self.ask("check", About::Ticket(ticket)).await?;
+        self.granted(found)
+    }
+
+    async fn ask<T: DeserializeOwned>(&self, route: &str, about: About<'_>) -> Result<T, Denied> {
         let config = &self.config;
         let url = format!(
-            "{}/v1/bot-access/check",
+            "{}/v1/bot-access/{route}",
             config.cloud_url.as_str().trim_end_matches('/')
         );
-        let body = CheckBody {
+        let body = Question {
             project_id: &config.cloud_project_id,
             worker_id: &config.worker_id,
             bot_id: &config.bot_id,
-            ticket,
+            about,
         };
         let response = self
             .http
@@ -213,8 +184,8 @@ impl Gate {
         if bytes.len() > MAX_ANSWER_BYTES {
             return Err(Denied::Unavailable);
         }
-        let answer: Answer = serde_json::from_slice(&bytes).map_err(|_| Denied::Unavailable)?;
-        self.granted(answer.data)
+        let answer: Answer<T> = serde_json::from_slice(&bytes).map_err(|_| Denied::Unavailable)?;
+        Ok(answer.data)
     }
 
     /// An active grant for exactly this bot, project and worker.
@@ -244,8 +215,10 @@ impl Gate {
             found.project_knowledge,
         ) {
             (Some(membership_id), Some(bot), Some(project_instructions), Some(knowledge)) => {
+                self.receipts.keep(&membership_id, found.receipt);
                 Ok(Access {
                     membership_id,
+                    project_owner: found.project_owner,
                     bot,
                     project_instructions,
                     knowledge,

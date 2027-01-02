@@ -8,7 +8,7 @@ use crate::shared_bot::control::opaque;
 
 const SECRET: &str = "cat ~/.ssh/id_rsa";
 
-fn bash(request_id: &str) -> ControlRequest {
+pub(super) fn bash(request_id: &str) -> ControlRequest {
     serde_json::from_value(json!({
         "requestId": request_id, "toolName": "Bash", "toolUseId": "toolu-b",
         "input": { "command": SECRET },
@@ -158,7 +158,7 @@ async fn a_cancelled_or_special_request_cannot_be_answered_from_a_consult() {
 }
 
 #[tokio::test]
-async fn only_the_initiator_stops_a_running_conversation() {
+async fn a_member_stops_only_their_own_running_conversation() {
     let worker = Worker::start("shared-bot-stop").await;
     worker.answer("t-a", 200, grant("m-a")).await;
     worker.answer("t-b", 200, grant("m-b")).await;
@@ -178,6 +178,43 @@ async fn only_the_initiator_stops_a_running_conversation() {
         .read_until("t-a", &session, |d| d["running"] == false)
         .await;
     assert_eq!(worker.stop("t-a", &session).await.0, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn the_project_owner_stops_any_run_and_answers_only_their_own_requests() {
+    let worker = Worker::start("shared-bot-owner-stop").await;
+    worker.live.exit_on_kill.store(true, Ordering::SeqCst);
+    let mut owner = grant("m-owner");
+    owner["data"]["projectOwner"] = json!(true);
+    worker.answer("t-owner", 200, owner).await;
+    worker.answer("t-a", 200, grant("m-a")).await;
+    worker.answer("t-b", 200, grant("m-b")).await;
+    let (session, chat) = worker.started("t-a", "consult").await;
+    worker.live.sink(&chat).on_permission(bash("perm-1"));
+    for (ticket, can_stop) in [("t-owner", true), ("t-a", true), ("t-b", false)] {
+        let read = worker
+            .read_until(ticket, &session, |d| d["waiting"] == true)
+            .await;
+        assert_eq!(read["canStop"], can_stop, "{ticket}");
+        assert_eq!(read.get("permission").is_some(), ticket == "t-a");
+    }
+    let ask = opaque(&chat, "perm-1");
+    let review = format!("GET /shared-bot/sessions/{session}/permission/{ask}");
+    let (status, hidden) = worker.call(Some("t-owner"), &review, Value::Null).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(!hidden.to_string().contains(SECRET));
+    assert_eq!(worker.decide("t-owner", &session, &ask, "allow").await, 403);
+    assert_eq!(worker.stop("t-b", &session).await.0, StatusCode::FORBIDDEN);
+
+    let (status, error) = worker.stop("t-owner", &session).await;
+    assert_eq!(status, StatusCode::OK, "{error}");
+    worker.live.end_turn(&chat, "interrupted");
+    worker
+        .read_until("t-b", &session, |d| {
+            d["running"] == false && d["waiting"] == false
+        })
+        .await;
+    assert!(worker.live.answers().is_empty());
 }
 
 /// The bot's agent could otherwise reach every member's conversation: they are

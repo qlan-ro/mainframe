@@ -9,6 +9,8 @@ export interface SharedBotChat {
   session?: BotSession;
   /** Whether the reader started the session. */
   mine: boolean;
+  /** Whether the reader may stop its run: they started it or own the project. */
+  canStop: boolean;
   starter: string;
   /** Who else can read what is written here. */
   readers: string;

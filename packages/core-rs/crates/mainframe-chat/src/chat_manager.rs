@@ -96,6 +96,7 @@ mod maintenance_queue_quiescence;
 mod maintenance_queue_recovery;
 mod maintenance_queue_stop;
 pub use maintenance_queue_stop::PendingStop;
+mod end_session;
 mod maintenance_queue_write;
 mod move_requests;
 pub(crate) mod notifications;

@@ -5,10 +5,12 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, SecondsFormat, Utc};
-use rusqlite::{OptionalExtension, Row, Transaction};
+use rusqlite::Transaction;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
+use super::definition::{self, Definition};
+use super::standing;
 use crate::access::Access;
 use crate::knowledge;
 use crate::workers::tickets::{last_revocation, live_grant};
@@ -46,26 +48,12 @@ pub(crate) struct Status {
 #[serde(rename_all = "camelCase")]
 struct Grant {
     membership_id: String,
+    /// Whether they own the project, so that the worker lets them stop any run.
+    project_owner: bool,
+    receipt: String,
     bot: Definition,
     project_instructions: String,
     project_knowledge: Vec<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Definition {
-    id: String,
-    project_id: String,
-    worker_id: String,
-    sandbox_id: String,
-    audience_revision: i64,
-    name: String,
-    instructions: String,
-    adapter_id: Option<String>,
-    model: Option<String>,
-    skills: Vec<String>,
-    /// The worker still shows the conversations and refuses every message.
-    removed: bool,
 }
 
 #[derive(Clone)]
@@ -148,45 +136,6 @@ impl Session {
             .then_some(revision))
     }
 
-    /// `None` once the audience no longer includes the member.
-    fn definition(
-        &self,
-        tx: &Transaction<'_>,
-        worker_revision: i64,
-    ) -> Result<Option<Definition>, ApiError> {
-        let read = |row: &Row<'_>| {
-            let definition = Definition {
-                id: self.bot.clone(),
-                project_id: self.project.clone(),
-                worker_id: self.worker.clone(),
-                sandbox_id: row.get(0)?,
-                name: row.get(1)?,
-                instructions: row.get(2)?,
-                adapter_id: row.get(3)?,
-                model: row.get(4)?,
-                audience_revision: worker_revision + row.get::<_, i64>(5)?,
-                removed: row.get(6)?,
-                skills: Vec::new(),
-            };
-            Ok((definition, row.get::<_, String>(7)?))
-        };
-        let found = tx
-            .query_row(
-                "SELECT sandbox_id, name, instructions, adapter_id, model, audience_changes,
-                   removed_at IS NOT NULL, skills FROM shared_bots b
-                 JOIN shared_bot_viewers v ON v.bot_id = b.id AND v.membership_id = ?4
-                 WHERE b.id = ?1 AND b.project_id = ?2 AND b.worker_id = ?3",
-                [&self.bot, &self.project, &self.worker, &self.member],
-                read,
-            )
-            .optional()?;
-        let Some((mut definition, skills)) = found else {
-            return Ok(None);
-        };
-        definition.skills = serde_json::from_str(&skills).map_err(|_| ApiError::internal())?;
-        Ok(Some(definition))
-    }
-
     fn grant(&self, tx: &Transaction<'_>) -> Result<Option<Grant>, ApiError> {
         if !crate::sessions::session_live(tx, self.session_id.as_deref())? {
             return Ok(None);
@@ -194,12 +143,15 @@ impl Session {
         let Some(revision) = self.audience_revision(tx)? else {
             return Ok(None);
         };
-        let Some(bot) = self.definition(tx, revision)? else {
+        let found = definition::read(tx, &self.project, &self.worker, &self.bot, &self.member)?;
+        let Some(bot) = found.map(|bot| bot.on_worker(revision)) else {
             return Ok(None);
         };
         let knowledge = knowledge::for_project(tx, &self.project)?;
         Ok(Some(Grant {
             membership_id: self.member.clone(),
+            project_owner: standing::owns_project(tx, &self.member)?,
+            receipt: standing::receipt(tx, &self.bot, &self.member)?,
             bot,
             project_instructions: knowledge.instructions,
             project_knowledge: knowledge.entries.into_iter().map(|e| e.text).collect(),

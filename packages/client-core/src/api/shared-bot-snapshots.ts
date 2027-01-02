@@ -77,6 +77,7 @@ export function parseSession(value: unknown): BotSession {
     running: item.running,
     waiting: item.waiting === true,
     permission: permission(item.permission),
+    canStop: flag(item.canStop),
     revision: text(item.revision),
     rows: item.rows.map(row),
   };

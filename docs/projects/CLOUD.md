@@ -534,6 +534,13 @@ The shared bot directory includes `workerName` and `audienceRevision`. Each mess
 
 A shared bot answers one message at a time in a conversation. Another message while it works returns 409 and is never queued, so nothing is left to run after a member loses access. Repeating a request that was already accepted still returns its conversation. A member can have eight questions running with one bot. A ninth returns 409, because all of them run on the server the audience shares.
 
+The bot’s worker holds no credential of its own, and a ticket lasts five minutes, so the ticket check also returns two things that outlast it:
+
+- `projectOwner` says whether the caller owns the project now. The worker lets the owner stop any run. Only the person who started a conversation can answer its requests or review their input.
+- `receipt` stands for the member’s access to this bot. It opens nothing and stays the same for that membership and bot. `POST /v1/bot-access/standing` takes `{projectId,workerId,botId,receipt}` and returns `{data:{active}}`. An unknown receipt reads like an ended access. Cloud schema 30 stores the receipts.
+
+About every 30 seconds the worker asks for each member with a provider session open there. When `active` is false it stops their turns and tasks and closes those sessions, which ends the schedules their agent set. The conversations stay readable. It changes nothing when Cloud can’t be reached, answers with an error or predates receipts, and logs once that a receipt is missing. Deploy Cloud before the workers.
+
 The bot reads the whole request before it checks the ticket. A message that waited for the member's earlier one is checked again when its turn comes.
 
 ## Creating, editing and removing a shared bot
@@ -553,7 +560,7 @@ The routes are under `/v1/projects/{id}/shared-bots`. Only the current project o
 - **Audience.** `project` is everyone with access to the bot's worker. `selected` is the teammates in `membershipIds`, each of whom needs access to that worker, plus the project owner. Everyone in the audience sees `audience` and `membershipIds`, because they read each other's conversations. A change raises `audienceRevision`, so a message reviewed for the old audience returns 409. Someone who leaves the audience loses their tickets at once and needs a new one if they return. Transferring the project also raises it for a selected audience, and ends the former owner's tickets unless they are in it.
 - **Earlier conversations.** Whoever joins the audience can read every conversation with the bot, including those from before they joined, so the client says so before the owner saves and in the bot's message box.
 - **Next turn.** The worker reads name, instructions, model and audience from Cloud with every message, so an edit applies to the next turn of open conversations too. A running turn keeps what it started with. `model: null` means the worker's default for that provider.
-- **Removal.** The ticket check returns `bot.removed: true`. The worker still lists and shows the conversations and refuses every new message with 409. A running turn can finish, and its author can stop it or answer its requests. Keep the bot's environment while people need its conversations.
+- **Removal.** The ticket check returns `bot.removed: true`. The worker still lists and shows the conversations and refuses every new message with 409. A running turn can finish. Its author can stop it or answer its requests, and the project owner can stop it. Keep the bot's environment while people need its conversations.
 
 Provider and skills are fixed at creation. Cloud schema 20 stores these fields. Schema 25 drops the template a bot came from.
 

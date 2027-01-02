@@ -47,7 +47,7 @@ Most projects have a bot called Coordinator. Outside a list that stands under th
 - Bots are opened by their face in the sidebar, as the Sidebar brief says. A shared bot stands after the person's own and says “shared” when pointed at. New bot in a project's menu starts on This project, and the plus above the projects starts on No project. A new bot starts private to the person.
 - Each bot has one conversation per person. The open one marks the bot's face, also when the project is folded. Archive in the menu behind the bot's name ends it like any session, and the bot then starts a fresh one. Opening the bot again ends the time for Undo. A coordinator has no Archive.
 - A bot's chat stays on its worker, so Hand off is off there and says so.
-- A shared bot's conversation is read by everyone in its audience. Name the readers before Send. Only the person who started a conversation can write in it, answer its requests and stop it. Others read along.
+- A shared bot's conversation is read by everyone in its audience. Name the readers before Send. Only the person who started a conversation can write in it and answer its requests. They and the project owner can stop its run. Others read along.
 - A removed bot's conversations stay readable and take no message. While its worker or access can't be checked, the conversation is hidden.
 
 On the phone, a shared bot's conversation follows the same rules on a screen of its own. It uses the app's normal transcript. A message that couldn't be sent stays in the box, and the box gives way to one line that says why when the person can't write.

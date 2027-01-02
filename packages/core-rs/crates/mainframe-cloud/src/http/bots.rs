@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 
 use super::{adding, project};
 use crate::bots::edit::{self, BotEdit, Settings};
+use crate::bots::standing::{self, Question, Standing};
 use crate::bots::tickets::{Check, Issued, Status};
 use crate::bots::{self, NewBot, SharedBot};
 use crate::{ApiError, ApiResult, Body, Caller, CloudStore, Data};
@@ -31,6 +32,7 @@ pub(super) fn routes() -> Router<CloudStore> {
 pub(super) fn callback() -> Router<CloudStore> {
     Router::new()
         .route("/v1/bot-access/check", post(check))
+        .route("/v1/bot-access/standing", post(standing))
         .layer(DefaultBodyLimit::max(2048))
 }
 
@@ -174,6 +176,17 @@ async fn check(
         .bot_tickets
         .clone()
         .check(&store, input)
+        .await
+        .map(Data)
+}
+
+async fn standing(
+    State(store): State<CloudStore>,
+    input: Result<Json<Question>, JsonRejection>,
+) -> ApiResult<Standing> {
+    let Json(input) = input.map_err(invalid_body)?;
+    store
+        .transact(move |tx| standing::check(tx, &input))
         .await
         .map(Data)
 }

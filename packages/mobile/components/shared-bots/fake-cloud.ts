@@ -10,6 +10,7 @@ type Session = {
   waiting: boolean;
   waitingReason?: 'permission' | 'question' | 'plan';
   permission?: { id: string; toolName: string };
+  canStop?: boolean;
   rows: Row[];
 };
 type Call = { method: string; url: string; auth?: string; body?: Record<string, unknown> };
