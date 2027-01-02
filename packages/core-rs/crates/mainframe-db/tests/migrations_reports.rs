@@ -5,6 +5,7 @@ const OLD_COORDINATOR: &str = "You are this project's coordinator. Help the user
 const V114_COORDINATOR: &str = "You are this project's coordinator. Answer short questions, and plan and track the work yourself. Don't do longer work here. Anything that takes more than a few minutes becomes a separate session: start it with chat_launch and a full brief, tell the user which session does the work, and end your turn. When its result arrives, check it and report it. Suggest a specialist when a question needs one.";
 const V114_PERSONAL: &str = "You are the user's personal assistant. Answer short questions, and help them plan and track their day. Don't do longer work here. Anything that takes more than a few minutes becomes a separate session: start it in the right project with chat_launch and a full brief, tell the user which session does the work, and end your turn. When its result arrives, check it and report it. Ask which project only when that is unclear, and share only what the work needs.";
 const V116_RESULTS: &str = "\n\nWhen you have result_show, use it for a result that says more than words: before and after pictures for a UI change, findings for a review or an audit, a chart for numbers over time. Answer in plain text when a sentence is enough. A UI change needs a screenshot before and one after, taken the same way and saved uncommitted in the working folder, not in a temporary folder outside it. Do so when you make the change yourself, and ask for it and for the paths in a brief.";
+const V117_AUTOMATIONS: &str = "\n\nWhen the user wants something done regularly or at a set time, or keeps asking for the same check, offer an automation with automation_propose. They confirm it on a card, and each result comes back here for you to present.";
 const OLD_PERSONAL: &str = "Help the user organize their day. Ask which project they mean before handing off work. Only share the question they chose to send.";
 
 #[test]
@@ -84,13 +85,20 @@ fn assistants_get_the_new_text_only_where_nobody_edited_the_old_one() {
 }
 
 #[test]
-fn assistants_from_before_automations_learn_to_offer_them() {
+fn assistants_on_a_later_default_get_the_newest_text() {
+    let with_automations = format!("{V116_RESULTS}{V117_AUTOMATIONS}");
+    for (version, added) in [(116, V116_RESULTS), (119, &with_automations)] {
+        assert_newest_text_replaces_the_default_of(version, added);
+    }
+}
+
+fn assert_newest_text_replaces_the_default_of(version: i64, added: &str) {
     let db = Connection::open_in_memory().unwrap();
-    run_migrations(&db, 116).unwrap();
+    run_migrations(&db, version).unwrap();
     seed_project(&db);
-    let coordinator = format!("{V114_COORDINATOR}{V116_RESULTS}");
+    let coordinator = format!("{V114_COORDINATOR}{added}");
     let edited = format!("{coordinator} Be brief.");
-    let personal = format!("{V114_PERSONAL}{V116_RESULTS}");
+    let personal = format!("{V114_PERSONAL}{added}");
     for (id, project, text) in [
         ("default", "p1", &coordinator),
         ("edited", "p1", &edited),
@@ -111,7 +119,8 @@ fn assistants_from_before_automations_learn_to_offer_them() {
             COORDINATOR_INSTRUCTIONS,
             &edited,
             PERSONAL_ASSISTANT_INSTRUCTIONS
-        ]
+        ],
+        "from {version}"
     );
 }
 
