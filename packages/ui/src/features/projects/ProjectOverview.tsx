@@ -1,3 +1,4 @@
+import { BranchList } from '../branch-view/BranchList';
 import { StateRow } from '../shared/StateRow';
 import type { BotDirectory, Project } from '@qlan-ro/mainframe-types';
 import { IssueSession } from '../tasks/shared/IssueSession';
@@ -128,6 +129,7 @@ export function ProjectOverview({ project, directory, conversation }: Props) {
           </SectionLink>
         }
       />
+      <BranchList localId={project.id} ownOnly />
       <ActivitySection entries={activity} open={openActivity} />
       <OpenArtifact onChanged={artifacts.reload} />
     </OverviewPage>

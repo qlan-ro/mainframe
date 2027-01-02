@@ -55,7 +55,7 @@ function show(projects: Project[]) {
 async function createNorthwind() {
   fireEvent.change(screen.getByTestId('project-name'), { target: { value: 'Northwind' } });
   fireEvent.click(screen.getByTestId('project-create'));
-  await waitFor(() => expect(createNamedProject).toHaveBeenCalledWith(42000, 'Northwind', []));
+  await waitFor(() => expect(createNamedProject).toHaveBeenCalledWith(42000, 'Northwind', [], expect.any(String)));
 }
 
 beforeAll(async () => void (await CreateProjectOnOpen.load()));
@@ -182,4 +182,22 @@ it('keeps View available with only archived sessions and no projects', () => {
   fireEvent.click(screen.getByTestId('sidebar-view'));
   expect(screen.getByRole('button', { name: 'Archived sessions' })).toBeEnabled();
   expect(screen.queryByTestId('project-add')).toBeNull();
+});
+
+it('opens one project after losing the first response and retrying', async () => {
+  const created = new Set<string>();
+  let offline = true;
+  vi.mocked(createNamedProject).mockImplementation(async (_port, _name, _folders, id) => {
+    created.add(id ?? crypto.randomUUID());
+    if (offline) throw new Error('Offline');
+    return northwind;
+  });
+  show([]);
+  fireEvent.click(screen.getByTestId('project-create-first'));
+  await createNorthwind();
+  await screen.findByText('Offline');
+  offline = false;
+  fireEvent.click(screen.getByTestId('project-create'));
+  await waitFor(() => expect(openHome).toHaveBeenCalledWith('nw'));
+  expect(created.size).toBe(1);
 });

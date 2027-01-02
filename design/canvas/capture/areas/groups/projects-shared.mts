@@ -25,11 +25,12 @@ export function addShared(area: CaptureArea) {
       { id: 'sign-in', caption: '**Sign in.** The browser confirms a short code.', wait: 300 },
       {
         id: 'overview',
-        caption: '**Overview of a shared project.** Team tasks and what teammates did.',
+        caption: '**Overview of a shared project.** Team tasks, sessions you share and what teammates did.',
         setup: async ({ page, vars }) => {
           await page.getByTestId('cloud-sign-out').waitFor();
           await openChats(page);
           await openProjectPage(page, vars.ledger!);
+          await page.getByTestId('shared-session-row-release').waitFor();
           await page.getByText('Agree on the refund wording').first().waitFor();
           await parkPointer(page);
         },
@@ -45,9 +46,31 @@ export function addShared(area: CaptureArea) {
         },
       },
       {
+        id: 'leave',
+        caption: '**Leave a project.** Choose the next owner and check which drafts you will lose.',
+        setup: async ({ page }) => {
+          await page.getByTestId('cloud-team-self').click();
+          await page.getByTestId('cloud-team-leave').click();
+          await page.getByTestId('cloud-team-action-dialog').waitFor();
+          await parkPointer(page);
+        },
+      },
+      {
+        id: 'delete',
+        caption: '**Delete a shared project.** What everyone loses and what stays on disk.',
+        setup: async ({ page }) => {
+          await page.getByTestId('cloud-team-action-cancel').click();
+          await page.getByTestId('project-settings-general').click();
+          await page.getByTestId('cloud-team-delete-project').click();
+          await page.getByTestId('cloud-team-action-dialog').waitFor();
+          await parkPointer(page);
+        },
+      },
+      {
         id: 'tasks',
         caption: '**Team tasks.** They stand beside your own on the Tasks board.',
         setup: async ({ page }) => {
+          await page.getByTestId('cloud-team-action-cancel').click();
           await page.getByTestId('project-settings-back').click();
           await openView(page, 'tasks');
           await page.getByTestId('tasks-board').getByText('Agree on the refund wording').waitFor();

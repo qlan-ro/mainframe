@@ -157,7 +157,7 @@ export interface WorkerApi {
   recentFolders(): Promise<RecentFoldersResponse>;
   folders: Pick<ReturnType<typeof createFilesApi>, 'openFolder'>;
   clones: Pick<ReturnType<typeof createSessionMovesApi>, 'startClone' | 'cloneStatus' | 'cancelClone'>;
-  createProject(name: string, folders?: string[]): Promise<Project>;
+  createProject(name: string, folders?: string[], requestId?: string): Promise<Project>;
   directory(projectId: string): Promise<BotDirectory>;
   create(projectId: string, input: NewProjectBot): Promise<ProjectBot>;
   skills(projectId: string, adapterId: string): Promise<BotSkill[]>;
@@ -241,7 +241,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     setProjectPlace: (projectId, place) => call(projects.setProjectPlace(0, projectId, place)),
     projectFolders: (projectId) => call(projects.getProjectFolders(0, projectId)),
     clones: createSessionMovesApi(http, 0),
-    createProject: (name, folders = []) => change(projects.createNamedProject(0, name, folders)),
+    createProject: (name, folders = [], requestId) => change(projects.createNamedProject(0, name, folders, requestId)),
     directory: async (projectId) => {
       const note = noteRemoteBots({ workerId, projectId });
       const directory = await call(bots.list(0, projectId));

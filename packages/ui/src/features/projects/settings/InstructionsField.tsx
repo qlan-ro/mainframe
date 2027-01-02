@@ -25,7 +25,13 @@ interface InstructionsFieldProps {
   note: ReactNode;
 }
 
-function Conflict({ latest, draft }: { latest: string; draft: InstructionDraft }) {
+export function InstructionConflict({
+  latest,
+  draft,
+}: {
+  latest: string;
+  draft: Pick<InstructionDraft, 'keep' | 'discard'>;
+}) {
   return (
     <div role="alert" className="grid gap-2 text-sm">
       <p>These instructions changed while you were editing. This is the saved version.</p>
@@ -164,7 +170,7 @@ function Editor({ cancel, ...props }: InstructionsFieldProps & { cancel: () => v
       {!readOnly && !draft.error && (
         <TextBudget text={draft.text} limit={maxBytes} testId="project-instructions-budget" />
       )}
-      {draft.stale && <Conflict latest={latest} draft={draft} />}
+      {draft.stale && <InstructionConflict latest={latest} draft={draft} />}
       <FieldMessage error={draft.stale ? undefined : draft.error} />
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
         {!readOnly && !draft.stale && (

@@ -1,4 +1,4 @@
-import { useAuiState } from '@assistant-ui/react';
+import { useThreadItems } from '../sessions/runtime/use-thread-items';
 import type { CloudShare } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import { findByChatId } from '../chat/orchestration/use-session-items';
 import { useSharedWork } from '../cloud/workspace';
@@ -8,14 +8,16 @@ import { followShare, openShareDialog } from './navigation';
 import { shareScope, type ShareScope } from './scope';
 import { refreshShares, useProjectShares } from './shares';
 
-function Connected({ scope }: { scope: ShareScope }) {
+function Connected({ scope, ownOnly }: { scope: ShareScope; ownOnly: boolean }) {
   const { status, shares, members } = useProjectShares(scope);
-  const threads = useAuiState((s) => s.threads.threadItems);
+  const threads = useThreadItems();
+  const listed = ownOnly ? shares.filter((share) => share.ownerId === scope.member) : shares;
+  if (ownOnly && !listed.length) return null;
   const chatOf = (share: CloudShare) => links('shares', scope).from(share.id);
   return (
     <SharedSessions
       status={status}
-      shares={shares}
+      shares={listed}
       members={members}
       membershipId={scope.member}
       titleOf={(share) => findByChatId(threads, chatOf(share) ?? '')?.title}
@@ -23,13 +25,14 @@ function Connected({ scope }: { scope: ShareScope }) {
       onFollow={(share) => followShare({ localId: scope.localId, share })}
       onManage={(share) => {
         const chatId = chatOf(share);
-        openShareDialog(chatId ? { scope, chatId } : { scope, share });
+        if (!chatId || !findByChatId(threads, chatId)) return openShareDialog({ scope, share });
+        openShareDialog({ scope, chatId });
       }}
     />
   );
 }
 
-export function BranchList({ localId }: { localId: string }) {
+export function BranchList({ localId, ownOnly = false }: { localId: string; ownOnly?: boolean }) {
   const scope = shareScope(localId, useSharedWork(localId));
-  return scope ? <Connected key={scope.member} scope={scope} /> : null;
+  return scope ? <Connected key={scope.member} scope={scope} ownOnly={ownOnly} /> : null;
 }

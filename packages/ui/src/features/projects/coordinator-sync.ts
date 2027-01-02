@@ -12,7 +12,7 @@ import { mfToast } from '@/lib/toast';
 import type { Account } from '../cloud/account';
 import { boundProject, useSharedWork } from '../cloud/workspace';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
-import { useWorkerIds } from '../sessions/runtime/use-worker-index';
+import { useSessionWorkerIds } from '../sessions/runtime/use-worker-index';
 import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
 import { refreshBots } from './bot-directory';
 import { isPaired } from './placement/open-placed';
@@ -59,7 +59,10 @@ async function applyOn({ workerId, projectId }: Origin, account: Account, projec
   // Read after the worker's: an older answer from Cloud would undo a newer replacement.
   const { name, revision: cloudRevision } = await account.api.coordinator(project.id);
   if (!name || cloudRevision === coordinatorRevision) return {};
-  if (current.chatId && (await api.chat(current.chatId)).isRunning) return { busy: true };
+  if (current.chatId) {
+    const chat = await api.chat(current.chatId);
+    if (chat.isRunning || chat.displayStatus === 'waiting') return { busy: true };
+  }
   account.signal.throwIfAborted();
   await api.changes.replaceCoordinator(projectId, {
     previousId: current.id,
@@ -110,7 +113,7 @@ async function follow(origin: Origin, account: Account, project: CloudProject, p
 
 export function useCoordinatorSync(): void {
   const port = useDaemonPort();
-  const workers = useWorkerIds();
+  const workers = useSessionWorkerIds();
   const work = useSharedWork();
   const account = work?.account;
   const projects = work?.snapshot?.projects;

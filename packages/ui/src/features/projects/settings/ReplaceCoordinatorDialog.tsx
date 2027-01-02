@@ -22,10 +22,18 @@ import { resolveDefaultAdapterId } from '../../sessions/new-thread/default-adapt
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { refreshBots, useOpenBot } from '../bot-directory';
 import { useHoldCoordinator } from '../coordinator-sync';
-import { coordinatorSlot, unpinConversation, type Origin } from '../placement/placement-store';
+import { workerProject } from '../placement/open-placed';
+import {
+  coordinatorSlot,
+  preferredWorker,
+  unpinConversation,
+  usePlacement,
+  type Origin,
+} from '../placement/placement-store';
 import { workerApi } from '../placement/worker-client';
 
 interface Props {
+  projectName: string;
   coordinator: ProjectBot;
   origin: Origin;
   access: ProjectAccess | null;
@@ -47,7 +55,32 @@ function usePublish(access: ProjectAccess | null) {
   };
 }
 
-function useReplacement({ coordinator, origin, access, close }: Props) {
+function useRemoteReplacement(origin: Origin, projectName: string) {
+  const prior = useRef<{ workerId: string; projectId: string; previousId: string }>(undefined);
+  return async () => {
+    const workerId = preferredWorker(usePlacement.getState(), origin);
+    if (workerId === origin.workerId) return;
+    const projectId = await workerProject(workerId, origin, projectName, true);
+    if (!projectId) {
+      if (preferredWorker(usePlacement.getState(), origin) === origin.workerId) return;
+      throw new Error('Choose a project on the other worker to replace its coordinator.');
+    }
+    const api = await workerApi(workerId);
+    const { bots } = await api.directory(projectId);
+    const bot = bots.find((item) => item.coordinator && !item.removedAt);
+    if (!bot) throw new Error('This project has no coordinator.');
+    if (bot.chatId) {
+      const chat = await api.chat(bot.chatId);
+      if (chat.isRunning || chat.displayStatus === 'waiting')
+        throw new Error('Wait for the coordinator to finish first.');
+    }
+    if (prior.current?.workerId !== workerId || prior.current.projectId !== projectId)
+      prior.current = { workerId, projectId, previousId: bot.id };
+    return { changes: api.changes, projectId, previousId: prior.current.previousId };
+  };
+}
+
+function useReplacement({ coordinator, origin, access, close, projectName }: Props) {
   const port = useDaemonPort();
   const openBot = useOpenBot();
   const adapters = useAdapters().filter((a) => a.installed);
@@ -60,6 +93,7 @@ function useReplacement({ coordinator, origin, access, close }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const publish = usePublish(access);
+  const remoteReplacement = useRemoteReplacement(origin, projectName);
   useHoldCoordinator(access?.project.id);
   async function replace() {
     const next = name.trim();
@@ -67,9 +101,13 @@ function useReplacement({ coordinator, origin, access, close }: Props) {
     setBusy(true);
     setError('');
     try {
+      const remote = await remoteReplacement();
       const cloudRevision = await publish(next);
+      const input = { name: next, adapterId, cloudRevision };
+      if (remote)
+        await remote.changes.replaceCoordinator(remote.projectId, { ...input, previousId: remote.previousId });
       const { changes } = await workerApi(origin.workerId);
-      await changes.replaceCoordinator(origin.projectId, { previousId, name: next, adapterId, cloudRevision });
+      await changes.replaceCoordinator(origin.projectId, { ...input, previousId });
       unpinConversation(coordinatorSlot(origin));
       await refreshBots(port, origin.projectId);
       close();

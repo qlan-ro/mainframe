@@ -1,3 +1,4 @@
+import { ApiRequestError } from '@/lib/api/http';
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { StateRow } from '@/features/shared/StateRow';
 import { createCloudApi } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -38,12 +39,14 @@ function useFolders(projectId: string) {
     };
   }, [port, projectId, reads]);
   async function change(next: string[]) {
+    if (!paths) return;
     setBusy(true);
     setError('');
     try {
-      setPaths(await setProjectFolders(port, projectId, next));
+      setPaths(await setProjectFolders(port, projectId, next, paths));
       await reloadProjects(port);
     } catch (e) {
+      if (e instanceof ApiRequestError && e.status === 409) reread((n) => n + 1);
       setError(e instanceof Error ? e.message : 'Couldn’t change the folders.');
     }
     setBusy(false);

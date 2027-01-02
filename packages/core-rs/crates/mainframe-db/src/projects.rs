@@ -43,6 +43,17 @@ fn row_to_project(row: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
 }
 
 impl ProjectsRepository {
+    pub fn by_create_request(&self, request_id: &str) -> Result<Option<Project>, DbError> {
+        Ok(self
+            .db
+            .query_row(
+                &format!("{} WHERE projects.request_id = ?", project_select()),
+                [request_id],
+                row_to_project,
+            )
+            .optional()?)
+    }
+
     pub fn rename(&self, id: &str, name: &str) -> Result<(), DbError> {
         self.db
             .execute("UPDATE projects SET name=?1 WHERE id=?2", [name, id])?;

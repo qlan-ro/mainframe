@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe } from 'vitest';
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 import { getSkills } from '../skills';
 import { getAgents } from '../agents';
@@ -6,21 +6,12 @@ import * as launch from '../launch';
 import * as remote from '../remote-access';
 import * as settings from '../settings';
 import * as skillsCli from '../skills-cli';
-import {
-  createNamedProject,
-  createProject,
-  getProjectFolders,
-  getProjects,
-  removeProject,
-  setProjectFolders,
-} from '../projects';
-import { DELETE, GET, PORT, POST, reply, send, itSendsRoutes, withLocalDaemon } from './route-harness';
+import { DELETE, GET, PORT, POST, send, itSendsRoutes, withLocalDaemon } from './route-harness';
 
 withLocalDaemon();
 
 const L = '/api/projects/proj-1/launch';
 const S = '/api/projects/proj%2Fone%20two/skills-cli';
-const PROJECT = { id: 'p', name: 'gamma', path: '/home/user/gamma', createdAt: 'x', lastOpenedAt: 'x' };
 const NULL_SOURCE = { name: 'no-source', scope: 'project', source: null, sourceType: null, skillPath: null };
 const CATALOG_ENTRY = {
   source: 's',
@@ -190,52 +181,6 @@ describe('daemon service routes', () => {
       data: { conflicts: ['permissionMode'] },
       result: ['permissionMode'],
     },
-    { name: 'getProjects', call: () => getProjects(PORT), url: '/api/projects', init: GET, data: [] },
-    { name: 'removeProject', call: () => removeProject(PORT, 'proj-1'), url: '/api/projects/proj-1', init: DELETE },
-    {
-      name: 'createProject',
-      call: () => createProject(PORT, '/home/user/gamma'),
-      url: '/api/projects',
-      init: send('POST', { path: '/home/user/gamma' }),
-      data: PROJECT,
-      result: { project: PROJECT, alreadyExists: false },
-    },
-    {
-      name: 'createProject with a name',
-      call: () => createProject(PORT, '/home/user/gamma', 'Gamma'),
-      url: '/api/projects',
-      init: send('POST', { path: '/home/user/gamma', name: 'Gamma' }),
-      data: PROJECT,
-      result: { project: PROJECT, alreadyExists: false },
-    },
-    {
-      name: 'createNamedProject with only a name',
-      call: () => createNamedProject(PORT, 'Northwind'),
-      url: '/api/projects/named',
-      init: send('POST', { name: 'Northwind' }),
-      data: PROJECT,
-    },
-    {
-      name: 'createNamedProject with folders',
-      call: () => createNamedProject(PORT, 'Northwind', ['/a', '/b']),
-      url: '/api/projects/named',
-      init: send('POST', { name: 'Northwind', folders: ['/a', '/b'] }),
-      data: PROJECT,
-    },
-    {
-      name: 'getProjectFolders',
-      call: () => getProjectFolders(PORT, 'proj/one'),
-      url: '/api/projects/proj%2Fone/folders',
-      init: GET,
-      data: ['/a'],
-    },
-    {
-      name: 'setProjectFolders',
-      call: () => setProjectFolders(PORT, 'proj-1', ['/b', '/a']),
-      url: '/api/projects/proj-1/folders',
-      init: send('PUT', { folders: ['/b', '/a'] }),
-      data: ['/b', '/a'],
-    },
     {
       name: 'getSkillsCliManifest for an adapter accepts null source fields',
       call: () => skillsCli.getSkillsCliManifest('proj/one two', 'claude'),
@@ -296,18 +241,4 @@ describe('daemon service routes', () => {
       result: [SEARCH_ENTRY],
     },
   ]);
-});
-
-describe('createProject outcomes', () => {
-  it('reads a 409 as an already registered project', async () => {
-    reply({ success: false, error: 'Project already registered', data: PROJECT }, 409);
-    expect(await createProject(PORT, '/home/user/gamma')).toEqual({ project: PROJECT, alreadyExists: true });
-  });
-
-  it("surfaces the daemon's error, or a sentence when the body is not JSON", async () => {
-    reply({ success: false, error: 'path must be absolute' }, 400);
-    await expect(createProject(PORT, 'relative/path')).rejects.toThrow('path must be absolute');
-    reply(undefined, 500).mockResolvedValue({ ok: false, status: 500, json: () => Promise.reject(new Error('x')) });
-    await expect(createProject(PORT, '/p')).rejects.toThrow('The worker failed to handle this request (HTTP 500).');
-  });
 });

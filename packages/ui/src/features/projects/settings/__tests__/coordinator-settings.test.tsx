@@ -151,3 +151,68 @@ it('offers to hand out work only once there is a bot to hand it to', async () =>
   expect(await screen.findByTestId('project-bots-empty')).toHaveTextContent('No other bots yet.');
   expect(screen.queryByTestId('delegation')).toBeNull();
 });
+
+it('asks before overwriting private instructions saved elsewhere', async () => {
+  net.answer = ({ path, body }) => {
+    if (!path.endsWith('/instructions')) return;
+    if (net.bots.local.revision === 1) {
+      net.bots.local = { ...net.bots.local, revision: 2, myInstructions: 'List the risks first.' };
+      return refuse(409, 'Instructions changed.');
+    }
+    net.bots.local = { ...net.bots.local, ...(body as object), revision: 3 };
+    return Response.json({ success: true, data: net.bots.local });
+  };
+  showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-coordinator-open'));
+  fireEvent.click(await screen.findByTestId('my-instructions-edit'));
+  const input = await screen.findByTestId('my-instructions-input');
+  fireEvent.change(input, { target: { value: 'Start with the plan.' } });
+  fireEvent.click(screen.getByTestId('my-instructions-save'));
+  await screen.findByText('List the risks first.', { selector: 'span' });
+  expect(screen.getByRole('dialog')).toHaveTextContent('List the risks first.');
+  expect(input).toHaveValue('Start with the plan.');
+  expect(screen.queryByTestId('my-instructions-save')).toBeNull();
+  fireEvent.click(screen.getByText('Keep editing mine'));
+  fireEvent.click(screen.getByTestId('my-instructions-save'));
+  await waitFor(() => expect(net.bots.local.myInstructions).toBe('Start with the plan.'));
+});
+
+it('does not pin a started chat that the coordinator no longer owns', async () => {
+  net.started = true;
+  net.answer = ({ path }) => {
+    if (path === '/api/chats/home') net.bots.local = listing({ ...coordinator, id: 'ada', chatId: null });
+    return undefined;
+  };
+  showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-coordinator-open'));
+  await waitFor(() => expect(net.sent.some(({ path }) => path === '/api/chats/home')).toBe(true));
+  await act(async () => undefined);
+  expect(screen.getByRole('combobox', { name: 'Runs on' })).toBeEnabled();
+});
+
+it('replaces the coordinator where its conversation runs before opening the new one', async () => {
+  setCoordinatorWorker(origin, 'studio');
+  recordOpened(coordinatorSlot(origin), { workerId: 'studio', projectId: 'sp', chatId: 'there' });
+  net.bots.studio = listing({ ...coordinator, id: 'remote', chatId: 'there' });
+  net.answer = ({ path, worker }) => {
+    if (path.endsWith('/coordinator'))
+      net.bots[worker] = listing({ ...coordinator, id: 'ada', name: 'Ada', chatId: null });
+    if (path.endsWith('/conversation')) return Response.json({ success: true, data: { id: 'opened' } });
+    return undefined;
+  };
+  showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-coordinator-open'));
+  await userEvent.click(await screen.findByTestId('bot-menu-coordinator'));
+  await userEvent.click(screen.getByTestId('coordinator-replace-open'));
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Ada' } });
+  fireEvent.click(screen.getByTestId('coordinator-replace-confirm'));
+  await waitFor(() => expect(writes().some(({ path }) => path.endsWith('/conversation'))).toBe(true));
+  expect(writes()).toContainEqual(
+    expect.objectContaining({
+      worker: 'studio',
+      path: '/api/projects/sp/bots/coordinator',
+      body: expect.objectContaining({ previousId: 'remote', name: 'Ada' }),
+    }),
+  );
+  expect(writes().slice(-1)[0]).toMatchObject({ worker: 'studio', path: '/api/projects/sp/bots/ada/conversation' });
+});

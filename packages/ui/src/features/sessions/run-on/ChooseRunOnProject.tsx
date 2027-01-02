@@ -30,7 +30,7 @@ function useAddFolder(view: RunOnArrivalView, empty: Project | undefined) {
   async function fill({ id }: Project) {
     const path = await pickDirectory({ mode: 'directory' });
     if (path == null) return;
-    await setProjectFolders(port, id, [path]);
+    await setProjectFolders(port, id, [path], []);
     await reloadProjects();
     view.confirmProject(id);
   }

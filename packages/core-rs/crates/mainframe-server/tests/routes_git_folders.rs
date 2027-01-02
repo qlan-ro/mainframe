@@ -100,6 +100,7 @@ async fn assert_folder_mutations_and_rejections(
     id: &str,
     site: &str,
     print: &str,
+    notes: &str,
     outside: &str,
 ) {
     let (status, _) = git_post(
@@ -136,7 +137,7 @@ async fn assert_folder_mutations_and_rejections(
 
     let put = reqwest::Client::new()
         .put(server.http_url(&format!("/api/projects/{id}/folders")))
-        .json(&json!({ "folders": [site] }))
+        .json(&json!({ "folders": [site], "expectedFolders": [site, print, notes] }))
         .send()
         .await
         .unwrap();
@@ -169,7 +170,7 @@ async fn folder_scoped_git_reads_and_branch_ops_target_only_selected_folder() {
 
     let id = create_named_project(&server, &[&site, &print, &notes]).await;
     assert_folder_reads(&server, &id, &print, &notes).await;
-    assert_folder_mutations_and_rejections(&server, &id, &site, &print, &outside).await;
+    assert_folder_mutations_and_rejections(&server, &id, &site, &print, &notes, &outside).await;
 }
 
 async fn assert_worktree_as_folder(server: &TestServer, id: &str, site: &str, site_wt: &str) {

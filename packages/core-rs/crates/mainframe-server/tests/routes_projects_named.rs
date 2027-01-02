@@ -93,10 +93,10 @@ async fn projects_share_a_folder_and_unlinking_one_leaves_the_rest() {
     let _root = ManagedRoot::of(&server);
     let studio = TempDir::new().unwrap();
     std::fs::write(studio.path().join("brief.md"), "Launch").unwrap();
-    let folders = json!({ "folders": [path_of(&studio)] });
+    let folders = json!([path_of(&studio)]);
     let mut ids = Vec::new();
     for name in ["Northwind", "Studio"] {
-        let body = json!({ "name": name, "folders": folders["folders"] });
+        let body = json!({ "name": name, "folders": folders });
         let (status, created) = send(&server, "POST", "/api/projects/named", Some(body)).await;
         assert_eq!(
             (status, created["data"]["path"].clone()),
@@ -104,21 +104,16 @@ async fn projects_share_a_folder_and_unlinking_one_leaves_the_rest() {
         );
         ids.push(created["data"]["id"].as_str().unwrap().to_string());
     }
-    let (status, legacy) = send(
-        &server,
-        "POST",
-        "/api/projects",
-        Some(json!({ "path": path_of(&studio) })),
-    )
-    .await;
-    assert_eq!(
-        status,
-        StatusCode::OK,
-        "a link does not claim the legacy path: {legacy}"
-    );
+    assert_legacy_registration(&server, &studio).await;
 
     let north = format!("/api/projects/{}/folders", ids[0]);
-    let (status, saved) = send(&server, "PUT", &north, Some(json!({ "folders": [] }))).await;
+    let (status, saved) = send(
+        &server,
+        "PUT",
+        &north,
+        Some(json!({ "folders": [], "expectedFolders": folders })),
+    )
+    .await;
     assert_eq!((status, saved["data"].clone()), (StatusCode::OK, json!([])));
 
     let (_, north_project) = send(&server, "GET", &format!("/api/projects/{}", ids[0]), None).await;
@@ -135,10 +130,25 @@ async fn projects_share_a_folder_and_unlinking_one_leaves_the_rest() {
         None,
     )
     .await;
-    assert_eq!(studio_folders["data"], folders["folders"]);
+    assert_eq!(studio_folders["data"], folders);
     assert_eq!(
         std::fs::read_to_string(studio.path().join("brief.md")).unwrap(),
         "Launch"
+    );
+}
+
+async fn assert_legacy_registration(server: &TestServer, studio: &TempDir) {
+    let (status, legacy) = send(
+        server,
+        "POST",
+        "/api/projects",
+        Some(json!({ "path": path_of(studio) })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "a link does not claim the legacy path: {legacy}"
     );
 }
 
@@ -159,7 +169,13 @@ async fn folder_links_keep_their_order() {
     let route = named_with_links(&server, &json!([path_of(&a)])).await;
     let order = json!([path_of(&b), path_of(&a)]);
 
-    let (status, saved) = send(&server, "PUT", &route, Some(json!({ "folders": order }))).await;
+    let (status, saved) = send(
+        &server,
+        "PUT",
+        &route,
+        Some(json!({ "folders": order, "expectedFolders": [path_of(&a)] })),
+    )
+    .await;
 
     assert_eq!(
         (status, saved["data"].clone()),
@@ -216,14 +232,14 @@ async fn bad_link_changes_are_refused_and_leave_links_alone() {
         &server,
         "PUT",
         &route,
-        json!({ "folders": ["/no/such/dir/x"] }),
+        json!({ "folders": ["/no/such/dir/x"], "expectedFolders": links }),
         bad,
     )
     .await;
     assert_refused(&server, "PUT", &route, json!({}), bad).await;
     let legacy = server.create_project(&path_of(&a)).await;
     let legacy = format!("/api/projects/{legacy}/folders");
-    let empty = json!({ "folders": [] });
+    let empty = json!({ "folders": [], "expectedFolders": [] });
     assert_refused(&server, "PUT", &legacy, empty.clone(), StatusCode::CONFLICT).await;
     let unknown = "/api/projects/nope/folders";
     assert_refused(&server, "PUT", unknown, empty, StatusCode::NOT_FOUND).await;
@@ -231,4 +247,32 @@ async fn bad_link_changes_are_refused_and_leave_links_alone() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (_, unchanged) = send(&server, "GET", &route, None).await;
     assert_eq!(unchanged["data"], links);
+}
+
+#[tokio::test]
+async fn retrying_create_returns_one_project_and_one_managed_directory() {
+    let server = spawn_test_server(None).await;
+    let root = ManagedRoot::of(&server);
+    let route = "/api/projects/named";
+    let input = Some(json!({"name":"Northwind","requestId":"create-1"}));
+    let ((a, first), (b, second)) = tokio::join!(
+        send(&server, "POST", route, input.clone()),
+        send(&server, "POST", route, input)
+    );
+    assert_eq!((a, b), (StatusCode::OK, StatusCode::OK));
+    assert_eq!(first["data"]["id"], second["data"]["id"]);
+    assert_eq!(std::fs::read_dir(root.0.as_path()).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn stale_folders_cannot_remove_a_concurrent_link() {
+    let server = spawn_test_server(None).await;
+    let (a, b) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let latest = json!([path_of(&a), path_of(&b)]);
+    let route = named_with_links(&server, &latest).await;
+    let stale = json!({"expectedFolders":[path_of(&a)],"folders":[]});
+    let _root = ManagedRoot::of(&server);
+    assert_refused(&server, "PUT", &route, stale, StatusCode::CONFLICT).await;
+    let (_, listed) = send(&server, "GET", &route, None).await;
+    assert_eq!(listed["data"], latest);
 }

@@ -21,6 +21,14 @@ export interface SharedSessionsProps {
 const theirs = ({ title }: CloudShare, owner: string) =>
   title ? { title, detail: `${owner} · Read-only` } : { title: `${owner}’s session`, detail: 'Read-only' };
 
+function ManageTitle({ title }: { title: string }) {
+  return (
+    <>
+      <span className="sr-only">Manage</span> {title}
+    </>
+  );
+}
+
 export function SharedSessions(props: SharedSessionsProps) {
   const { status, shares, members, membershipId, titleOf, onRetry, onFollow, onManage } = props;
   return (
@@ -58,8 +66,11 @@ export function SharedSessions(props: SharedSessionsProps) {
               key={share.id}
               testId={`shared-session-row-${share.id}`}
               icon={<Icon aria-hidden />}
-              title={title}
-              lanes={[{ id: 'detail', text: detail, className: 'max-w-60' }]}
+              title={own ? <ManageTitle title={title} /> : title}
+              lanes={[
+                { id: 'detail', text: detail, className: 'max-w-60' },
+                ...(own ? [{ id: 'manage', text: 'Manage', className: 'text-accent-ink' }] : []),
+              ]}
               onOpen={() => (own ? onManage(share) : onFollow(share))}
             />
           );
