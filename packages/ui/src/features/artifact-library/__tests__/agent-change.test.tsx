@@ -89,7 +89,7 @@ it('says which chat changed the draft, compares each changed file and keeps the 
   expect(await screen.findByText('Agent headline')).toBeVisible();
   expect(worker.decisions).toEqual(['keep']);
   agentWrote();
-  worker.draft = {...stored(),revision:3};
+  worker.draft = { ...stored(), revision: 3 };
   act(() => void window.dispatchEvent(new Event('focus')));
   await screen.findByTestId('artifact-agent-compare');
   expect(screen.getByTestId('artifact-library-markdown-preview')).toBeVisible();
@@ -147,4 +147,11 @@ it.each([
   } else {
     expect(await screen.findByText('Agent headline')).toBeVisible();
   }
+});
+
+it('counts all revisions that Undo removes', async () => {
+  agentWrote();
+  worker.draft = { ...stored(), revision: 3 };
+  await open();
+  expect(await screen.findByTestId('artifact-agent-change')).toHaveTextContent('Undo removes 2 changes');
 });

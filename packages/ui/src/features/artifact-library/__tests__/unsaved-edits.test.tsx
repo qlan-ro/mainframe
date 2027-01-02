@@ -215,3 +215,31 @@ it('preserves Windows line endings when the textarea inserts a line', async () =
   await waitFor(() => expect(save()).toHaveTextContent('Saved'));
   expect(atob(stored().files[0]!.contentBase64)).toBe('one\r\ntwo\r\nthree');
 });
+
+async function conflict(removed: boolean) {
+  const notes = (text: string) => ({ path: 'notes.txt', contentBase64: btoa(text) });
+  worker.draft = { ...stored(), files: [...stored().files, notes('notes')] };
+  await openEditor();
+  await userEvent.type(field(), ' mine');
+  await userEvent.click(screen.getByTestId('artifact-file'));
+  await userEvent.click(await screen.findByTestId('artifact-file-notes.txt'));
+  await userEvent.type(field(), ' mine');
+  const next = withText(2, 'new headline');
+  worker.draft = removed ? next : { ...next, files: [...next.files, notes('new notes')] };
+  await userEvent.click(save());
+  return screen.findByTestId('artifact-library-stale-banner');
+}
+
+it('compares both edited files before overwriting either', async () => {
+  const banner = await conflict(false);
+  expect(banner).toHaveTextContent(/new headline.*one mine/);
+  expect(banner).toHaveTextContent(/new notes.*notes mine/);
+});
+
+it('can discard a removed file and save the rest', async () => {
+  const banner = await conflict(true);
+  expect(banner).toHaveTextContent(/notes.txt was deleted/);
+  await userEvent.click(screen.getByRole('button', { name: /Save remaining files/ }));
+  await waitFor(() => expect(save()).toHaveTextContent('Saved'));
+  expect(stored().files).toEqual([{ path: 'brief.md', contentBase64: btoa('one mine') }]);
+});

@@ -35,6 +35,7 @@ interface Props extends ArtifactActions {
   issues: CloudIssue[];
   /** This member's private draft of the artifact. */
   draft?: ArtifactDraftSummary;
+  onOpenDraft?: () => void;
   /** Whether there is one isn't known yet. */
   findingDraft: boolean;
   onVersion: (version?: number) => void;
@@ -167,7 +168,7 @@ function PageBar({
           current={version.version}
           draft={!draft ? 'Start a private draft' : isChanged(draft) ? 'Your changed draft' : 'Your draft'}
           disabled={edit.busy || props.findingDraft}
-          edit={edit.run}
+          edit={props.onOpenDraft ?? edit.run}
           open={(from) => props.onVersion(from)}
           compare={() => setView('history')}
         />

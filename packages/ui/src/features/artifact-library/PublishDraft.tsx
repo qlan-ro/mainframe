@@ -55,12 +55,15 @@ function usePublisher({ access, source, draft, disabled, onUpdate, onPublished }
     const updated = await linkPublication({ source, draft, scope, receipt, signal: account.signal });
     if (account.signal.aborted || !source.reachesWorker()) return;
     onUpdate(updated);
-    const newer = updated.revision !== receipt.revision;
-    mfToast.success(`Published ${draft.title} · v${receipt.base.version}`, {
-      description: newer ? 'Your newer edits stay in the draft. Publish them after a fresh review.' : undefined,
-    });
     setReview(false);
     onPublished(receipt.base);
+  }
+  function accepted({ version }: CloudArtifactVersion, revision: number) {
+    if (account.signal.aborted) return;
+    const newer = draft.revision !== revision;
+    mfToast.success(`Published ${draft.title} · v${version}`, {
+      description: newer ? 'Your newer edits stay in the draft. Publish them after a fresh review.' : undefined,
+    });
   }
   async function published({ artifactId, version }: CloudArtifactVersion, revision: number) {
     const receipt = { base: publishedBase(project, artifactId, version), revision };
@@ -80,7 +83,7 @@ function usePublisher({ access, source, draft, disabled, onUpdate, onPublished }
       setLinking(false);
     }
   }
-  return { scope, linking, review, setReview, open, check, published };
+  return { scope, linking, review, setReview, open, check, accepted, published };
 }
 
 interface ButtonProps {
@@ -107,7 +110,7 @@ export function PublishButton({ disabled, hint, onClick }: ButtonProps) {
 }
 
 export function PublishDraft(props: Props) {
-  const { scope, linking, review, setReview, open, check, published } = usePublisher(props);
+  const { scope, linking, review, setReview, open, check, accepted, published } = usePublisher(props);
   const { disabled, block, draft, access } = props;
   return (
     <>
@@ -124,6 +127,7 @@ export function PublishDraft(props: Props) {
             scope={scope}
             api={access.api}
             beforePublish={check}
+            onAccepted={accepted}
             onPublished={published}
             onClose={close}
           />

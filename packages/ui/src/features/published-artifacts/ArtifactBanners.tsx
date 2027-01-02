@@ -1,6 +1,8 @@
 import { Archive, CloudOff, Eye, History } from 'lucide-react';
 import type { CloudArtifactSnapshot } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import { Button } from '@/components/ui/button';
+import type { ArtifactDraftSummary } from '@/lib/api/artifacts';
+import { isChanged } from '../artifact-library/own-draft';
 import { ArtifactBanner } from '../artifact-library/ArtifactBanner';
 import { CLOUD_AWAY, useCloudAway } from '../cloud/CloudAway';
 import { ActionError } from './Fields';
@@ -11,6 +13,9 @@ import { useAction } from './requests';
 interface Props extends ArtifactActions {
   snapshot: CloudArtifactSnapshot;
   busy: boolean;
+  draft?: ArtifactDraftSummary;
+  findingDraft?: boolean;
+  onOpenDraft?: () => void;
   onLatest: () => void;
   onRestore: () => void;
 }
@@ -74,6 +79,30 @@ function OldVersionBanner({ snapshot, busy, onLatest, onRestore }: Props) {
   );
 }
 
+function OlderDraft({ draft, snapshot, busy, findingDraft, onOpenDraft }: Props) {
+  const latest = snapshot.artifact.latestVersion;
+  if (!draft?.base || !isChanged(draft) || draft.base.version >= latest || !onOpenDraft) return null;
+  return (
+    <ArtifactBanner
+      icon={History}
+      testId="artifact-older-draft"
+      actions={
+        <Button
+          size="xs"
+          variant="outline"
+          data-testid="artifact-open-older-draft"
+          disabled={busy || findingDraft}
+          onClick={onOpenDraft}
+        >
+          Open v{draft.base.version} draft
+        </Button>
+      }
+    >
+      Your draft has changes based on v{draft.base.version}. Edit starts a new draft from v{latest}.
+    </ArtifactBanner>
+  );
+}
+
 export function ArtifactBanners(props: Props) {
   const away = useCloudAway();
   return (
@@ -89,6 +118,7 @@ export function ArtifactBanners(props: Props) {
         </ArtifactBanner>
       )}
       <OldVersionBanner {...props} />
+      <OlderDraft {...props} />
       <ReviewBanner {...props} />
     </>
   );

@@ -170,7 +170,8 @@ function SharedPage({
       </>
     );
   async function edit(artifact: CloudArtifact, from: number) {
-    if (mine && from === artifact.latestVersion) return library.openDraft(mine, 'edit');
+    if (mine && mine.draft.base?.version === from && from === artifact.latestVersion)
+      return library.openDraft(mine, 'edit');
     library.openNew(await startDraft(access!, projectId, artifact, from), 'edit');
   }
   return (
@@ -187,6 +188,7 @@ function SharedPage({
       members={shelf.members ?? []}
       membershipId={access.project.membershipId}
       draft={mine?.draft}
+      onOpenDraft={mine ? () => library.openDraft(mine, 'edit') : undefined}
       findingDraft={drafts.finding}
       onVersion={(next) => pages.request({ kind: 'shared', artifactId, version: next })}
       onDirtyChange={pages.setDirty}

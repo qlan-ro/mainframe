@@ -96,7 +96,15 @@ function ReviewBody({ publication, base }: { publication: PublicationReview; bas
   );
 }
 
-function PublishActions({ publication, leave }: { publication: PublicationReview; leave: () => void }) {
+function PublishActions({
+  publication,
+  leave,
+  changed,
+}: {
+  changed: boolean;
+  publication: PublicationReview;
+  leave: () => void;
+}) {
   const { action, archived, conflict, destination, landed, pending, publish, published } = publication;
   const button = published
     ? 'Published'
@@ -109,6 +117,11 @@ function PublishActions({ publication, leave }: { publication: PublicationReview
           : 'Publish';
   return (
     <DialogFooter>
+      {changed && (
+        <p role="status" className="mr-auto text-sm">
+          The draft changed. Reopen Publish to review the latest files.
+        </p>
+      )}
       <Button size="sm" variant="outline" data-testid="published-cancel" disabled={action.busy} onClick={leave}>
         {pending ? 'Close' : conflict ? `Keep v${conflict.version.version}` : 'Cancel'}
       </Button>
@@ -117,7 +130,7 @@ function PublishActions({ publication, leave }: { publication: PublicationReview
         variant={conflict || pending?.overwrite ? 'destructive' : 'default'}
         data-testid="published-submit"
         busy={action.busy}
-        disabled={published || (!pending && archived)}
+        disabled={changed || published || (!pending && archived)}
         disabledReason={pending || destination.value ? undefined : 'Choose where to publish first'}
         onClick={publish}
       >
@@ -128,7 +141,13 @@ function PublishActions({ publication, leave }: { publication: PublicationReview
 }
 
 function PublishReview(props: Props) {
-  const publication = usePublication(props);
+  const [{ draft, base }] = useState(() => ({ draft: props.draft, base: props.base }));
+  const publication = usePublication({ ...props, draft, base });
+  const changed =
+    !publication.pending &&
+    (draft.revision !== props.draft.revision ||
+      base?.version !== props.base?.version ||
+      base?.artifactId !== props.base?.artifactId);
   const { leave, keepOpen, shown } = useUnsavedForm({
     // A publish that was never answered is stored with its note.
     changed: !publication.pending && !!publication.note.trim(),
@@ -147,14 +166,14 @@ function PublishReview(props: Props) {
           <DialogTitle>Publish</DialogTitle>
           <DialogDescription>Everyone in this project can open it, with its earlier versions.</DialogDescription>
         </DialogHeader>
-        <ReviewBody publication={publication} base={props.base} />
-        <PublishActions publication={publication} leave={() => leave()} />
+        <ReviewBody publication={publication} base={base} />
+        <PublishActions changed={changed} publication={publication} leave={() => leave()} />
       </DialogContent>
     </Dialog>
   );
 }
 
 export function PublishDialog(props: Props) {
-  const reviewKey = JSON.stringify([props.draft.id, props.draft.revision, props.base?.artifactId, props.base?.version]);
+  const reviewKey = JSON.stringify(props.scope);
   return <PublishReview key={reviewKey} {...props} />;
 }
