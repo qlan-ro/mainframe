@@ -33,6 +33,11 @@ pub trait LaunchStopper: Send + Sync {
 
     /// See `WorkspacePort::unsent_session_launched`.
     fn unsent_session_launched(&self, project_id: &str, effective_path: &str, since: &str) -> bool;
+
+    /// Whether a launch process runs in the scope.
+    fn runs(&self, _project_id: &str, _effective_path: &str) -> bool {
+        false
+    }
 }
 
 /// The no-op stopper for harnesses that run without a launch registry: there
@@ -87,6 +92,12 @@ impl LaunchStopper for RegistryLaunchStopper {
             .get(project_id, effective_path)
             .is_some_and(|manager| manager.runs_for_unsent_session(since))
     }
+
+    fn runs(&self, project_id: &str, effective_path: &str) -> bool {
+        self.registry
+            .get(project_id, effective_path)
+            .is_some_and(|manager| manager.has_processes())
+    }
 }
 
 /// The port-tunnel teardown surface, a sibling of [`LaunchStopper`] rather
@@ -101,6 +112,11 @@ pub trait ScopeTunnelStopper: Send + Sync {
         project_id: &'a str,
         effective_path: &'a str,
     ) -> Option<BoxFuture<'a, ()>>;
+
+    /// Whether `chat_id` holds a tunnel.
+    fn holds(&self, _project_id: &str, _chat_id: &str) -> bool {
+        false
+    }
 }
 
 /// No-op tunnel teardown for test harnesses.
@@ -158,6 +174,11 @@ impl RegistryScopeTunnelStopper {
 }
 
 impl ScopeTunnelStopper for RegistryScopeTunnelStopper {
+    fn holds(&self, project_id: &str, chat_id: &str) -> bool {
+        let tunnels = self.registry.entries_for_project(project_id);
+        tunnels.iter().any(|(_, holder)| holder == chat_id)
+    }
+
     fn stop_scope_tunnels<'a>(
         &'a self,
         project_id: &'a str,

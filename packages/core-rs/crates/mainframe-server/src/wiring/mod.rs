@@ -13,3 +13,4 @@ pub(crate) mod reconcile;
 pub(crate) mod refresh;
 pub(crate) mod shutdown;
 pub(crate) mod startup;
+pub(crate) mod weekly_archive;

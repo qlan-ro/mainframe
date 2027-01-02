@@ -9,6 +9,7 @@ use mainframe_adapter_api::{AdapterRegistry, BoxFuture};
 use mainframe_chat::chat_manager::ChatManager;
 use mainframe_chat::orchestration_hooks::OrchestrationHooks;
 use mainframe_orchestration::OrchestrationService;
+use mainframe_runtime::ResolvedPath;
 use mainframe_types::computer::ComputerQuestion;
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::orchestration::{AgentOutboxEntry, OrchestrationMcpLaunch};
@@ -23,6 +24,7 @@ mod automations;
 mod chat_port;
 mod credential_use;
 mod draft_capture;
+mod finished_sessions;
 mod handoffs;
 mod launch;
 mod move_requests;
@@ -65,6 +67,7 @@ pub use automations::EngineAutomations;
 pub use chat_port::DaemonOrchestrationPort;
 pub use credential_use::DaemonCredentialUse;
 pub use draft_capture::DbDraftCapture;
+pub(crate) use finished_sessions::FinishedSessions;
 pub use handoffs::DbHandoffs;
 pub use move_requests::DbMoveRequests;
 pub use preview_store::DbPreviewStore;
@@ -78,6 +81,7 @@ pub struct OrchestrationParts<'a> {
     pub daemon_port: u16,
     pub own_files: OwnFiles,
     pub attachments: Arc<AttachmentStore>,
+    pub resolved_path: ResolvedPath,
     /// Absent in a test without a credential store.
     pub credentials: Option<Arc<CredentialService>>,
 }
@@ -98,6 +102,7 @@ pub fn build_orchestration(
     let drafts = Arc::new(DbDraftCapture::new(db.clone(), parts.own_files));
     let handoffs = Arc::new(DbHandoffs::new(Arc::clone(&chats), db.clone()));
     let moves = Arc::new(DbMoveRequests::new(Arc::clone(&chats), db.clone()));
+    let finished = FinishedSessions::new(Arc::clone(&chats), db.clone(), parts.resolved_path);
     let port = Arc::new(DaemonOrchestrationPort::new(
         Arc::clone(&chats),
         db,
@@ -109,7 +114,8 @@ pub fn build_orchestration(
         OrchestrationService::new(port, tasks, previews, drafts, version, daemon_port)
             .with_handoffs(handoffs)
             .with_move_requests(moves)
-            .with_session_files(Arc::new(files));
+            .with_session_files(Arc::new(files))
+            .with_session_archive(Arc::new(finished));
     if let Some(credentials) = parts.credentials {
         credential_use::show_waiting(&chats, &credentials);
         service = service.with_stored_credentials(Arc::new(DaemonCredentialUse::new(credentials)));

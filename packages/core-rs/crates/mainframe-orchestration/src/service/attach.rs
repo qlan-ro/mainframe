@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use super::OrchestrationService;
 use crate::ports::{
-    AssistantAutomations, CredentialUse, HandoffProposals, MoveRequests, SessionFiles,
+    AssistantAutomations, CredentialUse, HandoffProposals, MoveRequests, SessionArchive,
+    SessionFiles,
 };
 
 impl OrchestrationService {
@@ -26,6 +27,13 @@ impl OrchestrationService {
     #[must_use]
     pub fn with_session_files(mut self, files: Arc<dyn SessionFiles>) -> Self {
         self.session_files = files;
+        self
+    }
+
+    /// Lets bots archive finished sessions, and a message bring an archived one back.
+    #[must_use]
+    pub fn with_session_archive(mut self, archive: Arc<dyn SessionArchive>) -> Self {
+        self.archive = archive;
         self
     }
 

@@ -25,6 +25,10 @@ pub struct FakeState {
     /// Which chats are bots' conversations.
     pub bots: HashMap<String, BotKind>,
     pub bot_reads_fail: bool,
+    /// Chats the archive neither takes nor gives back, and why.
+    pub kept: HashMap<String, String>,
+    /// Held, GitHub answers about pull requests only once told to.
+    pub github_answers: Option<Arc<tokio::sync::Notify>>,
     pub sent: Vec<(String, String)>,
     pub steer_fails: bool,
     pub steer_queues: bool,

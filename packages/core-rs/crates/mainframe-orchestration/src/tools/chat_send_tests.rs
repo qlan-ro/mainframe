@@ -103,11 +103,9 @@ async fn steer_on_an_adapter_without_steer_is_refused() {
 }
 
 #[tokio::test]
-async fn ended_archived_side_and_escalated_targets_are_refused() {
-    for status in [ChatStatus::Ended, ChatStatus::Archived] {
-        let (result, _) = send("auto", |c| c.status = status).await;
-        assert_eq!(code(&result), Some(ErrorCode::ChatNotSendable));
-    }
+async fn ended_side_and_escalated_targets_are_refused() {
+    let (result, _) = send("auto", |c| c.status = ChatStatus::Ended).await;
+    assert_eq!(code(&result), Some(ErrorCode::ChatNotSendable));
     let (result, _) = send("auto", |c| c.temporary = true).await;
     assert_eq!(code(&result), Some(ErrorCode::ChatNotSendable));
     let (result, _) = send("auto", |c| c.permission_mode = ExecutionMode::Yolo).await;
@@ -118,6 +116,45 @@ async fn ended_archived_side_and_escalated_targets_are_refused() {
     let (svc, ctx, _) = setup(|_| {});
     let result = run(&svc, &ctx, json!({ "chatId": "ghost", "message": "hi" })).await;
     assert_eq!(code(&result), Some(ErrorCode::ChatNotFound));
+}
+
+#[tokio::test]
+async fn an_archived_session_comes_back_takes_the_message_and_reports_again() {
+    let (result, port) = send("auto", |c| {
+        c.status = ChatStatus::Archived;
+        c.created_by_chat_id = Some("caller".into());
+    })
+    .await;
+    let out = result.unwrap();
+    assert_eq!(
+        (&out["delivery"], &out["reportBack"]),
+        (&json!("started"), &json!(true))
+    );
+    let state = port.lock();
+    assert_eq!(state.chats["target"].status, ChatStatus::Active);
+    assert_eq!(state.sent.len(), 1);
+}
+
+#[tokio::test]
+async fn a_refused_message_leaves_the_session_archived() {
+    let (result, port) = send("auto", |c| {
+        c.status = ChatStatus::Archived;
+        c.permission_mode = ExecutionMode::Yolo;
+    })
+    .await;
+    assert_eq!(
+        code(&result),
+        Some(ErrorCode::PermissionModeEscalationDenied)
+    );
+    assert_eq!(port.lock().chats["target"].status, ChatStatus::Archived);
+
+    let (svc, ctx, port) = setup(|c| c.status = ChatStatus::Archived);
+    port.lock()
+        .kept
+        .insert("target".into(), "Its folder is gone.".into());
+    let result = run(&svc, &ctx, json!({ "chatId": "target", "message": "hi" })).await;
+    assert_eq!(result.unwrap_err().message, "Its folder is gone.");
+    assert!(port.lock().sent.is_empty());
 }
 
 #[tokio::test]

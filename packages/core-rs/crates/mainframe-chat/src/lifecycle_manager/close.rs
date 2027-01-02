@@ -220,7 +220,7 @@ impl ChatLifecycleManager {
 
     /// Whether a session not sent yet runs a server there. Once a newer chat
     /// exists in the folder, the session was sent and is that chat.
-    fn unsent_session_uses(
+    pub(super) fn unsent_session_uses(
         &self,
         chat: &Chat,
         chats: &[Chat],

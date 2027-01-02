@@ -70,7 +70,7 @@ impl ChatManager {
         }
     }
 
-    pub(super) fn refuse_if_read_only(&self, chat_id: &str) -> Result<(), SendError> {
+    pub fn refuse_if_read_only(&self, chat_id: &str) -> Result<(), SendError> {
         let message = match self.shared.deps.read_only(chat_id)? {
             None => return Ok(()),
             Some(ReadOnly::Moved) => {

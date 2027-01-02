@@ -16,8 +16,8 @@ use crate::outbox::Outbox;
 use crate::policy::{CreationLimiter, MAX_DEPTH, SystemClock};
 use crate::ports::{
     AssistantAutomations, ChatView, CredentialUse, DraftCapture, HandoffProposals, MoveRequests,
-    NoCredentials, NoHandoffs, NoMoveRequests, NoSessionFiles, OrchestrationPort, PreviewStore,
-    SessionFiles, TaskStore,
+    NoArchive, NoCredentials, NoHandoffs, NoMoveRequests, NoSessionFiles, OrchestrationPort,
+    PreviewStore, SessionArchive, SessionFiles, TaskStore,
 };
 use crate::state::{ChatState, derive_state};
 use crate::tracking::TrackedTask;
@@ -34,6 +34,7 @@ pub struct OrchestrationService {
     pub(crate) move_requests: Arc<dyn MoveRequests>,
     pub(crate) stored_credentials: Arc<dyn CredentialUse>,
     pub(crate) session_files: Arc<dyn SessionFiles>,
+    pub(crate) archive: Arc<dyn SessionArchive>,
     credentials: CredentialRegistry,
     pub(crate) limiter: CreationLimiter,
     pub(crate) outbox: Outbox,
@@ -93,6 +94,7 @@ impl OrchestrationService {
             move_requests: Arc::new(NoMoveRequests),
             stored_credentials: Arc::new(NoCredentials),
             session_files: Arc::new(NoSessionFiles),
+            archive: Arc::new(NoArchive),
             credentials: CredentialRegistry::default(),
             limiter: CreationLimiter::new(Box::new(SystemClock)),
             outbox,
@@ -251,7 +253,7 @@ impl OrchestrationService {
 
     /// The chats whose agents created `chat`, nearest first. Cut off one past
     /// [`MAX_DEPTH`] so a corrupt cycle cannot spin.
-    async fn creators(&self, chat: &ChatView) -> Result<Vec<String>, PortError> {
+    pub(crate) async fn creators(&self, chat: &ChatView) -> Result<Vec<String>, PortError> {
         let mut creators = Vec::new();
         let mut next = chat.created_by_chat_id.clone();
         while let Some(id) = next {

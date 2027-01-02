@@ -12,6 +12,7 @@ mod artifact_update;
 mod automation;
 mod capabilities;
 mod catalogue;
+mod chat_archive;
 mod chat_interrupt;
 mod chat_launch;
 mod chat_list;

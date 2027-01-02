@@ -41,8 +41,9 @@ returns **Mainframe chat ids**, never provider session or thread ids.
 | `chat_read` | read | A chat's timeline, incrementally, with bounded item text |
 | `chat_wait` | read, blocking | Wait until a chat is idle, waiting for permission, or ended |
 | `chat_launch` | mutate | Start an ordinary top-level chat, optionally with a first prompt, and [report back](#started-chats) when its work is over |
-| `chat_send` | mutate | Send a message to an existing chat (`auto`, `queue`, or `steer`) |
+| `chat_send` | mutate | Send a message to an existing chat (`auto`, `queue`, or `steer`). An [archived](#archiving-finished-sessions) one comes back first |
 | `chat_interrupt` | mutate | Stop a chat's active turn (cascades to its delegated tasks) |
+| `chat_archive` | mutate, idempotent | Take [finished sessions](#archiving-finished-sessions) out of the list. Offered only to a bot |
 | `delegate_task` | mutate | Create a child chat with lineage that runs one task prompt |
 | `task_status` | read, optionally blocking | Read one task, optionally waiting for it; or list the caller's tasks |
 | `task_cancel` | mutate | Stop a delegated task and everything it delegated |
@@ -142,6 +143,34 @@ differs from a task as follows:
   idle. The same holds for a delegated task that a Stop cancels.
 - A chat that waits for a report is not idle: it can't move to another worker, and archiving idle
   sessions skips it.
+
+### Archiving finished sessions
+
+Sessions that agents start leave the list once their work is over. `chat_archive` does it when a bot sees that
+nothing is left to do. The daemon does it by itself after a week without activity
+(`mainframe-server/src/wiring/weekly_archive.rs`), ten minutes after it starts and then every six hours. Nobody is
+notified. Nothing is deleted: the conversation and the worktree stay.
+
+- Only top-level sessions an agent started can go. Sessions the user started or pinned, tasks, automation runs,
+  side chats and bots' own conversations never do. Neither does a session with a side chat, because archiving
+  deletes the side chat.
+- A project's coordinator archives its project's sessions and those it started elsewhere. The personal assistant
+  archives any project's. Another bot archives what it started, directly or through those sessions.
+- A session stays while it works, waits for the user, a task or a started chat, holds queued messages, has a timer
+  or continues after a usage limit, or while its report hasn't reached the chat that waits for it. A report steered
+  into the caller's running turn counts as received only when that turn ends. So `chat_archive` returns a report owed
+  to its caller in `results` and marks it received, as `chat_wait` does. It asks GitHub first, so a call dropped
+  during that check takes no report.
+- The last session in a folder stays while a launch process runs there or it holds a tunnel, because archiving it
+  stops both. A session also stays while a sub-agent still works, or for a side chat or anything open in a
+  finished one, which an archive takes along.
+- It also stays while a pull request it or its tasks created is open. Mainframe asks `gh` for the state at that
+  moment. When `gh` can't tell, for example for GitLab or without a login, the session stays.
+- The week counts from the last activity, the user's last message and the last restore. The daemon also skips a
+  session that a client shows.
+- `chat_send` to an archived session restores it, then sends. The answer is reported as for any started chat. A
+  session whose folder is gone, or that moved away, stays archived and the call says so. Only chats that may write
+  to a session can restore it, so the personal assistant can archive sessions it can't bring back.
 
 ### Automations of an assistant
 
@@ -505,6 +534,7 @@ so it can differ from the effort asked for. `null` means it is not known, or not
 | `chat_launch` | `projectId: Id` (default caller's; `"no-project"` allowed), `prompt: Text100k`, `title: string ≤200`, `adapterId: Id`, `model: string ≤200`, `effort: string ≤20`, `permissionMode`, `planMode: bool`, `workspace: Workspace` (default `project_root`; `inherit` only within the caller's project), `reportBack: bool` (default true) | `{chatId, projectId, adapterId, model, effort\|null, permissionMode, planMode, worktreePath, branchName, state, promptDelivery:"started"\|"queued"\|"none", reportBack}` |
 | `chat_send` | **`chatId: Id`**, **`message: Text100k`**, `mode: "auto"\|"queue"\|"steer"` (default auto) | `{chatId, delivery:"started"\|"queued"\|"steered", outboxEntryId\|null, state, reportBack}` |
 | `chat_interrupt` | **`chatId: Id`**, `reason: string ≤500` | `{chatId, interrupted:bool, state, cancelledTaskIds:[Id]}` |
+| `chat_archive` | **`chatIds: [Id]`** (1–10) | `{archived:[Id], kept:[{chatId, reason}], results:[{chatId, status, summary, error}]}`. `results` holds what the sessions still owed the caller, which counts as received. One session that stays doesn't fail the others. An archived one counts as archived |
 | `delegate_task` | **`task: Text100k`**, `title: string ≤200`, `role: "implementation"\|"research"\|"review"\|"design"\|"test"\|"general"` (default general), `adapterId: Id`, `model: string ≤200`, `effort: string ≤20`, `permissionMode`, `planMode: bool`, `workspace: Workspace` (`inherit` (default) or `new_worktree` only), `mode: "async"\|"wait"` (default async), `timeoutMs: TimeoutMs`, `clientRequestId: Id` | `TaskResult` |
 | `task_status` | `taskId: Id` (omitted: list the caller's newest tasks, at most 50 and within the result budget, with `summary` and `error` cut to 200 characters; a list acknowledges nothing), `waitMs: 0–3600000` (default 0; only with `taskId`) | `TaskResult`, or `{tasks:[TaskResult]}` |
 | `task_cancel` | **`taskId: Id`**, `reason: string ≤500` | `TaskResult` plus `cancelledDescendantTaskIds:[Id]` |
@@ -527,7 +557,8 @@ its queue (`supports_replay_ack`, `send_queue.rs`). Codex has no queue.
 |---|---|---|---|
 | idle (live or offloaded), with or without background agents | send now → `started` | same | send now, past queued messages → `started`; `queued` when the chat had to hold it |
 | working / waiting_for_permission | same as `queue` | hold in the target's Mainframe outbox; flush when idle → `queued` | Claude: existing busy-send path with explicit `priority:"next"` (folds at the next tool boundary; never `"now"`) → `steered`. Codex: `turn/steer` → `steered`. Adapter without steer: `not_steerable` |
-| ended / archived / side chat / temporary / automation | `chat_not_sendable` | same | same |
+| archived | restored, then as idle | same | same |
+| ended / side chat / temporary / automation | `chat_not_sendable` | same | same |
 
 `queue` uses the Mainframe outbox for Claude too, not the CLI queue. Claude's default priority for
 stdin user messages is flag-gated in 2.1.292: it falls back to `next`, which folds mid-turn, or to
@@ -793,7 +824,7 @@ entry does not exist, and it is behind the normal auth layer.
 ## Not included
 
 - Agents answering permission or question gates in other chats.
-- Agent tools for rename, tags, pin, archive, or worktree management. t3code's
+- Agent tools for rename, tags, pin, or worktree management. t3code's
   `thread_update` and `create_threads` batch launch are left out too.
 - Scheduled or recurring tasks (t3code `schedule_task`).
 - Context transfer to children (portable summaries, native forks). Children get the prompt only.

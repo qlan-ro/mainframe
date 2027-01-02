@@ -26,7 +26,9 @@ pub(super) fn definition() -> ToolDef {
             is idle and otherwise holds the message until its current turn ends. queue always \
             waits for the turn to end. steer hands the message over at once, past anything \
             queued: into the running turn at the next tool boundary, or as a new turn when none \
-            runs. The target's permission mode may not exceed the caller's. \
+            runs. An archived session comes back to the list with the message and keeps its \
+            conversation, so write to it again instead of starting another on the same subject. \
+            The target's permission mode may not exceed the caller's. \
             A bot's conversation takes no messages from agents. reportBack true means the \
             answer arrives in this chat as a message, as for a chat you started: end your \
             turn. false means no answer comes here: tell the user, and read it with chat_read \
@@ -77,11 +79,21 @@ pub(super) async fn run(
 ) -> Result<Value, ToolError> {
     let input: Input = parse_args(args)?;
     let caller = svc.active_caller(ctx).await?;
-    let target = sendable_target(svc, &input.chat_id, &caller).await?;
+    let mut target = sendable_target(svc, &input.chat_id, &caller).await?;
     let body = wrap_agent_message(&caller.id, AgentMessageKind::Send, &input.message);
     // Re-read right before dispatch: the user may have raised the target's
     // mode since the caller last looked.
     check_ceiling(&caller.privileges(), &target.privileges())?;
+    if target.status == ChatStatus::Archived {
+        svc.archive.restore(&target.id).await?;
+        target = sendable_target(svc, &target.id, &caller).await?;
+        check_ceiling(&caller.privileges(), &target.privileges())?;
+        if target.status == ChatStatus::Archived {
+            return Err(ToolError::internal(
+                "a restored chat still reads as archived",
+            ));
+        }
+    }
     // A stopped turn can be over before its event came: this message starts the next one.
     svc.settle_turn(&target.id).await;
     let state = svc.state_of(&target);
@@ -118,11 +130,12 @@ pub(super) async fn run(
 
 /// The target must exist in scope of the caller (its own project, or its
 /// own lineage — `OrchestrationService::in_scope`), be agent-addressable,
-/// and still be live. Side, temporary, and automation chats exist but are
-/// not sendable (`chat_not_sendable`, not `chat_not_found`: the spec's send
-/// table names these explicitly), and neither is a bot's conversation, which
-/// only its people and approved handoffs may drive. An out-of-scope chat, like an unknown id,
-/// reads as not found, so a caller cannot learn it exists.
+/// and not ended; an archived one is restored by the send. Side, temporary,
+/// and automation chats exist but are not sendable (`chat_not_sendable`, not
+/// `chat_not_found`: the spec's send table names these explicitly), and
+/// neither is a bot's conversation, which only its people and approved
+/// handoffs may drive. An out-of-scope chat, like an unknown id, reads as not
+/// found, so a caller cannot learn it exists.
 async fn sendable_target(
     svc: &OrchestrationService,
     chat_id: &str,
@@ -139,8 +152,8 @@ async fn sendable_target(
     };
     let refusal = if !target.is_agent_addressable() {
         "Side chats, temporary chats, and automation chats take no agent messages."
-    } else if matches!(target.status, ChatStatus::Ended | ChatStatus::Archived) {
-        "The chat has ended or is archived."
+    } else if target.status == ChatStatus::Ended {
+        "The chat has ended."
     } else {
         svc.refuse_bot_target(&target.id).await?;
         return Ok(target);

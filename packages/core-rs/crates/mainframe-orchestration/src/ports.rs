@@ -12,6 +12,7 @@ use tokio::sync::broadcast;
 use crate::errors::PortError;
 use crate::policy::Privileges;
 
+mod archive;
 mod automations;
 mod catalog;
 mod credentials;
@@ -23,6 +24,8 @@ mod previews;
 mod session_files;
 mod tasks;
 
+pub(crate) use archive::NoArchive;
+pub use archive::SessionArchive;
 pub use automations::{
     AssistantAutomations, AutomationRequest, AutomationView, ProposedAutomation,
 };

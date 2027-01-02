@@ -71,6 +71,7 @@ mod settings;
 mod settings_kv;
 pub mod shared_bots;
 mod side_chats;
+pub mod started_sessions;
 mod tag_color;
 mod tags;
 pub mod turn_bookmarks;
