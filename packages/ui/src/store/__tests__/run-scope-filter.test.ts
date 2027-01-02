@@ -11,6 +11,8 @@ const run = (flex: number[], ...panes: RunPane[]): RunState => ({ dir: 'v', flex
 
 const mixed = run([1, 1], pane('p', 't2', [tab('t1', A), tab('t2', B), { id: 't3', kind: 'terminal', title: 'sh' }]));
 const twoPanes = run([0.3, 0.7], pane('p1', 'a', [tab('a', A)]), pane('p2', 'b', [tab('b', B)]));
+const shell = (id: string, scopeKey: string): RunTab => ({ id, kind: 'terminal', title: id, scopeKey });
+const moved = run([1, 1], pane('p', 's1', [shell('s1', A), tab('t1', A), shell('s2', B)]));
 const bothInA = run([0.4, 0.6], pane('p1', 'a2', [tab('a1', A), tab('a2', A)]), pane('p2', 'c', [tab('c', A)]));
 
 describe('filterRunByScope keeps only the tabs of the active scope', () => {
@@ -39,6 +41,13 @@ describe('filterRunByScope keeps only the tabs of the active scope', () => {
         { active: 'c', tabs: ['c'] },
       ],
       [0.4, 0.6],
+    ],
+    [
+      'a terminal stays when its session moves to a worktree of the project',
+      moved,
+      'proj-A:/ws/a/.worktrees/x',
+      [{ active: 's1', tabs: ['s1'] }],
+      [1, 1],
     ],
     ['nothing in scope leaves nothing', mixed, 'proj-C:/x', null, null],
     ['no workspace leaves nothing', null, A, null, null],

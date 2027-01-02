@@ -11,7 +11,8 @@
 //!
 //! **Consumers.** A tunnel is shared by everything showing its port — URL
 //! tabs on any number of clients. A start may name a consumer; the tunnel then
-//! stays up until its last consumer releases it, so one client closing its tab
+//! stays up until its last consumer releases it, or until no app was connected
+//! and nobody visited for 30 minutes, so one client closing its tab
 //! never takes the preview away from another. A start that names no consumer
 //! (a chat link) pins the tunnel instead: an explicit stop ends it, and so do
 //! 30 minutes without a visit (`idle`). `stop` ends the tunnel for every

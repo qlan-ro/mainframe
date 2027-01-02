@@ -124,12 +124,19 @@ impl ChatManager {
             .iter()
             .filter(|row| !held || row.delivery.is_some())
             .count();
+        let scheduled = if req.end_scheduled || req.adapter_id == chat.adapter_id {
+            Vec::new()
+        } else {
+            self.shared.live_timers(chat_id)
+        };
         check_switch_allowed(&SwitchCheck {
             chat: &chat,
             target_id: &req.adapter_id,
             target: target.as_ref(),
             model: req.model.as_deref(),
             queued,
+            session_works: self.shared.has_background_work(chat_id),
+            scheduled: &scheduled,
             from_name: &from_name,
         })?;
         Ok(chat)

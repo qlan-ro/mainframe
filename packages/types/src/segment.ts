@@ -108,8 +108,12 @@ export const SwitchProviderBodySchema = z
       })
       .strict()
       .optional(),
+    /** The person agreed to lose what the current provider has scheduled. */
+    endScheduled: z.boolean().optional(),
   })
   .strict();
+/** The refusal's `code` while the current provider has work scheduled that the switch would end. */
+export const SCHEDULED_WORK = 'scheduled_work';
 export type SwitchProviderBody = z.infer<typeof SwitchProviderBodySchema>;
 
 function itemsLeftOut(omitted: number): string {

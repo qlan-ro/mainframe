@@ -1,7 +1,6 @@
 //! `ChatManager::open_side_chat`: open or reveal a chat's side chat, seeded
 //! from the parent's resolved config. Discard reuses the existing
-//! temporary-chat discard path (`discard.rs`); the parent re-sync is shared by
-//! both `open_side_chat` and `discard.rs`'s side-chat branch.
+//! temporary-chat discard path (`discard.rs`).
 use super::*;
 use mainframe_types::http_status::{HttpStatus, StatusKind};
 use mainframe_types::seam_error::SeamError;
@@ -24,6 +23,8 @@ pub enum OpenSideChatError {
     ParentIsSideChat,
     #[error("This session's folder is missing")]
     DirectoryMissing,
+    #[error("This session is being moved to another worker")]
+    Moving,
     #[error(transparent)]
     InsertFailed(SeamError),
 }
@@ -35,7 +36,8 @@ impl HttpStatus for OpenSideChatError {
             OpenSideChatError::NotFound(_) => StatusKind::NotFound,
             OpenSideChatError::Archived
             | OpenSideChatError::ParentIsSideChat
-            | OpenSideChatError::DirectoryMissing => StatusKind::Conflict,
+            | OpenSideChatError::DirectoryMissing
+            | OpenSideChatError::Moving => StatusKind::Conflict,
             OpenSideChatError::InsertFailed(_) => StatusKind::Internal,
         }
     }
@@ -60,26 +62,33 @@ impl ChatManager {
         if parent.directory_missing == Some(true) {
             return Err(OpenSideChatError::DirectoryMissing);
         }
-
-        let (side_chat, _created) = self
-            .shared
-            .deps
-            .chats_find_or_create_side_chat(&parent)
+        // A move that begins after this finds the side chat on its parent.
+        let opened = self.shared.maintenance.unless_moving(parent_id, || {
+            let (side_chat, _created) = self.shared.deps.chats_find_or_create_side_chat(&parent)?;
+            if let Some(cell) = self.get_active(parent_id) {
+                cell.lock_recover().chat.side_chat_id = Some(side_chat.id.clone());
+            }
+            Ok(side_chat)
+        });
+        let side_chat = opened
+            .ok_or(OpenSideChatError::Moving)?
             .map_err(OpenSideChatError::InsertFailed)?;
 
-        self.sync_parent_side_chat_id(parent_id, Some(side_chat.id.clone()));
+        self.emit_side_chat_change(parent_id);
 
         Ok(self.get_chat(&side_chat.id).unwrap_or(side_chat))
     }
 
-    /// Sync the parent's active cell (mirrors `rename_chat`'s title sync), then
-    /// emit an enriched `ChatUpdated` for the parent. Shared by
-    /// `open_side_chat` (side chat id set) and `discard_chat`'s side-chat
-    /// branch (side chat id cleared).
-    pub(super) fn sync_parent_side_chat_id(&self, parent_id: &str, side_chat_id: Option<String>) {
+    /// Takes a discarded side chat off its parent, unless the parent has a newer one.
+    pub(super) fn forget_side_chat(&self, parent_id: &str, side_chat_id: &str) {
         if let Some(cell) = self.get_active(parent_id) {
-            cell.lock_recover().chat.side_chat_id = side_chat_id;
+            let known = &mut cell.lock_recover().chat.side_chat_id;
+            known.take_if(|known| known == side_chat_id);
         }
+        self.emit_side_chat_change(parent_id);
+    }
+
+    fn emit_side_chat_change(&self, parent_id: &str) {
         if let Some(chat) = storage_event!(self.shared, self.shared.deps.chats_get(parent_id)) {
             self.emit(DaemonEvent::ChatUpdated { chat, reason: None });
         }

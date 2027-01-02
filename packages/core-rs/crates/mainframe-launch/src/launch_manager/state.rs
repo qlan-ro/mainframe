@@ -33,6 +33,7 @@ impl Inner {
                 group: true,
                 label: format!("{}:{}", self.project_id, name),
                 spawned_at: now_ms(),
+                folder: Some(self.project_path.clone()),
             })
             .await;
     }

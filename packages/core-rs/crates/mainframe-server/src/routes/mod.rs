@@ -37,6 +37,8 @@ pub mod chat_read;
 pub mod chat_recovery;
 pub mod chat_side_chat;
 pub mod chat_switch;
+#[cfg(test)]
+mod chat_switch_tests;
 pub mod chat_unattended;
 pub mod chat_workflow_runs;
 pub mod chats;

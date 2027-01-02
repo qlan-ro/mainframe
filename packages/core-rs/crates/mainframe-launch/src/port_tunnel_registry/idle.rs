@@ -1,7 +1,8 @@
-//! Letting go of the pinned tunnels nobody visits. A pin has no client to
-//! release it, so without this a chat link's public address stays up for days.
+//! Letting go of the tunnels nobody visits. A pin has no client to release it,
+//! and a tab's app can quit without releasing its hold, so without this a
+//! public address stays up for days.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{Entry, PortTunnelRegistry, PortTunnelRelease, port_tunnel_label};
 
@@ -9,35 +10,42 @@ const IDLE_LIMIT: Duration = Duration::from_secs(30 * 60);
 const CHECK_EVERY: Duration = Duration::from_secs(60);
 
 impl PortTunnelRegistry {
-    pub async fn run_idle_checks(&self) {
+    /// `has_clients` says whether any app is connected now.
+    pub async fn run_idle_checks(&self, has_clients: impl Fn() -> bool) {
+        let mut last_client = Instant::now();
         loop {
             tokio::time::sleep(CHECK_EVERY).await;
-            self.release_idle(IDLE_LIMIT).await;
+            if has_clients() {
+                last_client = Instant::now();
+            }
+            let apps_gone = last_client.elapsed() >= IDLE_LIMIT;
+            self.release_idle(IDLE_LIMIT, apps_gone).await;
         }
     }
 
-    /// Drops the pins of every tunnel without a visit for `limit`. A tunnel a
-    /// consumer still shows stays up, and so does one that cannot be measured.
-    pub(super) async fn release_idle(&self, limit: Duration) {
-        for port in self.pinned_ports() {
+    /// Drops the pins of every tunnel without a visit for `limit`, and the
+    /// holds of tabs too once `apps_gone`: every app has been away that long.
+    /// A tunnel that cannot be measured stays up.
+    pub(super) async fn release_idle(&self, limit: Duration, apps_gone: bool) {
+        for port in self.ready_ports() {
             let Some(usage) = self.manager.usage(&port_tunnel_label(port)).await else {
                 continue;
             };
             let released = self
-                .release_where(port, |holders| holders.remove_idle_pins(&usage, limit))
+                .release_where(port, |holders| {
+                    holders.remove_idle(&usage, limit, apps_gone)
+                })
                 .await;
             if let PortTunnelRelease::Released { stopped } = released {
-                tracing::info!(port, stopped, "port tunnel unused; its chat links let go");
+                tracing::info!(port, stopped, "port tunnel unused; its holders let go");
             }
         }
     }
 
-    fn pinned_ports(&self) -> Vec<u16> {
+    fn ready_ports(&self) -> Vec<u16> {
         self.lock()
             .iter()
-            .filter(|(_, entry)| {
-                matches!(entry, Entry::Ready { .. }) && entry.holders().is_pinned()
-            })
+            .filter(|(_, entry)| matches!(entry, Entry::Ready { .. }))
             .map(|(port, _)| *port)
             .collect()
     }

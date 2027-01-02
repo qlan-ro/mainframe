@@ -48,8 +48,8 @@ impl ChatManager {
         cell.lock_recover().tuning.clone()
     }
 
-    /// Refuses while the chat or its side chat answers or waits for the user. A
-    /// side chat moves with its parent, so messages to either wait for the guards.
+    /// Refuses while the chat or its side chat answers, waits for the user or
+    /// runs something in the background. A side chat moves with its parent, so messages to either wait for the guards.
     async fn claim_rebind(
         &self,
         chat_id: &str,
@@ -65,7 +65,17 @@ impl ChatManager {
         if self.is_chat_working(chat_id) || self.has_pending_permission(chat_id) {
             return Err(ConfigError::ChatBusy);
         }
+        if self.works_in_background(chat_id) {
+            return Err(ConfigError::BackgroundWork);
+        }
         Ok((input, side_chat))
+    }
+
+    /// Whether the chat or its side chat runs something its session would end with it.
+    pub(super) fn works_in_background(&self, chat_id: &str) -> bool {
+        let side_chat_id = self.side_chat_of(chat_id);
+        let mut ids = std::iter::once(chat_id).chain(side_chat_id.as_deref());
+        ids.any(|id| self.shared.has_background_work(id))
     }
 
     /// Every worktree rebind below stops and restarts the CLI, so each refuses
@@ -150,7 +160,10 @@ impl ChatManager {
         // The rebind restarts the CLI, which would kill a turn mid-answer and
         // lose whatever it had not written yet. The offer keeps.
         let claimed = self.claim_rebind(chat_id).await;
-        let _held = claimed.map_err(|_busy| OfferError::ChatBusy)?;
+        let _held = claimed.map_err(|busy| match busy {
+            ConfigError::BackgroundWork => OfferError::Rebind(busy),
+            _ => OfferError::ChatBusy,
+        })?;
         let (offer, _claim) = self.worktree_offers.claim_accept(chat_id, worktree_path)?;
 
         if tokio::fs::metadata(worktree_path).await.is_err() {
@@ -222,12 +235,12 @@ impl ChatManager {
         let _closing = self.lifecycle.claim_closing(&chat_ids).await;
         for chat in &chats {
             self.end_agent_calls(&chat.id).await;
-            self.stop_live_chat(chat).await.map_err(|source| {
-                RemoveProjectError::SessionWouldNotStop {
+            self.stop_live_chat(chat, &chat_ids)
+                .await
+                .map_err(|source| RemoveProjectError::SessionWouldNotStop {
                     chat_id: chat.id.clone(),
                     source,
-                }
-            })?;
+                })?;
         }
         for chat in &chats {
             self.forget_live_chat(chat);

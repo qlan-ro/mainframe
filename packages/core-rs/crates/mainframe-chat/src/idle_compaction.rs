@@ -27,13 +27,18 @@ impl MaintenanceState {
     }
     /// Whether a move may still hold the chat's input lock.
     pub fn moving(&self, chat_id: &str) -> bool {
+        self.unless_moving(chat_id, || ()).is_none()
+    }
+    /// Runs `work` unless the chat moves, and lets no move begin meanwhile.
+    pub fn unless_moving<T>(&self, chat_id: &str, work: impl FnOnce() -> T) -> Option<T> {
         let mut moves = self.moves.lock_recover();
         let lock = moves.get(chat_id).and_then(std::sync::Weak::upgrade);
         let held = lock.is_some_and(|lock| lock.try_lock().is_err());
-        if !held {
-            moves.remove(chat_id);
+        if held {
+            return None;
         }
-        held
+        moves.remove(chat_id);
+        Some(work())
     }
     /// A provider turn outranks the reservation: its events are kept from here
     /// on, and a compaction not yet dispatched is not sent into it.

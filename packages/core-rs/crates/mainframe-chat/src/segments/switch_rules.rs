@@ -29,6 +29,8 @@ pub enum SwitchError {
          Wait for them to finish, or press Stop, then switch."
     )]
     BackgroundWork(String),
+    #[error("{provider} has work scheduled in this session, and switching ends it: {titles}")]
+    Scheduled { provider: String, titles: String },
     /// The deps impl has no segment store.
     #[error("Provider switching is unavailable")]
     Unavailable,
@@ -59,7 +61,8 @@ impl HttpStatus for SwitchError {
             | Self::Temporary
             | Self::TurnInFlight
             | Self::Queued
-            | Self::BackgroundWork(_) => StatusKind::Conflict,
+            | Self::BackgroundWork(_)
+            | Self::Scheduled { .. } => StatusKind::Conflict,
         }
     }
 }
@@ -72,6 +75,10 @@ pub struct SwitchCheck<'a> {
     pub target: Option<&'a AdapterInfo>,
     pub model: Option<&'a str>,
     pub queued: usize,
+    /// The session runs commands or agents that only the provider knows about.
+    pub session_works: bool,
+    /// Timers the switch would end and the person has not agreed to lose.
+    pub scheduled: &'a [String],
     /// The current provider's display name, for the background-work copy.
     pub from_name: &'a str,
 }
@@ -107,12 +114,17 @@ pub fn check_switch_allowed(c: &SwitchCheck<'_>) -> Result<(), SwitchError> {
     if c.queued > 0 {
         return Err(SwitchError::Queued);
     }
-    if c.chat
-        .background_activity
-        .as_ref()
-        .is_some_and(|a| a.tasks.iter().any(|task| task.recovered != Some(true)))
+    let tasks = c.chat.background_activity.as_ref();
+    if c.session_works
+        || tasks.is_some_and(|a| a.tasks.iter().any(|task| task.recovered != Some(true)))
     {
         return Err(SwitchError::BackgroundWork(c.from_name.to_string()));
+    }
+    if !c.scheduled.is_empty() {
+        return Err(SwitchError::Scheduled {
+            provider: c.from_name.to_string(),
+            titles: c.scheduled.join("; "),
+        });
     }
     Ok(())
 }

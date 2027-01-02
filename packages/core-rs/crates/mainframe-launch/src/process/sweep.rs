@@ -11,6 +11,8 @@ use std::time::Duration;
 
 use mainframe_runtime::process::Signal;
 use mainframe_runtime::process::identity::Inspection;
+use mainframe_types::BoxFuture;
+use mainframe_types::time::now_ms;
 use tokio::time::sleep;
 
 use super::child_registry::{ChildRegistryPort, ManagedChildEntry};
@@ -40,8 +42,13 @@ fn current_platform() -> SweepPlatform {
     }
 }
 
+/// Whether a launch tree still has members although its first process ended.
+pub type HasOrphansFn =
+    Arc<dyn for<'a> Fn(&'a ManagedChildEntry) -> BoxFuture<'a, bool> + Send + Sync>;
+
 pub struct SweepDeps {
     pub inspect: InspectFn,
+    pub has_orphans: HasOrphansFn,
     pub kill: KillFn,
     /// Platform override; None resolves to the host platform.
     pub platform: Option<SweepPlatform>,
@@ -93,10 +100,37 @@ pub(crate) fn default_kill(pid: i64, kind: Signal, group: bool) -> bool {
     }
 }
 
+/// The id can name another group by now, so a member has to run in the launch's
+/// folder. A restart of the computer ended every recorded child.
+async fn default_has_orphans(entry: &ManagedChildEntry) -> bool {
+    use mainframe_runtime::process::inspect;
+    let booted_at = now_ms() - mainframe_runtime::process::uptime_ms();
+    let (Ok(group), Some(folder)) = (u32::try_from(entry.pid), &entry.folder) else {
+        return false;
+    };
+    if entry.spawned_at < booted_at || !mainframe_runtime::process::is_group_alive(group) {
+        return false;
+    }
+    let Ok(folder) = tokio::fs::canonicalize(folder).await else {
+        return false;
+    };
+    for member in inspect::group_members(group, None)
+        .await
+        .unwrap_or_default()
+    {
+        let runs_in = inspect::cwd(member, None).await;
+        if runs_in.is_some_and(|cwd| std::path::Path::new(&cwd).starts_with(&folder)) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Default process inspection and signal delivery.
 pub fn default_sweep_deps() -> SweepDeps {
     SweepDeps {
         inspect: Arc::new(mainframe_runtime::process::identity::inspect),
+        has_orphans: Arc::new(|entry| Box::pin(default_has_orphans(entry))),
         kill: Arc::new(default_kill),
         platform: None,
         grace: None,
@@ -160,7 +194,8 @@ enum Reap {
 
 async fn reap_entry(deps: &SweepDeps, entry: &ManagedChildEntry) -> Reap {
     let identity = identity_matches(entry, deps);
-    if identity != Some(true) {
+    let leaderless = identity.is_none() && entry.group && (deps.has_orphans)(entry).await;
+    if identity != Some(true) && !leaderless {
         tracing::debug!(
             pid = entry.pid,
             kind = ?entry.kind,

@@ -171,6 +171,7 @@ pub(crate) use state::{ChatShared, PendingChatUpdate};
 // own `use super::*`, so removing this line would break the glob for them.
 use shared::{apply_tuning_impl, enrich_chat, holds_turn_queue, now_ms, remap_history};
 pub use side_chat::is_side_chat;
+pub use source_move::MoveGuard;
 pub use stopped::ContinueWithError;
 pub(crate) use stopped::pause_of;
 

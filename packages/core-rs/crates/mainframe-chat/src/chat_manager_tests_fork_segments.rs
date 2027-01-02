@@ -189,6 +189,7 @@ async fn an_unsent_fork_that_switches_borrows_its_pin() {
         adapter_id: "codex".into(),
         model: Some("codex-pro".into()),
         tuning: None,
+        end_scheduled: false,
     };
     mgr.switch_provider("fork-1", &req).await.expect("switch");
 
@@ -232,6 +233,7 @@ async fn a_fork_whose_first_turn_was_interrupted_keeps_that_turn_when_it_switche
         adapter_id: "codex".into(),
         model: Some("codex-pro".into()),
         tuning: None,
+        end_scheduled: false,
     };
     mgr.switch_provider("fork-1", &req).await.expect("switch");
 
@@ -253,6 +255,7 @@ async fn an_unsent_fork_that_switches_back_keeps_the_chosen_effort_and_drops_the
         adapter_id: "codex".into(),
         model: None,
         tuning: None,
+        end_scheduled: false,
     };
     mgr.switch_provider("fork-1", &req).await.expect("switch");
     let to_codex = store.layout.lock().unwrap().active().unwrap().id.clone();

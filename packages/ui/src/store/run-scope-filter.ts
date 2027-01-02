@@ -16,6 +16,13 @@ import { useActiveBasesStore } from './active-bases-store';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isConversationTab, type RunPane, type RunState, type RunTab } from './run-pane';
 
+const projectOf = (scopeKey: string | null | undefined) => scopeKey?.slice(0, scopeKey.indexOf(':'));
+
+/** A terminal keeps running where it was opened when its session moves to another folder of the project. */
+function isMovedTerminal({ kind, scopeKey }: RunTab, activeScopeKey: string | null): boolean {
+  return kind === 'terminal' && scopeKey != null && projectOf(scopeKey) === projectOf(activeScopeKey);
+}
+
 /**
  * Keep only the tabs whose scope matches `activeScopeKey`. A tab with no
  * `scopeKey` matches only a null active scope (an unresolved/draft session).
@@ -33,7 +40,9 @@ export function filterRunByScope(run: RunState | null, activeScopeKey: string | 
   for (const pane of run.panes) {
     const tabs = pane.tabs.filter(
       (t) =>
-        isConversationTab(t) || ((!t.daemonId || t.daemonId === daemonId) && (t.scopeKey ?? null) === activeScopeKey),
+        isConversationTab(t) ||
+        ((!t.daemonId || t.daemonId === daemonId) &&
+          ((t.scopeKey ?? null) === activeScopeKey || isMovedTerminal(t, activeScopeKey))),
     );
     if (tabs.length === 0) continue;
     const active = tabs.some((t) => t.id === pane.active) ? pane.active : tabs[0]!.id;
@@ -51,7 +60,11 @@ export function filterRunByScope(run: RunState | null, activeScopeKey: string | 
  * the last VISIBLE tab is the one whose close collapses the panel (W5).
  */
 export function nothingVisible(run: RunState | null, closed: RunTab | undefined): boolean {
-  const scope =
-    closed == null || isConversationTab(closed) ? useActiveBasesStore.getState().scopeKey : (closed.scopeKey ?? null);
+  const active = useActiveBasesStore.getState().scopeKey;
+  const own = closed?.scopeKey ?? null;
+  let scope = own;
+  if (closed == null || isConversationTab(closed)) scope = active;
+  // It may come from another folder than the one shown.
+  else if (closed.kind === 'terminal') scope = active ?? own;
   return filterRunByScope(run, scope) == null;
 }

@@ -50,7 +50,7 @@ fn every_kind_of_live_work_blocks_idle_release_until_it_ends() {
     let state = || session.state.lock_recover();
     let maintenance = state().maintenance.clone();
     let tracker = state().background_tasks.clone().unwrap();
-    let cases: [(&str, Step, Step); 6] = [
+    let cases: [(&str, Step, Step); 8] = [
         ("approval", &|| request_approval(&handlers), &|| {
             for params in [
                 json!({"threadId":"t1","requestId":7}),
@@ -68,6 +68,16 @@ fn every_kind_of_live_work_blocks_idle_release_until_it_ends() {
             "child",
             &|| drop(state().agent_task_ids.insert("child".into(), "task".into())),
             &|| state().agent_task_ids.clear(),
+        ),
+        (
+            "command left running",
+            &|| assert!(state().live_terminals.insert("item".into())),
+            &|| state().live_terminals.clear(),
+        ),
+        (
+            "child past the turn",
+            &|| assert!(state().busy_children.insert("thread".into())),
+            &|| state().busy_children.clear(),
         ),
         (
             "native compaction",

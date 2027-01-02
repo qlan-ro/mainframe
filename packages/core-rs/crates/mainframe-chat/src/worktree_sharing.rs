@@ -26,12 +26,17 @@ pub struct WorktreeUser {
 impl ChatShared {
     /// A chat runs in its worktree, else in its project's folder. An unreadable chat list counts as in use.
     pub(crate) async fn worktree_used_by_another_chat(&self, chat_id: &str, path: &str) -> bool {
+        self.worktree_used_beyond(&[chat_id], path).await
+    }
+
+    /// Whether a chat other than `chat_ids` uses the worktree.
+    pub(crate) async fn worktree_used_beyond(&self, chat_ids: &[&str], path: &str) -> bool {
         match self.worktree_users(path).await {
             Ok(users) => users
                 .iter()
-                .any(|user| user.chat_id != chat_id && !user.finished_helper),
+                .any(|user| !chat_ids.contains(&user.chat_id.as_str()) && !user.finished_helper),
             Err(error) => {
-                tracing::warn!(chat_id, %error, "failed to list chats sharing the worktree; keeping it");
+                tracing::warn!(?chat_ids, %error, "failed to list chats sharing the worktree; keeping it");
                 true
             }
         }

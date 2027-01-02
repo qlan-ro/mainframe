@@ -11,9 +11,7 @@ async fn failed_rebind_write_restarts_on_the_previous_binding() {
             &cell,
             "c1",
             LiveRebind {
-                project_id: "p1",
                 old_dir: "/tmp",
-                old_worktree: None,
                 active: ActiveSession {
                     adapter_id: "codex",
                     session_id: None,
@@ -106,9 +104,7 @@ async fn failed_claude_rebind_write_keeps_binding_with_moved_transcript() {
             &cell,
             "c1",
             LiveRebind {
-                project_id: "p1",
                 old_dir: "/tmp",
-                old_worktree: None,
                 active: ActiveSession {
                     adapter_id: "claude",
                     session_id: Some("sess1"),

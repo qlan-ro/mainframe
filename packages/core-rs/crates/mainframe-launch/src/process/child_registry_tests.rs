@@ -11,6 +11,7 @@ fn tunnel_entry(pid: i64) -> ManagedChildEntry {
         group: false,
         label: format!("preview:{pid}"),
         spawned_at: 1_000,
+        folder: None,
     }
 }
 
@@ -27,6 +28,7 @@ fn launch_entry_named(pid: i64, name: String) -> ManagedChildEntry {
         group: true,
         label: format!("proj:{name}"),
         spawned_at: 2_000,
+        folder: None,
     }
 }
 
