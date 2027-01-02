@@ -57,13 +57,13 @@ it('allows external HTTP links without credentials', () => {
 });
 
 it('ignores malformed and incompatible bridge events', () => {
-  expect(decodeEmbedEvent('{')).toBeUndefined();
-  expect(decodeEmbedEvent('{"version":2,"type":"ready"}')).toBeUndefined();
-  expect(decodeEmbedEvent('{"version":1,"type":"ready"}')).toEqual({ version: 1, type: 'ready' });
+  expect(decodeEmbedEvent('{', 'secret')).toBeUndefined();
+  expect(decodeEmbedEvent('{"version":2,"type":"ready"}', 'secret')).toBeUndefined();
+  expect(decodeEmbedEvent('{"version":1,"type":"ready"}', 'secret')).toEqual({ version: 1, type: 'ready' });
 });
 
 function decode(event: object) {
-  return decodeEmbedEvent(JSON.stringify({ version: 1, ...event }));
+  return decodeEmbedEvent(JSON.stringify({ version: 1, secret: 'secret', ...event }), 'secret');
 }
 
 it('requires a chat ID and text for quote events', () => {
@@ -134,10 +134,9 @@ it('accepts link actions only with a chat ID and named items', () => {
     title: '/repo/a.ts',
     items: [{ label: 'Open file' }, { label: 'Copy absolute path', copy: '/repo/a.ts' }],
   };
-  const decode = (change: object) => decodeEmbedEvent(JSON.stringify({ ...event, ...change }));
-  expect(decode({})).toEqual(event);
+  expect(decode(event)).toEqual(event);
   for (const change of [{ chatId: undefined }, { items: [] }, { items: [{ label: '' }] }, { title: undefined }]) {
-    expect(decode(change)).toBeUndefined();
+    expect(decode({ ...event, ...change })).toBeUndefined();
   }
 });
 
@@ -155,7 +154,7 @@ it('accepts a session command list, or null once the session left, only with a c
   const event = { version: 1, type: 'commands', chatId: 'chat-1' };
   const command = { name: 'review', description: 'Review', hint: 'arguments (optional)', origin: { source: 'skill' } };
   for (const commands of [[command], [], null]) {
-    expect(decodeEmbedEvent(JSON.stringify({ ...event, commands }))).toEqual({ ...event, commands });
+    expect(decode({ ...event, commands })).toEqual({ ...event, commands });
   }
   for (const invalid of [
     event,
@@ -164,7 +163,7 @@ it('accepts a session command list, or null once the session left, only with a c
     { ...event, commands: [{ ...command, description: undefined }] },
     { ...event, commands: 'review' },
   ]) {
-    expect(decodeEmbedEvent(JSON.stringify(invalid))).toBeUndefined();
+    expect(decode(invalid)).toBeUndefined();
   }
 });
 
