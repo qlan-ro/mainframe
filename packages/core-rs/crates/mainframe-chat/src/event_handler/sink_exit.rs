@@ -54,12 +54,6 @@ impl SessionSinkImpl {
         if !detached || expected.is_some() {
             self.end_gates(expected.is_none());
         }
-        if !detached
-            && expected.is_none()
-            && let Some(waits) = self.shared.credential_waits.get()
-        {
-            waits.withdraw_approvals(&self.chat_id);
-        }
         let interrupted =
             self.force_stopping.swap(false, Ordering::Relaxed) || expected == Some(false);
         if expected != Some(true) {
@@ -177,6 +171,12 @@ impl SessionSinkImpl {
         }
     }
 
+    fn withdraw_credential_requests(&self) {
+        if let Some(waits) = self.shared.credential_waits.get() {
+            waits.withdraw_approvals(&self.chat_id);
+        }
+    }
+
     fn clear_exit_state(
         &self,
         cell: Option<Arc<Mutex<ActiveChat>>>,
@@ -184,6 +184,9 @@ impl SessionSinkImpl {
         expected: bool,
         failure: &str,
     ) {
+        if !expected {
+            self.withdraw_credential_requests();
+        }
         let in_automation = self.in_automation_step();
         if let Some(cell) = &cell {
             let was_working =
