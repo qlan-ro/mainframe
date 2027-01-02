@@ -146,3 +146,20 @@ it('Comment opens a note on the row that is pressed, and Escape ends picking', a
   expect(screen.getByTestId('csv-row-2')).toHaveAttribute('aria-expanded', 'false');
   expect(comment).toHaveAttribute('aria-pressed', 'false');
 });
+
+const large = 'name,number\n' + Array.from({ length: 1000 }, (_, i) => 'item,' + i).join('\n');
+it('draws a window of a large table', () => {
+  render(large);
+  expect(screen.getAllByTestId(/^csv-row-/).length).toBeLessThan(150);
+});
+
+it('waits for typing to stop before filtering a large table', async () => {
+  render(large);
+  fireEvent.click(screen.getByTestId('viewer-csv-find'));
+  const before = footer().textContent;
+  filter('99');
+  expect(footer().textContent).toBe(before);
+  filter('999');
+  expect(await screen.findByText('999')).toBeInTheDocument();
+  expect(rows()).toEqual([['1001', 'item', '999']]);
+});

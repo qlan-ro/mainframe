@@ -6,7 +6,8 @@
  * badge on a file nobody classified, or a flat meter on a file nobody counted,
  * both state something the payload never said.
  */
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { RowBlocks } from '@/features/shared/RowBlocks';
 import { SectionHeader } from '@/components/ui/section-header';
 import { StateRow } from '@/features/shared/StateRow';
 import { ChangeBadge } from '@/features/shared/ChangeBadge';
@@ -126,13 +127,15 @@ export const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 export const firstListed = (files: WorkingChangeFile[]) => files.find(({ path }) => !path.includes('/')) ?? files[0];
 
 /** Each folder once, in the order its first file comes, after the files that are in none. */
-function byFolder(files: WorkingChangeFile[]): [string, WorkingChangeFile[]][] {
+function byFolder(files: WorkingChangeFile[]): (string | WorkingChangeFile)[] {
   const folders = new Map<string, WorkingChangeFile[]>([['', []]]);
   for (const file of files) {
     const folder = folderOf(file.path);
-    folders.set(folder, [...(folders.get(folder) ?? []), file]);
+    const group = folders.get(folder) ?? [];
+    group.push(file);
+    folders.set(folder, group);
   }
-  return [...folders];
+  return [...folders].flatMap(([folder, group]) => (folder ? [folder, ...group] : group));
 }
 
 export function ReviewFileTree({
@@ -154,29 +157,31 @@ export function ReviewFileTree({
           <NoFiles loading={loading} failure={failure} comparisonWaits={comparisonWaits} onRetry={onRetry} />
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
-          {byFolder(files).map(([folder, inside]) => (
-            <Fragment key={folder}>
-              {folder && (
+        <div data-row-viewport className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+          <RowBlocks
+            rows={byFolder(files)}
+            rowSpacing={(file) => (typeof file === 'string' ? 8 : 7)}
+            renderRow={(file) =>
+              typeof file === 'string' ? (
                 <FadeLabel
+                  key={'folder:' + file}
                   fadeStart
-                  data-testid={`review-folder-${folder}`}
+                  data-testid={`review-folder-${file}`}
                   className="px-2 pt-3 pb-1 text-xs text-muted-foreground"
                 >
-                  {folder}
+                  {file}
                 </FadeLabel>
-              )}
-              {inside.map((file) => (
+              ) : (
                 <FileRow
-                  key={file.path}
+                  key={'file:' + file.path}
                   file={file}
                   selected={selectedFile === file.path}
                   viewed={viewedFiles?.has(file.path) ?? false}
                   onSelect={onSelectFile}
                 />
-              ))}
-            </Fragment>
-          ))}
+              )
+            }
+          />
         </div>
       )}
       {footer}

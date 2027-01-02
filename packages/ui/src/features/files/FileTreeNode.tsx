@@ -1,11 +1,7 @@
-/**
- * FileTreeNode — one row of `FileTree`, recursive over its own children.
- *
- * Split out of `FileTree.tsx` to keep that file under the repo's line limit;
- * behavior (lazy expand, reveal auto-expand/scroll/highlight) is unchanged.
- */
 import { StateRow } from '@/features/shared/StateRow';
-import { useEffect, useRef } from 'react';
+import { RowBlocks } from '@/features/shared/RowBlocks';
+import { expandedPaths, fileTreeMemoryAt, useFileTreeMemory } from '@/store/file-tree-memory';
+import { useContext, useEffect, useRef } from 'react';
 import type { WorkingChangeFile } from '@/features/review/use-working-changes';
 import { ChangeBadge } from '@/features/shared/ChangeBadge';
 import { ChevronRight, ChevronDown } from 'lucide-react';
@@ -17,7 +13,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { FileTreeRowMenu } from './FileTreeRowMenu';
 import { openModeForMouseEvent } from './open-mode-from-mouse';
 import { isAncestorOf, sortEntries, toFullPath } from './file-tree-utils';
-import { useFolderExpansion, usePruneFileTreeListing } from './use-file-tree-memory';
+import { FileTreeMemoryRoot, useFolderExpansion, usePruneFileTreeListing } from './use-file-tree-memory';
 import type { Reveal } from './use-file-tree-reveal';
 import type { FolderListings } from './use-folder-listings';
 import './file-tree.css';
@@ -46,6 +42,28 @@ interface NodeProps {
   onRefresh: () => void;
 }
 
+export function TreeEntries({ entries, ...props }: Omit<NodeProps, 'entry'> & { entries: FileTreeEntry[] }) {
+  const root = useContext(FileTreeMemoryRoot);
+  const expanded = useFileTreeMemory(({ roots }) =>
+    root === undefined ? undefined : fileTreeMemoryAt(roots, root)?.expanded,
+  );
+  const open = expanded && expandedPaths(expanded);
+  const target = props.reveal?.path;
+  return (
+    <RowBlocks
+      rows={sortEntries(entries)}
+      keep={({ path, type }) =>
+        path === target ||
+        (type === 'directory' &&
+          (open?.has(path) ||
+            (root === undefined && props.folders.listings.has(path)) ||
+            !!(target && isAncestorOf(path, target))))
+      }
+      renderRow={(entry) => <FileTreeNode key={entry.path} {...props} entry={entry} />}
+    />
+  );
+}
+
 export function FileTreeNode(props: NodeProps) {
   return props.entry.type === 'directory' ? <FolderNode {...props} /> : <FileNode {...props} />;
 }
@@ -65,7 +83,7 @@ function FolderNode(props: NodeProps) {
   const path = props.joined?.path ?? entry.path;
   const close = props.joined?.close ?? (() => setOpen(false));
   const only = children?.length === 1 ? children[0] : null;
-  if (open && only?.type === 'directory' && reveal?.path !== entry.path && only.path.startsWith(entry.path + '/')) {
+  if (open && only?.type === 'directory' && reveal?.path !== entry.path) {
     return <FolderNode {...props} entry={only} joined={{ name, path, close }} />;
   }
   return (
@@ -110,11 +128,7 @@ function FolderNode(props: NodeProps) {
           />
         </div>
       )}
-      {open &&
-        (children ?? []).length > 0 &&
-        sortEntries(children!).map((child) => (
-          <FileTreeNode {...props} joined={undefined} key={child.path} entry={child} depth={depth + 1} />
-        ))}
+      {open && children && <TreeEntries {...props} entries={children} joined={undefined} depth={depth + 1} />}
     </>
   );
 }
@@ -180,7 +194,7 @@ function useRevealRow(path: string, reveal: Reveal | null, visible: boolean) {
 }
 
 function useFolderChildren(path: string, { listings, load, revision }: FolderListings, open: boolean) {
-  const children = listings.get(path) ?? null;
+  const children = listings.get(path)?.filter((child) => isAncestorOf(path, child.path)) ?? null;
   usePruneFileTreeListing(path, children);
   useEffect(() => {
     if (open) void load(path);

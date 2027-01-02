@@ -2,9 +2,8 @@ import type { RefObject } from 'react';
 import type { WorkingChangeFile } from '@/features/review/use-working-changes';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
 import { StateRow } from '@/features/shared/StateRow';
-import { FileTreeNode } from './FileTreeNode';
+import { TreeEntries } from './FileTreeNode';
 import { FileTreeScrollContent } from './FileTreeScrollContent';
-import { sortEntries } from './file-tree-utils';
 import { usePruneFileTreeListing } from './use-file-tree-memory';
 import type { Reveal } from './use-file-tree-reveal';
 import type { FolderListings } from './use-folder-listings';
@@ -50,9 +49,7 @@ export function FileTreeRows({ changes, scrollReset, ...shared }: Props) {
       {roots && (
         <SidebarScrollRegion>
           <FileTreeScrollContent scrollReset={scrollReset}>
-            {sortEntries(roots).map((entry) => (
-              <FileTreeNode key={entry.path} {...shared} statuses={statuses} entry={entry} depth={0} />
-            ))}
+            <TreeEntries {...shared} statuses={statuses} entries={roots} depth={0} />
           </FileTreeScrollContent>
         </SidebarScrollRegion>
       )}
