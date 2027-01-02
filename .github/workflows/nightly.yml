@@ -14,14 +14,14 @@ concurrency:
 
 jobs:
   mock:
-    name: "Nightly: mock E2E"
+    name: 'Nightly: mock E2E'
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/e2e-mock.yml
     with:
       nightly: true
 
   row-and-tab:
-    name: "Nightly: full row and tab matrix"
+    name: 'Nightly: full row and tab matrix'
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -40,7 +40,7 @@ jobs:
           MF_FULL_ROW_AND_TAB_MATRIX: '1'
 
   benchmark:
-    name: "Nightly: Rust projection benchmark"
+    name: 'Nightly: Rust streaming benchmark'
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
@@ -55,11 +55,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.rust-toolchain.outputs.channel }}
-      - run: >-
-          cargo test --locked --release -p mainframe-server --test integration display_projection_bench:: -- --ignored --nocapture
+      # A filter that matches nothing passes, so the count is checked too.
+      - shell: bash
+        run: |
+          cargo test --locked --release -p mainframe-server --test integration long_turn_streaming::time_per_delta -- --ignored --nocapture | tee benchmark.log
+          grep -q 'test result: ok. 1 passed' benchmark.log
 
   report:
-    name: "Nightly: report failures"
+    name: 'Nightly: report failures'
     if: ${{ failure() && github.ref == 'refs/heads/main' }}
     needs: [mock, row-and-tab, benchmark]
     runs-on: ubuntu-latest

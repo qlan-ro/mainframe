@@ -33,4 +33,4 @@ Read only what the current task needs. Keep information used in fewer than rough
 - Speed, memory or benchmark work: [benchmark history](docs/benchmarks/README.md), with what was measured, tried and rejected.
 - For CLI protocol work, read the [adapter references](docs/research/adapters/README.md). Trace upstream code with the [Claude Code](.agents/skills/claude-source-researcher/SKILL.md) or [Codex](.agents/skills/codex-source-researcher/SKILL.md) source researcher. Use the matching protocol debugger for live behavior.
 - Tracker work: [issue tracker](docs/guides/issue-tracker.md) and [triage labels](docs/guides/triage-labels.md).
-- Known bugs, fix patches and test-suite findings from the December 2026 audit: [audit index](docs/audit/2026-12/README.md).
+- Findings of the December 2026 audit, most of them fixed since: [audit index](docs/audit/2026-12/README.md). Check `main` before you work on one.

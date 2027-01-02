@@ -51,7 +51,8 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - run: pnpm --filter mainframe install --frozen-lockfile --ignore-scripts
+      # The drift tests read boards with the UI package's jsdom.
+      - run: pnpm --filter mainframe --filter @qlan-ro/mainframe-ui install --frozen-lockfile --ignore-scripts
 
-      - run: node --test design/tools/check.test.mjs
+      - run: node --test design/tools/*.test.mjs
       - run: node design/tools/check.mjs

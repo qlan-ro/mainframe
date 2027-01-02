@@ -1,17 +1,17 @@
 # Mainframe triage, 9 Dec 2026
 
-**Related PRs and patches** (status as of 12 Dec 2026)
+**Related PRs and patches** (status as of 2 Jan 2027)
 
 - Todo 587: [#1241](https://github.com/qlan-ro/mainframe/pull/1241) "Stop offering fast mode for Opus 4.8 and 4.7", merged 11 Dec.
 - Todo 583: [#1242](https://github.com/qlan-ro/mainframe/pull/1242) "Answer daemon --help and reject unknown arguments before boot", merged 10 Dec.
 - Todo 593: [#1243](https://github.com/qlan-ro/mainframe/pull/1243) "Give the Claude set_model control request a 20 s timeout", merged 10 Dec.
 - Todo 594: [#1244](https://github.com/qlan-ro/mainframe/pull/1244) "Skip unrecognised /usage lines once a quota window has parsed", merged 10 Dec.
-- Todo 591: [#1245](https://github.com/qlan-ro/mainframe/pull/1245) "Refresh Codex context-window fallback from codex-cli 0.169.1", open.
+- Todo 591: [#1245](https://github.com/qlan-ro/mainframe/pull/1245) "Refresh Codex context-window fallback from codex-cli 0.169.1", merged 12 Dec.
 - Todo 590: [#1246](https://github.com/qlan-ro/mainframe/pull/1246) "Pin the MCP route's protocol-version rule with tests", merged 10 Dec.
 - Todo 592: [#1247](https://github.com/qlan-ro/mainframe/pull/1247) "Keep a paused Claude workflow open so it can resume", merged 10 Dec.
 - Todo 584: [#1248](https://github.com/qlan-ro/mainframe/pull/1248) "Show the reason when a Claude result reports errors", merged 10 Dec.
 - Todo 585: dropped, no PR (see [prs.md](prs.md)).
-- Todo 390: [#1098](https://github.com/qlan-ro/mainframe/pull/1098) "feat(plugins): project-scoped todo store and local project documents", open. The brief asks the owner to land, rework or close it.
+- Todo 390: [#1098](https://github.com/qlan-ro/mainframe/pull/1098) "feat(plugins): project-scoped todo store and local project documents", closed without merging.
 - `docs/guides/agent-rules.md`, which every brief points at: [#1237](https://github.com/qlan-ro/mainframe/pull/1237) "Add agent house rules, keep instructions in AGENTS.md only, remove stale agent configuration", merged 11 Dec.
 - Todos 437, 588, 589, 595-598 and 601-603: No PR. Todo 599: already fixed on main, no PR. No patches.
 

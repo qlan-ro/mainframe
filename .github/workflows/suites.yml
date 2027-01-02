@@ -175,6 +175,13 @@ jobs:
           TAURI_CONFIG: '{"bundle":{"externalBin":[]},"build":{"frontendDist":null}}'
         run: cargo check --locked --all-targets
 
+      - name: Test shell
+        if: inputs.full
+        working-directory: packages/app-tauri/src-tauri
+        env:
+          TAURI_CONFIG: '{"bundle":{"externalBin":[]},"build":{"frontendDist":null}}'
+        run: cargo test --locked
+
   computer-helper:
     if: inputs.full || contains(fromJSON(inputs.areas), 'computer-helper')
     name: 'Computer Use helper: build and tests'

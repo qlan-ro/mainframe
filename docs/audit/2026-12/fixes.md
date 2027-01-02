@@ -1,17 +1,18 @@
 # Mainframe fixes for the 9 Dec bug hunt
 
-**Related PRs and patches** (status as of 12 Dec 2026)
+**Related PRs and patches** (status as of 2 Jan 2027)
 
-- Bugs and repro patches: [bug-hunt.md](bug-hunt.md). No PR or issue has been opened for any fix patch below.
-- 03 and 09: No PR. Fix patch [`03-09-fix-worktree-removal-keeps-work.patch`](patches/fixes/03-09-fix-worktree-removal-keeps-work.patch).
-- 01: No PR. Fix patch [`01-fix-compaction-claim-never-overlaps-a-turn.patch`](patches/fixes/01-fix-compaction-claim-never-overlaps-a-turn.patch).
-- 07: No PR. Fix patch [`07-fix-worktree-without-branch-is-kept.patch`](patches/fixes/07-fix-worktree-without-branch-is-kept.patch).
-- 06: No PR. Fix patch [`06-fix-agent-watch-settles-after-restart.patch`](patches/fixes/06-fix-agent-watch-settles-after-restart.patch).
-- 04: No PR. Fix patch [`04-fix-pause-only-holds-queued-rows.patch`](patches/fixes/04-fix-pause-only-holds-queued-rows.patch). [#1269](https://github.com/qlan-ro/mainframe/pull/1269) (merged 11 Dec) is related but keeps queued user prompts paused, so it does not fix 04.
-- 05: No PR. Fix patch [`05-fix-interrupt-timer-bound-to-turn.patch`](patches/fixes/05-fix-interrupt-timer-bound-to-turn.patch).
-- 10: No PR. Fix patch [`10-fix-schedule-baseline-is-last-save.patch`](patches/fixes/10-fix-schedule-baseline-is-last-save.patch).
-- 11: No PR. Fix patch [`11-fix-todo-number-high-water.patch`](patches/fixes/11-fix-todo-number-high-water.patch).
-- 08 and 02: No PR or fix patch. [#1269](https://github.com/qlan-ro/mainframe/pull/1269) (merged 11 Dec) changes task-result delivery but does not mention the nested-task case of 08.
+- Bugs and repro patches: [bug-hunt.md](bug-hunt.md). Every fix patch below has since reached `main` through the PR named with it.
+- 03 and 09: Fixed in [#1277](https://github.com/qlan-ro/mainframe/pull/1277), merged 12 Dec. Fix patch [`03-09-fix-worktree-removal-keeps-work.patch`](patches/fixes/03-09-fix-worktree-removal-keeps-work.patch).
+- 01: Fixed in [#1278](https://github.com/qlan-ro/mainframe/pull/1278), merged 12 Dec. Fix patch [`01-fix-compaction-claim-never-overlaps-a-turn.patch`](patches/fixes/01-fix-compaction-claim-never-overlaps-a-turn.patch).
+- 07: Fixed in [#1277](https://github.com/qlan-ro/mainframe/pull/1277), merged 12 Dec. Fix patch [`07-fix-worktree-without-branch-is-kept.patch`](patches/fixes/07-fix-worktree-without-branch-is-kept.patch).
+- 06: Fixed in [#1276](https://github.com/qlan-ro/mainframe/pull/1276), merged 12 Dec. Fix patch [`06-fix-agent-watch-settles-after-restart.patch`](patches/fixes/06-fix-agent-watch-settles-after-restart.patch).
+- 04: Fixed in [#1278](https://github.com/qlan-ro/mainframe/pull/1278), merged 12 Dec. Fix patch [`04-fix-pause-only-holds-queued-rows.patch`](patches/fixes/04-fix-pause-only-holds-queued-rows.patch). [#1269](https://github.com/qlan-ro/mainframe/pull/1269) (merged 11 Dec) is related but keeps queued user prompts paused, so it does not fix 04.
+- 05: Fixed in [#1278](https://github.com/qlan-ro/mainframe/pull/1278), merged 12 Dec. Fix patch [`05-fix-interrupt-timer-bound-to-turn.patch`](patches/fixes/05-fix-interrupt-timer-bound-to-turn.patch).
+- 10: Fixed in [#1276](https://github.com/qlan-ro/mainframe/pull/1276), merged 12 Dec. Fix patch [`10-fix-schedule-baseline-is-last-save.patch`](patches/fixes/10-fix-schedule-baseline-is-last-save.patch).
+- 11: Fixed in [#1279](https://github.com/qlan-ro/mainframe/pull/1279), merged 12 Dec. Fix patch [`11-fix-todo-number-high-water.patch`](patches/fixes/11-fix-todo-number-high-water.patch).
+- 02: Fixed in [#1313](https://github.com/qlan-ro/mainframe/pull/1313), merged 14 Dec, without a patch here.
+- 08: Not shown to be fixed; no fix patch. [#1269](https://github.com/qlan-ro/mainframe/pull/1269) (merged 11 Dec) changes task-result delivery but does not mention the nested-task case of 08.
 
 Nine of the eleven bugs have a patch. Bugs 08 and 02 have none. Nothing was committed, pushed or filed.
 
