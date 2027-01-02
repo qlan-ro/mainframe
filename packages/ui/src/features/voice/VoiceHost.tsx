@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { subscribeActiveDaemon, getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { daemonWs } from '@/lib/daemon/ws-client';
 import { loadOnOpen, usePreload } from '@/lib/load-on-open';
 import { mfToast } from '@/lib/toast';
 import { useCloudAccount } from '@/features/cloud/account';
@@ -24,7 +25,7 @@ function useEndOnWorkerSwitch() {
   useEffect(() => {
     const { id } = getActiveDaemon();
     return subscribeActiveDaemon((next) => {
-      if (next.id !== id) void voiceEngine.end();
+      if (next.id !== id) void voiceEngine.end('replaced');
     });
   }, []);
 }
@@ -34,7 +35,22 @@ function useEndOnSignOut() {
   useEffect(
     () =>
       useCloudAccount.subscribe((next, previous) => {
-        if (next.account !== previous.account && useVoiceUi.getState().subject?.shared) void voiceEngine.end();
+        if (next.account !== previous.account && useVoiceUi.getState().subject?.shared)
+          void voiceEngine.end('replaced');
+      }),
+    [],
+  );
+}
+
+/** Nobody can answer in a chat that was archived or deleted, and its microphone and paid call would stay on. */
+function useEndWithChat() {
+  useEffect(
+    () =>
+      daemonWs.onEvent((event) => {
+        if (event.type !== 'chat.ended') return;
+        const { subject, setup } = useVoiceUi.getState();
+        if (setup?.subject.chatId?.() === event.chatId) useVoiceUi.setState({ setup: null });
+        if (subject?.chatId?.() === event.chatId) void voiceEngine.end('chat-ended');
       }),
     [],
   );
@@ -47,6 +63,7 @@ export function VoiceHost() {
   const shared = useVoiceUi((s) => s.subject?.shared);
   useEndOnWorkerSwitch();
   useEndOnSignOut();
+  useEndWithChat();
   usePreload(VoiceSetupDialog);
   useEffect(() => {
     if (!ended || ended === 'replaced') return;

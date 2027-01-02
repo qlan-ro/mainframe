@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NEEDS_YOU, NOT_SENT } from '../../src/voice/driver';
 import { ApiRequestError } from '../../src/api/http';
 import { MicrophoneDenied } from '../../src/voice/ports';
-import { settle, startExact } from './fakes';
+import { FakeTarget, settle, startExact } from './fakes';
 
 const reads = (log: string[]) => log.filter((line) => line.startsWith('read: ')).map((line) => line.slice(6));
 
@@ -176,5 +176,80 @@ describe('exact mode', () => {
     await settle();
     expect(target.sent).toHaveLength(1);
     expect(engine.getSnapshot().phase).toBe('ready');
+  });
+});
+
+describe('words recorded when voice stops by itself', () => {
+  type Exact = Awaited<ReturnType<typeof startExact>>;
+  it.each<[string, (exact: Exact) => unknown]>([
+    ['the other mode replaces it', ({ engine, target }) => engine.start('live', target)],
+    ['another chat replaces it', ({ engine }) => engine.start('exact', new FakeTarget('chat-2'))],
+    ['the app ends it', ({ engine }) => engine.end('replaced')],
+    ['access is lost', ({ target }) => target.emit({ type: 'access-lost' })],
+  ])('go into the message box when %s', async (_, stop) => {
+    const exact = await startExact();
+    exact.api.transcripts.push('run the tests');
+    await exact.engine.record();
+    await stop(exact);
+    await settle();
+    await settle();
+    expect(exact.drafts).toEqual([{ targetId: 'chat-1', text: 'run the tests' }]);
+    expect(exact.target.sent).toEqual([]);
+  });
+
+  it('do not hold up the session that comes next', async () => {
+    const { engine, target, api, log } = await startExact();
+    api.transcribe = () => new Promise(() => {});
+    await engine.record();
+    await engine.start('live', target);
+    expect(log.slice(-2)).toEqual(['microphone released', 'live opened']);
+  });
+
+  it('are written down once more when the first try had failed', async () => {
+    const { engine, target, api, drafts, say } = await startExact();
+    api.transcripts.push(new Error('offline'), 'run the tests');
+    await say('ignored');
+    target.emit({ type: 'access-lost' });
+    await settle();
+    expect(drafts.map(({ text }) => text)).toEqual(['run the tests']);
+    expect(engine.getSnapshot().phase).toBe('off');
+  });
+
+  it('are thrown away when the person ends it', async () => {
+    const { engine, media, drafts } = await startExact();
+    await engine.record();
+    await engine.end();
+    await settle();
+    expect(media.recordings).toEqual([{ cancelled: true }]);
+    expect(drafts).toEqual([]);
+  });
+});
+
+describe('a microphone that is unplugged while it records', () => {
+  it('keeps what was said as a draft and says why voice ended', async () => {
+    const { engine, media, target, drafts, api } = await startExact();
+    api.transcripts.push('run the');
+    await engine.record();
+    media.unplug();
+    await settle();
+    await settle();
+    expect(drafts.map(({ text }) => text)).toEqual(['run the']);
+    expect(target.sent).toEqual([]);
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'off', ended: 'microphone-lost' });
+  });
+
+  it('keeps the recording when it cannot be written down, and says so when there is none', async () => {
+    const { engine, media, api } = await startExact();
+    api.transcripts.push(new Error('offline'));
+    await engine.record();
+    media.unplug();
+    await settle();
+    await settle();
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'ready', canRetryRecording: true, notice: 'unreachable' });
+    media.recording = { ...media.recording, durationMs: 100 };
+    await engine.record();
+    media.unplug();
+    await settle();
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'ready', notice: 'microphone-failed' });
   });
 });

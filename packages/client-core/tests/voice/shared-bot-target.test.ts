@@ -30,7 +30,12 @@ function bot(rows: BotRow[] | null) {
       ...extra,
     },
   });
-  const world = { revision: 3, allowed: true, state: rows ? ready(rows) : ({ status: 'loading' } as SessionState) };
+  const world = {
+    revision: 3,
+    allowed: true,
+    cloud: true,
+    state: rows ? ready(rows) : ({ status: 'loading' } as SessionState),
+  };
   const sent: BotMessage[] = [];
   const control = { error: null as unknown, onSend: () => {} };
   let events: TargetEvent[] = [];
@@ -48,7 +53,10 @@ function bot(rows: BotRow[] | null) {
     getState: () => world.state,
     subscribe: () => () => {},
     refresh: () => {},
-    audience: async () => ({ revision: world.revision, readers: 'Everyone' }),
+    audience: async () => {
+      if (!world.cloud) throw new Error('offline');
+      return { revision: world.revision, readers: 'Everyone' };
+    },
     allowed: async () => world.allowed,
   });
   const show = (list: BotRow[], extra = {}) => {
@@ -160,6 +168,21 @@ describe('the shared bot target', () => {
     control.error = null;
     expect(await target.send('hi', 'k1')).toEqual({ kind: 'sent' });
     expect(sent.map(({ requestId }) => requestId)).toEqual(['k1', 'k1']);
+  });
+
+  it.each<[string, (on: ReturnType<typeof bot>) => unknown]>([
+    ['Cloud cannot be reached', ({ world }) => (world.cloud = false)],
+    ['the audience changed', ({ world }) => (world.revision = 4)],
+    ['voice was turned off', ({ world }) => (world.allowed = false)],
+    ['the bot is busy', ({ control }) => (control.error = new CloudError(409, 'x', 'busy'))],
+  ])('never gives back words that may have arrived when %s on the second try', async (_, happen) => {
+    const on = bot([]);
+    await on.target.audience();
+    on.control.error = new Error('network');
+    expect(await on.target.send('hi', 'k1')).toEqual({ kind: 'uncertain' });
+    on.control.error = null;
+    happen(on);
+    expect(await on.target.send('hi', 'k1')).toEqual({ kind: 'uncertain' });
   });
 
   it('reports lost access', () => {

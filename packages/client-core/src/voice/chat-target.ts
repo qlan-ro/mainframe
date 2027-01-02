@@ -114,6 +114,8 @@ async function resultOf(submission: PromptSubmission): Promise<SendResult & { re
 
 export function createChatVoiceTarget(source: VoiceChatSource): VoiceTarget {
   const keys = new Map<string, string>();
+  /** They may have arrived, so a later try that does not go out says nothing about them. */
+  const unsure = new Set<string>();
   let expected: readonly Expected[] = [];
   const listeners = new Set<(event: TargetEvent) => void>();
   const report = (listener: (event: TargetEvent) => void) => {
@@ -130,6 +132,7 @@ export function createChatVoiceTarget(source: VoiceChatSource): VoiceTarget {
     async send(text, key) {
       try {
         const { messageId, ...result } = await resultOf(await source.submit(text, key));
+        if (result.kind === 'uncertain') unsure.add(key);
         if (messageId !== undefined) {
           keys.set(messageId, key);
           // The reply can be on screen before the send's own answer.
@@ -137,7 +140,9 @@ export function createChatVoiceTarget(source: VoiceChatSource): VoiceTarget {
         }
         return result;
       } catch (error) {
-        return { kind: error instanceof NotSentError ? 'returned' : 'uncertain' };
+        if (error instanceof NotSentError && !unsure.has(key)) return { kind: 'returned' };
+        unsure.add(key);
+        return { kind: 'uncertain' };
       }
     },
     expectReply(text, key) {

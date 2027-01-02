@@ -4,6 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import { create } from 'zustand';
 import type { VoiceMode } from '@qlan-ro/mainframe-types';
 import { addCaption, captionPiece, type CaptionPiece } from '@qlan-ro/mainframe-client-core/voice/captions';
+import type { VoiceEnd } from '@qlan-ro/mainframe-client-core/voice/conversation';
 import type { Speech, VoiceMedia, VoiceTarget } from '@qlan-ro/mainframe-client-core/voice/ports';
 import { VoiceEngine, type VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 import type { VoiceRoute } from '../../modules/voice-audio';
@@ -135,7 +136,7 @@ refuseReadingWhile(() => starting !== null || voiceEngine.getSnapshot().phase !=
 
 /** Null when another start replaced this one. */
 async function prepare(subject: VoiceSubject, replaced: () => boolean) {
-  await voiceEngine.end();
+  await voiceEngine.end('replaced');
   if (replaced()) return null;
   useVoiceUi.setState({ ...IDLE, subject, setup: null });
   const target = await subject.target();
@@ -182,14 +183,14 @@ export function moveVoice(from: string, subject: VoiceSubject): void {
   useVoiceUi.setState((s) => (s.subject?.id === from ? { subject } : {}));
 }
 
-/** The conversation is gone: ends its voice, a start under way and the first-use sheet included. */
-export function leaveVoice(id: string): void {
+/** The conversation is gone: ends its voice, a start under way and the first-use sheet included. `reason` as in `end`. */
+export function leaveVoice(id: string, reason: VoiceEnd | null = null): void {
   useVoiceUi.setState((s) => (s.setup?.id === id ? { setup: null } : {}));
   if (starting?.id === id) {
     starts++;
     starting = null;
   }
-  if (isVoiceIn(id)) void voiceEngine.end();
+  if (isVoiceIn(id)) void voiceEngine.end(reason);
 }
 
 export async function setVoiceMuted(muted: boolean): Promise<void> {

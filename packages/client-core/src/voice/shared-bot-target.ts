@@ -67,6 +67,8 @@ export class SharedBotVoiceTarget implements VoiceTarget {
   /** Until the first poll answers, an old question could pass for a new one. */
   private known = false;
   private readonly asked: Asked[] = [];
+  /** Keys of messages that may have arrived. */
+  private readonly unsure = new Set<string>();
 
   constructor(private readonly source: VoiceSharedBotSource) {
     this.id = source.botId;
@@ -79,11 +81,18 @@ export class SharedBotVoiceTarget implements VoiceTarget {
   }
 
   async send(text: string, key: string): Promise<SendResult> {
+    const result = await this.attempt(text, key);
+    // A refusal is about this attempt, and the one before may have arrived.
+    if (result.kind !== 'sent' && this.unsure.has(key)) return { kind: 'uncertain' };
+    if (result.kind === 'uncertain') this.unsure.add(key);
+    return result;
+  }
+
+  private async attempt(text: string, key: string): Promise<SendResult> {
     const offline = this.read() === 'offline';
     const { reported, source } = this;
     if (!this.known || !reported) return { kind: 'returned' };
-    // A message that went out before may have arrived, so only its own attempt can tell.
-    if (offline && !this.wasAsked(key)) return { kind: 'returned' };
+    if (offline && !this.unsure.has(key)) return { kind: 'returned' };
     const refusal = await this.refusal(reported);
     if (refusal) return refusal;
     this.expect(text, key);
@@ -108,10 +117,6 @@ export class SharedBotVoiceTarget implements VoiceTarget {
     this.source.refresh();
   }
 
-  private wasAsked(key: string): boolean {
-    return this.asked.some((question) => question.key === key);
-  }
-
   /** Why nothing may be sent under the audience the person was told of. */
   private async refusal(reported: VoiceAudience): Promise<SendResult | null> {
     try {
@@ -124,7 +129,7 @@ export class SharedBotVoiceTarget implements VoiceTarget {
   }
 
   private expect(text: string, key: string): void {
-    if (this.wasAsked(key)) return;
+    if (this.asked.some((question) => question.key === key)) return;
     this.asked.push({ key, text: text.trim(), from: this.session?.rows.length ?? 0 });
   }
 

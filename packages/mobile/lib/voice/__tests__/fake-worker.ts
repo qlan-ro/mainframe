@@ -35,6 +35,8 @@ export class FakeWorker {
   online = true;
   lines: FakeSocket[] = [];
   dialled: string[] = [];
+  /** The folder of each resume. */
+  cwds: unknown[] = [];
   prompts: Record<string, unknown>[] = [];
   cancelled = 0;
   /** Queues prompts behind the running turn: they are answered once `release` inserts them. */
@@ -104,6 +106,7 @@ export class FakeWorker {
       };
       line.receive({ id, result: { protocolVersion: 2, info: { name: 'worker', version: '1' }, capabilities } });
     }
+    if (method === 'session/resume') this.cwds.push(params?.cwd);
     if (method === 'session/resume') this.resume(line, id!, params?.replayFrom as Cursor | undefined);
     if (method === 'session/cancel') this.cancelled++;
     if (method === 'session/prompt') {

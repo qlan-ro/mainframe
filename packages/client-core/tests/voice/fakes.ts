@@ -109,6 +109,8 @@ export class FakeMedia {
   recordError: unknown = null;
   recording: VoiceRecording = { audio: 'QQ==', mediaType: 'audio/webm', durationMs: 60_000 };
   recordings: { cancelled: boolean }[] = [];
+  /** The microphone of the latest recording goes away. */
+  unplug = () => {};
 
   constructor(readonly log: string[]) {}
 
@@ -125,8 +127,9 @@ export class FakeMedia {
     return connection;
   };
 
-  record = async (): Promise<ActiveRecording> => {
+  record = async (lost = () => {}): Promise<ActiveRecording> => {
     if (this.recordError) throw this.recordError;
+    this.unplug = lost;
     const state = { cancelled: false };
     this.recordings.push(state);
     this.log.push('microphone on');

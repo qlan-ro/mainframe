@@ -146,6 +146,8 @@ export function voiceView(snapshot: VoiceSnapshot, phone: PhoneFacts): VoiceView
 export const ENDINGS: Record<Exclude<VoiceEnd, 'replaced'> | 'background', string> = {
   quiet: 'Voice ended: nobody spoke for a while. The agent keeps working.',
   'access-lost': 'Voice ended: you no longer have access to this chat.',
+  'chat-ended': 'Voice ended: the session was archived or deleted.',
+  'microphone-lost': 'Voice ended: the microphone was disconnected. What you said until then is in the message box.',
   'audience-changed': 'Voice ended: the people who can read this chat changed. Your words are in the message box.',
   'not-allowed': 'Voice is off: the project’s owner has not allowed it with shared bots.',
   background: 'Voice ended while Mainframe was in the background. The agent keeps working.',

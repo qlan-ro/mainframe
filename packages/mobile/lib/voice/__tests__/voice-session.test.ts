@@ -18,6 +18,7 @@ vi.mock('../voice-api', () => ({
     status: () => far().api.status(),
     startLive: () => far().api.startLive(),
     endLive: (id: string) => far().api.endLive(id),
+    transcribe: () => far().api.transcribe(),
   }),
 }));
 vi.mock('../voice-platform', () => {
@@ -39,12 +40,13 @@ vi.mock('../voice-platform', () => {
   };
 });
 
-const { sendAloud, startVoice, voiceEngine } = await import('../voice-session');
+const { leaveVoice, sendAloud, startVoice, voiceEngine } = await import('../voice-session');
 const { readAloud } = await import('../read-aloud');
 const { useToastStore } = await import('../../../store/toast');
 
 const talkTo = (id: string) => {
   const target = new FakeTarget(id);
+  const drafts: string[] = [];
   const subject = {
     id,
     name: id,
@@ -52,10 +54,10 @@ const talkTo = (id: string) => {
     workerName: 'Studio',
     shared: false,
     target: async () => target,
-    keepDraft() {},
+    keepDraft: (text: string) => void drafts.push(text),
     open() {},
   };
-  return { target, subject };
+  return { target, subject, drafts };
 };
 const open = () => far().media.connections.filter(({ closed }) => !closed);
 
@@ -113,4 +115,17 @@ it('takes typed text only in the chat voice is on in', async () => {
   expect(sendAloud('chat-1', 'Here')).toBe(true);
   await settle();
   expect(target.sent.map(({ text }) => text)).toEqual(['Here']);
+});
+
+it.each<[string, (subject: ReturnType<typeof talkTo>['subject']) => Promise<void> | void]>([
+  ['the mode changes', (subject) => startVoice(subject, 'live')],
+  ['the chat is archived', ({ id }) => leaveVoice(id, 'chat-ended')],
+])('keeps what was recorded as a draft when %s', async (_, stop) => {
+  const { subject, drafts } = talkTo('chat-1');
+  await startVoice(subject, 'exact');
+  await voiceEngine.record();
+  await stop(subject);
+  await settle();
+  await settle();
+  expect(drafts).toEqual(['hello agent']);
 });

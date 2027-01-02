@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { useSegments } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCloudAccount } from '../../lib/cloud/account';
-import { useVoiceUi, voiceEngine } from '../../lib/voice/voice-session';
+import { daemonClient } from '../../lib/daemon-client';
+import { leaveVoice, useVoiceUi, voiceEngine } from '../../lib/voice/voice-session';
 import { useServersStore } from '../../store/servers';
 import { VoiceBar } from './VoiceBar';
 import { VoiceSetupSheet } from './VoiceSetupSheet';
@@ -10,17 +11,23 @@ import { VoiceSetupSheet } from './VoiceSetupSheet';
 /** Above the floating tab bar. */
 const TAB_BAR = 64;
 
-/** Voice may not outlive the pairing or the sign-in it runs on. */
+/** Voice may not outlive the pairing, the sign-in or the chat it runs on. */
 function useEndWithAccess() {
   useEffect(() => {
     const stopServers = useServersStore.subscribe(({ servers, disconnected }) => {
       const id = useVoiceUi.getState().subject?.workerId;
-      if (id && (disconnected.includes(id) || !servers.some((server) => server.id === id))) void voiceEngine.end();
+      if (!id) return;
+      if (!servers.some((server) => server.id === id)) void voiceEngine.end();
+      else if (disconnected.includes(id)) void voiceEngine.end('replaced');
     });
     const stopAccount = useCloudAccount.subscribe((next, previous) => {
-      if (next.account !== previous.account && useVoiceUi.getState().subject?.shared) void voiceEngine.end();
+      if (next.account !== previous.account && useVoiceUi.getState().subject?.shared) void voiceEngine.end('replaced');
+    });
+    const stopChats = daemonClient.onEvent((event) => {
+      if (event.type === 'chat.ended') leaveVoice(event.chatId, 'chat-ended');
     });
     return () => {
+      stopChats();
       stopServers();
       stopAccount();
     };

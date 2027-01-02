@@ -120,6 +120,12 @@ export async function readChatOn(server: Server, chatId: string) {
   return chatsApi(http).getChat(0, chatId);
 }
 
+/** The project's folder on its worker. */
+export async function projectPathOn(server: Server, projectId: string): Promise<string | undefined> {
+  const { http, fetchChecked } = await ownWorker(server, new AbortController().signal);
+  return (await createProjectsApi(http, fetchChecked).getProjects(0)).find(({ id }) => id === projectId)?.path;
+}
+
 /** The id a push or a move link names this worker by, kept so a push finds its worker without asking. */
 export async function workerIdentity(server: Server, signal: AbortSignal): Promise<string> {
   const { http } = await ownWorker(server, signal);

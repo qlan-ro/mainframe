@@ -52,7 +52,7 @@ export function guardVoice(engine: Engine, host: GuardHost): () => void {
   };
   const leave = () => {
     host.leftBehind();
-    void engine.end();
+    void engine.end('replaced');
     clock.schedule(() => signals.releaseBackground(), GOODBYE_MS);
   };
   const away = () => {

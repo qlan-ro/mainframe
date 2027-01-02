@@ -11,6 +11,7 @@ export function chatSubject(controller: AcpChatController, name: string, create:
     key: controller,
     name,
     shared: false,
+    chatId: () => controller.getDaemonId(),
     target: () => createChatVoiceTarget(chatVoiceSource(controller, create)),
     open() {
       // Opening the session that is current already changes nothing, so the view comes back here.

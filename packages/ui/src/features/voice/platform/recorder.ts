@@ -22,12 +22,17 @@ class MicrophoneRecording implements ActiveRecording {
   private readonly startedAt = performance.now();
   private readonly finished: Promise<void>;
 
-  constructor(private readonly stream: MediaStream) {
+  constructor(
+    private readonly stream: MediaStream,
+    lost: () => void,
+  ) {
     const mimeType = TYPES.find((type) => MediaRecorder.isTypeSupported(type));
     this.recorder = new MediaRecorder(stream, { ...(mimeType && { mimeType }), audioBitsPerSecond: BITS_PER_SECOND });
     this.recorder.addEventListener('dataavailable', ({ data }) => this.chunks.push(data));
     // It also stops by itself when the microphone is unplugged: what was said until then is kept.
     this.finished = new Promise((resolve) => this.recorder.addEventListener('stop', () => resolve(), { once: true }));
+    // Our own `track.stop()` does not fire this.
+    stream.getTracks().forEach((track) => track.addEventListener('ended', lost, { once: true }));
     this.recorder.start();
   }
 
@@ -51,10 +56,10 @@ class MicrophoneRecording implements ActiveRecording {
   }
 }
 
-export async function startRecording(): Promise<ActiveRecording> {
+export async function startRecording(lost: () => void): Promise<ActiveRecording> {
   const stream = await openMicrophone();
   try {
-    return new MicrophoneRecording(stream);
+    return new MicrophoneRecording(stream, lost);
   } catch (error) {
     release(stream);
     throw error;
