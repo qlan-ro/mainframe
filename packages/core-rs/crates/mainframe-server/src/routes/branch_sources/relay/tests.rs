@@ -98,7 +98,7 @@ impl Daemon {
     }
 
     async fn send(&self, call: Call<'_>, path: &str, body: Option<Value>) -> (StatusCode, Value) {
-        let app = routes()
+        let app = routes(&self.ctx)
             .layer(Extension(None::<Cloud>))
             .layer(from_fn(crate::middleware::private))
             .with_state(Arc::clone(&self.ctx));
