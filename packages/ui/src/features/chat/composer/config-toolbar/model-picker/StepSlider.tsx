@@ -38,6 +38,7 @@ export interface StepSliderProps {
   /** Arrow keys asked for a stop, or took it back. */
   onHover?: (id: string | null) => void;
   onAsk?: (id: string | null) => void;
+  sent?: () => string | null | undefined;
   onCommit: (id: string) => void;
   /** From the track's ends to the middle of the first and last stop. With more than half a thumb, every name is centred. */
   edge?: number;
@@ -66,6 +67,10 @@ function useSliderPosition(props: StepSliderProps, look: SliderLook, locked: boo
     disabled: disabled || locked,
     edge: props.edge ?? HALF_THUMB,
     resendsSame: props.resendsSame || look === 'inherit',
+    sent: () => {
+      const id = props.sent?.();
+      return stops.findIndex((stop) => stop.id === id);
+    },
     commit: (to) => props.onCommit(stops[to]!.id),
   });
   const { drag, asked } = slider;

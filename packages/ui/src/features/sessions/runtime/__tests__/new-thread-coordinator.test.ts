@@ -56,14 +56,11 @@ const COMMITTED = { project: undefined, ready: false, returnTo: null, pending: f
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason?: unknown) => void;
-  return {
-    promise: new Promise<T>((done, fail) => {
-      resolve = done;
-      reject = fail;
-    }),
-    resolve: (value: T) => resolve(value),
-    reject: (reason?: unknown) => reject(reason),
-  };
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
 }
 
 let created: number;
@@ -278,7 +275,11 @@ describe('an abandoned draft', () => {
   );
 });
 
-it.each(['creating', 'applying'])('applies the last toolbar choices while %s', async (stage) => {
+it.each([
+  ['creating', 'low'],
+  ['applying', 'low'],
+  ['applying', null],
+] as const)('applies the last toolbar choices while %s, effort %s', async (stage, effort) => {
   const created = deferred<Chat>();
   const applying = deferred<void>();
   if (stage === 'creating') vi.mocked(createAcpSession).mockReturnValueOnce(created.promise);
@@ -287,13 +288,13 @@ it.each(['creating', 'applying'])('applies the last toolbar choices while %s', a
       applying.resolve();
       await created.promise;
     });
-  stash({ permissionMode: 'yolo' });
+  stash({ permissionMode: 'yolo', effort: 'high' });
   const sending = send();
   if (stage === 'applying') await applying.promise;
-  patchDraftConfig(ID, { model: 'newer', permissionMode: 'default', effort: 'low' });
+  patchDraftConfig(ID, { model: 'newer', permissionMode: 'default', effort });
   created.resolve({ id: 'chat-1' } as Chat);
   await sending;
   const sent = Object.fromEntries(vi.mocked(applySetupConfig).mock.lastCall![3]);
-  expect(sent).toMatchObject({ model: 'newer', mode: 'default', effort: 'low' });
+  expect(sent).toMatchObject({ model: 'newer', mode: 'default', effort: effort ?? 'default' });
   expect(draftState()).toEqual(COMMITTED);
 });

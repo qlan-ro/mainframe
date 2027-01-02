@@ -9,6 +9,7 @@
 //! origins would require an app-wide ACL manifest gating every command.
 
 use tauri::plugin::{Builder, TauriPlugin};
+use tauri::webview::PageLoadEvent;
 use tauri::{Emitter, Runtime};
 
 use super::{is_allowed_external_scheme, InspectResult, NavigateResult, RegionSelectResult};
@@ -75,12 +76,15 @@ fn report_navigation<R: Runtime>(
         .map_err(|e| e.to_string())
 }
 
+fn reports_document_load(os: &str, label: &str, event: PageLoadEvent) -> bool {
+    // WebView2 and WebKitGTK also finish failed loads, which must keep retrying.
+    os == "macos" && label.starts_with("preview-") && matches!(event, PageLoadEvent::Finished)
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("preview-bridge")
         .on_page_load(|view, load| {
-            if view.label().starts_with("preview-")
-                && matches!(load.event(), tauri::webview::PageLoadEvent::Finished)
-            {
+            if reports_document_load(std::env::consts::OS, view.label(), load.event()) {
                 let _ = report_navigation(view, load.url());
             }
         })
@@ -226,6 +230,18 @@ mod navigation_tests {
     use tauri::test::{get_ipc_response, mock_builder, INVOKE_KEY};
     use tauri::webview::InvokeRequest;
     use tauri::{Listener, WebviewUrl, WebviewWindowBuilder};
+
+    #[test]
+    fn only_a_successful_preview_load_can_stop_retries() {
+        use super::{reports_document_load, PageLoadEvent::*};
+
+        for os in ["windows", "linux"] {
+            assert!(!reports_document_load(os, "preview-1", Finished), "{os}");
+        }
+        assert!(!reports_document_load("macos", "preview-1", Started));
+        assert!(!reports_document_load("macos", "main", Finished));
+        assert!(reports_document_load("macos", "preview-1", Finished));
+    }
 
     #[test]
     fn navigation_uses_the_caller_and_its_loaded_address() {

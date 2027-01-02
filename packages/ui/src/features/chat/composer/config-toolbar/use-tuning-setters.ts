@@ -5,7 +5,7 @@
  * options, through the tuning warning once it has messages. A model picked with an effort is one
  * change: one question, the model first, and the effort only once the session took the model.
  */
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import {
   FEATURE_CONFIG_IDS,
   SESSION_CONFIG_IDS,
@@ -67,8 +67,8 @@ function startingModel(adapters: AdapterInfo[], id: string): string {
 }
 
 /** A refused control goes back to its old value by itself; `title` says that the change did not happen. */
-function sendOption(chat: Chat, configId: string, value: SessionConfigValue, label: string, title: string): void {
-  setSessionOption(chat.adapterId, chat.id, configId, value).catch((err: unknown) => {
+function sendOption(chat: Chat, configId: string, value: SessionConfigValue, label: string, title: string) {
+  return setSessionOption(chat.adapterId, chat.id, configId, value).catch((err: unknown) => {
     warn(label, err);
     mfToast.error(title, { description: errorText(err) });
   });
@@ -135,19 +135,25 @@ async function moveProvider(port: number, chat: Chat, adapterId: string, model: 
   );
 }
 
-function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelResponse }: TuningSetterContext) {
-  const setEffort = useCallback(
-    (effort: EffortLevel | null) => {
-      if (!chat) return;
-      guard({ kind: 'effort', to: effort }, () => {
-        const title = effort === null ? 'Couldn’t return to the default effort' : 'Couldn’t change the effort';
-        sendOption(chat, SESSION_CONFIG_IDS.effort, effort ?? PROVIDER_DEFAULT, 'setEffort', title);
-      });
-    },
-    [chat, guard],
+function usePendingChoice<T>(chatId?: string) {
+  const pending = useRef<{ chatId?: string; value: T } | null>(null);
+  return useMemo(
+    () => ({
+      read: () => (pending.current?.chatId === chatId ? pending.current?.value : undefined),
+      track(value: T, request: Promise<unknown>) {
+        const pick = { chatId, value };
+        pending.current = pick;
+        void request.finally(() => {
+          if (pending.current === pick) pending.current = null;
+        });
+      },
+    }),
+    [chatId],
   );
+}
 
-  const setModel = useCallback(
+function useModelSetter(chat: Chat | null, guard: TuningSetterContext['guard'], reconcileModelResponse: Reconcile) {
+  return useCallback(
     (model: string, { effort, resetEffort, onStart, onSettled }: ModelPickOptions = {}) => {
       if (!chat) return;
       guard(effort ? { kind: 'both', model, effort } : { kind: 'model', to: model, resetEffort }, () => {
@@ -157,9 +163,31 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
     },
     [chat, guard, reconcileModelResponse],
   );
+}
+
+function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelResponse }: TuningSetterContext) {
+  const permission = usePendingChoice<ExecutionMode>(chat?.id);
+  const level = usePendingChoice<EffortLevel | null>(chat?.id);
+  const setEffort = useCallback(
+    (effort: EffortLevel | null) => {
+      if (!chat) return;
+      guard({ kind: 'effort', to: effort }, () => {
+        const title = effort === null ? 'Couldn’t return to the default effort' : 'Couldn’t change the effort';
+        level.track(
+          effort,
+          sendOption(chat, SESSION_CONFIG_IDS.effort, effort ?? PROVIDER_DEFAULT, 'setEffort', title),
+        );
+      });
+    },
+    [chat, guard, level],
+  );
+
+  const setModel = useModelSetter(chat, guard, reconcileModelResponse);
 
   return useMemo(
     () => ({
+      pendingPermission: permission.read,
+      pendingEffort: level.read,
       setEffort,
       setModel,
       setFeature: (key: FeatureKey, on: boolean) => {
@@ -175,10 +203,13 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
           : moveProvider(port, chat, id, model ?? startingModel(adapters, id), effort),
       setPermissionMode: (mode: ExecutionMode) => {
         if (!chat) return;
-        sendOption(chat, SESSION_CONFIG_IDS.mode, mode, 'setPermissionMode', 'Couldn’t change the permission mode');
+        permission.track(
+          mode,
+          sendOption(chat, SESSION_CONFIG_IDS.mode, mode, 'setPermissionMode', 'Couldn’t change the permission mode'),
+        );
       },
     }),
-    [adapters, chat, guard, port, setEffort, setModel],
+    [adapters, chat, guard, port, setEffort, setModel, permission, level],
   );
 }
 

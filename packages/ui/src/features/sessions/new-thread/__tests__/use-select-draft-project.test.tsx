@@ -4,6 +4,7 @@ import { renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
+import { getEffectiveModel } from '@/lib/api/adapters';
 import { getProviderSettings } from '@/lib/api/settings';
 import { seedAdapters } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
@@ -155,4 +156,70 @@ it('remembers a provider’s picks made before a project is chosen', async () =>
   chooseUnplaced(ID, { adapterId: 'gemini' });
   await pick('a');
   expect(getDraftConfig(ID)).toMatchObject(pickSettings);
+});
+
+const cliAdapters: AdapterInfo[] = ['claude', 'codex'].map((id) => ({
+  id,
+  name: id,
+  description: '',
+  installed: true,
+  capabilities: { planMode: true, autoMode: id === 'claude' },
+  models: [
+    { id: 'old', label: 'Old' },
+    { id: 'new', label: 'New', supportsFast: true },
+  ],
+}));
+
+it.each(['claude', 'codex'])(
+  'takes the latest permission and %s model while the next project loads',
+  async (adapterId) => {
+    seedAdapters(cliAdapters);
+    useSettingsStore.getState().loadGeneral({ defaultAdapterId: 'claude' });
+    vi.mocked(getProviderSettings).mockResolvedValue({
+      claude: { defaultFast: 'true' },
+      codex: { defaultFast: 'true' },
+    });
+    await pick('a');
+    patchDraftConfig(ID, { permissionMode: 'yolo' });
+    let finish!: (model: string) => void;
+    const loading = new Promise<string>((resolve) => {
+      finish = resolve;
+    });
+    vi.mocked(getEffectiveModel).mockClear().mockReturnValueOnce(loading);
+    if (adapterId === 'codex') vi.mocked(getEffectiveModel).mockResolvedValueOnce('new');
+    const moving = pick('b');
+    await vi.waitFor(() => expect(getEffectiveModel).toHaveBeenCalled());
+    chooseUnplaced(ID, { permissionMode: 'default' });
+    chooseUnplaced(ID, { adapterId, model: 'new' });
+    finish('old');
+    await moving;
+    expect(getDraftConfig(ID)).toMatchObject({
+      projectId: 'b',
+      adapterId,
+      model: 'new',
+      fast: true,
+      permissionMode: 'default',
+      cliModel: adapterId === 'claude' ? 'old' : 'new',
+    });
+  },
+);
+
+it('keeps Interactive on Codex across projects and restores Auto on Claude', async () => {
+  seedAdapters(cliAdapters);
+  useSettingsStore.getState().loadGeneral({ defaultAdapterId: 'claude' });
+  await pick('a');
+  patchDraftConfig(ID, { permissionMode: 'auto' });
+  const switchTo = (adapterId: string, projectId: string) =>
+    reinitializeDraftAdapter({
+      localId: ID,
+      port: 1,
+      projectId,
+      defaultAdapterId: null,
+      adapters: cliAdapters,
+      adapterId,
+    });
+  expect((await switchTo('codex', 'a')).permissionMode).toBe('default');
+  await pick('b');
+  expect(getDraftConfig(ID)).toMatchObject({ adapterId: 'codex', projectId: 'b', permissionMode: 'default' });
+  expect((await switchTo('claude', 'b')).permissionMode).toBe('auto');
 });

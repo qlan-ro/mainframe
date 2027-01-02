@@ -20,6 +20,7 @@ export interface StepSliderInput {
   edge: number;
   /** Re-picking the applied stop still sends (an inherited level becomes the chat's own). */
   resendsSame: boolean;
+  sent: () => number;
   commit: (index: number) => void;
 }
 
@@ -28,22 +29,52 @@ function trackPlace(box: DOMRect | undefined, clientX: number, inset: number) {
   return Math.min(Math.max((clientX - box.left - inset) / (box.width - inset * 2), 0), 1);
 }
 
-export function useStepSlider({ count, index, disabled, edge, resendsSame, commit }: StepSliderInput) {
-  const [drag, setDrag] = useState<number | null>(null);
+export function useStepSlider({ count, index, disabled, edge, resendsSame, sent, commit }: StepSliderInput) {
   const [asked, setAsked] = useState<number | null>(null);
-  const [pick, setPick] = useState({ applied: index, sent: index });
-  if (pick.applied !== index) setPick({ applied: index, sent: index });
-  const last = pick.sent;
-  const track = useRef<HTMLDivElement>(null);
-  const place = (clientX: number) => trackPlace(track.current?.getBoundingClientRect(), clientX, edge + KNOB_INSET);
-  const stopAt = (p: number) => Math.round(p * (count - 1));
+  const last = () => {
+    const pending = sent();
+    return pending < 0 ? index : pending;
+  };
   const send = (at: number) => {
     setAsked(null);
-    if (at === index && at === last && !resendsSame) return;
-    setPick({ applied: index, sent: at });
+    if (at === index && !resendsSame && last() === index) return;
     commit(at);
   };
 
+  const pointer = useSliderPointer({ disabled, count, edge, send, setAsked });
+  const { drag, track } = pointer;
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    const previous = last();
+    const here = asked ?? previous;
+    const to = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : here + (STEP_KEYS[event.key] ?? NaN);
+    if (!Number.isNaN(to)) {
+      const next = Math.min(Math.max(to, 0), count - 1);
+      setAsked(next === index && next === previous && !resendsSame ? null : next);
+    } else if (event.key === 'Enter' && asked != null) send(asked);
+    else if (event.key === 'Escape' && asked != null) setAsked(null);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const onBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (drag == null && asked != null && event.relatedTarget != null) send(asked);
+  };
+
+  const handlers = { ...pointer.handlers, onKeyDown, onBlur };
+  return { track, drag, asked, handlers, send };
+}
+
+type PointerInput = Pick<StepSliderInput, 'disabled' | 'count' | 'edge'> & {
+  send: (index: number) => void;
+  setAsked: (index: null) => void;
+};
+
+function useSliderPointer({ disabled, count, edge, send, setAsked }: PointerInput) {
+  const [drag, setDrag] = useState<number | null>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const place = (clientX: number) => trackPlace(track.current?.getBoundingClientRect(), clientX, edge + KNOB_INSET);
+  const stopAt = (p: number) => Math.round(p * (count - 1));
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (disabled || event.button !== 0 || count < 2) return;
     event.preventDefault();
@@ -62,23 +93,5 @@ export function useStepSlider({ count, index, disabled, edge, resendsSame, commi
   };
   const onPointerCancel = () => setDrag(null);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (disabled) return;
-    const here = asked ?? last;
-    const to = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : here + (STEP_KEYS[event.key] ?? NaN);
-    if (!Number.isNaN(to)) {
-      const next = Math.min(Math.max(to, 0), count - 1);
-      setAsked(next === index && next === last && !resendsSame ? null : next);
-    } else if (event.key === 'Enter' && asked != null) send(asked);
-    else if (event.key === 'Escape' && asked != null) setAsked(null);
-    else return;
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  const onBlur = (event: FocusEvent<HTMLDivElement>) => {
-    if (drag == null && asked != null && event.relatedTarget != null) send(asked);
-  };
-
-  const handlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown, onBlur };
-  return { track, drag, asked, handlers, send };
+  return { track, drag, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel } };
 }

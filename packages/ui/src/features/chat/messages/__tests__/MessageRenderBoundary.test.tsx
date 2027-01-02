@@ -2,7 +2,7 @@ import { it, expect, vi, afterEach } from 'vitest';
 import { act, render } from '@testing-library/react';
 import { MessageRenderBoundary } from '../MessageRenderBoundary';
 
-const message = vi.hoisted(() => ({ content: ['broken'], notify: () => {} }));
+const message = vi.hoisted(() => ({ content: ['broken'], missing: false, notify: () => {} }));
 vi.mock('../../view-model/message-data', async () => {
   const { useSyncExternalStore } = await import('react');
   return {
@@ -12,7 +12,10 @@ vi.mock('../../view-model/message-data', async () => {
           message.notify = notify;
           return () => {};
         },
-        () => read(message),
+        () => {
+          if (message.missing) throw new Error('missing message scope');
+          return read(message);
+        },
       ),
   };
 });
@@ -21,7 +24,26 @@ function Boom(): never {
   throw new Error('kaboom');
 }
 
-afterEach(() => void vi.restoreAllMocks());
+afterEach(() => {
+  message.missing = false;
+  vi.restoreAllMocks();
+});
+
+it('keeps the inline error between adjacent messages when even the scope lookup throws', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  message.missing = true;
+  const { container } = render(
+    <>
+      before{' '}
+      <MessageRenderBoundary>
+        <Boom />
+      </MessageRenderBoundary>
+      after
+    </>,
+  );
+  expect(container.textContent).toBe('before Couldn’t display this message.after');
+});
 
 it('marks a message that throws until its content changes, keeps the ones around it, and logs why', () => {
   vi.spyOn(console, 'error').mockImplementation(() => {}); // React's own report of the caught error

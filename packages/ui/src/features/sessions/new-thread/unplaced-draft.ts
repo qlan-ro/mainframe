@@ -11,7 +11,7 @@ import { useSettingsStore } from '@/store/settings';
 import { rememberPicks, useDraftConfigStore, type DraftCfg } from '../runtime/draft-config';
 import { useRunOnHandoff } from '../run-on/run-on-handoff';
 import { resolveDefaultAdapterId } from './default-adapter';
-import { resolveDraftDefaults } from './resolve-draft-defaults';
+import { resolveDraftDefaults, supportedDraft } from './resolve-draft-defaults';
 
 export type UnplacedChoice = Partial<
   Pick<
@@ -70,6 +70,10 @@ export function useUnplacedDraft(localId: string | null, adapters: AdapterInfo[]
     const id = choice?.adapterId ?? resolveDefaultAdapterId(defaultAdapterId, adapters);
     const adapter = adapters.find((candidate) => candidate.id === id);
     if (!adapter?.models.length) return undefined;
-    return { ...resolveDraftDefaults(null, adapter, providers[id], null, choice?.model), ...choice, adapterId: id };
+    return supportedDraft(adapter, {
+      ...resolveDraftDefaults(null, adapter, providers[id], null, choice?.model),
+      ...choice,
+      adapterId: id,
+    });
   }, [waiting, choice, defaultAdapterId, adapters, providers]);
 }
