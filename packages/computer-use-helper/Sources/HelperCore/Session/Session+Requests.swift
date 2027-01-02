@@ -2,10 +2,10 @@ import Foundation
 
 /// Looking at the approved app and acting in it.
 extension Session {
-    func observe(_ id: UInt64, _ name: GrantName, wantsImage: Bool) {
+    func observe(_ id: UInt64, _ name: GrantName, wantsImage: Bool, offset: UInt) {
         guard let process = usable(name, for: id) else { return }
         let work = Work()
-        let request = LookRequest(observationId: nextObservationId(), wantsImage: wantsImage)
+        let request = LookRequest(observationId: nextObservationId(), wantsImage: wantsImage, offset: offset)
         let engine = parts.engine
         running.append(Running(id: id, chatId: name.chatId, work: work, isAct: false))
         onEngine {

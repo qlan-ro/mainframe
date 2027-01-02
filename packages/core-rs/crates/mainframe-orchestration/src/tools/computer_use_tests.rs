@@ -150,10 +150,10 @@ async fn a_long_list_stays_within_the_result_budget_and_says_so() {
     let c = Computer::start().await;
     c.approve("seeOnly").await;
     c.helper.script(|message| match message {
-        ToHelper::Observe { id, .. } => {
+        ToHelper::Observe { id, offset, .. } => {
             let mut observation = window("o1");
             let one = observation.elements[0].clone();
-            observation.elements = (0..300)
+            observation.elements = (*offset..300)
                 .map(|n| Element {
                     id: format!("e{n}"),
                     label: Private("x".repeat(200)),
@@ -171,6 +171,12 @@ async fn a_long_list_stays_within_the_result_budget_and_says_so() {
     let text = first_text(&seen);
     assert!(text.len() < RESULT_BUDGET_BYTES, "{}", text.len());
     assert!(text.contains("more elements than this list"));
+    let next = fenced(text).len();
+    assert!(text.contains(&format!("offset {next} ")));
+    let more = c
+        .call("chat", "computer_observe", json!({"offset": next}))
+        .await;
+    assert!(fenced(first_text(&more))[0].starts_with(&format!("e{next} ")));
 }
 
 #[tokio::test]

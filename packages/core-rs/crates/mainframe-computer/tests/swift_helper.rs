@@ -134,7 +134,7 @@ impl Rig {
 
     async fn look(&self) -> Result<String, ComputerError> {
         let never = CancellationToken::new();
-        let seen = soon(self.computer.observe(CHAT, false, &never)).await?;
+        let seen = soon(self.computer.observe(CHAT, false, 0, &never)).await?;
         Ok(seen.observation.observation_id)
     }
 

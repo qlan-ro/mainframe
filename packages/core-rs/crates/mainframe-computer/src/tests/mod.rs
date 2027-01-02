@@ -157,7 +157,7 @@ impl Rig {
     /// Looks, and returns the observation's id.
     pub(super) async fn look(&self, chat: &str) -> Result<String, ComputerError> {
         let never = CancellationToken::new();
-        let seen = soon(self.computer.observe(chat, false, &never)).await?;
+        let seen = soon(self.computer.observe(chat, false, 0, &never)).await?;
         Ok(seen.observation.observation_id)
     }
 

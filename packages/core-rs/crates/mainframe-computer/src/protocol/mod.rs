@@ -72,6 +72,7 @@ pub enum ToHelper {
         mode: ComputerMode,
     },
     Observe {
+        offset: usize,
         id: u64,
         chat_id: String,
         grant_id: String,

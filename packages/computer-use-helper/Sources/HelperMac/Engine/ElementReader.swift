@@ -106,8 +106,7 @@ enum ElementReader {
             if children.isEmpty, let item, isBlind(item, in: place) { reading.blind.append(item.frame) }
             walk.add(children, around: inner, isInPage: isInPage)
         }
-        reading.isTruncated = reading.isTruncated || reading.items.count > Limits.elements
-        reading.items = fit(withoutEchoes(reading.items))
+        reading.items = withoutEchoes(reading.items)
         return reading
     }
 
@@ -199,23 +198,23 @@ enum ElementReader {
         }.map { items[$0] }
     }
 
-    static func fit(_ items: [Item]) -> [Item] {
-        guard items.count > Limits.elements else { return items }
-        let active = items.filter { !passive.contains($0.role) && $0.role != "group" }.prefix(Limits.elements)
-        var room = Limits.elements - active.count
-        var kept: [Item] = []
-        var isLeft = active.count
+    static func fit(_ items: [Item], offset: Int = 0) -> [Item] {
+        guard items.count > Limits.elements else { return Array(items.dropFirst(offset)) }
+        // Keep labels beside their controls while there is room on the first page.
+        var room = Limits.elements - items.count(where: isControl)
+        var priority: [Item] = []
+        var rest: [Item] = []
         for item in items {
-            if passive.contains(item.role) || item.role == "group" {
-                guard room > 0 else { continue }
+            if isControl(item) {
+                priority.append(item)
+            } else if room > 0 {
+                priority.append(item)
                 room -= 1
             } else {
-                guard isLeft > 0 else { continue }
-                isLeft -= 1
+                rest.append(item)
             }
-            kept.append(item)
         }
-        return kept
+        return Array((priority + rest).dropFirst(offset).prefix(Limits.elements))
     }
 }
 

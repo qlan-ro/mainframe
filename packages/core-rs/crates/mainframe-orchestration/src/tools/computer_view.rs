@@ -13,21 +13,10 @@ use crate::policy::RESULT_BUDGET_BYTES;
 const ENVELOPE_BYTES: usize = 1_500;
 
 /// The window's elements, one per line, fenced by a tag the app can't guess.
-pub(super) fn describe(view: &Observation) -> String {
+pub(super) fn describe(view: &Observation, offset: usize) -> String {
     let has_image = view.image.is_some();
-    let mut lines = Vec::new();
-    if !view.removed.is_empty() {
-        lines.push(format!("gone: {}", ranges(&view.removed)));
-    }
     let is_change = view.since.is_some();
-    lines.extend(view.elements.iter().map(|element| {
-        let line = element_line(element, has_image);
-        if is_change {
-            format!("{}{line}", mark(element))
-        } else {
-            line
-        }
-    }));
+    let lines = element_lines(view);
     let (list, is_cut) = fit(&lines);
     let mut text = format!("observationId: {}\n", view.observation_id);
     if let Some(image) = &view.image {
@@ -54,9 +43,38 @@ pub(super) fn describe(view: &Observation) -> String {
         );
     }
     if is_cut || view.truncated {
-        text.push_str("The window has more elements than this list. Scroll to see others.\n");
+        text.push_str("The window has more elements than this list. ");
+        if is_change {
+            text.push_str("Call computer_observe for a fresh list.\n");
+        } else if is_cut || view.elements.len() == mainframe_computer::protocol::MAX_ELEMENTS {
+            let next = offset.saturating_add(list.lines().count());
+            _ = writeln!(
+                text,
+                "Call computer_observe with offset {next} to continue."
+            );
+        } else {
+            text.push_str("The window scan stopped early. Scroll to see others.\n");
+        }
     }
     text
+}
+
+fn element_lines(view: &Observation) -> Vec<String> {
+    let has_image = view.image.is_some();
+    let mut lines = Vec::new();
+    if !view.removed.is_empty() {
+        lines.push(format!("gone: {}", ranges(&view.removed)));
+    }
+    let is_change = view.since.is_some();
+    lines.extend(view.elements.iter().map(|element| {
+        let line = element_line(element, has_image);
+        if is_change {
+            format!("{}{line}", mark(element))
+        } else {
+            line
+        }
+    }));
+    lines
 }
 
 /// `e4-e9 e12`: what goes together was often numbered in a row.
@@ -151,7 +169,7 @@ pub(super) fn report(acted: &Acted) -> String {
         );
     }
     match &acted.view {
-        Ok(view) => text.push_str(&describe(view)),
+        Ok(view) => text.push_str(&describe(view, 0)),
         Err(reason) => {
             _ = writeln!(
                 text,

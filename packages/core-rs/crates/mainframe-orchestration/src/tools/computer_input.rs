@@ -110,8 +110,15 @@ fn stroke(text: &str) -> Option<(String, Vec<Modifier>)> {
         .find(|(_, c)| *c == '+')
         .map_or(0, |(at, _)| at + 1);
     let (before, key) = text.split_at(split);
-    let modifiers = before.split_terminator('+').map(modifier);
-    Some((named(key), modifiers.collect::<Option<_>>()?))
+    let modifiers = before
+        .split_terminator('+')
+        .map(modifier)
+        .collect::<Option<Vec<_>>>()?;
+    let mut key = named(key);
+    if key.len() == 1 && !modifiers.is_empty() && !modifiers.contains(&Modifier::Shift) {
+        key.make_ascii_lowercase();
+    }
+    Some((key, modifiers))
 }
 
 fn modifier(name: &str) -> Option<Modifier> {
@@ -198,6 +205,12 @@ mod tests {
         for (text, key, modifiers) in [
             ("a", "a", vec![]),
             ("command+s", "s", vec![Command]),
+            ("Cmd+Z", "z", vec![Command]),
+            ("Cmd+W", "w", vec![Command]),
+            ("Cmd+S", "s", vec![Command]),
+            ("Ctrl+A", "a", vec![Control]),
+            ("Alt+X", "x", vec![Option]),
+            ("Z", "Z", vec![]),
             ("Cmd+Shift+Z", "Z", vec![Command, Shift]),
             ("ctrl+alt+PageDown", "pageDown", vec![Control, Option]),
             ("+", "+", vec![]),

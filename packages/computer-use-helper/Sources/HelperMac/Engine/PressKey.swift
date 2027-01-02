@@ -37,13 +37,13 @@ struct PressKey {
     /// A background app keeps its standard commands switched off, or leaves them on and does nothing.
     /// Only for those: any other command may have worked unseen, and must not run twice.
     private func chooseInFront(_ command: MenuCommand, isSave: Bool, check: () throws -> Void) throws -> Bool {
-        try FrontSwitch.run(place, work) {
+        try FrontSwitch.menu(front: FrontSwitch.frontPID, target: place.pid) {
             for _ in 0..<40 where !command.isEnabled { try work.pause(0.01) }
             guard command.isEnabled else { return false }
-            // Anew: coming to the front changes how a window looks.
             let evidence = try Evidence(place, work: work)
             try check()
             try place.memory.willPost(work, isPress: true)
+            guard FrontSwitch.frontPID == place.pid else { return false }
             command.element.press()
             return try evidence.isThere(work, within: 0.6, isSave: isSave)
         }

@@ -49,11 +49,14 @@ public final class MacEngine: Engine, @unchecked Sendable {
         memory.windows = place.windows.map(\.id)
         memory.content = reading.content
         memory.awaited = nil
-        let names = memory.names.name(reading.items)
-        place.elements = Dictionary(zip(names, reading.items), uniquingKeysWith: { first, _ in first })
-        let shown = zip(names, reading.items).map { $1.shown(as: $0, in: place) }
+        let offset = Int(clamping: request.offset)
+        let items = ElementReader.fit(reading.items, offset: offset)
+        let truncated = reading.isTruncated || reading.items.count - offset > items.count
+        let names = memory.names.name(items)
+        place.elements = Dictionary(zip(names, items), uniquingKeysWith: { first, _ in first })
+        let shown = zip(names, items).map { $1.shown(as: $0, in: place) }
         let observation = Seen(
-            observationId: request.observationId, truncated: reading.isTruncated, image: image, elements: shown)
+            observationId: request.observationId, truncated: truncated, image: image, elements: shown)
         memory.rest(at: place, isLook: true)
         return Look(observation: observation, place: place)
     }

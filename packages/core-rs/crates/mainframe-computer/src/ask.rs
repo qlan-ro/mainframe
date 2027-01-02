@@ -22,6 +22,7 @@ impl ComputerUse {
         &self,
         actor: impl Into<Actor<'_>>,
         wants_image: bool,
+        offset: usize,
         cancel: &CancellationToken,
     ) -> Result<Seen, ComputerError> {
         let actor = actor.into();
@@ -30,6 +31,7 @@ impl ComputerUse {
         let running = session.begin()?;
         *session.look.lock_recover() = None;
         let request = ToHelper::Observe {
+            offset,
             id: running.request_id(),
             chat_id: chat_id.to_owned(),
             grant_id: grant.grant_id,
