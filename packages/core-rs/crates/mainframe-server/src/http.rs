@@ -5,11 +5,12 @@
 //! negotiated gzip/brotli response compression, `GET /health`, the mounted
 //! route modules, and the WS upgrade routes.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{DefaultBodyLimit, Request};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN,
 };
@@ -20,7 +21,6 @@ use axum::routing::{any, get};
 use tower_http::limit::RequestBodyLimitLayer;
 
 use crate::acp_ws::acp_ws_handler;
-use crate::cors_origin::is_allowed_origin;
 use crate::ctx::AppCtx;
 use crate::lsp_websocket::lsp_ws_handler;
 use crate::middleware::auth::auth_middleware;
@@ -49,7 +49,7 @@ pub fn build_app_with(
     shared_bot: Option<crate::shared_bot::SharedBotConfig>,
 ) -> Router {
     let confined = shared_bot.is_some();
-    let mut http = http_routes()
+    let mut http = http_routes(&ctx)
         .merge(routes::artifact_preview::router())
         .merge(routes::bundle_previews::router())
         .merge(routes::branch_sources::router(&ctx))
@@ -99,7 +99,7 @@ pub fn build_app_with(
         .layer(RequestBodyLimitLayer::new(BODY_LIMIT_BYTES))
         .merge(move_uploads(&ctx))
         // CORS is the outermost layer so `OPTIONS` is answered (204) before auth.
-        .layer(from_fn(cors_middleware));
+        .layer(from_fn_with_state(Arc::clone(&ctx), cors_middleware));
     let app = if confined {
         app.layer(from_fn(crate::shared_bot::confine))
     } else {
@@ -134,32 +134,28 @@ async fn not_found() -> Response {
     StatusCode::NOT_FOUND.into_response()
 }
 
-/// The CORS middleware: echoes a localhost origin, sets the
+/// Echoes the origin of a page that may read the answer, sets the
 /// allow-methods/headers + `nosniff`, and answers `OPTIONS` with a bare `204`.
-async fn cors_middleware(req: Request, next: Next) -> Response {
-    let origin = req
-        .headers()
-        .get(ORIGIN)
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_string);
-
-    if req.method() == Method::OPTIONS {
-        let mut resp = (StatusCode::NO_CONTENT, Body::empty()).into_response();
-        apply_cors_headers(resp.headers_mut(), origin.as_deref());
-        return resp;
-    }
-
-    let mut resp = next.run(req).await;
-    apply_cors_headers(resp.headers_mut(), origin.as_deref());
+async fn cors_middleware(
+    State(ctx): State<Arc<AppCtx>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let own_page = ctx.core.sent_by_own_page(peer, req.headers());
+    let reader = req.headers().get(ORIGIN).filter(|_| own_page).cloned();
+    let mut resp = if req.method() == Method::OPTIONS {
+        (StatusCode::NO_CONTENT, Body::empty()).into_response()
+    } else {
+        next.run(req).await
+    };
+    apply_cors_headers(resp.headers_mut(), reader);
     resp
 }
 
-fn apply_cors_headers(headers: &mut HeaderMap, origin: Option<&str>) {
-    if let Some(origin) = origin
-        && is_allowed_origin(Some(origin))
-        && let Ok(value) = HeaderValue::from_str(origin)
-    {
-        headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, value);
+fn apply_cors_headers(headers: &mut HeaderMap, reader: Option<HeaderValue>) {
+    if let Some(origin) = reader {
+        headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin);
     }
     headers.insert(
         ACCESS_CONTROL_ALLOW_METHODS,
@@ -206,17 +202,17 @@ fn git_routes() -> Router<Arc<AppCtx>> {
         .layer(from_fn(finish_changes))
 }
 
-fn credential_routes() -> Router<Arc<AppCtx>> {
+fn credential_routes(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
     Router::new()
         .merge(routes::automation_admin::router())
         .merge(routes::automation_credentials_github::router())
-        .merge(routes::credentials::router())
-        .merge(routes::env_keys::router())
+        .merge(routes::credentials::router(ctx))
+        .merge(routes::env_keys::router(ctx))
 }
 
-fn http_routes() -> Router<Arc<AppCtx>> {
+fn http_routes(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
     Router::new()
-        .merge(routes::restart::router().merge(routes::quit::router()))
+        .merge(routes::restart::router(ctx).merge(routes::quit::router()))
         .route("/health", get(routes::health::get_health))
         .merge(routes::auth::router())
         .merge(routes::device::router())
@@ -227,7 +223,7 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::tags::router())
         .merge(routes::turn_bookmarks::router())
         .merge(routes::settings::router())
-        .merge(crate::external_mcp::clients::router())
+        .merge(crate::external_mcp::clients::router(ctx))
         .merge(routes::commands::router())
         .merge(routes::artifact_drafts::router())
         .merge(routes::files::router())
@@ -266,7 +262,7 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         // which middleware/auth.rs exempts by path (HMAC-verified instead).
         .merge(routes::automations::router())
         .merge(routes::cleanup::router())
-        .merge(credential_routes())
+        .merge(credential_routes(ctx))
         .merge(routes::automation_webhook::router())
         // Standalone notifications for work launched outside a chat/run (e.g.
         // an ask_agent-spawned CLI session). Behind auth like everything

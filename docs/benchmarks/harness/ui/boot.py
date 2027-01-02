@@ -31,7 +31,8 @@ profile = f'''(version 1)(allow default)
 (deny file-write*)(allow file-write* {writes})
 '''
 env = dict(HOME=str(run / 'home'), TMPDIR=str(run / 'tmp'), PATH='/usr/bin:/bin', SHELL='/bin/false',
-           MAINFRAME_DATA_DIR=str(run / 'instance'), DAEMON_PORT=str(port))
+           MAINFRAME_DATA_DIR=str(run / 'instance'), DAEMON_PORT=str(port),
+           MAINFRAME_DEV_ORIGINS=f'http://127.0.0.1:{port + 1000}')  # where driver.cjs and profile.cjs serve the UI
 with open(os.devnull, 'wb') as sink:
     child = subprocess.Popen(['/usr/bin/sandbox-exec', '-p', profile, str(exe)], env=env, cwd=run / 'project',
                              stdout=sink, stderr=sink)

@@ -2,9 +2,12 @@
 //! layer read.
 
 use mainframe_types::sync::RwLockExt as _;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
+use axum::http::HeaderMap;
+use axum::http::header::ORIGIN;
 use mainframe_adapter_api::AdapterRegistry;
 use mainframe_automations::AutomationsEngine;
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
@@ -24,7 +27,9 @@ use mainframe_types::events::DaemonEvent;
 use tokio::sync::broadcast;
 
 use crate::acp_ws::{FacadeHub, PromptDesk};
+use crate::cors_origin::PageOrigins;
 use crate::db::Db;
+use crate::net::is_loopback_request;
 use crate::own_files::OwnFiles;
 use crate::websocket::WsClients;
 
@@ -74,6 +79,7 @@ pub struct CoreCtx {
     pub auth_secret: Option<String>,
     /// No loopback bypass: every caller but the exempt paths needs a token.
     pub strict_auth: bool,
+    pub page_origins: PageOrigins,
     /// Set on a project workspace: only its gateway may call this daemon.
     pub gateway_key: Option<GatewayKey>,
     /// A personal worker, not a project workspace or shared bot daemon: only
@@ -148,6 +154,23 @@ pub struct ServicesCtx {
 
 mod builder;
 pub use builder::{AppCtxBuilder, BuildError};
+
+impl CoreCtx {
+    /// False for a caller on this computer, whom the auth layer lets in without a token
+    /// unless the daemon is strict.
+    pub(crate) fn needs_token(&self, peer: SocketAddr, headers: &HeaderMap) -> bool {
+        self.auth_secret.is_some() && (self.strict_auth || !is_loopback_request(peer, headers))
+    }
+
+    /// Whether the request comes from a page of ours, or from no page at all.
+    pub(crate) fn sent_by_own_page(&self, peer: SocketAddr, headers: &HeaderMap) -> bool {
+        let needs_token = self.needs_token(peer, headers);
+        headers.get_all(ORIGIN).iter().all(|origin| {
+            let origin = origin.to_str();
+            origin.is_ok_and(|origin| self.page_origins.allows(origin, needs_token))
+        })
+    }
+}
 
 impl AppCtx {
     pub fn builder(db: Db, data_dir: PathBuf) -> AppCtxBuilder {

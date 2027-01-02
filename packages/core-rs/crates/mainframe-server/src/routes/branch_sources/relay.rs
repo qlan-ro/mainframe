@@ -7,8 +7,8 @@ use crate::{
 use axum::{
     Json, Router,
     extract::{ConnectInfo, Request, State},
-    http::{HeaderMap, Method, StatusCode, header},
-    middleware::{Next, from_fn},
+    http::{HeaderMap, Method, StatusCode},
+    middleware::{Next, from_fn, from_fn_with_state},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -22,7 +22,7 @@ use std::{collections::HashSet, net::SocketAddr, sync::Arc};
 
 /// Invitations and streams use the key of this computer. Confirmations also reach a paired worker,
 /// because the keys it trusts live there.
-pub(super) fn routes() -> Router<Arc<AppCtx>> {
+pub(super) fn routes(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/relay/device", get(key))
         .route("/api/relay/invitations", post(invite))
@@ -34,7 +34,7 @@ pub(super) fn routes() -> Router<Arc<AppCtx>> {
         .route("/api/relay/unverified", get(unverified))
         .route("/api/relay/trust", post(trust))
         .route("/api/relay/trusted", get(trusted))
-        .layer(from_fn(guard))
+        .layer(from_fn_with_state(Arc::clone(ctx), guard))
 }
 
 async fn local(ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
@@ -47,18 +47,22 @@ async fn local(ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: N
     next.run(req).await
 }
 
-fn allowed(peer: SocketAddr, headers: &HeaderMap) -> bool {
+fn allowed(ctx: &AppCtx, peer: SocketAddr, headers: &HeaderMap) -> bool {
     if crate::net::is_loopback_request(peer, headers) {
-        return crate::external_mcp::auth::local_request(peer, headers, true);
+        let pages = Some(&ctx.core.page_origins);
+        return crate::external_mcp::auth::local_request(peer, headers, pages);
     }
-    headers
-        .get(header::ORIGIN)
-        .is_none_or(|origin| crate::cors_origin::is_allowed_origin(origin.to_str().ok()))
+    ctx.core.sent_by_own_page(peer, headers)
 }
 
 /// Only the app's own origins may use these routes.
-async fn guard(ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
-    if !allowed(peer, req.headers()) {
+async fn guard(
+    State(ctx): State<Arc<AppCtx>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    req: Request,
+    next: Next,
+) -> Response {
+    if !allowed(&ctx, peer, req.headers()) {
         return crate::respond::fail(StatusCode::FORBIDDEN, "This origin is not allowed.");
     }
     if req.method() == Method::POST && !crate::middleware::json_body::is_json(req.headers()) {

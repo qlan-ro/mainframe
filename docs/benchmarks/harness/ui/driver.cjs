@@ -136,7 +136,7 @@ async function webkitEngine() {
 }
 
 (async () => {
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await new Promise((r) => server.listen(Number(env.BENCH_PORT) + 1000, '127.0.0.1', r));
   const url = 'http://127.0.0.1:' + server.address().port;
   const E = await webkitEngine();
   const out = (kind, i, r, node) =>

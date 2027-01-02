@@ -69,7 +69,7 @@ impl Worker {
     }
 
     async fn get(&self, project: &str, from: [u8; 4], paired: bool) -> (StatusCode, Value) {
-        let app = mounted(Some(self.client())).with_state(Arc::clone(&self.ctx));
+        let app = mounted(&self.ctx, Some(self.client())).with_state(Arc::clone(&self.ctx));
         let uri = format!(
             "/api/projects/{project}/branch-sources/{}/status",
             self.chat

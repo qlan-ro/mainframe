@@ -12,7 +12,7 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::StatusCode;
-use axum::middleware::{Next, from_fn};
+use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
@@ -35,21 +35,22 @@ struct Expected {
     expected: usize,
 }
 
-pub fn router() -> Router<Arc<AppCtx>> {
+pub fn router(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
     let hold = Router::new()
         .route("/api/restart-work", post(hold).delete(release))
-        .route_layer(from_fn(this_computer_only));
+        .route_layer(from_fn_with_state(Arc::clone(ctx), this_computer_only));
     Router::new()
         .route("/api/restart-work", get(count))
         .merge(hold)
 }
 
 async fn this_computer_only(
+    State(ctx): State<Arc<AppCtx>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     request: Request,
     next: Next,
 ) -> Response {
-    if local_request(peer, request.headers(), true) {
+    if local_request(peer, request.headers(), Some(&ctx.core.page_origins)) {
         next.run(request).await
     } else {
         StatusCode::FORBIDDEN.into_response()
