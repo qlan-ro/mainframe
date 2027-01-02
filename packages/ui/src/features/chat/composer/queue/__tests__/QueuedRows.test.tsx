@@ -42,6 +42,21 @@ describe('QueuedRows — queued rows', () => {
     expect(cancelQueued).toHaveBeenCalledExactlyOnceWith('m1');
   });
 
+  it('removes one message on a double click, not the one that takes its place', () => {
+    const next = ref('m2', 2);
+    mockChat.queued = queue(ref('m1', 1), next);
+    const { update } = renderRows();
+    fireEvent.click(within(rows()[0]!).getByTestId('chat-queued-cancel'), { detail: 1 });
+    mockChat.queued = queue(next);
+    update();
+    const remove = screen.getByTestId('chat-queued-cancel');
+    fireEvent.click(remove, { detail: 2 });
+    expect(cancelQueued).toHaveBeenCalledExactlyOnceWith('m1');
+
+    fireEvent.click(remove, { detail: 1 });
+    expect(cancelQueued).toHaveBeenLastCalledWith('m2');
+  });
+
   it('shows the pause reason and one Resume action alongside edit and remove', () => {
     mockChat.queued = queue(ref('m1', 1, { pauseReason: 'Stopped' }), ref('m2', 2, { pauseReason: 'Stopped' }));
     renderRows();

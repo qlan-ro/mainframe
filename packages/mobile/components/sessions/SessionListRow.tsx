@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { View } from 'react-native';
 import { shallow } from 'zustand/shallow';
+import type { FirstTap } from '../../hooks/useFirstTap';
 import { SessionRow, type SessionRowVM } from '../SessionRow';
 import { Text } from '../ui/text';
 
@@ -13,10 +14,21 @@ interface Props {
   onLongPress: (id: string) => void;
   onAnswer?: (id: string) => void;
   onArchive: (id: string, close: () => void) => void;
+  firstTap: FirstTap;
 }
 
 export const SessionListRow = memo(
-  function SessionListRow({ session, header, last, groupTestID, onPress, onLongPress, onAnswer, onArchive }: Props) {
+  function SessionListRow({
+    session,
+    header,
+    last,
+    groupTestID,
+    onPress,
+    onLongPress,
+    onAnswer,
+    onArchive,
+    firstTap,
+  }: Props) {
     const top = header ? 'rounded-t-xl border-t-hairline' : '';
     const bottom = last ? 'rounded-b-xl border-b-hairline' : '';
 
@@ -39,6 +51,7 @@ export const SessionListRow = memo(
             onLongPress={() => onLongPress(session.id)}
             onAnswer={() => onAnswer?.(session.id)}
             onArchive={(close) => onArchive(session.id, close)}
+            firstTap={firstTap}
           />
         </View>
       </View>

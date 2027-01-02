@@ -98,12 +98,19 @@ const draftKept = ({ getByTestId }: Awaited<ReturnType<typeof pendingImageSend>>
   (getByTestId('composer-input') as HTMLTextAreaElement).value === 'Look at this' &&
   Boolean(getByTestId('composer-thumbs-item-0'));
 
+/** Stop takes no tap in its first half second. */
+function tapStop(view: Awaited<ReturnType<typeof pendingImageSend>>) {
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1_000);
+  fireEvent.click(view.getByRole('button', { name: 'Stop' }));
+  later.mockRestore();
+}
+
 it('offers Stop while the send uploads, reaches the bridge with it, and keeps the draft until the send is answered', async () => {
   const view = await pendingImageSend();
 
   expect(view.queryByRole('button', { name: 'Queue message' })).toBeNull();
   expect(view.queryByRole('button', { name: 'Steer' })).toBeNull();
-  fireEvent.click(view.getByRole('button', { name: 'Stop' }));
+  tapStop(view);
 
   expect(request).toHaveBeenLastCalledWith('chat-1', { type: 'stop' });
   expect(request.mock.calls.filter(([, command]) => command.type === 'send')).toHaveLength(1);
@@ -116,7 +123,7 @@ it('offers Stop while the send uploads, reaches the bridge with it, and keeps th
 
 it('restores Queue and Steer with the draft intact when the pending send fails', async () => {
   const view = await pendingImageSend();
-  fireEvent.click(view.getByRole('button', { name: 'Stop' }));
+  tapStop(view);
 
   await view.answerSend(false);
 

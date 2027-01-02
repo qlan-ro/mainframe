@@ -78,7 +78,10 @@ export const appState = (state: string) =>
 export const row = (id: string) => screen.queryByTestId(`session-row-${id}`);
 export const archives = () => worker.changes.filter((change) => change.includes('/archive'));
 export const stored = (id: string) => worker.chats.find((chat) => chat.id === id);
-export const swipe = (id: string) => fireEvent.click(screen.getByTestId(`session-row-${id}-archive`));
+let height = 0;
+/** Each swipe is at a height of its own, so that two in a row are no double tap. */
+export const swipe = (id: string) =>
+  fireEvent.click(screen.getByTestId(`session-row-${id}-archive`), { clientY: (height += 60) });
 export const press = async (name: string) => {
   fireEvent.click(screen.getByText(name));
   await pass(0);

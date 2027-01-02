@@ -189,6 +189,8 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-column-done').getByTestId('tasks-card-1')).toBeVisible({
       timeout: 5_000,
     });
+    // The list keeps a clicked task in place until the pointer leaves it.
+    await page.getByTestId('tasks-column-done').hover();
     // 'done' is collapsed by default in the sidebar — expand to reach the
     // cycle button again.
     await page.getByTestId('tasks-sidebar-group-toggle-Done').click();

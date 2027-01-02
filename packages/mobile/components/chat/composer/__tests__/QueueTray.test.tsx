@@ -247,3 +247,24 @@ it('sends the rows the confirmation named, even when the held rows change while 
   expect(onSendHeld).toHaveBeenCalledExactlyOnceWith(HELD);
   alert.mockRestore();
 });
+
+it('removes one message on a double tap, and the next one on a later tap', () => {
+  vi.useFakeTimers();
+  const second = { messageId: 'm2', content: 'Repot the basil' };
+  const show = (rows: Parameters<typeof QueueTray>[0]['rows']) => (
+    <QueueTray chatId="chat-1" rows={rows} editingId={null} {...handlers} />
+  );
+  const { rerender } = render(show([{ messageId: 'm1', content: 'Water the ferns' }, second]));
+  fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
+  const remove = () => fireEvent.click(screen.getByRole('button', { name: 'Remove queued message 1' }));
+  const removed = () => handlers.onRemove.mock.calls.map(([row]) => row.messageId);
+  remove();
+  rerender(show([second]));
+  vi.advanceTimersByTime(330);
+  remove();
+  expect(removed()).toEqual(['m1']);
+  vi.advanceTimersByTime(600);
+  remove();
+  expect(removed()).toEqual(['m1', 'm2']);
+  vi.useRealTimers();
+});

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '../../ui/text';
 import { TRAY_END, TRAY_TEXT_INSET, useTrayTheme } from '../activity/ComposerTray';
+import type { FirstTap } from '../../../hooks/useFirstTap';
 import type { HeldRow } from './HeldSend';
 import { SEND_NOW_DETAIL, type QueueRow } from './QueueHeadAction';
 
@@ -38,6 +39,8 @@ interface QueuedMessageProps {
   onEdit?: (row: TrayRow) => void;
   onCopy: (row: TrayRow) => void;
   onRemove: (row: TrayRow) => void;
+  /** The list's: the next message moves up when one is removed. */
+  firstTap: FirstTap;
 }
 
 /** Two lines of a waiting message, all of them after a tap, with what can be done to it in words below. */
@@ -99,7 +102,7 @@ function Notes({ row, queueHead, blocked, writable }: NotesProps) {
   ));
 }
 
-function RowActions({ row, index, editLocked, onEdit, onCopy, onRemove }: QueuedMessageProps) {
+function RowActions({ row, index, editLocked, onEdit, onCopy, onRemove, firstTap }: QueuedMessageProps) {
   const n = index + 1;
   return (
     <>
@@ -107,7 +110,7 @@ function RowActions({ row, index, editLocked, onEdit, onCopy, onRemove }: Queued
         <RowAction label="Edit" name={`Edit queued message ${n}`} disabled={editLocked} onPress={() => onEdit(row)} />
       )}
       <RowAction label="Copy" name={`Copy queued message ${n} to composer`} onPress={() => onCopy(row)} />
-      <RowAction label="Remove" name={`Remove queued message ${n}`} onPress={() => onRemove(row)} />
+      <RowAction label="Remove" name={`Remove queued message ${n}`} onPress={firstTap(() => onRemove(row))} />
     </>
   );
 }
@@ -116,7 +119,7 @@ interface RowActionProps {
   label: string;
   name: string;
   disabled?: boolean;
-  onPress: () => void;
+  onPress: ComponentProps<typeof Pressable>['onPress'];
 }
 
 function RowAction({ label, name, disabled, onPress }: RowActionProps) {

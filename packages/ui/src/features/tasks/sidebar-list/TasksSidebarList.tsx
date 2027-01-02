@@ -27,6 +27,7 @@ import { useTasksProjects } from '../use-tasks-projects';
 import { STATUS_NAMES } from '../task-names';
 import { SidebarRow, StatusGlyph, nextTodoStatus } from './SidebarRow';
 import { TaskSidebarRow } from './TaskSidebarRow';
+import { useHeldPlaces } from './use-held-places';
 
 const GROUPS: { status: Todo['status']; collapsedByDefault: boolean }[] = [
   { status: 'in_progress', collapsedByDefault: false },
@@ -106,7 +107,14 @@ interface TaskListProps {
   onReload: () => void;
 }
 
-function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; status: Todo['status'] }) {
+interface GroupRowsProps {
+  port: number;
+  tasks: PageTasks;
+  places: ReturnType<typeof useHeldPlaces>;
+  group: Todo['status'];
+}
+
+function GroupRows({ port, tasks, places, group }: GroupRowsProps) {
   const { projects, multi, shared, sharedShown, ownShown } = tasks;
   const move = useTodosStore((s) => s.move);
   const openEdit = useTasksModal((s) => s.openEdit);
@@ -114,22 +122,19 @@ function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; st
   const startSession = useStartTodoSession(port);
   return (
     <>
-      {sharedShown.map(
-        (task) =>
-          task.issue.status === status && (
-            <SidebarRow
-              key={task.issue.id}
-              id={`shared-${task.issue.id}`}
-              status={status}
-              title={task.issue.title}
-              tail={<Users role="img" aria-label="Shared" className="size-3.5" />}
-              project={multi ? { id: task.projectId, name: task.project.name } : undefined}
-              onCycle={() => void shared.move(task, nextTodoStatus(status))}
-              onOpen={() => openShared({ task })}
-            />
-          ),
-      )}
-      {newestFirst(ownShown.filter((todo) => todo.status === status)).map((todo) => (
+      {places.inGroup(sharedShown, sharedId, group).map((task) => (
+        <SidebarRow
+          key={task.issue.id}
+          id={`shared-${task.issue.id}`}
+          status={task.issue.status}
+          title={task.issue.title}
+          tail={<Users role="img" aria-label="Shared" className="size-3.5" />}
+          project={multi ? { id: task.projectId, name: task.project.name } : undefined}
+          onCycle={() => void shared.move(task, nextTodoStatus(task.issue.status))}
+          onOpen={() => openShared({ task })}
+        />
+      ))}
+      {places.inGroup(ownShown, ownId, group).map((todo) => (
         <TaskSidebarRow
           key={todo.id}
           todo={todo}
@@ -145,10 +150,43 @@ function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; st
 
 const collapsedGroups = () => Object.fromEntries(GROUPS.map((g) => [g.status, g.collapsedByDefault]));
 
+const ownId = ({ id }: Todo) => id;
+const sharedId = ({ issue }: PageTasks['sharedShown'][number]) => issue.id;
+
+/** The groups that have tasks. A click holds them in place until the pointer leaves. */
+function Groups({ port, tasks }: Pick<TaskListProps, 'port' | 'tasks'>) {
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(collapsedGroups);
+  const places = useHeldPlaces([...tasks.sharedShown.map(({ issue }) => issue), ...newestFirst(tasks.ownShown)]);
+  return (
+    <div
+      data-testid="tasks-sidebar-groups"
+      className="flex flex-col gap-3"
+      // The keyboard's click counts 0, and no pointer leaves after it.
+      onClickCapture={(event) => event.detail > 0 && places.hold()}
+      onMouseLeave={places.release}
+    >
+      {GROUPS.map(({ status }) => {
+        const count = places.countOf(status);
+        if (count === 0) return null;
+        return (
+          <TaskGroup
+            key={status}
+            status={status}
+            count={count}
+            open={!collapsed[status]}
+            onToggle={() => setCollapsed((prev) => ({ ...prev, [status]: !prev[status] }))}
+          >
+            <GroupRows port={port} tasks={tasks} places={places} group={status} />
+          </TaskGroup>
+        );
+      })}
+    </div>
+  );
+}
+
 function TaskList({ port, tasks, canAdd, onReload }: TaskListProps) {
   const { own, shared, ownShown, sharedShown } = tasks;
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(collapsedGroups);
-  const statuses = [...ownShown.map((todo) => todo.status), ...sharedShown.map(({ issue }) => issue.status)];
+  const nothingShown = ownShown.length + sharedShown.length === 0;
 
   const none = own.todos.length + shared.tasks.length === 0;
   if (none && own.loading) {
@@ -158,7 +196,7 @@ function TaskList({ port, tasks, canAdd, onReload }: TaskListProps) {
       </div>
     );
   }
-  if (statuses.length === 0 && (own.error !== null || shared.failed)) {
+  if (nothingShown && (own.error !== null || shared.failed)) {
     const retry = () => {
       if (own.error !== null) onReload();
       if (shared.failed) void refreshCloud();
@@ -176,26 +214,8 @@ function TaskList({ port, tasks, canAdd, onReload }: TaskListProps) {
     );
   }
   if (none) return canAdd ? null : <Note testId="tasks-sidebar-empty">No tasks yet.</Note>;
-  if (statuses.length === 0) return <Note testId="tasks-sidebar-no-match">No tasks match.</Note>;
-  return (
-    <div className="flex flex-col gap-3">
-      {GROUPS.map(({ status }) => {
-        const count = statuses.filter((s) => s === status).length;
-        if (count === 0) return null;
-        return (
-          <TaskGroup
-            key={status}
-            status={status}
-            count={count}
-            open={!collapsed[status]}
-            onToggle={() => setCollapsed((prev) => ({ ...prev, [status]: !prev[status] }))}
-          >
-            <GroupRows port={port} tasks={tasks} status={status} />
-          </TaskGroup>
-        );
-      })}
-    </div>
-  );
+  if (nothingShown) return <Note testId="tasks-sidebar-no-match">No tasks match.</Note>;
+  return <Groups port={port} tasks={tasks} />;
 }
 
 export function TasksSidebarList() {

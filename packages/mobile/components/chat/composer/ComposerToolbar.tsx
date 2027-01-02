@@ -10,6 +10,7 @@ import { ComposerChip } from './ComposerChip';
 import { Spin } from '../../ui/spin';
 import type { ComposerConfig } from './useComposerConfig';
 import type { ComposerSheetView } from './ComposerSheets';
+import { useSettled } from '../../../hooks/useFirstTap';
 
 interface ComposerToolbarProps {
   config: ComposerConfig;
@@ -178,7 +179,9 @@ function PrimaryAction(props: ComposerToolbarProps) {
 
 type StopProps = Pick<ComposerToolbarProps, 'touch' | 'isStopping' | 'onStop'> & { testID?: string };
 
+/** It takes the place of Send, so a double tap there must not reach it. */
 export function StopAction({ touch, isStopping, onStop, testID }: StopProps) {
+  const settled = useSettled();
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const size = touch ? 44 : 32;
@@ -187,7 +190,7 @@ export function StopAction({ touch, isStopping, onStop, testID }: StopProps) {
       testID={testID ?? (isStopping ? 'composer-stopping' : 'composer-stop')}
       accessibilityRole="button"
       accessibilityLabel={isStopping ? 'Stopping' : 'Stop'}
-      onPress={onStop}
+      onPress={() => settled() && onStop?.()}
       disabled={isStopping}
       className="items-center justify-center"
       style={{

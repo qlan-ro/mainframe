@@ -8,6 +8,7 @@ import { Archive, Pin, PinOff, Timer } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, type MVTheme } from '../theme/tokens';
 import { togglePin } from '../lib/archive-session';
+import type { FirstTap } from '../hooks/useFirstTap';
 import { Btn } from './ui/btn';
 import { Divider } from './ui/group';
 import { Spin } from './ui/spin';
@@ -46,6 +47,8 @@ interface SessionRowProps {
   onLongPress: () => void;
   onArchive: (close: () => void) => void;
   onAnswer?: () => void;
+  /** The list's: the next row moves up when one is archived. */
+  firstTap: FirstTap;
   testID?: string;
 }
 
@@ -61,7 +64,16 @@ export function rowState(session: SessionRowVM, t: MVTheme): { word: string; col
 const ACTION_WIDTH = 76;
 const INDENT = 22;
 
-export function SessionRow({ session, last, onPress, onLongPress, onArchive, onAnswer, testID }: SessionRowProps) {
+export function SessionRow({
+  session,
+  last,
+  onPress,
+  onLongPress,
+  onArchive,
+  onAnswer,
+  firstTap,
+  testID,
+}: SessionRowProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const swipeableRef = useRef<SwipeableMethods>(null);
@@ -107,7 +119,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
       )}
       <Pressable
         testID={`${id}-archive`}
-        onPress={() => onArchive(() => swipeableRef.current?.close())}
+        onPress={firstTap(() => onArchive(() => swipeableRef.current?.close()))}
         style={{
           width: ACTION_WIDTH,
           backgroundColor: t.text2,
@@ -143,7 +155,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
           onAccessibilityAction={runAction}
           className="flex-row items-center bg-mv-content"
           style={{ paddingVertical: 11, paddingHorizontal: 14, paddingLeft: 14 + depth * INDENT, gap: 12 }}
-          onPress={onPress}
+          onPress={firstTap(onPress)}
           onLongPress={onLongPress}
           activeOpacity={0.7}
         >
