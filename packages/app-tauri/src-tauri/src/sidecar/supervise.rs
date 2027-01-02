@@ -44,8 +44,9 @@ impl DaemonHandle {
                         return;
                     }
                     None => match spawn_child(&config) {
-                        Ok(process) => {
+                        Ok((process, place)) => {
                             owned.process = Some(process);
+                            owned.place = Some(Arc::new(place));
                             started = Instant::now();
                             continue;
                         }

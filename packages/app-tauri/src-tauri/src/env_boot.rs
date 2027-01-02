@@ -99,9 +99,10 @@ impl EnvBootConfig {
     /// The app's configuration: `$SHELL`, the cache in the Mainframe data dir
     /// (so an isolated `MAINFRAME_DATA_DIR` never touches the default cache).
     pub fn for_app() -> Self {
+        let data_dir = crate::daemon_place::DaemonPlace::of_this_process().data_dir;
         Self {
             shell: shell_env::login_shell(),
-            cache_path: Some(crate::log_sink::data_dir().join(cache::CACHE_FILE_NAME)),
+            cache_path: Some(data_dir.join(cache::CACHE_FILE_NAME)),
             home: dirs::home_dir(),
             daemon_wait: DAEMON_ENV_WAIT,
             kill_after: shell_env::SHELL_KILL_AFTER,

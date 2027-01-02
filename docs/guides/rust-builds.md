@@ -4,6 +4,8 @@ Use this reference when changing Cargo configuration, launch/packaging paths, or
 
 The daemon (`packages/core-rs`) and Tauri shell (`packages/app-tauri/src-tauri`) are separate Cargo workspaces. Keep them separate: merging would change profile scope and feature unification, including the shell's release LTO and panic settings.
 
+The shell takes one crate of the daemon by path: `mainframe-config`, the rule for the data folder and auth secret. Keep its dependencies to ones the shell already has, its `rust-version` no newer than the shell's, and its `version` fixed, because a release stamps the daemon workspace but not the shell's lock file. After a change to its manifest, update both `Cargo.lock` files.
+
 Keep the development debug-information caps in both manifests:
 
 ```toml

@@ -143,7 +143,7 @@ The app does this at its first start, and again whenever it connects to a local 
 
 The app token is HMAC-SHA256 in lowercase hex. The key is the UTF-8 bytes of the daemon's auth secret and the message is `mainframe-local-credential-key-v1`. In Rust it is `local_credential_token` in `mainframe-runtime`.
 
-Native code gets the secret where the voice token's comes from: the `authSecret` field of `config.json` in the data directory, which is `MAINFRAME_DATA_DIR` or `~/.mainframe`. The Tauri shell reads it there in `commands/auth.rs`. The daemon writes it before it answers. If the daemon runs with a non-empty `AUTH_TOKEN_SECRET` in its environment, that is the secret instead: it wins over `config.json`, whose `authSecret` may then be missing or another one. Compute the token in native code and keep it out of the web view. There is no Tauri command for it, because the caller is native.
+Native code gets the secret where the voice token's comes from: the `authSecret` field of `config.json` in `MAINFRAME_DATA_DIR` or `~/.mainframe`, also when its `dataDir` names another folder. The desktop shell finds it in `daemon_place.rs`, by the daemon's own rule. The daemon writes it before it answers. If the daemon runs with a non-empty `AUTH_TOKEN_SECRET` in its environment, which includes what the login shell's profile exports, that is the secret instead: it wins over `config.json`, whose `authSecret` may then be missing or another one. Compute the token in native code and keep it out of the web view. There is no Tauri command for it, because the caller is native.
 
 For the secret `example-auth-secret-of-at-least-32-chars` the token is:
 

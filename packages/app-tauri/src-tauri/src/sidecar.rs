@@ -10,6 +10,8 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::daemon_place::DaemonPlace;
+
 // LSP shutdown can take 3s for its reply, 2s for exit, and two 2s signal waits.
 const DAEMON_STOP_GRACE: Duration = Duration::from_secs(10);
 const DAEMON_STOP_POLL: Duration = Duration::from_millis(50);
@@ -32,12 +34,6 @@ const SHELL_ENV_RESOLVED_ARG: &str = "--shell-env-resolved";
 /// put every command the agents run into production mode.
 const QUIET_STDOUT_ARG: &str = "--quiet-stdout";
 
-#[derive(Debug, PartialEq, Eq)]
-enum EnvOverride {
-    Set(&'static str, String),
-    Remove(&'static str),
-}
-
 pub struct DaemonHandle {
     child: Arc<Mutex<OwnedChild>>,
     /// What to start again when the daemon dies. An external daemon has none.
@@ -47,6 +43,8 @@ pub struct DaemonHandle {
 #[derive(Default)]
 struct OwnedChild {
     process: Option<Child>,
+    /// What the last one was started with.
+    place: Option<Arc<DaemonPlace>>,
     stopping: bool,
     kill_sent: bool,
     failure: Option<String>,
@@ -102,6 +100,15 @@ impl DaemonHandle {
             .map(|c| c.id())
     }
 
+    /// What the daemon was started with. Unknown for an external one.
+    pub fn place(&self) -> Option<Arc<DaemonPlace>> {
+        self.child
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .place
+            .clone()
+    }
+
     /// Whether `pid` is this daemon. An external one can be any process.
     pub fn owns(&self, pid: u32) -> bool {
         self.config.is_none() || self.pid() == Some(pid)
@@ -155,38 +162,27 @@ pub struct SidecarConfig {
 
 /// Spawn the daemon sidecar. Returns a handle used to stop it on app exit.
 pub fn spawn_daemon(config: SidecarConfig) -> Result<DaemonHandle, String> {
-    let child = spawn_child(&config)?;
-    Ok(DaemonHandle {
+    let (child, place) = spawn_child(&config)?;
+    let handle = DaemonHandle {
         config: Some(Arc::new(config)),
         ..DaemonHandle::new(Some(child))
-    })
+    };
+    handle
+        .child
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .place = Some(Arc::new(place));
+    Ok(handle)
 }
 
-/// Environment precedence (matching Electron's `startDaemon`):
-///   base process env  ←  shell_env overlay  ←  app-owned daemon overrides
-fn spawn_child(config: &SidecarConfig) -> Result<Child, String> {
+fn spawn_child(config: &SidecarConfig) -> Result<(Child, DaemonPlace), String> {
     let mut cmd = Command::new(&config.program.daemon_bin);
 
     cmd.stdin(Stdio::null());
     cmd.stdout(Stdio::inherit());
     cmd.stderr(Stdio::inherit());
 
-    // Command inherits the parent env by default in Rust; no need to rebuild it.
-    // 1. Overlay the login-shell env (wins over bare process env).
-    for (k, v) in &config.shell_env {
-        cmd.env(k, v);
-    }
-
-    for env_override in daemon_env_overrides(config.daemon_port, config.data_dir.as_deref()) {
-        match env_override {
-            EnvOverride::Set(key, value) => {
-                cmd.env(key, value);
-            }
-            EnvOverride::Remove(key) => {
-                cmd.env_remove(key);
-            }
-        }
-    }
+    env::apply(&mut cmd, config);
 
     #[cfg(unix)]
     configure_parent_watch(&mut cmd);
@@ -200,13 +196,14 @@ fn spawn_child(config: &SidecarConfig) -> Result<Child, String> {
         "spawning daemon sidecar"
     );
 
+    let place = DaemonPlace::resolve(|key| env::value_for(&cmd, key));
     let child = cmd
         .spawn()
         .map_err(|e| format!("failed to spawn daemon: {e}"))?;
 
     tracing::info!(daemon_pid = child.id(), "daemon sidecar started");
 
-    Ok(child)
+    Ok((child, place))
 }
 
 #[cfg(unix)]
@@ -220,20 +217,6 @@ fn configure_launch_args(cmd: &mut Command, shell_env_resolved: bool) {
     if shell_env_resolved {
         cmd.arg(SHELL_ENV_RESOLVED_ARG);
     }
-}
-
-fn daemon_env_overrides(daemon_port: u16, data_dir: Option<&Path>) -> Vec<EnvOverride> {
-    let mut overrides = vec![EnvOverride::Set("DAEMON_PORT", daemon_port.to_string())];
-
-    match data_dir {
-        Some(data_dir) => overrides.push(EnvOverride::Set(
-            "MAINFRAME_DATA_DIR",
-            data_dir.to_string_lossy().into_owned(),
-        )),
-        None => overrides.push(EnvOverride::Remove("MAINFRAME_DATA_DIR")),
-    }
-
-    overrides
 }
 
 /// Prefer the bundled Rust `mainframe-daemon` binary in a packaged build.
@@ -278,6 +261,7 @@ fn find_bundled_binary_in(dir: &Path, stem: &str) -> Option<PathBuf> {
     None
 }
 
+mod env;
 mod shutdown;
 use shutdown::stop_child;
 mod supervise;

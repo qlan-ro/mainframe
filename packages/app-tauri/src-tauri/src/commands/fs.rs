@@ -1,47 +1,26 @@
 use std::path::Path;
 
+use crate::daemon_place::DaemonPlace;
+
 /// Validates that `path` canonicalizes to somewhere under the user home dir.
 fn validate_under_home(path: &str) -> Result<std::path::PathBuf, String> {
     let home = dirs::home_dir().ok_or_else(|| "cannot determine home directory".to_string())?;
+    validate_under(&home, path)
+}
+
+fn validate_under(home: &Path, path: &str) -> Result<std::path::PathBuf, String> {
     let canonical = std::fs::canonicalize(path)
         .map_err(|e| format!("cannot resolve path '{}': {e}", path))?;
-    if !canonical.starts_with(&home) {
+    if !canonical.starts_with(home) {
         return Err(format!("path '{}' is outside the home directory", path));
     }
     Ok(canonical)
 }
 
-/// Files in the daemon's data directory that hold secrets: the auth secret, which
-/// lets its holder register a signing key, and credential values on a computer
-/// without a keychain.
-const DAEMON_SECRETS: [&str; 2] = ["config.json", "automation-credentials.json"];
-
-/// Whether `path` is one of [`DAEMON_SECRETS`] under any spelling or link.
-fn is_daemon_secret(path: &Path, data_dir: &Path) -> bool {
-    DAEMON_SECRETS
-        .iter()
-        .any(|name| is_same_file(path, &data_dir.join(name)))
-}
-
-#[cfg(unix)]
-fn is_same_file(one: &Path, other: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    let file = |path: &Path| std::fs::metadata(path).map(|meta| (meta.dev(), meta.ino()));
-    matches!((file(one), file(other)), (Ok(one), Ok(other)) if one == other)
-}
-
-#[cfg(not(unix))]
-fn is_same_file(one: &Path, other: &Path) -> bool {
-    matches!(
-        (std::fs::canonicalize(one), std::fs::canonicalize(other)),
-        (Ok(one), Ok(other)) if one == other
-    )
-}
-
 /// The path a file viewer may read.
-fn readable(path: &str) -> Option<std::path::PathBuf> {
-    let canonical = validate_under_home(path).ok()?;
-    if is_daemon_secret(&canonical, &super::auth::data_dir()) {
+fn readable(path: &str, home: &Path, daemon: &DaemonPlace) -> Option<std::path::PathBuf> {
+    let canonical = validate_under(home, path).ok()?;
+    if daemon.is_secret(&canonical) {
         tracing::warn!("refused to read a secret file of the daemon");
         return None;
     }
@@ -165,7 +144,9 @@ fn is_bundle(_path: &Path) -> bool {
 // thread — a multi-MB read won't stall the webview.
 #[tauri::command]
 pub async fn read_file_base64(path: String) -> Result<Option<String>, String> {
-    let Some(canonical) = readable(&path) else {
+    let home = dirs::home_dir();
+    let readable = |home: &Path| readable(&path, home, &crate::daemon_place());
+    let Some(canonical) = home.as_deref().and_then(readable) else {
         return Ok(None);
     };
     match std::fs::read(&canonical) {
@@ -200,27 +181,19 @@ pub fn get_platform() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ensure_openable, is_daemon_secret};
+    use super::{ensure_openable, readable};
+    use crate::daemon_place::tests::Home;
 
-    #[cfg(unix)]
     #[test]
-    fn the_daemons_secrets_are_not_readable_under_any_name() {
-        let dir = scratch_dir("secrets");
-        for name in ["config.json", "automation-credentials.json", "notes.json"] {
-            std::fs::write(dir.join(name), "{}").unwrap();
-        }
-        std::fs::hard_link(dir.join("config.json"), dir.join("copy.json")).unwrap();
-        std::os::unix::fs::symlink(dir.join("config.json"), dir.join("link.json")).unwrap();
-        for (name, secret) in [
-            ("config.json", true),
-            ("automation-credentials.json", true),
-            ("copy.json", true),
-            ("link.json", true),
-            ("notes.json", false),
-            ("missing.json", false),
-        ] {
-            assert_eq!(is_daemon_secret(&dir.join(name), &dir), secret, "{name}");
-        }
+    fn the_viewer_opens_no_stored_credentials_in_a_moved_data_folder() {
+        let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
+        let opens = |name: &str| {
+            let file = home.data_dir.join(name);
+            std::fs::write(&file, "{}").unwrap();
+            readable(&file.to_string_lossy(), &home.root, &home.place()).is_some()
+        };
+        assert!(!opens("automation-credentials.json"));
+        assert!(opens("notes.json"));
     }
 
     fn scratch_dir(name: &str) -> std::path::PathBuf {

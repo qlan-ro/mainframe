@@ -8,6 +8,7 @@ mod computer_helper;
 mod credential_approval;
 mod daemon_binary;
 mod daemon_launch;
+mod daemon_place;
 mod env_boot;
 mod graphite;
 mod ipc;
@@ -37,6 +38,7 @@ mod updater;
 mod window_placement;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tauri::{Emitter, Manager};
@@ -48,6 +50,14 @@ use terminal::TerminalManager;
 /// Retains ownership of the sidecar for shutdown and memory sampling. Filled by the
 /// background launch once the daemon env is ready (see `launch_daemon`).
 static DAEMON: daemon_launch::DaemonSlot = daemon_launch::DaemonSlot::new();
+
+/// What the running daemon was started with, or would be if it started now.
+fn daemon_place() -> Arc<daemon_place::DaemonPlace> {
+    DAEMON
+        .get()
+        .and_then(sidecar::DaemonHandle::place)
+        .unwrap_or_else(|| Arc::new(daemon_place::DaemonPlace::of_this_process()))
+}
 
 /// Daemon HTTP/WS port for this session. Configurable via the `DAEMON_PORT` env
 /// (the dev launch configs set it, alongside `VITE_DAEMON_HTTP_PORT`); falls back

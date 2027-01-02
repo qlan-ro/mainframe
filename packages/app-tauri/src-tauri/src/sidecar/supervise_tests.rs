@@ -2,10 +2,19 @@ use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 
 use super::*;
+use crate::daemon_place::tests::{has_secret, Home};
 
 /// A daemon that dies with exit code 7 on its first `deaths` runs.
 fn dying_daemon(deaths: u32, daemon_port: u16) -> DaemonHandle {
-    let name = format!("mf-supervise-{deaths}-{}", std::process::id());
+    dying_daemon_in(HashMap::new(), deaths, daemon_port)
+}
+
+fn dying_daemon_in(
+    shell_env: HashMap<String, String>,
+    deaths: u32,
+    daemon_port: u16,
+) -> DaemonHandle {
+    let name = format!("mf-supervise-{deaths}-{daemon_port}-{}", std::process::id());
     let dir = std::env::temp_dir().join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -18,7 +27,7 @@ fn dying_daemon(deaths: u32, daemon_port: u16) -> DaemonHandle {
     std::fs::set_permissions(&daemon_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     spawn_daemon(SidecarConfig {
         program: DaemonProgram { daemon_bin },
-        shell_env: HashMap::new(),
+        shell_env,
         shell_env_resolved: false,
         daemon_port,
         data_dir: None,
@@ -75,7 +84,10 @@ fn a_taken_port_is_named_and_quitting_prevents_the_restart() {
     );
     handle.stop();
     std::thread::sleep(first_delay + POLL * 2);
-    let runs = std::env::temp_dir().join(format!("mf-supervise-99-{}/runs", std::process::id()));
+    let runs = std::env::temp_dir().join(format!(
+        "mf-supervise-99-{port}-{}/runs",
+        std::process::id()
+    ));
     assert_eq!(std::fs::read_to_string(runs).unwrap(), "run\n");
 }
 
@@ -101,4 +113,43 @@ fn a_running_daemon_that_does_not_hold_the_port_is_not_the_one_that_answers() {
     server.join().unwrap();
     handle.stop();
     assert!(!handle.answers_on(port));
+}
+
+fn login_shell_env(home: &Home) -> HashMap<String, String> {
+    let root = home.root.to_string_lossy().into_owned();
+    let secret = "from-the-profile".to_string();
+    HashMap::from([
+        ("HOME".to_string(), root),
+        ("AUTH_TOKEN_SECRET".to_string(), secret),
+    ])
+}
+
+#[test]
+fn the_app_uses_the_folder_and_the_secret_the_daemon_was_started_with() {
+    let home = Home::with_config(r#"{"dataDir":"{data}","authSecret":"configured"}"#);
+    let handle = dying_daemon_in(login_shell_env(&home), 0, 1);
+    let place = handle.place().unwrap();
+    assert_eq!(place.data_dir, home.data_dir);
+    assert!(
+        has_secret(&place, "from-the-profile"),
+        "not the profile's secret"
+    );
+
+    home.configure("{}");
+    assert_eq!(handle.place().unwrap().data_dir, home.data_dir);
+    handle.stop();
+}
+
+#[test]
+fn a_restarted_daemon_is_followed_to_the_folder_it_now_uses() {
+    let home = Home::with_config("{}");
+    let handle = dying_daemon_in(login_shell_env(&home), 1, 2);
+    assert_eq!(handle.place().unwrap().data_dir, home.config_dir);
+    home.configure(r#"{"dataDir":"{data}"}"#);
+    handle.supervise(Duration::from_millis(1));
+
+    wait_until("the app still uses the old folder", || {
+        handle.place().unwrap().data_dir == home.data_dir
+    });
+    handle.stop();
 }

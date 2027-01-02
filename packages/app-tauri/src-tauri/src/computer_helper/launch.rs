@@ -10,6 +10,7 @@ use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfigurat
 use objc2_foundation::{NSArray, NSError, NSString, NSURL};
 
 use super::supervisor::{Helper, Launcher};
+use crate::daemon_place::DaemonPlace;
 
 const IN_THIS_APP: &str = "../Helpers/Mainframe Computer Use.app";
 /// The first open after an update waits while macOS checks the signature.
@@ -33,23 +34,24 @@ pub(super) fn helper_app() -> PathBuf {
 
 pub(super) struct MacLauncher {
     app: PathBuf,
-    arguments: [String; 4],
 }
 
 impl MacLauncher {
     pub(super) fn new() -> Self {
-        let data = crate::commands::auth::data_dir();
-        let data = std::path::absolute(&data).unwrap_or(data);
-        Self {
-            app: helper_app(),
-            arguments: [
-                "--data-dir".into(),
-                data.to_string_lossy().into_owned(),
-                "--app-pid".into(),
-                std::process::id().to_string(),
-            ],
-        }
+        Self { app: helper_app() }
     }
+}
+
+/// The helper listens in the daemon's data folder.
+fn arguments(daemon: &DaemonPlace) -> [String; 4] {
+    let data = &daemon.data_dir;
+    let data = std::path::absolute(data).unwrap_or_else(|_| data.clone());
+    [
+        "--data-dir".into(),
+        data.to_string_lossy().into_owned(),
+        "--app-pid".into(),
+        std::process::id().to_string(),
+    ]
 }
 
 impl Launcher for MacLauncher {
@@ -59,8 +61,7 @@ impl Launcher for MacLauncher {
 
     fn launch(&self) -> Result<Box<dyn Helper>, String> {
         let options = NSWorkspaceOpenConfiguration::configuration();
-        let arguments: Vec<_> = self
-            .arguments
+        let arguments: Vec<_> = arguments(&crate::daemon_place())
             .iter()
             .map(|argument| NSString::from_str(argument))
             .collect();
@@ -116,5 +117,19 @@ impl Helper for Retained<NSRunningApplication> {
         if !self.terminate() {
             tracing::warn!("the Computer Use helper could not be asked to quit");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::arguments;
+    use crate::daemon_place::tests::Home;
+
+    #[test]
+    fn the_helper_gets_the_data_folder_the_config_file_names() {
+        let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
+        let arguments = arguments(&home.place());
+        assert_eq!(arguments[0], "--data-dir");
+        assert_eq!(arguments[1], home.data_dir.to_string_lossy());
     }
 }

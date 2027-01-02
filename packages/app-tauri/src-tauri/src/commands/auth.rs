@@ -2,8 +2,6 @@
 //! code computes them, and no command returns the secret itself or the token
 //! that registers a signing key.
 
-use std::path::PathBuf;
-
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use zeroize::Zeroizing;
@@ -17,10 +15,7 @@ const LOCAL_PROVIDER_SETUP_PURPOSE: &[u8] = b"mainframe-local-provider-setup-v1"
 
 /// The token that lets this app register its signing key with the local daemon.
 pub fn local_credential_token() -> Option<Zeroizing<String>> {
-    auth_secret()
-        .as_deref()
-        .and_then(|secret| local_token(secret, LOCAL_CREDENTIAL_PURPOSE))
-        .map(Zeroizing::new)
+    daemon_token(LOCAL_CREDENTIAL_PURPOSE).map(Zeroizing::new)
 }
 
 /// The bearer token this Mac's daemon asks for before it serves voice.
@@ -33,9 +28,7 @@ pub fn get_local_voice_token(webview: tauri::Webview) -> Option<String> {
         tracing::warn!(label = webview.label(), "voice token refused to a webview");
         return None;
     }
-    auth_secret()
-        .as_deref()
-        .and_then(|secret| local_token(secret, LOCAL_VOICE_PURPOSE))
+    daemon_token(LOCAL_VOICE_PURPOSE)
 }
 
 /// The bearer token this Mac's daemon asks for before it installs a provider's
@@ -49,55 +42,17 @@ pub fn get_local_provider_setup_token(webview: tauri::Webview) -> Option<String>
         );
         return None;
     }
-    auth_secret()
-        .as_deref()
-        .and_then(|secret| local_token(secret, LOCAL_PROVIDER_SETUP_PURPOSE))
+    daemon_token(LOCAL_PROVIDER_SETUP_PURPOSE)
 }
 
-/// The daemon prefers `AUTH_TOKEN_SECRET`, and it inherits this process's environment.
-fn auth_secret() -> Option<String> {
-    let usable = |secret: &String| !secret.is_empty();
-    std::env::var("AUTH_TOKEN_SECRET")
-        .ok()
-        .filter(usable)
-        .or_else(|| read_auth_secret(&data_dir().join("config.json")).filter(usable))
+fn daemon_token(purpose: &[u8]) -> Option<String> {
+    local_token(crate::daemon_place().auth_secret()?, purpose)
 }
 
 fn local_token(secret: &str, purpose: &[u8]) -> Option<String> {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).ok()?;
     mac.update(purpose);
     Some(hex::encode(mac.finalize().into_bytes()))
-}
-
-/// Where the local daemon keeps its files.
-pub fn data_dir() -> PathBuf {
-    std::env::var_os("MAINFRAME_DATA_DIR").map_or_else(
-        || {
-            dirs::home_dir()
-                .unwrap_or_else(|| PathBuf::from("/tmp"))
-                .join(".mainframe")
-        },
-        PathBuf::from,
-    )
-}
-
-fn read_auth_secret(config_path: &PathBuf) -> Option<String> {
-    let content = std::fs::read_to_string(config_path)
-        .map_err(|e| {
-            tracing::debug!(path = %config_path.display(), err = %e, "config.json not readable");
-        })
-        .ok()?;
-
-    let value: serde_json::Value = serde_json::from_str(&content)
-        .map_err(|_| {
-            tracing::warn!(path = %config_path.display(), "config.json parse failed");
-        })
-        .ok()?;
-
-    value
-        .get("authSecret")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string())
 }
 
 #[cfg(test)]
