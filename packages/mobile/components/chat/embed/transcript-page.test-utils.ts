@@ -34,11 +34,20 @@ function decode(script: string) {
 
 /** The transcript page behind a bridge: what the phone wrote to it, its events, and its replies. */
 export function attachPage(hook: { result: { current: Bridge } }, { web = true } = {}) {
-  const injectJavaScript = vi.fn();
+  let secret: string | undefined;
+  const injectJavaScript = vi.fn((script: string) => {
+    secret ??= /"secret":"([^"]+)"/.exec(script)?.[1];
+  });
   if (web) hook.result.current.web.current = { injectJavaScript } as unknown as NonNullable<Bridge['web']['current']>;
   const scripts = () => injectJavaScript.mock.calls.map(([script]) => String(script));
-  const written = () => scripts().map(decode);
-  const receive = (event: object) => hook.result.current.receive(JSON.stringify({ version: 1, ...event }));
+  const written = () =>
+    scripts().map((script) => {
+      const { secret: _, ...command } = decode(script);
+      return command;
+    });
+  /** What a frame inside the page can post: everything but the page's secret. */
+  const receiveFromFrame = (event: object) => hook.result.current.receive(JSON.stringify({ version: 1, ...event }));
+  const receive = (event: object) => receiveFromFrame({ ...event, secret });
   const emit = (event: object) => act(async () => void receive(event));
   const ack = (type: string, reply: object = { ok: true }) =>
     emit({
@@ -63,6 +72,7 @@ export function attachPage(hook: { result: { current: Bridge } }, { web = true }
     written,
     types: () => written().map(({ type }) => type),
     receive,
+    receiveFromFrame,
     emit,
     ack,
     request,

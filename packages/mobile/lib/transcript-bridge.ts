@@ -81,10 +81,13 @@ export type BridgeEvent =
       heldRows?: ReturnType<typeof embedHeldRows.parse>;
     };
 
-export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
+/** Only the page's own events: a frame inside it reaches the app too, but doesn't know `secret`. */
+export function decodeEmbedEvent(data: string, secret: string): BridgeEvent | undefined {
   try {
-    const event = JSON.parse(data);
-    if (event?.version !== EMBED_VERSION) return;
+    const { secret: given, ...event } = JSON.parse(data);
+    if (event.version !== EMBED_VERSION) return;
+    // The page learns the secret from the first command, which answers its `ready`.
+    if (event.type !== 'ready' && given !== secret) return;
     switch (event.type) {
       case 'ready':
       case 'error':

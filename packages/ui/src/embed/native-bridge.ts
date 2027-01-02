@@ -3,6 +3,7 @@ import {
   embedCommand,
   embedBarCommand,
   embedRequestId,
+  embedSecret,
   type EmbedEvent,
   type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
@@ -36,9 +37,10 @@ declare global {
   }
 }
 
-type EventPayload<T = EmbedEvent> = T extends EmbedEvent ? Omit<T, 'version'> : never;
+type EventPayload<T = EmbedEvent> = T extends EmbedEvent ? Omit<T, 'version' | 'secret'> : never;
+let secret: string | undefined;
 export function post(event: EventPayload): void {
-  window.ReactNativeWebView?.postMessage(JSON.stringify({ ...event, version: EMBED_VERSION }));
+  window.ReactNativeWebView?.postMessage(JSON.stringify({ ...event, version: EMBED_VERSION, secret }));
 }
 
 type Controller = FollowedController &
@@ -201,7 +203,9 @@ export function installBridge({ init, initialConfig, openChat, find, page, rules
     showBot,
   };
   const sendOnce = answeredSends((command) => ({ result: execute(session, command), sends }), post);
+  secret = undefined;
   window.mainframeTranscriptReceive = async (input) => {
+    secret ??= embedSecret.safeParse(input).data?.secret;
     if (routeBar(input, controller, { find, page })) return;
     const id = embedRequestId.safeParse(
       input && typeof input === 'object' && 'requestId' in input ? input.requestId : undefined,

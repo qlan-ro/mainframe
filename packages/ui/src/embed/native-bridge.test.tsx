@@ -3,7 +3,7 @@ import { heldIds, heldTexts, hold, resetOutbox } from '@/features/chat/outbox/__
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@/lib/api/http';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { installBridge } from './native-bridge';
+import { installBridge, post } from './native-bridge';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 
 const config = { version: 1, endpoint: 'http://localhost:3000', token: 'fixture', chatId: 'first' };
@@ -53,6 +53,19 @@ async function command(fields: object) {
   expect({ version, type, requestId }).toEqual({ version: 1, type: 'result', requestId: sent.requestId });
   return result;
 }
+
+it('signs its events with the secret of the first command, and starts without one', async () => {
+  const controller = fixture('first', true);
+  installBridge({ init: () => controller, openChat: () => controller });
+  post({ type: 'ready' });
+  await receive({ version: 1, requestId: 'a', type: 'init', config, secret: 'from-the-app' });
+  await receive({ version: 1, requestId: 'b', type: 'stop' });
+  post({ type: 'open-link', url: 'https://docs.example' });
+  const signed = publish.mock.calls.map(([event]) => [event.type, event.secret]);
+  expect(signed[0]).toEqual(['ready', undefined]);
+  expect(signed.map(([type]) => type)).toEqual(expect.arrayContaining(['chat-state', 'result', 'open-link']));
+  expect(signed.slice(1).every(([, secret]) => secret === 'from-the-app')).toBe(true);
+});
 
 async function openReadyChat() {
   const controller = fixture('first', true);
