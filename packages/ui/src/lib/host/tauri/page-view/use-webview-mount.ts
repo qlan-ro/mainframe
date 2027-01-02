@@ -25,8 +25,8 @@ interface WebviewMountProps {
 
 /**
  * Owns one native webview handle: mount on the first URL, navigate on a change,
- * re-anchor when the mount node is replaced, destroy when the URL goes away or
- * the caller unmounts.
+ * measure again on a device switch, destroy when the URL goes away or the
+ * caller unmounts.
  */
 export function useWebviewMount({
   url,
