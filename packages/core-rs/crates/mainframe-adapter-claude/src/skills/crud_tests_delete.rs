@@ -95,3 +95,22 @@ async fn deleting_a_linked_skill_or_command_removes_the_link_only() {
         assert!(kept.iter().all(|file| file.exists()), "{link:?}");
     }
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn deleting_a_command_in_a_linked_folder_keeps_the_link_and_the_others() {
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path();
+    let review = write(root, "shared/team/review.md");
+    let deploy = write(root, "shared/team/deploy.md");
+    let commands = root.join(".claude/commands");
+    std::fs::create_dir_all(&commands).unwrap();
+    std::os::unix::fs::symlink(root.join("shared/team"), commands.join("team")).unwrap();
+
+    delete_skill("claude:project:team:review", root.to_str().unwrap())
+        .await
+        .unwrap();
+    assert!(!review.exists());
+    assert!(deploy.exists());
+    assert!(commands.join("team/deploy.md").exists());
+}

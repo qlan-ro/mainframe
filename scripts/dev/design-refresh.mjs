@@ -116,7 +116,7 @@ export function designRefresh({ repo, hub, say, stillStale, pause = 15_000, expi
   return { start, finish };
 }
 
-export const RESUME = 'GitHub is still capturing. Run the same command again to continue.';
+const RESUME = 'GitHub is still capturing. Run the same command again to continue.';
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const say = (line) => process.stdout.write(`${line}\n`);

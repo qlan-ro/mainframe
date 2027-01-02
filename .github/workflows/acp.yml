@@ -2,14 +2,9 @@ name: ACP conformance
 
 on:
   workflow_call:
-    inputs:
-      harness:
-        type: boolean
-        required: true
 
 jobs:
   harness:
-    if: inputs.harness
     name: Harness self-tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -60,7 +55,7 @@ jobs:
         with:
           workspaces: packages/core-rs
           key: acp-conformance
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build the daemon
         working-directory: packages/core-rs

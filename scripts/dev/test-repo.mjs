@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 
 /** A clone with an empty remote of its own. The hooks and settings of this machine stay out of it. */
 export function testRepo(t) {
-  const root = mkdtempSync(join(tmpdir(), 'mainframe-pr-check-test-'));
+  const root = mkdtempSync(join(tmpdir(), 'mainframe-dev-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const cwd = join(root, 'clone');
   const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
