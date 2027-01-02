@@ -5,7 +5,7 @@ import { Text } from '../../ui/text';
 import { TRAY_ICON, TRAY_TEXT_INSET, TrayCard, TrayHeader, useTrayTheme } from '../activity/ComposerTray';
 import { HeldSend, heldSummary, type HeldRow } from './HeldSend';
 import { QueueHeadAction, QueueLine, SEND_NOW_DETAIL, queueCount, type QueueRow } from './QueueHeadAction';
-import { QueuedMessage, lostContext, preview, type TrayRow } from './QueuedMessage';
+import { QueuedMessage, preview, trouble, type TrayRow } from './QueuedMessage';
 
 export { SEND_NOW_DETAIL, type QueueRow, type TrayRow };
 
@@ -35,14 +35,16 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
   const head = rows[0];
   if (!head) return null;
   const holding = heldRows.length > 0;
-  const count = holding ? heldSummary(heldRows) : lostContext(head) ? 'Not sent' : queueCount(queued);
-  const icon = holding ? (
-    <CircleAlert size={TRAY_ICON} color={t.amber} />
-  ) : 'pauseReason' in head && head.pauseReason ? (
-    <Pause size={TRAY_ICON} color={t.amber} />
-  ) : (
-    <Clock size={TRAY_ICON} color={t.text3} />
-  );
+  const count = holding ? heldSummary(heldRows) : (trouble(head)?.state ?? queueCount(queued));
+  const stuck = queued[0] && trouble(queued[0]) !== undefined;
+  const icon =
+    holding || stuck ? (
+      <CircleAlert size={TRAY_ICON} color={t.amber} />
+    ) : 'pauseReason' in head && head.pauseReason ? (
+      <Pause size={TRAY_ICON} color={t.amber} />
+    ) : (
+      <Clock size={TRAY_ICON} color={t.text3} />
+    );
   const fold = (action: (row: TrayRow) => void) => (row: TrayRow) => {
     setExpanded(false);
     action(row);
@@ -77,6 +79,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
               row={row}
               index={index}
               queueHead={row === queued[0]}
+              blocked={stuck && !('held' in row)}
               editing={row.messageId === editingId}
               editLocked={editLocked === true}
               onEdit={onEdit && fold(onEdit)}

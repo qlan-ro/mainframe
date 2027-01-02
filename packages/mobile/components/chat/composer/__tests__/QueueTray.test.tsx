@@ -3,11 +3,18 @@ import { Alert } from 'react-native';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { QueueTray, SEND_NOW_DETAIL } from '../QueueTray';
 
-const { sendHeldQueueNow, resumeQueuedMessages } = vi.hoisted(() => ({
+const { sendHeldQueueNow, resumeQueuedMessages, retryQueuedMessage, confirmQueuedMessage } = vi.hoisted(() => ({
+  retryQueuedMessage: vi.fn(),
+  confirmQueuedMessage: vi.fn(),
   sendHeldQueueNow: vi.fn(),
   resumeQueuedMessages: vi.fn(),
 }));
-vi.mock('../../../../lib/api', () => ({ sendHeldQueueNow, resumeQueuedMessages }));
+vi.mock('../../../../lib/api', () => ({
+  sendHeldQueueNow,
+  resumeQueuedMessages,
+  retryQueuedMessage,
+  confirmQueuedMessage,
+}));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 
 const LONG =
@@ -83,6 +90,42 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
   expect(screen.getByText(`Paused · ${head.pauseReason}`)).toBeTruthy();
   expect(screen.queryByText(SEND_NOW_DETAIL) !== null).toBe(action === 'Send now');
+});
+
+it.each([
+  {
+    delivery: 'rejected',
+    state: 'Not sent',
+    reason: 'The message was not sent. The queue is paused.',
+    action: 'Send now',
+    request: retryQueuedMessage,
+    args: ['chat-1', 'm1', 'Water the ferns'],
+  },
+  {
+    delivery: 'unconfirmed',
+    state: 'May have been sent',
+    reason: 'Not confirmed by the agent. It may have been received.',
+    action: 'Mark as sent',
+    request: confirmQueuedMessage,
+    args: ['chat-1', 'm1'],
+  },
+])('says why a $delivery message holds the queue, and gets it going again', async (row) => {
+  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  row.request.mockReset().mockRejectedValue(new Error('Offline'));
+  tray([
+    { messageId: 'm1', content: 'Water the ferns', delivery: row.delivery },
+    { messageId: 'm2', content: 'Repot the basil' },
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: row.action }));
+  expect(row.request).toHaveBeenCalledExactlyOnceWith(...row.args);
+  await vi.waitFor(() => expect(alert).toHaveBeenCalledOnce());
+  expect(screen.getByText(`${row.state} · Water the ferns`)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
+  expect(screen.getByRole('button', { name: `Queued message 1, ${row.state}, Water the ferns` })).toBeTruthy();
+  expect(screen.getByText(row.reason)).toBeTruthy();
+  expect(screen.getAllByText('Waiting on the message above')).toHaveLength(1);
+  alert.mockRestore();
 });
 
 const HELD = [
