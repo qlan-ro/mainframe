@@ -132,8 +132,6 @@ pub struct AutomationFormField {
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<String>>,
-    /// Tri-state on purpose: an ABSENT
-    /// `required` still means required — only an explicit `false` opts out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

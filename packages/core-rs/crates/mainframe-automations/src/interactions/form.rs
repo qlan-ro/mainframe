@@ -23,8 +23,7 @@ pub(crate) fn validate_form(
 
         let value = payload.get(&field.key).filter(|value| !value.is_null());
         let Some(value) = value else {
-            // Tri-state on purpose: absent `required` still means required.
-            if field.required != Some(false) {
+            if field.required == Some(true) {
                 errors.push(format!("missing required field '{}'", field.key));
             }
             continue;

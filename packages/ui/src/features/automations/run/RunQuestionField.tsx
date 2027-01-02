@@ -96,6 +96,7 @@ function Text({ field, value, onChange, id, label }: RunQuestionFieldProps & { l
     <QuestionnaireInput
       data-testid={`${id}-input`}
       aria-label={label}
+      step={field.type === 'number' ? 'any' : undefined}
       value={typeof value === 'string' ? value : ''}
       onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
       {...(long

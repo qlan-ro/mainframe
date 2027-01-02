@@ -72,6 +72,37 @@ it('chooses with the number keys, in a group named by its field', async () => {
   expect(action.getByRole('radio', { name: 'skip' })).toBeChecked();
 });
 
+it.each([
+  ['0', 0],
+  ['-7.5', -7.5],
+])('sends %s as a number and leaves numeric text alone', async (entry, expected) => {
+  resetAnswers();
+  const { respondInteraction } = ask([
+    { key: 'amount', type: 'number', label: 'Amount', required: true },
+    { key: 'code', type: 'text', label: 'Code' },
+  ]);
+  const amount = screen.getByRole('spinbutton', { name: 'Amount' });
+  await userEvent.type(amount, entry);
+  expect(amount).toBeValid();
+  await press('Next');
+  await userEvent.type(screen.getByRole('textbox', { name: 'Code' }), '007');
+  await press('Submit');
+  expect(respondInteraction).toHaveBeenCalledExactlyOnceWith('ix-1', { amount: expected, code: '007' });
+});
+
+it('shows a follow-up for the number the worker receives', async () => {
+  resetAnswers();
+  const { respondInteraction } = ask([
+    { key: 'amount', type: 'number', label: 'Amount' },
+    { key: 'note', type: 'text', label: 'Reason', required: true, showWhen: { key: 'amount', equals: '1' } },
+  ]);
+  await userEvent.type(screen.getByRole('spinbutton', { name: 'Amount' }), '1.0');
+  await press('Next');
+  await userEvent.type(screen.getByRole('textbox', { name: 'Reason' }), 'Solo');
+  await press('Submit');
+  expect(respondInteraction).toHaveBeenCalledExactlyOnceWith('ix-1', { amount: 1, note: 'Solo' });
+});
+
 it('sends a long text with its line breaks', async () => {
   const { respondInteraction } = ask([NOTES]);
   expect(button('Submit')).toBeDisabled();
@@ -81,12 +112,14 @@ it('sends a long text with its line breaks', async () => {
 });
 
 it.each<[string, AutomationFormField]>([
+  ['number', { ...NOTES, type: 'number' }],
   ['long text', NOTES],
   ['short text', { ...NOTES, type: 'text' }],
   ['choice', { ...NOTES, type: 'choice', options: ['yes', 'no'] }],
 ])('an optional %s can be skipped, which drops what was entered in it', async (_name, field) => {
   const { respondInteraction } = ask([field, { ...NOTES, key: 'more', label: 'More' }]);
   if (field.type === 'choice') await userEvent.click(screen.getByRole('radio', { name: 'yes' }));
+  else if (field.type === 'number') await userEvent.type(screen.getByRole('spinbutton', { name: 'Notes' }), '12');
   else await userEvent.type(screen.getByRole('textbox', { name: 'Notes' }), 'never mind');
   await press('Skip');
   await userEvent.type(await screen.findByRole('textbox', { name: 'More' }), 'done');

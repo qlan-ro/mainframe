@@ -37,7 +37,12 @@ export function newStep(choice: StepChoice, tokens: TokenDescriptor[], catalog: 
     case 'ask_agent':
       return { id, kind: 'ask_agent', prompt: [] };
     case 'ask_me':
-      return { id, kind: 'ask_me', title: 'Ask me', fields: [{ key: 'answer', label: 'Answer', type: 'text' }] };
+      return {
+        id,
+        kind: 'ask_me',
+        title: 'Ask me',
+        fields: [{ key: 'answer', label: 'Answer', type: 'text', required: false }],
+      };
     case 'run_action':
       return { id, kind: 'run_action', actionId: choice.actionId, params: startingParams(catalog, choice.actionId) };
     case 'notify':

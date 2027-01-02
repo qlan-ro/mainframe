@@ -16,12 +16,17 @@ function step(fields: AutomationFormField[]): AskMeStep {
 
 it.each<[string, AutomationFormField[], Edit[], Partial<AskMeStep>]>([
   ['edits the title', [], [{ into: 'title', type: '!' }], { title: 'Health check-in!' }],
-  ['adds a text field', [MOOD], ['add'], { fields: [MOOD, { key: 'field_2', label: '', type: 'text' }] }],
+  [
+    'adds a text field',
+    [MOOD],
+    ['add'],
+    { fields: [MOOD, { key: 'field_2', label: '', type: 'text', required: false }] },
+  ],
   [
     'gives a new field a key no other field has',
     [MOOD, { ...SLEEP, key: 'field_3' }],
     ['add'],
-    { fields: [MOOD, { ...SLEEP, key: 'field_3' }, { key: 'field_4', label: '', type: 'text' }] },
+    { fields: [MOOD, { ...SLEEP, key: 'field_3' }, { key: 'field_4', label: '', type: 'text', required: false }] },
   ],
   [
     'edits a label',
