@@ -246,7 +246,7 @@ async fn editor_disk_rejects_unreadable_sizes_before_saving() {
         let rejected = send(oversized).await.unwrap();
         assert_eq!(rejected.status(), StatusCode::PAYLOAD_TOO_LARGE);
         assert!(rejected.text().await.unwrap().contains(&format!(
-            "Shorten the file to {mib} MiB or less and try again."
+            "Shorten the file to {mib} MB or less and try again."
         )));
         assert_eq!(fs::read_to_string(&path).unwrap(), "old");
         assert_eq!(

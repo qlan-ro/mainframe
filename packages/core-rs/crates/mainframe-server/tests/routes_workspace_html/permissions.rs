@@ -103,7 +103,7 @@ async fn source_and_preview_share_the_exact_html_size_boundary() {
                 if size > 10_485_760 {
                     assert_eq!(
                         failure(response, StatusCode::PAYLOAD_TOO_LARGE).await,
-                        "File too large (max 10MB)"
+                        "File too large (max 10 MB)"
                     );
                     continue;
                 }

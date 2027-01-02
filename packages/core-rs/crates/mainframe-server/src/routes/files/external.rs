@@ -61,7 +61,7 @@ pub(super) fn check_save_size(path: &Path, content: &str) -> Result<(), ApiError
         return Err(ApiError::new(
             StatusCode::PAYLOAD_TOO_LARGE,
             format!(
-                "Shorten the file to {} MiB or less and try again.",
+                "Shorten the file to {} MB or less and try again.",
                 limit / MIB
             ),
         ));
@@ -79,7 +79,7 @@ pub(crate) fn document_error(error: ReadError, limit: u64, external: bool) -> Ap
     match error {
         ReadError::TooLarge => ApiError::new(
             StatusCode::PAYLOAD_TOO_LARGE,
-            format!("File too large (max {}MB)", limit / MIB),
+            format!("File too large (max {} MB)", limit / MIB),
         ),
         ReadError::NotRegular => ApiError::BadRequest("Path is not a file".into()),
         ReadError::Io(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {
