@@ -1,9 +1,10 @@
+use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
 use serde_json::json;
 
 use super::tests::{call, received, start};
 use crate::ports::{BotKind, PendingPermissionView};
 use crate::test_fixture::{Fixture, finish, fixture};
-use crate::test_support::{announce, call_ctx};
+use crate::test_support::{announce, call_ctx, wire_chat};
 use crate::tools::Tool;
 
 pub(super) fn ask(f: &Fixture, chat: &str) {
@@ -109,4 +110,59 @@ async fn an_assistants_own_conversation_gets_its_reports() {
     let got = received(&f, "parent");
     assert_eq!(got.len(), 2, "{got:?}");
     assert!(got[0].contains("(Bash)") && got[1].contains("done"));
+}
+
+/// Ends a turn of `chat` with `text` while a helper it started still runs.
+async fn answer_before_helper_ends(f: &Fixture, chat: &str, text: &str) {
+    f.port.update(chat, |c| c.background_work = true);
+    finish(f, chat, text).await;
+    let completed = DaemonEvent::ChatUpdated {
+        chat: wire_chat(chat),
+        reason: Some(ChatUpdatedReason::Completed),
+    };
+    f.svc.on_event(&completed).await;
+}
+
+#[tokio::test]
+async fn a_report_followed_by_a_note_about_a_helper_arrives_with_the_note() {
+    for tool in [Tool::ChatLaunch, Tool::DelegateTask] {
+        let f = fixture();
+        let args = match tool {
+            Tool::ChatLaunch => json!({ "prompt": "go" }),
+            _ => json!({ "task": "go" }),
+        };
+        let out = call(&f, &f.ctx, tool, args).await;
+        let child = out["childChatId"].as_str().or(out["chatId"].as_str());
+        let child = child.unwrap();
+        finish(&f, "parent", "started").await;
+
+        answer_before_helper_ends(&f, child, "The full report.").await;
+        assert!(received(&f, "parent").is_empty());
+        f.port.update(child, |c| {
+            c.background_work = false;
+            c.working = true;
+        });
+        finish(&f, child, "Nothing changes.").await;
+
+        let got = received(&f, "parent");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(
+            got[0].contains("\nThe full report.\n\nNothing changes.\n"),
+            "{got:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_report_whose_helper_ends_without_a_note_arrives_once() {
+    let f = fixture();
+    let chat = start(&f).await;
+    finish(&f, "parent", "started").await;
+    answer_before_helper_ends(&f, &chat, "The full report.").await;
+    f.port.update(&chat, |c| c.background_work = false);
+    announce(&f.svc, &chat).await;
+
+    let got = received(&f, "parent");
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0].matches("The full report.").count(), 1);
 }

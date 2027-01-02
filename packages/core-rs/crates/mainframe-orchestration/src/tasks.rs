@@ -10,7 +10,7 @@ use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskStatus};
 
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outcome::{
-    Outcome, failed_outcome, idle_outcome, interrupted_outcome, not_started, noun,
+    Outcome, failed_outcome, idle_outcome, interrupted_outcome, not_started, noun, with_answer,
 };
 use crate::ports::ChatView;
 use crate::reports::is_report;
@@ -163,12 +163,24 @@ impl OrchestrationService {
             }
             return self.finalize(guard, task, outcome).await;
         }
+        let task = match reason {
+            Some(ChatUpdatedReason::Completed) => self.keep_answer(task).await?,
+            _ => task,
+        };
         let next = match state {
             ChatState::WaitingForPermission => TaskStatus::Waiting,
             ChatState::Idle if child.awaits_key => TaskStatus::Waiting,
             _ => TaskStatus::Running,
         };
         self.update_status(task, next, &child).await
+    }
+
+    /// A turn can end with the real answer while helpers still run, and a later one only add a note.
+    async fn keep_answer(&self, mut task: DelegatedTask) -> Result<DelegatedTask, ToolError> {
+        let answer = idle_outcome(&self.port.messages(&task.child_chat_id).await).summary;
+        task.summary = with_answer(task.summary, answer);
+        self.tasks.update(task.clone()).await?;
+        Ok(task)
     }
 
     /// How `task` ended, or `None` while its child still has work to do.
@@ -241,7 +253,7 @@ impl OrchestrationService {
     ) -> Result<DelegatedTask, ToolError> {
         let at = now();
         task.status = outcome.status;
-        task.summary = outcome.summary;
+        task.summary = with_answer(task.summary, outcome.summary);
         task.error = outcome.error;
         task.updated_at = at.clone();
         task.completed_at = Some(at);

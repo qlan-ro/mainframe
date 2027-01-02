@@ -63,6 +63,21 @@ pub(crate) fn idle_outcome(messages: &[ChatMessage]) -> Outcome {
     }
 }
 
+/// What a child answered since its work was sent, with its `newest` answer. Over the cap, the
+/// oldest text goes.
+pub(crate) fn with_answer(earlier: Option<String>, newest: Option<String>) -> Option<String> {
+    let (Some(earlier), Some(newest)) = (&earlier, &newest) else {
+        return earlier.or(newest);
+    };
+    // A helper can end without another turn: the newest answer is then the one already kept.
+    if earlier.ends_with(newest.as_str()) {
+        return Some(earlier.clone());
+    }
+    let all = format!("{earlier}\n\n{newest}");
+    let over = all.chars().count().saturating_sub(SUMMARY_CAP);
+    Some(all.chars().skip(over).collect())
+}
+
 fn error_text(message: &ChatMessage) -> String {
     let lines: Vec<&str> = message
         .content
@@ -93,4 +108,16 @@ pub(crate) fn interrupted_outcome(messages: &[ChatMessage], noun: &str) -> Outco
         .error
         .or_else(|| Some(format!("The {noun} was interrupted.")));
     outcome
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_newest_answer_stays_whole_when_all_answers_pass_the_cap() {
+        let newest = "n".repeat(SUMMARY_CAP - 3);
+        let kept = with_answer(Some("earlier".into()), Some(newest.clone()));
+        assert_eq!(kept, Some(format!("r\n\n{newest}")));
+    }
 }
