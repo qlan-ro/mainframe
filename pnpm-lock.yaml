@@ -190,6 +190,7 @@ patchedDependencies:
   '@assistant-ui/core@0.3.38': bdaa3aa9ca8b8f8a8d26b61811c0cd1e0fbf1c16ccf4bf24936f00317ac55f88
   expo-dev-launcher@58.1.0: c186d2076e6a9c3ee8a672e3ff953c57dfcde9854df889cb892a16eb8d4a3416
   expo-modules-autolinking@58.1.0: 60e91896e1b4bc63c694c821e322d27b2109b80d6f8c38d4a87dae03e41596c7
+  expo-paste-input@0.2.2: 2993aa44d8da47d06d4fb04e5542fe49e7c1f5406a1eba61b2d5b52f37e95462
   react-native-webview@14.0.1: 7afdf0f7834a55cd72d10bb569718a63e97d8b2c06639cadb2ec9f39cde7ac9b
 
 importers:
@@ -353,7 +354,7 @@ importers:
         version: 58.1.12(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
       expo-paste-input:
         specifier: ^0.2.2
-        version: 0.2.2(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+        version: 0.2.2(patch_hash=2993aa44d8da47d06d4fb04e5542fe49e7c1f5406a1eba61b2d5b52f37e95462)(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       expo-router:
         specifier: ~58.0.35
         version: 58.0.35(4159f0f6118556fa04909f6d64a27a34)
@@ -12884,7 +12885,7 @@ snapshots:
       - supports-color
       - typescript
 
-  expo-paste-input@0.2.2(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
+  expo-paste-input@0.2.2(patch_hash=2993aa44d8da47d06d4fb04e5542fe49e7c1f5406a1eba61b2d5b52f37e95462)(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
     dependencies:
       expo: 58.1.3(6d2a5cad21c535b1dba5b478948f6880)
       react: 19.3.0
