@@ -231,14 +231,20 @@ it('offers a way out of a workspace tab with a stalled save and missing host ack
   }
 });
 
-it('keeps smaller changes when a larger key exceeds the shared limit', async () => {
+it.each(['large first', 'small first', 'together'])('keeps smaller changes over quota, %s', async (order) => {
   const { frame, worker } = await openSavingPage();
   const save = worker.api.savePreviewData;
   worker.api.savePreviewData = (target, data) =>
     data.large ? Promise.reject(Object.assign(new Error('Too large'), { status: 400 })) : save(target, data);
-  pageSaves(frame, { large: 'value' });
-  await screen.findByRole('alert');
-  pageSaves(frame, { small: 'ok' });
+  const small = { small: 'ok' };
+  const large = { large: 'value'.repeat(100) };
+  if (order === 'together') pageSaves(frame, { ...small, ...large });
+  else {
+    if (order === 'small first') vi.spyOn(worker.api, 'savePreviewData').mockRejectedValueOnce(new Error('Offline'));
+    pageSaves(frame, order === 'small first' ? small : large);
+    await screen.findByRole('alert');
+    pageSaves(frame, order === 'small first' ? large : small);
+  }
   await waitFor(() => expect(worker.saved).toContainEqual({ small: 'ok' }));
   expect(screen.getByRole('alert')).toBeVisible();
 });

@@ -13,6 +13,27 @@ function rejectedSize(error: unknown) {
   return error && typeof error === 'object' && 'status' in error && (error.status === 400 || error.status === 413);
 }
 
+async function saveSmaller(data: PageData, write: Save) {
+  const entries = Object.entries(data);
+  if (entries.length < 2) return data;
+  const encoder = new TextEncoder();
+  let largest = '';
+  let size = -1;
+  for (const [key, value] of entries) {
+    if (value === null) continue;
+    const bytes = encoder.encode(JSON.stringify([key, value])).length;
+    if (bytes > size) {
+      largest = key;
+      size = bytes;
+    }
+  }
+  if (size < 0) return data;
+  const rest = { ...data };
+  delete rest[largest];
+  await write(rest);
+  return { [largest]: data[largest]! };
+}
+
 function saveQueue(save: Save, onFailure: (error: unknown) => void) {
   let waiting: PageData | undefined;
   let failed: PageData | undefined;
@@ -24,19 +45,16 @@ function saveQueue(save: Save, onFailure: (error: unknown) => void) {
   }
   async function drain() {
     while (waiting) {
-      const fresh: PageData = waiting;
-      const data: PageData = { ...failed, ...fresh };
+      const data: PageData = { ...failed, ...waiting };
       waiting = undefined;
       try {
         await write(data);
         failed = undefined;
       } catch (error) {
-        const previous = failed;
         failed = data;
-        if (previous && rejectedSize(error) && Object.keys(fresh).length) {
+        if (rejectedSize(error)) {
           try {
-            await write(fresh);
-            for (const key of Object.keys(fresh)) delete failed[key];
+            failed = await saveSmaller(data, write);
           } catch (next) {
             error = next;
           }
