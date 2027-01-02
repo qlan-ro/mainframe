@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3]
 
     steps:
       - uses: actions/checkout@v7
@@ -66,8 +66,8 @@ jobs:
       - name: Test
         run: pnpm --filter @qlan-ro/mainframe-ui exec vitest run --maxWorkers=4 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
-  ui-phone:
-    name: 'UI: phone transcript'
+  small:
+    name: 'Mobile, E2E tooling and the UI row and tab matrix'
     runs-on: ubuntu-latest
 
     steps:
@@ -77,15 +77,48 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Build workspace dependencies
+        run: pnpm build:types
+
+      - name: Mobile unit tests
+        run: pnpm --filter @qlan-ro/mainframe-mobile test --maxWorkers=4
+
+      - name: E2E tooling unit tests
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @qlan-ro/mainframe-e2e run test:tools
+
+      - name: Full row and tab matrix
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @qlan-ro/mainframe-ui exec vitest run --maxWorkers=4 src/features/workspace-chat/__tests__/row-and-tab.test.tsx
+        env:
+          MF_FULL_ROW_AND_TAB_MATRIX: '1'
+
+  browsers:
+    name: 'Phone transcript, and previews without network'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-workspace
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: ./.github/actions/install-browsers
+        with:
+          browsers: chromium webkit
+
+      - name: Previews have no network in Chromium and WebKit
+        run: pnpm --filter @qlan-ro/mainframe-e2e run test:previews
+
       - name: Build transcript embed
+        if: ${{ !cancelled() }}
         run: |
           pnpm build:types
           pnpm --filter @qlan-ro/mainframe-ui build:embed
 
-      - name: Install Chromium
-        run: pnpm --filter @qlan-ro/mainframe-e2e exec playwright install --with-deps chromium
-
       - name: Test the embed at phone widths
+        if: ${{ !cancelled() }}
         run: pnpm --filter @qlan-ro/mainframe-e2e exec playwright test --config playwright.phone.config.ts
 
       - name: Upload phone transcript traces on failure
@@ -95,58 +128,3 @@ jobs:
           name: phone-transcript-test-results
           path: packages/e2e/test-results/
           retention-days: 7
-
-  mobile:
-    name: 'Mobile: unit tests (${{ matrix.shard }}/2)'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup-workspace
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build workspace dependencies
-        run: pnpm build:types
-
-      - name: Test
-        run: pnpm --filter @qlan-ro/mainframe-mobile test --maxWorkers=4 --shard=${{ matrix.shard }}/2
-
-  e2e:
-    name: 'E2E tooling: unit tests'
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup-workspace
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build workspace dependencies
-        run: pnpm build:types
-
-      - name: Test
-        run: pnpm --filter @qlan-ro/mainframe-e2e run test:tools
-
-  previews:
-    name: 'Previews: no network in Chromium and WebKit'
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup-workspace
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install browsers
-        run: pnpm --filter @qlan-ro/mainframe-e2e exec playwright install --with-deps chromium-headless-shell webkit
-
-      - name: Test
-        run: pnpm --filter @qlan-ro/mainframe-e2e run test:previews

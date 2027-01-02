@@ -353,6 +353,8 @@ jobs:
   checks:
     needs: cloud-release-guard
     uses: ./.github/workflows/suites.yml
+    with:
+      computer-helper: true
 
   release:
     needs: [create-release, build-daemon, build-app-tauri]

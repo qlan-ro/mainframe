@@ -45,11 +45,14 @@ For live branch testing, use the project's [test environment script](../../.agen
 
 ## The check of main
 
-Nothing runs on a pull request. [`main.yml`](../../.github/workflows/main.yml) runs every suite, the design check, the end-to-end tests and the speed test on `main` every three hours, all side by side. [`suites.yml`](../../.github/workflows/suites.yml) lists them, and a release runs the same list on its own commit.
+Nothing runs on a pull request. [`main.yml`](../../.github/workflows/main.yml) runs every suite, the design check and the end-to-end tests on `main` every three hours, side by side. [`suites.yml`](../../.github/workflows/suites.yml) lists them, and a release runs the same list on its own commit.
 
 - A scheduled run stops at once when the newest commit was already checked. `gh workflow run main.yml` checks it again.
 - The result is the commit status `Main check`. A cancelled run leaves none, so the next one checks the commit.
 - While `main` fails, one issue, "The full check of main fails", names the failed jobs and every merge since the last green run. It closes when `main` is green again.
+- GitHub runs 20 jobs of this repository at once, so short suites share a job and every suite in it runs even when one before it failed. Put a new short suite into such a job.
+- The Mac helper's tests run only when `packages/computer-use-helper` or `computer-helper.yml` changed since the last green check. Otherwise the summary of the run says that they did not run.
+- [`nightly.yml`](../../.github/workflows/nightly.yml) runs the speed tests and the Mac helper's tests every night, whether anything changed or not. It has its own status, `Nightly check`, and its own issue. Start it by hand with `gh workflow run nightly.yml`.
 - A test that fails now and then counts as a failure. Fix it. Rerunning the failed jobs only updates the status and the issue.
 
 ## Backend boundaries

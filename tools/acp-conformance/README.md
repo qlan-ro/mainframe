@@ -174,7 +174,7 @@ The tests need no daemon and no network. `test/support/` holds a minimal RFC 645
 
 ## In CI
 
-The [test suites](../../.github/workflows/suites.yml) call the [ACP workflow](../../.github/workflows/acp.yml) for `main` every three hours and for every release. Both jobs use Node 24 on Ubuntu and run in parallel.
+The [test suites](../../.github/workflows/suites.yml) call the [ACP workflow](../../.github/workflows/acp.yml) for `main` every three hours and for every release. These self-tests run beside it in the job `Scripts, design and ACP harness`. Both use Node 24 on Ubuntu.
 
 The daemon job checks the following in order.
 
