@@ -81,12 +81,13 @@ it.each([
   { end: 'fails', over: () => failSend(KEY), left: { text: 'yes', images: [photo] } },
 ])('moves what was written during a send to the new chat at once, and the send then $end', ({ over, left }) => {
   const chat = composerDraftKey('north', 'new-chat');
-  send('yes', [photo]);
+  const key = send('yes', [photo]);
   write('yes\n\nWater them too', [photo]);
   carryDraft(KEY, chat);
   expect(store().drafts[chat]).toEqual({ text: 'Water them too', images: [] });
   over();
   expect(draft()).toEqual(left);
+  if (left) expect(keyFor('yes')).toBe(key);
 });
 
 it('gives an earlier message back only after the send its composer has out, in the order they were sent', () => {

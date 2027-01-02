@@ -78,11 +78,14 @@ export function updateDraft(key: string, change: (draft: ComposerDraft) => Compo
 /** A new session got its chat: what is still unsent goes along. What a send has out stays with that send. */
 export function carryDraft(from: string, to: string) {
   const { drafts, sending } = useComposerDrafts.getState();
-  const sent = sending[from]?.draft ?? EMPTY;
+  const out = sending[from];
+  const sent = out?.draft ?? EMPTY;
   const rest = since(drafts[from] ?? EMPTY, sent);
   if (isEmpty(rest)) return;
   updateDraft(to, (draft) => joinDrafts(draft, rest));
   updateDraft(from, () => sent);
+  // Only the sent message is left, so it is still the same one if it comes back.
+  if (out) useComposerDrafts.setState((s) => ({ sending: { ...s.sending, [from]: { ...out, edited: undefined } } }));
 }
 
 export const useDraftSending = (key: string) => useComposerDrafts((s) => s.sending[key] !== undefined);
