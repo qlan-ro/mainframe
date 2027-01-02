@@ -216,7 +216,7 @@ dedicated spec file yet._
 | T1 | Quick-create task | P0 | project active | tasks-quick-dialog, tasks-quick-title, tasks-quick-create | create disabled until title is non-empty |
 | T2 | Full edit modal — create/edit | P0 | board open | tasks-edit-title, tasks-edit-save | shared modal for create and edit; save persists type/priority/status/labels/assignees/milestone |
 | T3 | Tasks across projects | P0 | ≥2 projects with tasks | sidebar-action-tasks, tasks-sidebar-group-${…}, tasks-board, tasks-filter-project | the sidebar groups tasks by project and the board shows them together (`tasks-projects.spec.ts`) |
-| T4 | Status cycle | P0 | ≥1 task | tasks-sidebar-cycle-${…} | open → in progress → done → open on the sidebar row, no dialog needed |
+| T4 | Status cycle | P0 | ≥1 task | tasks-sidebar-cycle-${…} | open → in progress → done → open on the sidebar row, no dialog needed; the row changes group once the pointer leaves the list |
 | T6 | Dependency picker | P1 | edit modal open, ≥1 other task | tasks-dep-input, tasks-dep-opt-${…}, tasks-dep-remove-${…} | adds/removes a dependency; the picker's candidate list excludes the task being edited |
 | T7 | Attachments | P1 | edit modal open | tasks-attach-add, tasks-attach-delete-${…} | add and delete round-trip through the modal |
 | T8 | Filter + sort | P1 | ≥3 tasks | tasks-filter-search, tasks-filter-clear-search | search finds a title, number, type, priority, label or person; its cross clears it; the sort menu's priority-then-number ordering is deterministic |
