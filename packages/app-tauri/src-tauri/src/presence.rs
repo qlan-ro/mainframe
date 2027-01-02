@@ -159,7 +159,9 @@ pub fn start_presence_reporter(daemon_port: u16, followed: Arc<Followed>) {
             let state = classify(system_idle_seconds());
             let arrived = reported.report(state, |state| post_state_sync(daemon_port, state));
             let current = followed.current();
-            paired.report(current.clone(), state, remote::post_remote);
+            paired.report(current.clone(), state, |daemon, state| {
+                followed.post(daemon, state)
+            });
             let wait = if arrived {
                 POLL_INTERVAL_MS
             } else {

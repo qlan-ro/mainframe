@@ -116,7 +116,7 @@ and saves one. Startup fails if the daemon cannot resolve the secret.
 - **Always exempt, regardless of secret**: `GET /health`, and three of the
   pairing endpoints — `POST /api/auth/confirm`, `GET /api/auth/status`, `GET
   /api/auth/pair-status` (a client can't hold a device token before it has
-  paired). `GET /api/auth/pair` is *not* exempt — pairing is initiated from an
+  paired). `POST /api/auth/pair` is *not* exempt — pairing is initiated from an
   already-trusted device.
 - **Webhook ingress is exempt by path**: any `POST
   /api/automation-webhooks/<hookId>` (exactly one non-empty path segment)
@@ -141,6 +141,13 @@ Pairing flow (`auth.rs`): `POST /api/auth/pair` mints a 6-character code
 a device token; polling clients use `GET /api/auth/pair-status` to learn when
 a code has been consumed. A 60-second sliding window caps failed confirms at
 10 per IP (`429 Too many attempts, try again later`).
+
+A caller on this computer needs no token for `POST /api/auth/pair`, unless the
+daemon runs with strict auth, as an SSH worker does. A device
+paired with such a code can't use `/api/voice`. For voice, the request that mints
+the code shows one of three things: the app's voice token or the token of a
+device that can use voice itself as `Bearer`, or the `x-mainframe-pairing-key` header that
+`mainframe pair` sends. Devices paired before this rule keep voice.
 
 ## Response Envelope
 

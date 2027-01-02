@@ -5,6 +5,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use super::{post, Presence, Reported};
+use crate::personal_worker::Sessions;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -16,13 +17,31 @@ pub struct RemoteDaemon {
 }
 
 /// The daemon the window named last, if it works with a paired one.
-#[derive(Default)]
 pub struct Followed {
+    forwards: Arc<Sessions>,
     daemon: Mutex<Option<RemoteDaemon>>,
     changed: Condvar,
 }
 
 impl Followed {
+    pub fn new(forwards: Arc<Sessions>) -> Self {
+        Self {
+            forwards,
+            daemon: Mutex::default(),
+            changed: Condvar::new(),
+        }
+    }
+
+    /// Reports `state` to `daemon`. Plain HTTP leads to a port of this computer, so the token
+    /// goes there only while that port is one of this app's own forwards.
+    pub fn post(&self, daemon: &RemoteDaemon, state: Presence) -> Result<(), String> {
+        let url = &daemon.base_url;
+        if !url.starts_with("https:") && !self.forwards.holds(url) {
+            return Err("the connection to this worker is closed".into());
+        }
+        post(url, daemon.token.as_deref(), TIMEOUT, state)
+    }
+
     fn lock(&self) -> MutexGuard<'_, Option<RemoteDaemon>> {
         self.daemon.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -41,9 +60,10 @@ impl Followed {
     }
 
     /// Tells the daemon that nobody is here any more, without holding up the quit.
-    pub fn leave(&self) {
+    pub fn leave(self: &Arc<Self>) {
         if let Some(daemon) = self.current() {
-            std::thread::spawn(move || say_idle(&daemon, post_remote));
+            let followed = Arc::clone(self);
+            std::thread::spawn(move || say_idle(&daemon, |left, state| followed.post(left, state)));
         }
     }
 }
@@ -84,10 +104,6 @@ fn say_idle(daemon: &RemoteDaemon, post: impl Fn(&RemoteDaemon, Presence) -> Res
     }
 }
 
-pub fn post_remote(daemon: &RemoteDaemon, state: Presence) -> Result<(), String> {
-    post(&daemon.base_url, daemon.token.as_deref(), TIMEOUT, state)
-}
-
 /// Names the paired daemon the window works with now, or none.
 #[tauri::command]
 pub fn presence_follow(daemon: Option<RemoteDaemon>, followed: tauri::State<'_, Arc<Followed>>) {
@@ -101,6 +117,7 @@ mod tests {
     use std::io::{Read, Write};
 
     use super::*;
+    use crate::personal_worker::Master;
 
     fn daemon(base_url: &str, token: &str) -> Option<RemoteDaemon> {
         Some(RemoteDaemon {
@@ -144,8 +161,24 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_report_carries_the_device_token() {
+    /// An ssh process that runs until it is told to stop.
+    struct Ssh;
+
+    impl Master for Ssh {
+        fn pid(&self) -> Option<u32> {
+            None
+        }
+        fn exited(&mut self) -> bool {
+            false
+        }
+        async fn wait(&mut self) {
+            std::future::pending().await
+        }
+        async fn kill(&mut self) {}
+    }
+
+    #[tokio::test]
+    async fn the_device_token_goes_only_through_a_live_forward() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base_url = format!("http://{}", listener.local_addr().unwrap());
         let server = std::thread::spawn(move || {
@@ -160,16 +193,25 @@ mod tests {
             stream
                 .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
                 .unwrap();
-            request
+            (request, listener)
         });
 
         let worker = daemon(&base_url, "device-token").unwrap();
-        assert_eq!(post_remote(&worker, Presence::Active), Ok(()));
-        let request = server.join().unwrap();
+        let forwards = Sessions::new(Arc::new(|_| {}));
+        let followed = Followed::new(Arc::clone(&forwards));
+        forwards.adopt("studio", base_url, Ssh, "/nonexistent".into());
+        assert_eq!(followed.post(&worker, Presence::Active), Ok(()));
+        let (request, listener) = server.join().unwrap();
         assert!(request.starts_with("POST /api/device/activity "));
         assert!(request
             .to_ascii_lowercase()
             .contains("\r\nauthorization: bearer device-token\r\n"));
         assert!(request.ends_with(r#"{"state":"active"}"#));
+
+        // The port is free for any program once the forward is gone.
+        forwards.stop("studio").await;
+        listener.set_nonblocking(true).unwrap();
+        assert!(followed.post(&worker, Presence::Idle).is_err());
+        assert!(listener.accept().is_err(), "the token went to a stranger");
     }
 }

@@ -52,6 +52,7 @@ fn payload_serialization_matches_node_json_stringify() {
         device_id: "mobile-1".into(),
         iat: 1700000000000,
         epoch: Some(7),
+        unproven: false,
     };
     assert_eq!(
         serde_json::to_string(&payload).unwrap(),

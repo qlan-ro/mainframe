@@ -113,6 +113,7 @@ impl Daemon {
                 device_id: "phone".into(),
                 iat: 0,
                 epoch: None,
+                unproven: false,
             });
         }
         for (name, value) in [("origin", call.origin), ("content-type", call.kind)] {

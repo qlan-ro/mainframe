@@ -19,7 +19,7 @@ interface Follow {
 async function followCodes({ port, show, gone }: Follow) {
   while (!gone()) {
     const renewAt = Date.now() + RENEW_MS;
-    const { pairingCode } = await generatePairingCode(port);
+    const { pairingCode } = await generatePairingCode(getActiveDaemon());
     if (gone()) return false;
     show(pairingCode);
     while (Date.now() < renewAt) {

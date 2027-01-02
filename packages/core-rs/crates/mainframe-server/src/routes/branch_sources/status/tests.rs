@@ -83,6 +83,7 @@ impl Worker {
                 device_id: "phone".into(),
                 iat: 0,
                 epoch: None,
+                unproven: false,
             });
         }
         let response = app.oneshot(request.body(Body::empty()).unwrap()).await;
