@@ -104,9 +104,47 @@ const SOURCES: &[&str] = &[
     "adoc",
     "org",
     "mdx",
+    "csproj",
+    "fsproj",
+    "vbproj",
+    "sln",
+    "props",
+    "example",
+];
+
+/// Text files known by their whole name.
+const NAMES: &[&str] = &[
+    "readme",
+    "license",
+    "changelog",
+    "makefile",
+    "dockerfile",
+    "gemfile",
+    "procfile",
+    "codeowners",
+    ".gitignore",
+    ".gitattributes",
+    ".gitmodules",
+    ".dockerignore",
+    ".editorconfig",
+    ".env",
+    ".npmrc",
+    ".nvmrc",
+    ".prettierrc",
+    ".prettierignore",
+    ".eslintrc",
+    ".eslintignore",
+    ".babelrc",
 ];
 
 impl Kind {
+    /// The kind of a file without an extension.
+    pub(super) fn of_name(name: &str) -> Option<Self> {
+        NAMES
+            .contains(&name.to_lowercase().as_str())
+            .then_some(Self::Text)
+    }
+
     /// The kind of a file with this lowercase extension, if it is a known one.
     pub(super) fn of(extension: &str) -> Option<Self> {
         if DOCUMENTS.contains(&extension) {

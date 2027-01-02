@@ -3,6 +3,8 @@
 //! The project can come from anyone, so nothing in it may decide that something
 //! runs. Only known types open, judged by the real file behind a link.
 
+#[cfg(any(test, not(target_os = "macos")))]
+mod elsewhere;
 mod kinds;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -11,6 +13,7 @@ mod tests;
 
 use kinds::Kind;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
 use std::process::Command;
 
 #[derive(Debug)]
@@ -67,11 +70,15 @@ fn resolve(clicked: &str, home: &Path) -> Result<Target, String> {
             "{real} is marked as a program, and opening it could run it."
         ));
     }
-    let extension = extension
-        .ok_or_else(|| format!("{real} has no file extension, so its type isn't known."))?;
-    let kind = Kind::of(&extension).ok_or_else(|| {
-        format!("Mainframe opens only documents, media and source files, not .{extension} files.")
-    })?;
+    let kind = match extension {
+        Some(extension) => Kind::of(&extension).ok_or_else(|| {
+            format!(
+                "Mainframe opens only documents, media and source files, not .{extension} files."
+            )
+        }),
+        None => Kind::of_name(&real)
+            .ok_or_else(|| format!("{real} has no file extension, so its type isn't known.")),
+    }?;
     Ok(Target { path, kind })
 }
 
@@ -98,6 +105,8 @@ fn is_program(_meta: &std::fs::Metadata) -> bool {
     false
 }
 
+#[cfg(not(target_os = "macos"))]
+use elsewhere::launch;
 #[cfg(target_os = "macos")]
 use macos::{is_alias, is_package};
 
@@ -129,19 +138,4 @@ fn launch(target: &Target) -> Result<(), String> {
         name_of(&target.path),
         why.trim()
     ))
-}
-
-#[cfg(not(target_os = "macos"))]
-fn launch(target: &Target) -> Result<(), String> {
-    let program = match target.kind {
-        _ if cfg!(not(windows)) => "xdg-open",
-        // Windows runs some source files, such as .js, when they are opened.
-        Kind::Text => "notepad",
-        Kind::Document | Kind::Folder => "explorer",
-    };
-    Command::new(program)
-        .arg(&target.path)
-        .spawn()
-        .map(drop)
-        .map_err(|e| format!("Starting {program} failed: {e}"))
 }

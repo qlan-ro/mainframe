@@ -51,6 +51,10 @@ fn documents_source_files_and_folders_open() {
         ("run.py", Kind::Text),
         ("deploy.sh", Kind::Text),
         ("package.json", Kind::Text),
+        ("App.csproj", Kind::Text),
+        (".env.example", Kind::Text),
+        (".gitignore", Kind::Text),
+        ("Makefile", Kind::Text),
     ] {
         assert_eq!(home.kind(&home.file(name)), Ok(kind), "{name}");
     }
@@ -149,6 +153,59 @@ fn a_file_that_is_gone_or_outside_the_home_folder_is_refused() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn a_launcher_that_fails_says_so_and_one_that_stays_does_not_hold_the_app() {
+    use super::elsewhere::{run, Launcher};
+    let shell = |script: &str| {
+        let arguments = ["-c", script].map(Into::into).to_vec();
+        let program = "sh";
+        run(
+            Launcher { program, arguments },
+            std::time::Duration::from_secs(1),
+        )
+    };
+    assert_eq!(shell("exit 0"), Ok(()));
+    assert_eq!(shell("sleep 3"), Ok(()));
+    let error = shell("exit 4").unwrap_err();
+    assert!(error.contains("No app"), "{error}");
+}
+
+#[test]
+fn outside_macos_a_source_file_goes_to_a_text_editor_only() {
+    use super::elsewhere::{launcher, System};
+    let editor = || Some("editor.desktop".to_owned());
+    for (system, kind, editor, expected) in [
+        (
+            System::Linux,
+            Kind::Document,
+            editor(),
+            Some("xdg-open /h/f"),
+        ),
+        (System::Linux, Kind::Folder, None, Some("xdg-open /h/f")),
+        (
+            System::Linux,
+            Kind::Text,
+            editor(),
+            Some("gtk-launch editor.desktop /h/f"),
+        ),
+        (System::Linux, Kind::Text, None, None),
+        (System::Windows, Kind::Document, None, Some("explorer /h/f")),
+        (System::Windows, Kind::Text, None, Some("notepad /h/f")),
+    ] {
+        let path = "/h/f".into();
+        let command = launcher(system, &super::Target { path, kind }, || editor).map(|found| {
+            let words = found.arguments.iter().map(|word| word.to_str().unwrap());
+            [found.program]
+                .into_iter()
+                .chain(words)
+                .collect::<Vec<_>>()
+                .join(" ")
+        });
+        assert_eq!(command.ok().as_deref(), expected, "{system:?} {kind:?}");
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod on_a_mac {
     use super::{super::macos, resolve, Home, Kind};
@@ -212,6 +269,14 @@ mod on_a_mac {
         set_attribute(&file, "com.apple.LaunchServices.OpenWith", setting);
         assert_eq!(app_for(&file), usual);
         assert!(!usual.ends_with("Terminal.app"), "{}", usual.display());
+    }
+
+    #[test]
+    fn a_text_file_never_gets_the_app_that_runs_it() {
+        let path = "/h/run.command".into();
+        let kind = Kind::Text;
+        let app = macos::application(&super::super::Target { path, kind }).unwrap();
+        assert!(!app.ends_with("Terminal.app"), "{}", app.display());
     }
 
     #[test]
