@@ -57,7 +57,7 @@ fn text_editor() -> Option<String> {
         .output()
         .ok()?;
     let name = String::from_utf8(asked.stdout).ok()?.trim().to_owned();
-    (!name.is_empty()).then_some(name)
+    (asked.status.success() && !name.is_empty()).then_some(name)
 }
 
 fn start(launcher: &Launcher) -> Result<std::process::Child, String> {
