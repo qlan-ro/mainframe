@@ -46,13 +46,19 @@ function useEdits(initial: PendingEdits, onChange: DraftEditorInput['onEditsChan
   return { edits: edits.files, base: edits.revision, latest, record };
 }
 
+function missingFile(edits: Texts, draft: ArtifactDraft) {
+  return Object.keys(edits).some((path) => !draft.files.some((file) => file.path === path));
+}
+
 function useSave(
   { source, draft, onSaved }: DraftEditorInput,
   { edits, base, latest, record }: ReturnType<typeof useEdits>,
 ) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [conflict, setConflict] = useState<StaleConflictState | null>(null);
+  const [conflict, setConflict] = useState<StaleConflictState | null>(() =>
+    missingFile(edits, draft) ? { baseRevision: base, latestDraft: draft, reloadError: null } : null,
+  );
   const dirty = Object.keys(edits).length > 0;
 
   async function loadLatest(baseRevision: number) {
@@ -76,7 +82,7 @@ function useSave(
       // What was typed since the request went out is not in it.
       const pending = changedFrom(latest.current.files, edits);
       record({ revision: saved.revision, files: pending });
-      const missing = Object.keys(pending).some((path) => !saved.files.some((file) => file.path === path));
+      const missing = missingFile(pending, saved);
       setConflict(missing ? { baseRevision: expectedRevision, latestDraft: saved, reloadError: null } : null);
       onSaved(saved);
     } catch (e) {

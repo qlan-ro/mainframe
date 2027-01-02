@@ -196,9 +196,10 @@ const openFile = (draft: Props['draft'], file: DecodedDraftFile, edits: DraftEdi
 
 export function DraftEditorView(props: Props) {
   const { source, draft, access, onReload, onBack, onClose } = props;
-  const [view, setView] = useState<DraftViewName>(props.initialView);
+  const [choice, setView] = useState<DraftViewName>(props.initialView);
   const comparable = !!draft.agentChange && !props.newer;
-  if (view === 'changes' && !comparable) setView('preview');
+  if (choice === 'changes' && !draft.agentChange) setView('preview');
+  const view = choice === 'changes' && !comparable ? 'preview' : choice;
   const editor = useDraftEditor({
     source,
     draft,

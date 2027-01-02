@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { FileIcon } from 'lucide-react';
 import { CenteredState } from '@/features/shared/CenteredState';
 import { Button } from '@/components/ui/button';
@@ -45,6 +46,14 @@ export function DraftLoadError({ error, onRetry }: { error: string; onRetry: () 
   );
 }
 
+function usesWindowsEndings(text: string) {
+  let balance = 0;
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) {
+    balance += text[i - 1] === '\r' ? 1 : -1;
+  }
+  return balance > 0;
+}
+
 export function EditorPanel({
   path,
   decoded,
@@ -56,6 +65,7 @@ export function EditorPanel({
   value: string;
   onChange: (next: string) => void;
 }) {
+  const windows = useMemo(() => usesWindowsEndings(decoded.text ?? ''), [decoded.text]);
   if (decoded.isBinary || decoded.text === null) {
     return (
       <div
@@ -78,7 +88,7 @@ export function EditorPanel({
       value={value.replace(/\r\n/g, '\n')}
       onChange={(e) => {
         const text = e.target.value;
-        onChange(decoded.text?.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text);
+        onChange(windows ? text.replace(/\n/g, '\r\n') : text);
       }}
       spellCheck={false}
       className="min-h-64 flex-1 resize-none rounded-none border-0 p-4 font-mono shadow-none text-xs leading-relaxed"

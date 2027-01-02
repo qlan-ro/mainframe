@@ -3,6 +3,7 @@ import { fireEvent, act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { encodeTextToBase64 } from '../draft-files';
+import { forgetWorkers } from '@/lib/unsent-shelf';
 import { makeDraft, makeSummary, PROJECT_ID } from './draft-fixtures';
 
 const worker = vi.hoisted(() => ({ draft: null as unknown, previous: null as unknown, decisions: [] as string[] }));
@@ -62,6 +63,7 @@ async function open() {
 }
 
 beforeEach(() => {
+  forgetWorkers(() => true);
   worker.decisions = [];
   worker.previous = [
     markdown('brief.md', 'My headline'),
@@ -154,4 +156,14 @@ it('counts all revisions that Undo removes', async () => {
   worker.draft = { ...stored(), revision: 3 };
   await open();
   expect(await screen.findByTestId('artifact-agent-change')).toHaveTextContent('Undo removes 2 changes');
+});
+
+it('returns to Changes after refreshing an undecided change', async () => {
+  agentWrote();
+  const user = await open();
+  await user.click(await screen.findByTestId('artifact-agent-compare'));
+  await screen.findByTestId('artifact-draft-changes');
+  worker.draft = { ...stored(), revision: 3, files: [markdown('brief.md', 'New headline')] };
+  act(() => void window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(screen.getByTestId('artifact-draft-changes')).toHaveTextContent('New headline'));
 });
