@@ -12,8 +12,10 @@ function setUp(address = APP) {
   const contents = { mainFrame, ipc: { handle: (name: string, on: Listener) => listeners.set(name, on) } };
   const run = vi.fn((word: string) => word.length);
   callsFrom(contents as unknown as WebContents)('count', z.tuple([z.string()]), run);
-  const call = (event: object, ...args: unknown[]) =>
-    listeners.get('count')!({ sender: contents, senderFrame: mainFrame, ...event } as IpcMainInvokeEvent, ...args);
+  const call = (from: object, ...args: unknown[]) => {
+    const event: unknown = { sender: contents, senderFrame: mainFrame, ...from };
+    return listeners.get('count')!(event as IpcMainInvokeEvent, ...args);
+  };
   return { call, run, mainFrame };
 }
 

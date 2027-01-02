@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ElectronShell } from '@qlan-ro/mainframe-types';
 import { getHost, resetHostForTesting } from '../../index';

@@ -71,7 +71,7 @@ describe('the page', () => {
 
   it('gets nothing for a call with wrong arguments', async () => {
     const refusals = await running.page.evaluate(async () => {
-      const shell = mainframeShell;
+      const shell = mainframeShell as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
       const calls = [
         () => shell['setWindowTheme']!('purple'),
         () => shell['takeArrival']!('everything'),
@@ -233,7 +233,8 @@ describe('a frame', () => {
   });
 
   it('has no bridge when it is empty or written by the page', async () => {
-    for (const attributes of [{}, { srcdoc: '<p>x</p>' }]) {
+    const frames: Record<string, string>[] = [{}, { srcdoc: '<p>x</p>' }];
+    for (const attributes of frames) {
       await addFrame(attributes);
       const found = await running.page.evaluate(() => {
         const frame = document.getElementById('probe') as HTMLIFrameElement;
