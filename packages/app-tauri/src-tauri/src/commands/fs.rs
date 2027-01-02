@@ -183,11 +183,14 @@ pub fn get_platform() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ensure_openable, readable};
-    use crate::daemon_place::tests::Home;
+    use super::ensure_openable;
 
+    #[cfg(unix)]
     #[test]
     fn the_viewer_opens_no_stored_credentials_in_a_moved_data_folder() {
+        use super::readable;
+        use crate::daemon_place::tests::Home;
+
         let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
         let opens = |name: &str| {
             let file = home.data_dir.join(name);

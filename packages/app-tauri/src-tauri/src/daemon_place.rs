@@ -40,8 +40,15 @@ impl DaemonPlace {
             secret.get_or_init(|| Zeroizing::new(found));
         }
         let data_dir = PathBuf::from(config.data_dir);
+        let mut secret_dirs = vec![config_dir.clone(), data_dir.clone()];
+        // A link can lead elsewhere by the next start, and the folder keeps its secrets.
+        secret_dirs.extend(
+            [&config_dir, &data_dir]
+                .into_iter()
+                .flat_map(std::fs::canonicalize),
+        );
         Self {
-            secret_dirs: vec![config_dir.clone(), data_dir.clone()],
+            secret_dirs,
             config_dir,
             data_dir,
             secret,
@@ -111,6 +118,7 @@ fn is_same_file(one: &Path, other: &Path) -> bool {
     )
 }
 
-#[cfg(test)]
+// Elsewhere the home folder can't be replaced, and tests would read the real one.
+#[cfg(all(test, unix))]
 #[path = "daemon_place_tests.rs"]
 pub mod tests;

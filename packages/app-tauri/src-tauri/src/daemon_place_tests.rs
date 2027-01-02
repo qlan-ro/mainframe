@@ -67,7 +67,6 @@ fn a_secret_the_daemon_makes_on_its_first_start_is_found_and_kept() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn the_files_with_secrets_are_known_in_both_folders_under_any_name() {
     let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
@@ -101,4 +100,24 @@ fn a_folder_the_daemon_left_keeps_its_secrets() {
     let before = home.place();
     home.configure("{}");
     assert!(home.place().following(&before).is_secret(&left));
+}
+
+#[test]
+fn a_folder_behind_a_link_keeps_its_secrets_when_the_link_moves_on() {
+    let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
+    let [first, second] = ["first", "second"].map(|name| home.root.join(name));
+    for dir in [&first, &second] {
+        std::fs::create_dir(dir).unwrap();
+        std::fs::write(dir.join("automation-credentials.json"), "{}").unwrap();
+    }
+    let lead_to = |dir: &Path| std::os::unix::fs::symlink(dir, &home.data_dir).unwrap();
+    std::fs::remove_dir(&home.data_dir).unwrap();
+    lead_to(&first);
+    let before = home.place();
+    std::fs::remove_file(&home.data_dir).unwrap();
+    lead_to(&second);
+    let now = home.place().following(&before);
+    for dir in [&first, &second] {
+        assert!(now.is_secret(&dir.join("automation-credentials.json")));
+    }
 }
