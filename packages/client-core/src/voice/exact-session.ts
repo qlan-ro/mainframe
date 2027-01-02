@@ -4,6 +4,9 @@ import { Hush, type VoicePause } from './hush';
 import { RECORDING_LIMIT_MS, RECORDING_MIN_MS } from './limits';
 import type { ActiveRecording } from './ports';
 
+/** `draft`: an interruption ended the recording, so it is not sent. `cut-off`: the microphone is gone, and voice ends too. */
+type Ending = 'send' | 'draft' | 'cut-off';
+
 /** Exact mode: one recording at a time in, whole paragraphs out in the device's own voice. */
 export class ExactSession implements VoiceDriver {
   private recording: ActiveRecording | null = null;
@@ -18,7 +21,7 @@ export class ExactSession implements VoiceDriver {
   private waits = 0;
   private cancelLimit = () => {};
   /** Recorded, but not transcribed: kept so the person need not say it again. */
-  private failed: VoiceRecording | null = null;
+  private failed: { readonly audio: VoiceRecording; readonly ending: Ending } | null = null;
 
   constructor(private readonly host: DriverHost) {}
 
@@ -48,7 +51,7 @@ export class ExactSession implements VoiceDriver {
     this.queue = [];
     this.host.deps.speech.stop();
     try {
-      const recording = await this.host.deps.media.record(() => void this.finish(true));
+      const recording = await this.host.deps.media.record(() => void this.finish('cut-off'));
       // Closed, or the agent began to wait, while the microphone opened.
       if (this.closed || this.host.conversation.waiting) {
         await recording.cancel();
@@ -65,11 +68,11 @@ export class ExactSession implements VoiceDriver {
     }
   }
 
-  /** Stops recording and sends what was said. `cutOff`: the microphone went away, so it may be half a sentence. */
-  async finish(cutOff = false): Promise<void> {
+  /** Stops recording and writes down what was said. */
+  async finish(ending: Ending = 'send'): Promise<void> {
     const waits = this.waits;
-    const audio = await this.takeAudio(cutOff);
-    if (audio) await this.transcribe(audio, waits, cutOff);
+    const audio = await this.takeAudio(ending);
+    if (audio) await this.transcribe(audio, waits, ending);
   }
 
   async cancel(): Promise<void> {
@@ -80,9 +83,9 @@ export class ExactSession implements VoiceDriver {
   }
 
   async retry(): Promise<void> {
-    const audio = this.failed;
+    const { failed } = this;
     this.failed = null;
-    if (audio) await this.transcribe(audio, this.waits);
+    if (failed) await this.transcribe(failed.audio, this.waits, failed.ending);
   }
 
   paragraphs(texts: readonly string[]): void {
@@ -156,14 +159,14 @@ export class ExactSession implements VoiceDriver {
   }
 
   /** What was recorded, once the microphone is released. Null when there is nothing to write down. */
-  private async takeAudio(cutOff = false): Promise<VoiceRecording | null> {
+  private async takeAudio(ending: Ending = 'send'): Promise<VoiceRecording | null> {
     const recording = this.takeRecording();
     if (!recording) return null;
     try {
       const audio = await recording.stop();
       this.release();
       if (audio.durationMs >= RECORDING_MIN_MS) return audio;
-      this.host.notice(cutOff ? 'microphone-failed' : 'nothing-heard');
+      this.host.notice(ending === 'cut-off' ? 'microphone-failed' : 'nothing-heard');
     } catch {
       this.release();
       this.host.notice('microphone-failed');
@@ -177,15 +180,15 @@ export class ExactSession implements VoiceDriver {
     this.host.changed();
   }
 
-  private async transcribe(audio: VoiceRecording, waits: number, cutOff = false): Promise<void> {
+  private async transcribe(audio: VoiceRecording, waits: number, ending: Ending = 'send'): Promise<void> {
     this.transcribing++;
     this.host.changed();
     try {
       const { text } = await this.host.deps.api.transcribe(audio);
       this.host.usage.transcribed(audio.durationMs);
-      await this.deliver(text.trim(), waits, cutOff);
+      await this.deliver(text.trim(), waits, ending);
     } catch (error) {
-      if (!this.closed) this.failed = audio;
+      if (!this.closed) this.failed = { audio, ending };
       this.host.failed(error);
     } finally {
       this.transcribing--;
@@ -193,15 +196,16 @@ export class ExactSession implements VoiceDriver {
     }
   }
 
-  private async deliver(text: string, waits: number, cutOff: boolean): Promise<void> {
+  private async deliver(text: string, waits: number, ending: Ending): Promise<void> {
     const { conversation, deps } = this.host;
     if (!text) return this.host.notice('nothing-heard');
-    if (cutOff) {
+    if (ending === 'cut-off') {
       this.host.keepDraft(text);
       return this.host.end('microphone-lost');
     }
     // Others read a shared bot's chat, so its words wait in the composer for the person to send them.
-    if (this.closed || waits !== this.waits || conversation.audience) return this.host.keepDraft(text);
+    const held = this.closed || ending === 'draft' || waits !== this.waits;
+    if (held || conversation.audience) return this.host.keepDraft(text);
     this.resumeReading();
     // Not awaited: behind a running turn the answer comes only once the message leaves the queue.
     void conversation.send(text, `voice-exact-${deps.createId()}`);

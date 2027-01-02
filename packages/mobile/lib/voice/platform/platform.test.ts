@@ -2,7 +2,14 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { MicrophoneDenied, type LiveConnectionEvents } from '@qlan-ro/mainframe-client-core/voice/ports';
 
 const native = vi.hoisted(() => {
-  const state = { granted: true, log: [] as string[], peers: [] as unknown[], level: 0, spoken: [] as string[] };
+  const state = {
+    granted: true,
+    log: [] as string[],
+    peers: [] as unknown[],
+    level: 0,
+    spoken: [] as string[],
+    taken: false,
+  };
   return state;
 });
 
@@ -17,7 +24,9 @@ vi.mock('expo-audio', () => ({
     native.log.push('asked');
     return { granted: native.granted };
   },
-  setAudioModeAsync: async () => {},
+  setAudioModeAsync: async () => {
+    if (native.taken) throw new Error('A call has the audio.');
+  },
   IOSOutputFormat: { MPEG4AAC: 'aac ' },
   AudioQuality: { MEDIUM: 64 },
   AudioModule: {
@@ -84,7 +93,7 @@ const peer = () => native.peers.at(-1) as FakePeer;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  Object.assign(native, { granted: true, log: [], peers: [], level: 0, spoken: [] });
+  Object.assign(native, { granted: true, log: [], peers: [], level: 0, spoken: [], taken: false });
 });
 
 function live() {
@@ -186,6 +195,13 @@ it('hands over a recording and leaves no file behind', async () => {
   await vi.advanceTimersByTimeAsync(2_500);
   await expect(recording.stop()).resolves.toEqual({ audio: 'QUJD', mediaType: 'audio/mp4', durationMs: 2_500 });
   expect(native.log.slice(-3)).toEqual(['recorder stopped', 'audio off', 'file deleted']);
+});
+
+it('hands over a recording while a call has the audio', async () => {
+  const recording = await startRecording();
+  native.taken = true;
+  await expect(recording.stop()).resolves.toMatchObject({ audio: 'QUJD' });
+  expect(native.log.slice(-2)).toEqual(['audio off', 'file deleted']);
 });
 
 it('does not start reading what was stopped before the sound was ready, and frees the sound after', async () => {

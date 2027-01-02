@@ -113,8 +113,8 @@ export class VoiceEngine {
     return this.exact()?.record() ?? Promise.resolve();
   }
 
-  finishRecording(): Promise<void> {
-    return this.exact()?.finish() ?? Promise.resolve();
+  finishRecording(ending: 'send' | 'draft' = 'send'): Promise<void> {
+    return this.exact()?.finish(ending) ?? Promise.resolve();
   }
 
   cancelRecording(): Promise<void> {
