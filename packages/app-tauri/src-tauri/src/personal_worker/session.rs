@@ -60,6 +60,8 @@ impl Sessions {
         let pid = master.pid();
         let sessions = Arc::clone(self);
         let worker = id.to_string();
+        // Held until the entry is in: a master that ends at once must find it to take it out.
+        let mut entries = self.lock();
         let supervisor = tokio::spawn(async move {
             tokio::select! {
                 () = master.wait() => {}
@@ -75,7 +77,7 @@ impl Sessions {
             stop,
             supervisor,
         };
-        if let Some(previous) = self.lock().insert(id.to_string(), live) {
+        if let Some(previous) = entries.insert(id.to_string(), live) {
             let _ = previous.stop.send(());
         }
     }
@@ -118,5 +120,47 @@ impl Sessions {
         self.live
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    /// An ssh process that is over before anyone looks.
+    struct Over;
+
+    impl Master for Over {
+        fn pid(&self) -> Option<u32> {
+            None
+        }
+        fn exited(&mut self) -> bool {
+            true
+        }
+        async fn wait(&mut self) {}
+        async fn kill(&mut self) {}
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_forward_that_ends_at_once_is_not_kept() {
+        const TIMES: u64 = 2000;
+        let ended = Arc::new(AtomicU64::new(0));
+        let count = Arc::clone(&ended);
+        let sessions = Sessions::new(Arc::new(move |_| {
+            count.fetch_add(1, Ordering::SeqCst);
+        }));
+        for id in 0..TIMES {
+            let url = format!("http://127.0.0.1:{id}");
+            sessions.adopt(&id.to_string(), url, Over, "/nonexistent".into());
+        }
+        let all = async {
+            while ended.load(Ordering::SeqCst) < TIMES {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let _ = tokio::time::timeout(Duration::from_secs(10), all).await;
+        assert_eq!(sessions.lock().len(), 0, "ended forwards are still listed");
     }
 }
