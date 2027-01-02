@@ -12,7 +12,7 @@ import type { UseTunnelStatusResult } from './use-tunnel-status';
 export function NamedTunnelSection(props: NamedTunnelSectionProps) {
   const { tunnel, hasConfig, savedUrl } = props;
   const form = useNamedTunnelForm(props);
-  const startStop = useStartStop(props, form.setSaveError);
+  const startStop = useStartStop(tunnel, form.setSaveError);
   const dialog = <OwnAddressDialog {...props} form={form} />;
   return (
     <div data-testid="settings-remote-access-named-tunnel-section">

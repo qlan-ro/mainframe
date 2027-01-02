@@ -28,8 +28,10 @@ use crate::input_error::InputError;
 use crate::respond::fail_with;
 use crate::respond::{fail, ok};
 
+pub(crate) mod order;
 pub(crate) mod pairing;
 mod store;
+use order::{keep_open, to_the_end, turned_off};
 use store::{RuntimeConfigStore, TunnelConfigStore};
 
 #[cfg(test)]
@@ -40,9 +42,16 @@ async fn get_status(State(ctx): State<Arc<AppCtx>>) -> Response {
     let _boot = ctx.infra.tunnel_boot.read().await;
     let url = ctx.infra.tunnel_manager.get_url("daemon");
     let verified = url.is_some() && ctx.infra.tunnel_manager.verify("daemon").await;
-    ok(
-        json!({ "running": url.is_some(), "url": url, "verified": verified, "pairing": url.is_some() && ctx.infra.pairing_tunnel.held() }),
-    )
+    let waiting = url.is_none()
+        && ctx.infra.tunnel_switch.waiting.load(Ordering::Relaxed)
+        && !ctx.infra.tunnel_switch.decided.load(Ordering::Relaxed);
+    ok(json!({
+        "running": url.is_some(),
+        "url": url,
+        "verified": verified,
+        "pairing": url.is_some() && ctx.infra.pairing_tunnel.held(),
+        "waiting": waiting,
+    }))
 }
 
 async fn get_config_route() -> Response {
@@ -60,13 +69,19 @@ async fn get_config_with(store: &impl TunnelConfigStore) -> Response {
 }
 
 async fn start(State(ctx): State<Arc<AppCtx>>, body: Option<Json<Value>>) -> Response {
-    let _boot = ctx.infra.tunnel_boot.read().await;
-    start_with(&ctx, body.map(|Json(v)| v), &RuntimeConfigStore).await
+    to_the_end(async move {
+        let _boot = ctx.infra.tunnel_boot.read().await;
+        start_with(&ctx, body.map(|Json(v)| v), &RuntimeConfigStore).await
+    })
+    .await
 }
 
 async fn stop(State(ctx): State<Arc<AppCtx>>, body: Option<Json<Value>>) -> Response {
-    let _boot = ctx.infra.tunnel_boot.read().await;
-    stop_with(&ctx, body.map(|Json(v)| v), &RuntimeConfigStore).await
+    to_the_end(async move {
+        let _boot = ctx.infra.tunnel_boot.read().await;
+        stop_with(&ctx, body.map(|Json(v)| v), &RuntimeConfigStore).await
+    })
+    .await
 }
 
 async fn start_with(
@@ -90,9 +105,14 @@ async fn start_with(
         Err(error) => return fail_with(&error),
     };
 
+    let stops = *ctx.infra.tunnel_switch.stops.lock().await;
     // Fall back to the persisted config when the renderer omits a token — this
     // happens when the user clicks "Start" on an already-configured named tunnel.
     let cfg = load_saved(store).await;
+    let latest = ctx.infra.tunnel_switch.stops.lock().await;
+    if *latest != stops {
+        return turned_off();
+    }
     let token = body_token
         .clone()
         .or_else(|| cfg.as_ref().and_then(|c| c.token.clone()));
@@ -109,19 +129,12 @@ async fn start_with(
     let options = named_options(token, named_url);
     // One that is saved as on comes back by itself, so a pairing must not close it.
     if for_pairing && !cfg.is_some_and(|c| c.enabled) {
-        return pairing::start(ctx, options).await;
+        return pairing::start(ctx, options, latest).await;
     }
     ctx.infra.pairing_tunnel.release();
+    drop(latest);
     match manager.start(ctx.core.port, "daemon", options).await {
-        Ok(url) => {
-            ctx.infra.tunnel_decided.store(true, Ordering::Relaxed);
-            ctx.set_tunnel_url(Some(url.clone()));
-            let partial = started_config(body_token, body_url);
-            let mut data = Map::new();
-            data.insert("url".to_string(), json!(url));
-            report_save(&mut data, store.save(partial).await);
-            ok(Value::Object(data))
-        }
+        Ok(url) => keep_open(ctx, stops, url, started_config(body_token, body_url), store).await,
         Err(error) => fail(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
     }
 }
@@ -169,15 +182,20 @@ async fn stop_with(ctx: &AppCtx, body: Option<Value>, store: &impl TunnelConfigS
         Err(error) => return fail_with(&error),
     };
 
-    ctx.infra.tunnel_decided.store(true, Ordering::Relaxed);
+    let mut stops = ctx.infra.tunnel_switch.stops.lock().await;
+    *stops += 1;
+    ctx.infra
+        .tunnel_switch
+        .decided
+        .store(true, Ordering::Relaxed);
     ctx.infra.pairing_tunnel.release();
-    manager.stop("daemon").await;
-    ctx.set_tunnel_url(None);
 
     // The disabled flag and the cleared credentials are one write: a failure
     // leaves both as they were, so what Settings shows after an error is what
     // a restart brings back.
     let saved = store.disable(clear_config).await;
+    manager.stop("daemon").await;
+    ctx.set_tunnel_url(None);
     if clear_config && let Err(error) = saved {
         tracing::warn!(%error, "disabling and clearing the tunnel config failed");
         return fail(

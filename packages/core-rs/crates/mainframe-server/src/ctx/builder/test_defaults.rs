@@ -124,7 +124,7 @@ impl AppCtxBuilder {
         });
         InfraCtx {
             tunnel_boot: Default::default(),
-            tunnel_decided: Default::default(),
+            tunnel_switch: Default::default(),
             pairing_tunnel: Default::default(),
             tunnel_manager,
             port_tunnels,

@@ -80,22 +80,22 @@ export function useClear(
   );
 }
 
-export function useStartStop(
-  { tunnel, savedUrl }: NamedTunnelSectionProps,
-  setSaveError: (error: string | null) => void,
-) {
+/** Switches either kind of address on and off, and says what went wrong with that. */
+export function useStartStop(tunnel: UseTunnelStatusResult, setSaveError: (error: string | null) => void) {
   return useCallback(async () => {
     setSaveError(null);
     if (tunnel.kept) {
       const result = await tunnel.stop();
-      if (result.ok && !result.saved) {
+      if (!result.ok) {
+        setSaveError('Couldn’t confirm the stop: ' + result.error);
+      } else if (!result.saved) {
         setSaveError(notSavedMessage('Stopped, but it will start again when the worker restarts', result.saveError));
       }
-    } else if (savedUrl) {
+    } else {
       const result = await tunnel.start();
       if (result.ok && !result.saved) {
         setSaveError(notSavedMessage('Started, but it won’t start again when the worker restarts', result.saveError));
       }
     }
-  }, [tunnel, savedUrl, setSaveError]);
+  }, [tunnel, setSaveError]);
 }

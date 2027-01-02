@@ -13,7 +13,7 @@ import type {
  * REST snapshot. "ready" means the tunnel is actually reachable (DNS verified),
  * not just that cloudflared registered the connection.
  */
-export type TunnelUiState = 'idle' | 'starting' | 'verifying' | 'ready' | 'unreachable' | 'error';
+export type TunnelUiState = 'idle' | 'waiting' | 'starting' | 'verifying' | 'ready' | 'unreachable' | 'error';
 
 /**
  * What a start or stop did. `ok` says whether the action itself happened;
@@ -31,7 +31,7 @@ export interface UseTunnelStatusResult {
   reload: () => Promise<void>;
   togglingAction: 'start' | 'stop' | null;
   running: boolean;
-  /** Running for the paired devices, not only for a pairing that is open now. */
+  /** Running, or about to be tried again, for the paired devices and not only for a pairing that is open now. */
   kept: boolean;
   verified: boolean;
   refresh: () => Promise<boolean>;
@@ -46,7 +46,7 @@ export interface UseTunnelStatusResult {
  * with daemon state after a possible missed WS broadcast.
  */
 function deriveStateFromSnapshot(status: TunnelStatus): { uiState: TunnelUiState; url: string | null } {
-  if (!status.running) return { uiState: 'idle', url: null };
+  if (!status.running) return { uiState: status.waiting ? 'waiting' : 'idle', url: null };
   if (status.verified) return { uiState: 'ready', url: status.url };
   if (status.url) return { uiState: 'unreachable', url: status.url };
   return { uiState: 'starting', url: null };
@@ -54,7 +54,7 @@ function deriveStateFromSnapshot(status: TunnelStatus): { uiState: TunnelUiState
 
 /**
  * Subscribes to daemon `tunnel:status` WS events (filtered to the 'daemon'
- * label) and derives a 6-state UI machine from the 5-state daemon protocol.
+ * label) and derives the UI state from the 5-state daemon protocol.
  * Takes `port` to call the port-first API clients.
  */
 export function useTunnelStatus(port: number): UseTunnelStatusResult {
@@ -71,7 +71,8 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
   const genRef = useRef(0);
   const stops = useRef(0);
 
-  const running = state !== 'idle' && state !== 'error';
+  const waiting = state === 'waiting';
+  const running = state !== 'idle' && state !== 'error' && !waiting;
   const verified = state === 'ready';
 
   /** False when the daemon did not answer and no event told the state meanwhile. */
@@ -91,6 +92,13 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
       console.warn('[settings/use-tunnel-status] failed to get tunnel status', err);
       return genRef.current !== capturedGen;
     }
+  }, [port]);
+
+  /** After a failure: the daemon may be about to try again by itself. */
+  const findWaiting = useCallback(async () => {
+    const capturedGen = genRef.current;
+    const status = await getTunnelStatus(port).catch(() => null);
+    if (status?.waiting && genRef.current === capturedGen) setState('waiting');
   }, [port]);
 
   const reload = useCallback(async () => {
@@ -120,8 +128,9 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
           (status) => setPairing(status.pairing),
           () => undefined,
         );
+      if (e['state'] === 'error') void findWaiting();
     });
-  }, [port]);
+  }, [port, findWaiting]);
 
   const start = useCallback(
     async (opts?: TunnelStartOptions): Promise<TunnelActionResult> => {
@@ -144,6 +153,7 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
         if (stops.current === stopped) {
           setErrorMsg(error);
           setState('error');
+          void findWaiting();
         }
         return { ok: false, error };
       } finally {
@@ -151,7 +161,7 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
         setTogglingAction((action) => (action === 'start' ? null : action));
       }
     },
-    [port, refresh],
+    [port, refresh, findWaiting],
   );
 
   const stop = useCallback(
@@ -198,7 +208,7 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
     reload,
     togglingAction,
     running,
-    kept: running && !pairing,
+    kept: waiting || (running && !pairing),
     verified,
     refresh,
     start,
