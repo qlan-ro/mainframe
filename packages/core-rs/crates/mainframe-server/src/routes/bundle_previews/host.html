@@ -93,7 +93,8 @@
     }
     const html = doc.documentElement.outerHTML;
     // The page's own address, so that `#` links stay on it.
-    return preview.network ? '<!doctype html><base href="about:srcdoc">' + html : closedPage(html);
+    if (!preview.network) return closedPage(html, preview.sandbox.includes('allow-downloads'));
+    return `<!doctype html><base href="about:srcdoc"><script>(${keepLinks})(true);<\/script>${html}`;
   }
 
   const frame = document.createElement('iframe');
@@ -108,6 +109,8 @@
     if (!preview.saved) return;
     if (source === parent && data === 'mainframe-preview-close') {
       frame.srcdoc = '<script>parent.postMessage("closed", "*")<\/script>';
+    } else if (source === parent && data === 'mainframe-preview-resume') {
+      frame.srcdoc = initial;
     } else if (source === frame.contentWindow && data === 'closed') {
       parent.postMessage({ type: 'mainframe-preview-closed' }, '*');
     } else if (source === frame.contentWindow && data?.start === id) {
@@ -121,7 +124,8 @@
       parent.postMessage({ type: 'mainframe-preview-data', data: data.data }, '*');
     }
   });
-  frame.srcdoc = preview.saved ? `<!doctype html><script>(${start})("${id}");<\/script>` : embed();
+  const initial = preview.saved ? `<!doctype html><script>(${start})("${id}");<\/script>` : embed();
+  frame.srcdoc = initial;
   document.body.append(frame);
 </script>
 </body>

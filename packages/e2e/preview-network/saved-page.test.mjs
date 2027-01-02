@@ -12,8 +12,8 @@ for (const engine of [chromium, webkit]) {
     });
     after(() => browser?.close());
 
-    async function open(t, html) {
-      const server = await serve(artifact(html, {}, { saved: { old: '1' } }));
+    async function open(t, html, options) {
+      const server = await serve(artifact(html, {}, { saved: { old: '1' }, ...options }));
       const page = await browser.newPage();
       t.after(async () => {
         await page.close();
@@ -54,19 +54,74 @@ for (const engine of [chromium, webkit]) {
       assert.deepEqual(await page.evaluate(() => messages[1].data), { m: '1' });
     });
 
-    test('empty links stay on the page and fragment links still work', async (t) => {
+    for (const network of [false, true]) {
+      test(`empty links stay and fragments work with network ${network}`, async (t) => {
+        const page = await open(
+          t,
+          `<a href="">Menu</a><a href="#end">End</a><script>
+          document.addEventListener('click', event => {
+            top.postMessage(event.defaultPrevented, '*');
+            event.preventDefault();
+          });
+          document.querySelectorAll('a').forEach(link => link.click());
+        </script>`,
+          { network },
+        );
+        await page.waitForFunction(() => messages.length === 2);
+        assert.deepEqual(await page.evaluate(() => messages), [true, false]);
+      });
+    }
+
+    test('attached local downloads reach handlers but remote downloads stay blocked', async (t) => {
       const page = await open(
         t,
-        `<a href="">Menu</a><a href="#end">End</a><script>
+        `<a download href="data:text/plain,ok"></a><a download></a>
+        <a download href="https://example.invalid"></a><script>
+          document.querySelectorAll('a')[1].href = URL.createObjectURL(new Blob(['ok']));
+          document.addEventListener('click', event => {
+            top.postMessage(event.defaultPrevented, '*');
+            event.preventDefault();
+          });
+          document.querySelectorAll('a').forEach(link => link.click());
+        </script>`,
+        { downloads: true },
+      );
+      await page.waitForFunction(() => messages.length === 3);
+      assert.deepEqual(await page.evaluate(() => messages), [false, false, true]);
+    });
+
+    test('a router can handle relative links before the preview cancels navigation', async (t) => {
+      const page = await open(
+        t,
+        `<a href="/notes">Notes</a><script>
         document.addEventListener('click', event => {
-          top.postMessage(event.defaultPrevented, '*');
-          event.preventDefault();
+          if (!event.defaultPrevented) event.target.textContent = 'Opened';
+          top.postMessage(event.target.textContent, '*');
         });
-        document.querySelectorAll('a').forEach(link => link.click());
+        document.querySelector('a').click();
       </script>`,
       );
-      await page.waitForFunction(() => messages.length === 2);
-      assert.deepEqual(await page.evaluate(() => messages), [true, false]);
+      await page.waitForFunction(() => messages.length === 1);
+      assert.equal(await page.evaluate(() => messages[0]), 'Opened');
+    });
+
+    test('cancelling close reopens the host with its last entries', async (t) => {
+      const page = await open(
+        t,
+        `<script>
+        addEventListener('pagehide', () => localStorage.last = 'notes');
+        top.postMessage(localStorage.last ?? 'ready', '*');
+      </script>`,
+      );
+      await page.waitForFunction(() => messages.includes('ready'));
+      await page.evaluate(() =>
+        document.querySelector('iframe').contentWindow.postMessage('mainframe-preview-close', '*'),
+      );
+      await page.waitForFunction(() => messages.some((m) => m.type === 'mainframe-preview-closed'));
+      await page.evaluate(() =>
+        document.querySelector('iframe').contentWindow.postMessage('mainframe-preview-resume', '*'),
+      );
+      await page.waitForFunction(() => messages.includes('notes'));
     });
 
     test('the last pagehide write arrives before the host acknowledges close', async (t) => {

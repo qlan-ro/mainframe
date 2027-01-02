@@ -34,11 +34,18 @@ function report(html, styles = {}) {
 }
 
 /** An artifact's page, with its bundled styles and what its person allowed. */
-export function artifact(html, styles = {}, { network = false, saved = null } = {}) {
+export function artifact(html, styles = {}, { network = false, downloads = false, saved = null } = {}) {
   const files = Object.fromEntries(
     Object.entries(styles).map(([path, css]) => [path, `data:text/css;base64,${btoa(css)}`]),
   );
-  const page = { path: 'index.html', html, files, sandbox: 'allow-scripts', network, saved };
+  const page = {
+    path: 'index.html',
+    html,
+    files,
+    sandbox: downloads ? 'allow-scripts allow-downloads' : 'allow-scripts',
+    network,
+    saved,
+  };
   return {
     policy: policy('format!(', 'bundle_previews/policy.rs')
       .replace('{sandbox}', page.sandbox)
