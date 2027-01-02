@@ -96,10 +96,10 @@ pub async fn build_automations_engine(
         agent,
         notifier: Arc::new(DaemonNotifier::new(broadcast.clone(), push)),
         events: Arc::new(DaemonEventSink::new(broadcast.clone())),
-        projects: Arc::new(DbProjectRegistry::new(db)),
+        projects: Arc::new(DbProjectRegistry::new(db.clone())),
         files: Arc::new(own_files),
         clock: Arc::new(SystemClock),
-        event_source: Some(DaemonEventSource::spawn(broadcast.subscribe())),
+        event_source: Some(DaemonEventSource::spawn(broadcast.subscribe(), db)),
         registry: None,
     };
     let config = AutomationsConfig {
@@ -128,6 +128,9 @@ mod project_root_tests;
 
 #[cfg(test)]
 mod held_start_tests;
+
+#[cfg(test)]
+mod event_source_tests;
 
 #[cfg(test)]
 mod failure_push_tests;

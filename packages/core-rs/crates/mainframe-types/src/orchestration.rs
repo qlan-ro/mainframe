@@ -249,7 +249,7 @@ pub use outbox::{AgentOutboxEntry, OutboxDelivery, QueuedTaskResult};
 
 #[path = "orchestration_chat.rs"]
 mod chat;
-pub use chat::ChatOrchestration;
+pub use chat::{ChatOrchestration, OpenedBy};
 
 #[cfg(test)]
 mod tests {

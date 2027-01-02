@@ -13,10 +13,10 @@ use crate::ports::{BotKind, ChatView};
 use crate::service::OrchestrationService;
 
 const NOT_HERE: &str = "Computer Use isn't available on this computer.";
-const DELEGATED: &str = "A delegated chat can't use the computer. Report back what needs testing, \
+const DELEGATED: &str = "A delegated chat, or one it opened, can't use the computer. Report back what needs testing, \
     so the chat that delegated this can ask for the app.";
-const AUTOMATION: &str = "An automation run can't use the computer, because nobody is there to \
-    approve it.";
+const AUTOMATION: &str = "An automation run, or a chat it opened, can't use the computer, because \
+    nobody is there to approve it.";
 const PLAN_CONTROL: &str = "In plan mode you can only look. Ask with mode seeOnly, and act once \
     the plan is approved.";
 const GOAL_OVER: &str = "Your approval for the app is over, because the goal ended, the app went \
@@ -71,15 +71,6 @@ impl From<ComputerError> for ToolError {
     }
 }
 
-/// Why `chat` can never ask for Computer Use. A side chat and a temporary one can.
-fn barred(chat: &ChatView) -> Option<&'static str> {
-    let created = chat.parent_chat_id.is_some() && chat.parent_chat_id == chat.created_by_chat_id;
-    if chat.task_id.is_some() || created {
-        return Some(DELEGATED);
-    }
-    chat.automation.then_some(AUTOMATION)
-}
-
 /// Refuses what plan mode rules out for an approval of `mode`.
 pub(crate) fn check_mode(chat: &ChatView, mode: ComputerMode) -> Result<(), ToolError> {
     if chat.plan_mode && mode != ComputerMode::SeeOnly {
@@ -89,6 +80,15 @@ pub(crate) fn check_mode(chat: &ChatView, mode: ComputerMode) -> Result<(), Tool
 }
 
 impl OrchestrationService {
+    /// Why `chat` can never ask for Computer Use. A side chat and a temporary one can.
+    async fn barred(&self, chat: &ChatView) -> Result<Option<&'static str>, PortError> {
+        let opened = self.move_requests.opened_by(&chat.id).await?;
+        if chat.task_id.is_some() || opened.task {
+            return Ok(Some(DELEGATED));
+        }
+        Ok(opened.automation.then_some(AUTOMATION))
+    }
+
     /// Gives chats Computer Use (daemon boot, once). Until then no chat has it.
     pub fn attach_computer(self: &Arc<Self>, computer: Arc<ComputerUse>) {
         let service = Arc::downgrade(self);
@@ -113,8 +113,10 @@ impl OrchestrationService {
             return Ok(ComputerState::Off);
         };
         let shared = self.move_requests.bot_kind(chat_id).await? == Some(BotKind::Shared);
-        let chat = self.port.chat(chat_id).await?;
-        if shared || chat.is_none_or(|chat| barred(&chat).is_some()) {
+        let Some(chat) = self.port.chat(chat_id).await? else {
+            return Ok(ComputerState::Off);
+        };
+        if shared || self.barred(&chat).await?.is_some() {
             return Ok(ComputerState::Off);
         }
         Ok(computer.state_of(chat_id).await)
@@ -134,9 +136,12 @@ impl OrchestrationService {
             return ComputerTools::None;
         };
         let chat = self.port.chat(chat_id).await.ok().flatten();
-        let Some(chat) = chat.filter(|chat| barred(chat).is_none()) else {
+        let Some(chat) = chat else {
             return ComputerTools::None;
         };
+        if !matches!(self.barred(&chat).await, Ok(None)) {
+            return ComputerTools::None;
+        }
         if bot == Some(BotKind::Shared) || !computer.offered().await {
             ComputerTools::None
         } else if !chat.temporary && self.has_driver().await {
@@ -169,7 +174,7 @@ impl OrchestrationService {
             }
             None => (caller, None),
         };
-        match barred(&root) {
+        match self.barred(&root).await? {
             Some(reason) => Err(unavailable(reason)),
             None => Ok(ComputerAccess {
                 computer,
