@@ -1,5 +1,6 @@
 //! When the helper runs. No macOS in here, so tests can play the launcher.
 
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::Status;
@@ -12,8 +13,10 @@ pub(super) const STEADY: Duration = Duration::from_secs(60);
 
 pub(super) trait Launcher {
     fn is_installed(&self) -> bool;
+    /// Where the daemon looks for the helper now.
+    fn data_dir(&self) -> PathBuf;
     /// Returns once the helper runs.
-    fn launch(&self) -> Result<Box<dyn Helper>, String>;
+    fn launch(&self, data_dir: &Path) -> Result<Box<dyn Helper>, String>;
 }
 
 pub(super) trait Helper {
@@ -24,6 +27,7 @@ pub(super) trait Helper {
 
 struct Running {
     helper: Box<dyn Helper>,
+    data_dir: PathBuf,
     since: Instant,
     quitting: bool,
 }
@@ -57,8 +61,16 @@ impl<L: Launcher> Supervisor<L> {
             self.forget_failures();
             return Status::Off;
         }
+        let data_dir = self.launcher.data_dir();
+        if self
+            .running
+            .as_ref()
+            .is_some_and(|running| running.data_dir != data_dir)
+        {
+            self.quit();
+        }
         match &self.running {
-            // Switched on again before it was gone: the next tick starts another.
+            // Still going, after a switch or for another folder: a later tick starts the next.
             Some(running) if running.quitting => return Status::Starting,
             Some(_) => return Status::Running,
             None => {}
@@ -72,14 +84,15 @@ impl<L: Launcher> Supervisor<L> {
         if self.not_before.is_some_and(|time| now < time) {
             return Status::Starting;
         }
-        self.launch(now)
+        self.launch(now, data_dir)
     }
 
-    fn launch(&mut self, now: Instant) -> Status {
-        match self.launcher.launch() {
+    fn launch(&mut self, now: Instant, data_dir: PathBuf) -> Status {
+        match self.launcher.launch(&data_dir) {
             Ok(helper) => {
                 self.running = Some(Running {
                     helper,
+                    data_dir,
                     since: now,
                     quitting: false,
                 });

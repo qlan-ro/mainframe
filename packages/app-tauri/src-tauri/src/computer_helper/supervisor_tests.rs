@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -25,6 +26,8 @@ impl Helper for Rc<Process> {
 struct Mac {
     missing: Cell<bool>,
     refuses: Cell<bool>,
+    data_dir: RefCell<PathBuf>,
+    started_in: RefCell<Vec<PathBuf>>,
     started: RefCell<Vec<Rc<Process>>>,
 }
 
@@ -43,11 +46,16 @@ impl Launcher for Rc<Mac> {
         !self.missing.get()
     }
 
-    fn launch(&self) -> Result<Box<dyn Helper>, String> {
+    fn data_dir(&self) -> PathBuf {
+        self.data_dir.borrow().clone()
+    }
+
+    fn launch(&self, data_dir: &Path) -> Result<Box<dyn Helper>, String> {
         if self.refuses.get() {
             return Err("damaged".into());
         }
         self.started.borrow_mut().push(Rc::default());
+        self.started_in.borrow_mut().push(data_dir.into());
         Ok(Box::new(self.latest()))
     }
 }
@@ -118,6 +126,25 @@ fn a_helper_that_still_quits_is_replaced_only_once_it_is_gone() {
     rig.mac.latest().ended.set(true);
     assert_eq!(rig.after(3, true), Status::Running);
     assert_eq!(rig.mac.starts(), 2);
+}
+
+#[test]
+fn a_daemon_in_another_folder_gets_a_helper_there_once_the_old_one_is_gone() {
+    let mut rig = Rig::new();
+    let move_to = |dir: &str| *rig.mac.data_dir.borrow_mut() = dir.into();
+    move_to("/one");
+    rig.supervisor.tick(rig.now, true);
+    move_to("/two");
+    assert_eq!(rig.after(3, true), Status::Starting);
+    assert_eq!(rig.after(3, true), Status::Starting);
+    assert_eq!(rig.mac.latest().asked_to_quit.get(), 1);
+
+    rig.mac.latest().ended.set(true);
+    assert_eq!(rig.after(3, true), Status::Running);
+    assert_eq!(
+        *rig.mac.started_in.borrow(),
+        ["/one", "/two"].map(PathBuf::from)
+    );
 }
 
 #[test]

@@ -4,6 +4,7 @@
 use super::persist::disable_tunnel_in;
 use super::tests::stored;
 use super::*;
+use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use tempfile::tempdir;
 

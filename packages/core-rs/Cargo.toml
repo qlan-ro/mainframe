@@ -83,6 +83,7 @@ nix = { version = "0.32", features = ["socket"] }
 security-framework = "3"
 
 mainframe-types = { path = "crates/mainframe-types" }
+mainframe-config = { path = "crates/mainframe-config" }
 mainframe-runtime = { path = "crates/mainframe-runtime" }
 mainframe-db = { path = "crates/mainframe-db" }
 mainframe-git = { path = "crates/mainframe-git" }

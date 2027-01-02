@@ -1,5 +1,3 @@
-use std::path::Path;
-
 /// Validates that `path` canonicalizes to somewhere under the user home dir.
 fn validate_under_home(path: &str) -> Result<std::path::PathBuf, String> {
     let home = dirs::home_dir().ok_or_else(|| "cannot determine home directory".to_string())?;
@@ -9,43 +7,6 @@ fn validate_under_home(path: &str) -> Result<std::path::PathBuf, String> {
         return Err(format!("path '{}' is outside the home directory", path));
     }
     Ok(canonical)
-}
-
-/// Files in the daemon's data directory that hold secrets: the auth secret, which
-/// lets its holder register a signing key, and credential values on a computer
-/// without a keychain.
-const DAEMON_SECRETS: [&str; 2] = ["config.json", "automation-credentials.json"];
-
-/// Whether `path` is one of [`DAEMON_SECRETS`] under any spelling or link.
-fn is_daemon_secret(path: &Path, data_dir: &Path) -> bool {
-    DAEMON_SECRETS
-        .iter()
-        .any(|name| is_same_file(path, &data_dir.join(name)))
-}
-
-#[cfg(unix)]
-fn is_same_file(one: &Path, other: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    let file = |path: &Path| std::fs::metadata(path).map(|meta| (meta.dev(), meta.ino()));
-    matches!((file(one), file(other)), (Ok(one), Ok(other)) if one == other)
-}
-
-#[cfg(not(unix))]
-fn is_same_file(one: &Path, other: &Path) -> bool {
-    matches!(
-        (std::fs::canonicalize(one), std::fs::canonicalize(other)),
-        (Ok(one), Ok(other)) if one == other
-    )
-}
-
-/// The path a file viewer may read.
-fn readable(path: &str) -> Option<std::path::PathBuf> {
-    let canonical = validate_under_home(path).ok()?;
-    if is_daemon_secret(&canonical, &super::auth::data_dir()) {
-        tracing::warn!("refused to read a secret file of the daemon");
-        return None;
-    }
-    Some(canonical)
 }
 
 /// Reveal `path` in the system file manager:
@@ -75,7 +36,7 @@ pub fn show_item_in_folder(path: String) -> Result<(), String> {
     {
         let parent = canonical
             .parent()
-            .unwrap_or(Path::new("/"))
+            .unwrap_or(std::path::Path::new("/"))
             .to_string_lossy()
             .to_string();
         std::process::Command::new("xdg-open")
@@ -93,92 +54,8 @@ pub async fn open_path(path: String) -> Result<(), String> {
     crate::open_document::open(&path)
 }
 
-/// Read a binary file from disk and return its contents as a base64-encoded
-/// string. Path must canonicalize under the home directory.
-/// Returns `None` if the file doesn't exist, is outside home or holds a secret
-/// of the daemon.
-// `async` so Tauri runs this on the async runtime instead of the main/UI
-// thread — a multi-MB read won't stall the webview.
-#[tauri::command]
-pub async fn read_file_base64(path: String) -> Result<Option<String>, String> {
-    let Some(canonical) = readable(&path) else {
-        return Ok(None);
-    };
-    match std::fs::read(&canonical) {
-        Ok(bytes) => Ok(Some(base64_encode(&bytes))),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("read_file_base64 '{}': {e}", path)),
-    }
-}
-
-/// Minimal base64 encoder (RFC 4648, no line wrapping). Avoids adding a crate.
-fn base64_encode(input: &[u8]) -> String {
-    const CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = Vec::with_capacity(input.len().div_ceil(3) * 4);
-    for chunk in input.chunks(3) {
-        let b0 = chunk[0] as usize;
-        let b1 = if chunk.len() > 1 {
-            chunk[1] as usize
-        } else {
-            0
-        };
-        let b2 = if chunk.len() > 2 {
-            chunk[2] as usize
-        } else {
-            0
-        };
-        out.push(CHARS[(b0 >> 2) & 0x3f]);
-        out.push(CHARS[((b0 << 4) | (b1 >> 4)) & 0x3f]);
-        out.push(if chunk.len() > 1 {
-            CHARS[((b1 << 2) | (b2 >> 6)) & 0x3f]
-        } else {
-            b'='
-        });
-        out.push(if chunk.len() > 2 {
-            CHARS[b2 & 0x3f]
-        } else {
-            b'='
-        });
-    }
-    // SAFETY: only ASCII chars from CHARS table
-    unsafe { String::from_utf8_unchecked(out) }
-}
-
 /// Returns the current OS: "macos", "windows", or "linux".
 #[tauri::command]
 pub fn get_platform() -> String {
     std::env::consts::OS.to_string()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_daemon_secret;
-
-    #[cfg(unix)]
-    #[test]
-    fn the_daemons_secrets_are_not_readable_under_any_name() {
-        let dir = scratch_dir("secrets");
-        for name in ["config.json", "automation-credentials.json", "notes.json"] {
-            std::fs::write(dir.join(name), "{}").unwrap();
-        }
-        std::fs::hard_link(dir.join("config.json"), dir.join("copy.json")).unwrap();
-        std::os::unix::fs::symlink(dir.join("config.json"), dir.join("link.json")).unwrap();
-        for (name, secret) in [
-            ("config.json", true),
-            ("automation-credentials.json", true),
-            ("copy.json", true),
-            ("link.json", true),
-            ("notes.json", false),
-            ("missing.json", false),
-        ] {
-            assert_eq!(is_daemon_secret(&dir.join(name), &dir), secret, "{name}");
-        }
-    }
-
-    fn scratch_dir(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("mf-fs-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
 }

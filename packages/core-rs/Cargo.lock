@@ -2141,6 +2141,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mainframe-config"
+version = "0.0.0"
+dependencies = [
+ "dirs",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "mainframe-daemon"
 version = "0.0.0"
 dependencies = [
@@ -2304,6 +2315,7 @@ dependencies = [
  "hex",
  "hmac",
  "libproc",
+ "mainframe-config",
  "mainframe-types",
  "rand 0.10.5",
  "reqwest",

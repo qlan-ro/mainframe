@@ -1,6 +1,7 @@
 //! Writes to `config.json`. See the [parent module](super) for the rules.
 
-use super::{CONFIG_FILE, ConfigError, PartialMainframeConfig, get_data_dir};
+use super::{ConfigError, PartialMainframeConfig, get_data_dir};
+use mainframe_config::{CONFIG_FILE, describe_parse_error};
 use mainframe_types::{sync::LockExt, time::now_ms};
 use serde_json::{Map, Value};
 use std::fs;
@@ -73,6 +74,7 @@ fn read_editable(path: &Path) -> Result<Map<String, Value>, ConfigError> {
         Err(error) => {
             let aside = path.with_extension(format!("json.invalid.{}", now_ms()));
             fs::rename(path, &aside)?;
+            let error = describe_parse_error(&error);
             tracing::warn!(%error, path = %aside.display(), "config file malformed, moved aside");
             Ok(Map::new())
         }

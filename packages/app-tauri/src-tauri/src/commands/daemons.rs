@@ -1,6 +1,6 @@
 //! Daemon registry + keyring token commands.
 //!
-//! Persists non-secret daemon metadata in `<data_dir>/remote-daemons.json`
+//! Persists non-secret daemon metadata in `remote-daemons.json`
 //! and stores per-daemon auth tokens exclusively in the OS keyring under the
 //! service `ro.qlan.mainframe.daemon` (account = daemon id). Tokens NEVER
 //! appear in the registry file.
@@ -30,25 +30,12 @@ pub struct DaemonMeta {
 
 // ── Path resolution ───────────────────────────────────────────────────────────
 
-/// Resolves the registry file path.
-///
-/// Precedence (mirrors `auth.rs::data_dir`):
-///   1. `data_dir` argument
-///   2. `MAINFRAME_DATA_DIR` env var
-///   3. `~/.mainframe` (with `/tmp` fallback when `$HOME` is absent)
+/// The registry file: in `data_dir`, or beside the daemon's `config.json`. The
+/// app's own lists stay there when `dataDir` moves what the daemon stores.
 pub fn resolve_registry_path(data_dir: Option<String>) -> PathBuf {
     let dir = data_dir
         .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var("MAINFRAME_DATA_DIR")
-                .ok()
-                .map(PathBuf::from)
-        })
-        .unwrap_or_else(|| {
-            dirs::home_dir()
-                .unwrap_or_else(|| PathBuf::from("/tmp"))
-                .join(".mainframe")
-        });
+        .unwrap_or_else(|| mainframe_config::config_dir(mainframe_config::process_env));
     dir.join("remote-daemons.json")
 }
 

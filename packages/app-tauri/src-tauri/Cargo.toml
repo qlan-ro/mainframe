@@ -18,6 +18,9 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# The daemon's own rule for its folder and auth secret. Keep to crates this light:
+# the daemon is a workspace of its own (docs/guides/rust-builds.md).
+mainframe-config = { path = "../../core-rs/crates/mainframe-config" }
 tauri = { version = "2.13", features = ["macos-private-api", "unstable"] }
 tauri-plugin-opener = "2"
 tauri-plugin-updater = "2"

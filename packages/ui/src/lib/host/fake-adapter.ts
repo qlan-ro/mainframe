@@ -29,9 +29,6 @@ export interface FakeHostOverrides {
     getLocalProviderSetupToken?: string | null;
     platform?: Platform;
   };
-  fs?: {
-    readFileBase64?: string | null;
-  };
   daemon?: {
     port?: number;
     status?: DaemonStatus;
@@ -97,8 +94,6 @@ export class FakeHostBridge implements HostBridge {
   };
 
   fs = {
-    readFileBase64: (_path: string): Promise<string | null> =>
-      Promise.resolve(this.overrides.fs?.readFileBase64 ?? null),
     showItemInFolder: (_path: string): Promise<void> => Promise.resolve(),
     openPath: (_path: string): Promise<void> => Promise.resolve(),
     copyFile: (_name: string, _content: string): Promise<void> => Promise.resolve(),

@@ -32,20 +32,26 @@ impl DaemonHandle {
                 let exit = owned.process.as_mut().map(Child::try_wait);
                 let failure = match exit {
                     Some(Ok(None)) => {
+                        // Settles a secret the daemon just made, before anyone edits it.
+                        if let Some(place) = &owned.place {
+                            place.auth_secret();
+                        }
                         if started.elapsed() >= SETTLED {
                             owned.failure = None;
                             delay = first_delay;
                         }
                         continue;
                     }
-                    Some(Ok(Some(status))) => exit_reason(status, &config),
+                    Some(Ok(Some(status))) => {
+                        exit_reason(status, config.daemon_port, owned.place.as_deref())
+                    }
                     Some(Err(error)) => {
                         tracing::warn!(%error, "daemon exit watch failed");
                         return;
                     }
                     None => match spawn_child(&config) {
-                        Ok(process) => {
-                            owned.process = Some(process);
+                        Ok((process, place)) => {
+                            owned.started(process, place);
                             started = Instant::now();
                             continue;
                         }
@@ -67,21 +73,17 @@ impl DaemonHandle {
 const DATA_FOLDER_IN_USE: i32 = 3;
 
 /// The other daemon on the same data folder writes its name there.
-fn data_folder_holder(config: &SidecarConfig) -> String {
-    let dir = config.data_dir.clone();
-    let lock = dir.unwrap_or_else(crate::log_sink::data_dir).join("daemon.lock");
-    let holder = std::fs::read_to_string(lock).unwrap_or_default();
-    if holder.is_empty() {
-        return "Another copy of Mainframe".to_string();
-    }
-    holder
+fn data_folder_holder(daemon: Option<&DaemonPlace>) -> String {
+    daemon
+        .and_then(|daemon| std::fs::read_to_string(daemon.data_dir.join("daemon.lock")).ok())
+        .filter(|holder| !holder.is_empty())
+        .unwrap_or_else(|| "Another copy of Mainframe".to_string())
 }
 
-fn exit_reason(status: ExitStatus, config: &SidecarConfig) -> String {
+fn exit_reason(status: ExitStatus, port: u16, daemon: Option<&DaemonPlace>) -> String {
     tracing::warn!(%status, "daemon exited on its own");
-    let port = config.daemon_port;
     if status.code() == Some(DATA_FOLDER_IN_USE) {
-        let holder = data_folder_holder(config);
+        let holder = data_folder_holder(daemon);
         return format!(
             "{holder} already works with this data. Mainframe starts once that copy is closed."
         );
