@@ -30,6 +30,15 @@ pub fn names_attached_file(text: &str) -> bool {
     !parse_attached_file_path_tags(text).files.is_empty()
 }
 
+#[must_use]
+pub fn attached_file_names(text: &str) -> Vec<String> {
+    parse_attached_file_path_tags(text)
+        .files
+        .into_iter()
+        .filter_map(|file| Some(file.get("name")?.as_str()?.to_owned()))
+        .collect()
+}
+
 pub(crate) fn convert_user_content(
     content: &[MessageContent],
     decoders: &dyn crate::ToolResultDecoders,

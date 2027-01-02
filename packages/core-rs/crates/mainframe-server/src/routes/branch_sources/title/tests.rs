@@ -53,3 +53,18 @@ fn only_a_title_of_its_own_is_listed_never_words_from_the_conversation() {
         assert_eq!(listed_title(title, &rows).as_deref(), listed, "{title:?}");
     }
 }
+
+#[test]
+fn an_attachment_note_does_not_make_a_prompt_a_public_title() {
+    let text = "Make it look like this";
+    let moved =
+        format!("{text}\n[Attachment left behind: first.png]\n[Attachment left behind: next.png]");
+    let message = serde_json::from_value(
+        json!({"id":"m","chatId":"c","type":"user","timestamp":"now",
+        "content":[{"type":"text","text":moved}]}),
+    )
+    .unwrap();
+    let rows = project_rows(&[message], false).rows;
+    assert_eq!(listed_title(Some(text), &rows), None);
+    assert_eq!(listed_title(Some(&moved.replace('\n', " ")), &rows), None);
+}

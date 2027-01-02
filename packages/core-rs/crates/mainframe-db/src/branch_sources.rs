@@ -19,6 +19,13 @@ pub fn register(conn: &Connection, s: &Source) -> Result<(), DbError> {
     if session_moves::get(&tx, &s.chat_id)?.is_some() {
         return Err(DbError::Invalid("This session has moved.".into()));
     }
+    if tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM branch_sources WHERE chat_id=?1 AND source_id<>?2 AND ended=0)",
+        params![s.chat_id,s.source_id],
+        |row| row.get::<_,bool>(0),
+    )? {
+        return Err(DbError::Invalid("This session is already shared. Reopen Share to change access.".into()));
+    }
     let affected = tx.execute(
         "INSERT INTO branch_sources(source_id,chat_id,title,endpoint,ticket,prefix,row_count)
         VALUES (?1,?2,?3,?4,?5,?6,?7)

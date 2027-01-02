@@ -29,6 +29,20 @@ pub(super) fn listed_title(title: Option<&str>, rows: &[Row]) -> Option<String> 
 }
 
 fn quotes(title: &str, prompt: &str) -> bool {
+    let mut original = prompt;
+    while let Some((before, note)) =
+        original.rsplit_once(crate::routes::session_moves::LEFT_ATTACHMENT)
+    {
+        if !note.ends_with(']') || note.contains('\n') {
+            break;
+        }
+        original = before;
+    }
+    (original.len() != prompt.len() && matches_prompt(title, original))
+        || matches_prompt(title, prompt)
+}
+
+fn matches_prompt(title: &str, prompt: &str) -> bool {
     let visible = visible_message_text(prompt);
     let prompt = visible.split_whitespace().collect::<Vec<_>>().join(" ");
     match title.strip_suffix('\u{2026}') {
@@ -86,6 +100,7 @@ pub(super) async fn title(
     State(ctx): State<Arc<AppCtx>>,
     Path((project, chat)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
+    super::validate(&ctx, &chat).await?;
     let frame = frame::snapshot(&ctx, &chat, Some(&project)).await?;
     Ok(ok(Listed {
         title: frame.listed,

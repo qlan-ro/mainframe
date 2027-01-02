@@ -9,7 +9,7 @@ export interface ChatShareAudience {
 
 /** How one chat is shared right now, as its worker knows it. */
 export type ChatShareStatus =
-  | { state: 'none'; checked: true }
+  | { state: 'none' | 'blocked'; checked: true }
   | {
       /** `stopped`: nobody can follow it any more, and Cloud has yet to confirm the end. */
       state: 'live' | 'stopped';

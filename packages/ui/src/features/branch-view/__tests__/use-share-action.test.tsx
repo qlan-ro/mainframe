@@ -144,6 +144,7 @@ it('says when the worker of the chat doesn’t answer', async () => {
   fake.status.mockRejectedValue(new Error('offline'));
   const result = openChat();
   await waitFor(() => expect(result.current.state.kind).toBe('unavailable'));
+  expect(result.current.hasReaders).toBe(true);
   expect(result.current.state).toMatchObject({
     reason: 'Its worker isn’t answering. Share it once the worker is back.',
   });
@@ -161,4 +162,13 @@ it('shares a chat from another of this person’s workers in the project the sid
   expect(useShareRequest.getState().request).toMatchObject({
     scope: { localId: 'there', project: 'cloud-p', projectName: 'Northwind', member: 'm' },
   });
+});
+
+it('offers no share action when the worker refuses a bot session', async () => {
+  fake.status.mockResolvedValue({ state: 'blocked', checked: true });
+  const result = openChat();
+  await waitFor(() => expect(result.current.state.kind).toBe('unavailable'));
+  expect(result.current.hasReaders).toBeFalsy();
+  result.current.run();
+  expect(useShareRequest.getState().request).toBeNull();
 });

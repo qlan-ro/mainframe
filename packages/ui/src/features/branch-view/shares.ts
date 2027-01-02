@@ -120,8 +120,10 @@ export function shareOfChat(
   chatId: string,
   status: ChatShareStatus | undefined,
 ): CloudShare | undefined {
-  if (status?.state === 'stopped') return undefined;
+  if (status?.state === 'stopped' || status?.state === 'blocked') return undefined;
   const source = status?.state === 'live' ? status.sourceId : undefined;
   const id = links('shares', scope).get(chatId);
-  return shares.find((share) => share.ownerId === scope.member && (share.sourceId === source || share.id === id));
+  return shares.find(
+    (share) => share.ownerId === scope.member && (source ? share.sourceId === source : share.id === id),
+  );
 }

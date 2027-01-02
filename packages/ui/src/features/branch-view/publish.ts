@@ -38,11 +38,11 @@ function guard({ account, member }: ShareScope) {
 
 function creator(scope: ShareScope) {
   const worker = getActiveDaemon().id;
-  return (audience: CloudShareAudience, requestId: string, title?: string): Promise<CloudShare> => {
+  return (audience: CloudShareAudience, requestId: string): Promise<CloudShare> => {
     const source = liveWorkspace(worker);
     if (isWorkspace(worker) && source?.projectId !== scope.project)
       throw new Error('This workspace belongs to a different project.');
-    const input = { ...audience, sourceId: 'branch_' + requestId, requestId, title };
+    const input = { ...audience, sourceId: 'branch_' + requestId, requestId };
     return source
       ? createCloudWorkersApi(scope.account.transport, scope.project).createShare(source.id, input)
       : sharesApi(scope).create(input);
@@ -73,8 +73,12 @@ export function shareControls(scope: ShareScope, port: number): ShareControls {
       check();
       const url = `${apiBase(port)}/api/projects/${encodeURIComponent(localId)}/branch-sources/${encodeURIComponent(chatId)}`;
       // Refuses a session that can't be shared before Cloud hears of it.
-      const { title } = await chatShare.title(port, localId, chatId);
-      const share = await create(audience, requestId, title ?? undefined);
+      const status = await chatShare.status(port, localId, chatId);
+      if (status.state === 'blocked') throw new Error('Fork this conversation to share it.');
+      if (status.state === 'live') throw new Error('Already shared. Reopen Share to change access.');
+      await chatShare.title(port, localId, chatId);
+      check();
+      const share = await create(audience, requestId);
       published.set(chatId, share.id);
       try {
         check();

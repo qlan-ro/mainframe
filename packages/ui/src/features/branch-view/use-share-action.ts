@@ -57,7 +57,8 @@ function useSharing(localId: string | undefined, chatId: string) {
   return {
     scope,
     linked,
-    hasReaders: members.some((m) => m.membershipId !== scope?.member),
+    blocked: status?.state === 'blocked',
+    hasReaders: (!!status || failed) && members.some((m) => m.membershipId !== scope?.member),
     failed: failed && !status,
     shared: listed || live ? label : undefined,
     stale,
@@ -67,7 +68,7 @@ function useSharing(localId: string | undefined, chatId: string) {
 export function useShareAction(chatId: string): ShareAction {
   const localId = useShareableProject(chatId);
   const project = useProjectsStore((s) => s.projects.find(({ id }) => id === localId)?.name);
-  const { scope, linked, failed, shared, stale, hasReaders } = useSharing(localId, chatId);
+  const { scope, linked, blocked, failed, shared, stale, hasReaders } = useSharing(localId, chatId);
   const moved = useMoveStatus(scope ? chatId : undefined);
   if (!linked) return unavailable(unshared(project));
   if (!scope)
@@ -78,6 +79,7 @@ export function useShareAction(chatId: string): ShareAction {
       shared,
     );
   if (moved) return unavailable('This session moved. Share it from where it continues.');
+  if (blocked) return unavailable('Fork this conversation to share it.');
   if (failed && !shared)
     return { ...unavailable('Its worker isn’t answering. Share it once the worker is back.'), hasReaders };
   const state = shared ? { kind: 'shared' as const, ...(stale && { note: LAST_KNOWN }) } : { kind: 'ready' as const };

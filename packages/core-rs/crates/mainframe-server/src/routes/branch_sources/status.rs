@@ -27,6 +27,7 @@ struct Described {
 #[derive(Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Sharing {
+    Blocked,
     None,
     Live,
     Stopped,
@@ -76,9 +77,13 @@ pub(super) async fn status(
     Extension(cloud): Extension<Option<Cloud>>,
     Path((project, chat)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
-    let Some(share) = stored(&ctx, project, chat).await? else {
+    let Some(share) = stored(&ctx, project, chat.clone()).await? else {
         return Ok(ok(Status {
-            state: Sharing::None,
+            state: if super::blocked(&ctx, &chat).await? {
+                Sharing::Blocked
+            } else {
+                Sharing::None
+            },
             source_id: None,
             share: None,
             checked: true,

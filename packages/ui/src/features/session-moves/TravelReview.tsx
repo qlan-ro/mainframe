@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { SectionHeader } from '@/components/ui/section-header';
+import { OtherAnswers } from './OtherAnswers';
 import { Fold, ITEM, Section } from './ListSection';
 import { sizeText } from './review-rules';
 import { KeptHere, Secrets, type Keeping } from './SecretFiles';
@@ -103,6 +104,7 @@ function NextStep({ text }: { text: string }) {
 }
 
 interface TravelReviewProps extends Pick<MoveReview, 'git' | 'scheduled' | 'losses'> {
+  chatId: string;
   rows: PrivateForkRow[];
   nextStep?: string;
   keeping?: Keeping;
@@ -111,6 +113,8 @@ interface TravelReviewProps extends Pick<MoveReview, 'git' | 'scheduled' | 'loss
 
 export function TravelReview(props: TravelReviewProps) {
   const { git, rows, scheduled, losses, nextStep, checking = false } = props;
+  const files = losses.filter((loss) => loss.kind === 'attachment');
+  const answers = losses.filter((loss) => loss.kind === 'botAnswer');
   // Until the worker answered, a file it still counts is only on its way to staying.
   const counted = (file: string) => checking && git.secrets.items.includes(file);
   const keeping = props.keeping && { ...props.keeping, files: props.keeping.files.filter((file) => !counted(file)) };
@@ -130,12 +134,21 @@ export function TravelReview(props: TravelReviewProps) {
         />
         <Section
           title="Answers from bots"
-          list={{ total: losses.length, items: losses }}
-          render={({ bot, question }) => (
+          list={{ total: answers.length, items: answers }}
+          render={({ bot, question, reason }) => (
             <span className="font-sans">
-              {bot}: {question}
+              {bot}: {question}{' '}
+              <span className="text-muted-foreground">
+                {reason === 'unfinished' ? 'Answer incomplete' : 'Answer unavailable'}
+              </span>
             </span>
           )}
+        />
+        <OtherAnswers chatId={props.chatId} />
+        <Section
+          title="Message attachments"
+          list={{ total: files.length, items: files }}
+          render={(item) => item.name}
         />
         <Section title="Files Git ignores" list={git.ignored} render={(file) => file} />
         <p className="text-xs text-muted-foreground">Your sign-ins and private memory are not copied.</p>

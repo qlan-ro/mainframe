@@ -84,3 +84,16 @@ fn an_ending_share_stays_until_cloud_confirms_and_cannot_be_reused() {
     assert!(branch_sources::ending(conn).unwrap().is_empty());
     branch_sources::register(conn, &binding).unwrap();
 }
+
+#[test]
+fn an_active_chat_cannot_register_a_second_source() {
+    let (_dir, db, project) = open();
+    let chat = db.chats.create(&new_chat(&project)).unwrap();
+    let mut binding = source(&chat.id);
+    let conn = db.connection();
+    branch_sources::register(conn, &binding).unwrap();
+    branch_sources::register(conn, &binding).unwrap();
+    binding.source_id = "branch_second".into();
+    assert!(branch_sources::register(conn, &binding).is_err());
+    assert_eq!(ids(branch_sources::list(conn).unwrap()), ["branch_review"]);
+}

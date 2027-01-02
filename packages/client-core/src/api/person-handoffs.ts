@@ -12,7 +12,7 @@ export type UnseenContent = {
   /** Files that Git ignored, and that therefore stayed behind, when the owner agreed. */
   excluded: { total: number; items: string[] };
   /** Kinds the review didn't have: bot answers, scheduled work or ignored files that stay behind. */
-  losses: ('botAnswer' | 'scheduled' | 'ignored')[];
+  losses: ('attachment' | 'botAnswer' | 'scheduled' | 'ignored')[];
 };
 /**
  * Compared with what the Git remote has. Send `advert` back in a `MoveCheck`. `unseen` compares it with the open offer

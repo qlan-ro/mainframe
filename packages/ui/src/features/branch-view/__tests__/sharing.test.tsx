@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCloudApi } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -9,7 +9,7 @@ import { BranchList } from '../BranchList';
 import { closeShareDialog, stopFollowing, useFollowedShare } from '../navigation';
 import { BranchHost } from '../ShareBranch';
 import { useShareAction } from '../use-share-action';
-import { fakeCloud } from './fake-cloud';
+import { delayStatus, fakeCloud } from './fake-cloud';
 
 const world = vi.hoisted(() => ({ account: null as unknown }));
 const thread = { id: 'chat-secret', remoteId: 'chat-secret', status: 'regular', title: 'Launch copy' };
@@ -74,6 +74,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('waits for the worker even when Cloud already lists the share', async () => {
+  const cloud = fakeCloud([makeShare({ id: 'mine', sourceId: 'elsewhere', audience: 'project' })]);
+  cloud.worker.published.push('elsewhere');
+  const release = delayStatus(cloud);
+  const user = open(cloud);
+  await screen.findByTestId('shared-session-row-mine');
+  await user.click(screen.getByTestId('icon'));
+  await screen.findByTestId('share-dialog');
+  release();
+  expect(screen.queryByTestId('share-submit')).toBeNull();
+  await screen.findByTestId('share-stop');
+  await user.click(screen.getByTestId('share-audience-selected'));
+  await user.click(screen.getByTestId('share-member-mem-sam'));
+  cloud.worker.offline = true;
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  expect(screen.getByTestId('share-member-mem-sam')).toBeChecked();
+  await user.click(screen.getByTestId('share-stop'));
+  await waitFor(() => expect(cloud.shares[0]?.revoked).toBe(true));
+});
+
 it('shares with chosen people, shows it on the icon, and never tells Cloud which chat it is', async () => {
   const cloud = fakeCloud();
   const user = open(cloud);
@@ -92,7 +114,7 @@ it('shares with chosen people, shows it on the icon, and never tells Cloud which
   expect(JSON.stringify(cloud.requests)).not.toContain('chat-secret');
 });
 
-it('says who sees the title and gives it to Cloud with the share', async () => {
+it('leaves the title to the worker after publication', async () => {
   const cloud = fakeCloud();
   const user = open(cloud);
   await user.click(screen.getByTestId('icon'));
@@ -102,7 +124,7 @@ it('says who sees the title and gives it to Cloud with the share', async () => {
   await user.click(screen.getByTestId('share-audience-project'));
   await user.click(screen.getByTestId('share-submit'));
   await closed();
-  expect(cloud.shares[0]!.title).toBe('Launch copy');
+  expect(JSON.stringify(cloud.requests)).not.toContain('Launch copy');
 });
 
 it('keeps a placeholder title from Cloud and tells the owner what viewers see instead', async () => {
@@ -256,4 +278,23 @@ it('names each reader’s new device in the Share dialog, and lets it in once th
   await waitFor(() => expect(screen.queryByTestId(`device-waiting-${OLIVIA.membershipId}`)).toBeNull());
   expect(cloud.worker.waiting).toHaveLength(2);
   expect(screen.getByTestId('share-dialog')).toBeVisible();
+});
+
+it.each([true, false])('names excluded members with projectWide=%s', async (projectWide) => {
+  const access = await import('../../project-workers/workspace-access');
+  const live = vi.spyOn(access, 'liveWorkspace').mockReturnValue({
+    projectId: 'proj-northwind',
+    projectWide,
+    grantedMembershipIds: [OLIVIA.membershipId],
+  } as never);
+  try {
+    const user = open(fakeCloud());
+    await user.click(screen.getByTestId('icon'));
+    await screen.findByTestId('share-access');
+    expect(screen.getByText(/members with access to this server/i)).toBeVisible();
+    await user.click(screen.getByTestId('share-audience-selected'));
+    expect(screen.getByText(/Sam.*access/i)).toBeVisible();
+  } finally {
+    live.mockRestore();
+  }
 });
