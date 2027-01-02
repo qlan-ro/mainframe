@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { openSearchPanel } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
@@ -23,6 +23,10 @@ vi.mock('@/features/projects/placement/worker-client', async (original) => ({
 }));
 
 import { ArtifactLibraryDialog } from '../ArtifactLibraryDialog';
+
+beforeAll(async () => {
+  await import('../ArtifactLibrary');
+});
 
 it('closes the find bar of a compared file, not the dialog, on Escape', async () => {
   const close = vi.fn();
