@@ -112,7 +112,8 @@ async fn edits_during_update_survive_an_interrupted_retry() {
     assert_eq!(task["title"], "Mine");
     assert_eq!(task["labels"], json!([]));
     assert_eq!(task["body"], "Mine2");
-    h.github.edit_issue(1, |issue| assert_eq!(issue.title, "Mine"));
+    h.github
+        .edit_issue(1, |issue| assert_eq!(issue.title, "Mine"));
     let report = h.get("/github/report").await["report"].take();
     assert_eq!(report["rows"][0]["replacedValue"], "Renamed");
     assert_eq!(report["rows"][0]["winningValue"], "Mine");
