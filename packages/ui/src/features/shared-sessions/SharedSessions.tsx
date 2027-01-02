@@ -8,6 +8,7 @@ import { memberName, audienceLabel } from './types';
 
 export interface SharedSessionsProps {
   status: 'loading' | 'ready' | 'failed';
+  error?: string;
   shares: readonly CloudShare[];
   members: readonly CloudMember[];
   membershipId: string;
@@ -45,7 +46,7 @@ export function SharedSessions(props: SharedSessionsProps) {
         <StateRow
           state="failed"
           message="Couldn’t load shared sessions"
-          reason="Mainframe Cloud didn’t answer"
+          reason={props.error || 'Mainframe Cloud didn’t answer'}
           onRetry={onRetry}
           testId="shared-sessions-retry"
         />

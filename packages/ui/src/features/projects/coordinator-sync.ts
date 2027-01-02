@@ -15,6 +15,7 @@ import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { useSessionWorkerIds } from '../sessions/runtime/use-worker-index';
 import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
 import { refreshBots } from './bot-directory';
+import { coordinatorBusy } from './coordinator-replacement';
 import { isPaired } from './placement/open-placed';
 import { coordinatorSlot, unpinConversation, usePlacement, type Origin } from './placement/placement-store';
 import { workerApi } from './placement/worker-client';
@@ -59,10 +60,7 @@ async function applyOn({ workerId, projectId }: Origin, account: Account, projec
   // Read after the worker's: an older answer from Cloud would undo a newer replacement.
   const { name, revision: cloudRevision } = await account.api.coordinator(project.id);
   if (!name || cloudRevision === coordinatorRevision) return {};
-  if (current.chatId) {
-    const chat = await api.chat(current.chatId);
-    if (chat.isRunning || chat.displayStatus === 'waiting') return { busy: true };
-  }
+  if (await coordinatorBusy(api, current.chatId)) return { busy: true };
   account.signal.throwIfAborted();
   await api.changes.replaceCoordinator(projectId, {
     previousId: current.id,

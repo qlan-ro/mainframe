@@ -124,3 +124,15 @@ it('opens access management from Overview for a share with no local chat', async
   expect(useShareRequest.getState().request).toMatchObject({ share: owned, scope: { localId: 'desk' } });
   closeShareDialog();
 });
+
+it('offers one retry in Shared sessions and hides the section once no shares are mine', async () => {
+  fake.sharesFailed = true;
+  shares.splice(0, shares.length, makeShare({ ownerId: oliviaMember.membershipId }));
+  await openProject({ issues: [mine()] });
+  await screen.findByText('Couldn’t load shared sessions');
+  expect(screen.getAllByText('Couldn’t load shared sessions')).toHaveLength(1);
+  const section = screen.getByRole('region', { name: 'Shared sessions' });
+  fake.sharesFailed = false;
+  await userEvent.click(within(section).getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Shared sessions' })).toBeNull());
+});

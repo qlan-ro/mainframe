@@ -35,6 +35,10 @@ function useSave({ save, close, value, compareInstructions }: TextDialogProps) {
   const [text, setText] = useState(value);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  if (compareInstructions && text === value && (base !== value || error)) {
+    setBase(value);
+    setError('');
+  }
   function edit(next: string) {
     setText(next);
     setError('');

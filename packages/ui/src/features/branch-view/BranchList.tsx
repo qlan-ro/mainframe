@@ -9,19 +9,20 @@ import { shareScope, type ShareScope } from './scope';
 import { refreshShares, useProjectShares } from './shares';
 
 function Connected({ scope, ownOnly }: { scope: ShareScope; ownOnly: boolean }) {
-  const { status, shares, members } = useProjectShares(scope);
+  const { status, shares, members, error } = useProjectShares(scope);
   const threads = useThreadItems();
   const listed = ownOnly ? shares.filter((share) => share.ownerId === scope.member) : shares;
-  if (ownOnly && !listed.length) return null;
+  if (ownOnly && status === 'ready' && !listed.length) return null;
   const chatOf = (share: CloudShare) => links('shares', scope).from(share.id);
   return (
     <SharedSessions
       status={status}
+      error={error}
       shares={listed}
       members={members}
       membershipId={scope.member}
       titleOf={(share) => findByChatId(threads, chatOf(share) ?? '')?.title}
-      onRetry={() => void refreshShares(scope).catch(() => undefined)}
+      onRetry={() => refreshShares(scope)}
       onFollow={(share) => followShare({ localId: scope.localId, share })}
       onManage={(share) => {
         const chatId = chatOf(share);

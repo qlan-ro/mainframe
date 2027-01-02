@@ -1,5 +1,4 @@
 import { BranchList } from '../branch-view/BranchList';
-import { StateRow } from '../shared/StateRow';
 import type { BotDirectory, Project } from '@qlan-ro/mainframe-types';
 import { IssueSession } from '../tasks/shared/IssueSession';
 import { PersonalSession } from '../tasks/PersonalSession';
@@ -23,28 +22,6 @@ import { TasksSection } from './page/TasksSection';
 import { useProjectPage } from './page/use-project-page';
 
 type Page = ReturnType<typeof useProjectPage>;
-
-function NewForYou({ page, finished }: { page: Page; finished: Page['sessions'] }) {
-  const { news, shareFailure } = page;
-  return (
-    <NewForYouSection items={news}>
-      {(shareFailure || finished.length > 0) && (
-        <>
-          {shareFailure && (
-            <StateRow
-              state="failed"
-              message="Couldn’t load shared sessions"
-              reason={shareFailure.reason}
-              onRetry={shareFailure.retry}
-              testId="project-sharing-retry"
-            />
-          )}
-          <SessionRows sessions={finished} finished />
-        </>
-      )}
-    </NewForYouSection>
-  );
-}
 
 function Tasks({ projectId, page }: { projectId: string; page: Page }) {
   const { todos, sessions } = page;
@@ -78,7 +55,9 @@ function Tasks({ projectId, page }: { projectId: string; page: Page }) {
         return (
           <>
             {(running.length > 0 || tasks.some((t) => t.status === 'in_progress')) && section(true)}
-            <NewForYou page={page} finished={finished} />
+            <NewForYouSection items={page.news}>
+              {finished.length > 0 && <SessionRows sessions={finished} finished />}
+            </NewForYouSection>
             {section(false)}
           </>
         );

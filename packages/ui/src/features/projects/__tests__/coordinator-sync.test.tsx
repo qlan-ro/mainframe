@@ -166,3 +166,16 @@ it('follows the revision on a project worker where the member opened a copy', as
   act(() => rememberWorkspace({ id: 'w', workspaceId: 'desk', projectId: 'north', name: 'Desk' }));
   await waitFor(() => expect(net.bots.studio.coordinatorRevision).toBe(REVISION));
 });
+
+it('follows the revision when the pinned coordinator chat was deleted', async () => {
+  pinConversation(coordinatorSlot(origin), { workerId: 'studio', projectId: 'sp', chatId: 'home' });
+  studioIs(true);
+  net.answer = (request) =>
+    request.worker === 'studio' && request.path === '/api/chats/home'
+      ? refuse(404, 'Chat deleted.')
+      : applying(request);
+  await start();
+  await waitFor(() => expect(net.bots.local.coordinatorRevision).toBe(REVISION));
+  expect(net.bots.studio.coordinatorRevision).toBe(REVISION);
+  expect(usePlacement.getState().pins).toEqual({});
+});

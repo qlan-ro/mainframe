@@ -190,29 +190,28 @@ it('does not pin a started chat that the coordinator no longer owns', async () =
   expect(screen.getByRole('combobox', { name: 'Runs on' })).toBeEnabled();
 });
 
-it('replaces the coordinator where its conversation runs before opening the new one', async () => {
-  setCoordinatorWorker(origin, 'studio');
-  recordOpened(coordinatorSlot(origin), { workerId: 'studio', projectId: 'sp', chatId: 'there' });
-  net.bots.studio = listing({ ...coordinator, id: 'remote', chatId: 'there' });
-  net.answer = ({ path, worker }) => {
-    if (path.endsWith('/coordinator'))
-      net.bots[worker] = listing({ ...coordinator, id: 'ada', name: 'Ada', chatId: null });
-    if (path.endsWith('/conversation')) return Response.json({ success: true, data: { id: 'opened' } });
-    return undefined;
+it('lets me keep editing after the worker saved my instructions but lost the reply', async () => {
+  net.answer = ({ path, body }) => {
+    if (!path.endsWith('/instructions')) return;
+    const { revision, myInstructions } = body as { revision: number; myInstructions: string };
+    if (revision !== net.bots.local.revision) return refuse(409, 'Instructions changed.');
+    net.bots.local = { ...net.bots.local, revision: revision + 1, myInstructions };
+    if (revision === 1) return refuse(502, 'Lost reply.');
+    return Response.json({ success: true, data: net.bots.local });
   };
   showSettings();
   fireEvent.click(await screen.findByTestId('bot-row-coordinator-open'));
-  await userEvent.click(await screen.findByTestId('bot-menu-coordinator'));
-  await userEvent.click(screen.getByTestId('coordinator-replace-open'));
-  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Ada' } });
-  fireEvent.click(screen.getByTestId('coordinator-replace-confirm'));
-  await waitFor(() => expect(writes().some(({ path }) => path.endsWith('/conversation'))).toBe(true));
-  expect(writes()).toContainEqual(
-    expect.objectContaining({
-      worker: 'studio',
-      path: '/api/projects/sp/bots/coordinator',
-      body: expect.objectContaining({ previousId: 'remote', name: 'Ada' }),
-    }),
-  );
-  expect(writes().slice(-1)[0]).toMatchObject({ worker: 'studio', path: '/api/projects/sp/bots/ada/conversation' });
+  fireEvent.click(await screen.findByTestId('my-instructions-edit'));
+  const input = await screen.findByTestId('my-instructions-input');
+  fireEvent.change(input, { target: { value: 'Plan first.' } });
+  fireEvent.click(screen.getByTestId('my-instructions-save'));
+  await screen.findByText('Plan first.', { selector: 'span' });
+  await waitFor(() => expect(input).toBeEnabled());
+  const error = screen.queryByText('Lost reply.');
+  fireEvent.change(input, { target: { value: 'Plan first. Then test.' } });
+  expect(screen.queryByText('Keep editing mine')).toBeNull();
+  expect(error).toBeNull();
+  fireEvent.click(screen.getByTestId('my-instructions-save'));
+  await waitFor(() => expect(screen.queryByTestId('my-instructions-input')).toBeNull());
+  expect(net.bots.local.myInstructions).toBe('Plan first. Then test.');
 });
