@@ -36,6 +36,11 @@ impl OrchestrationService {
                 tool.name()
             )));
         }
+        if tool == Tool::ChatArchive && bot.is_none() {
+            return Err(ToolError::invalid(
+                "Only a project’s bots and the personal assistant can archive sessions.",
+            ));
+        }
         if tool == Tool::ResultShow && bot != Some(BotKind::Assistant) {
             return Err(ToolError::invalid(
                 "Only a coordinator or the personal assistant can use result_show, in its own \

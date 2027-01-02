@@ -75,6 +75,7 @@ fn orchestration(
             daemon_port: input.config.port,
             own_files: own_files(bound),
             attachments: r.services.attachments.clone(),
+            resolved_path: input.resolved_path.clone(),
             credentials: Some(credentials.clone()),
         },
     );

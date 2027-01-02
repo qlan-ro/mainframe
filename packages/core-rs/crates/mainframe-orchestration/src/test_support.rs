@@ -120,7 +120,8 @@ pub(crate) fn service_parts(
         "test",
         1,
     )
-    .with_move_requests(bots)
+    .with_move_requests(bots.clone())
+    .with_session_archive(bots)
 }
 
 /// A live call context for another chat on the same service.

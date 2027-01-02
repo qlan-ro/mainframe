@@ -196,6 +196,8 @@ pub enum ArchiveError {
     Busy(&'static str),
     #[error("The side chat isn’t idle ({0}). The session wasn’t archived.")]
     SideChatBusy(&'static str),
+    #[error("{0} It wasn’t archived.")]
+    Kept(&'static str),
     #[error("Mainframe couldn’t check that the session is idle, so it wasn’t archived.")]
     Unchecked(#[source] mainframe_types::seam_error::SeamError),
     /// Its background tasks were already stopped, and stay stopped.

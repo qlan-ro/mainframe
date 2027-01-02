@@ -5,6 +5,7 @@ use crate::lifecycle_manager::StopScope;
 use mainframe_types::sync::LockExt as _;
 
 mod archive;
+mod finished;
 
 impl ChatManager {
     pub async fn create_chat(&self, new_chat: NewChat) -> Result<Chat, LifecycleError> {

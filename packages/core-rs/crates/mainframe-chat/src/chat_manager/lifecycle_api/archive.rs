@@ -5,8 +5,15 @@ use mainframe_types::chat::ChatStatus;
 use mainframe_types::git::{IdleArchiveRequest, SideChatSeen};
 use mainframe_types::seam_error::SeamError;
 
+/// What an archive that nobody confirmed may end.
+pub(super) struct OnlyIf<'a> {
+    pub(super) seen: &'a IdleArchiveRequest,
+    /// Also over by [`ChatManager::finished_session`]'s rules, not just idle.
+    pub(super) finished: bool,
+}
+
 /// The chat in the words of the request, or `None` when its side chat can't be read.
-fn as_seen(chat: &Chat) -> Option<IdleArchiveRequest> {
+pub(super) fn as_seen(chat: &Chat) -> Option<IdleArchiveRequest> {
     let side_chat = match &chat.side_chat_id {
         Some(id) => Some(SideChatSeen {
             id: id.clone(),
@@ -26,7 +33,7 @@ impl ChatManager {
     fn check_idle_archive(
         &self,
         id: &str,
-        seen: &IdleArchiveRequest,
+        only_if: &OnlyIf<'_>,
         side: Option<&str>,
     ) -> Result<(), ArchiveError> {
         // Before the queues are read: a send leaves its flight only once its prompt is stored.
@@ -34,12 +41,15 @@ impl ChatManager {
         if in_flight(id) || side.is_some_and(in_flight) {
             return Err(ArchiveError::Changed);
         }
+        if only_if.finished {
+            self.finished_session(id)?;
+        }
         let read = |id: &str| self.try_get_chat(id).map_err(ArchiveError::Unchecked);
         let chat = read(id)?.ok_or(ArchiveError::Changed)?;
         if chat.temporary
             || chat.status == ChatStatus::Archived
             || chat.side_chat_id.as_deref() != side
-            || as_seen(&chat).as_ref() != Some(seen)
+            || as_seen(&chat).as_ref() != Some(only_if.seen)
         {
             return Err(ArchiveError::Changed);
         }
@@ -57,7 +67,7 @@ impl ChatManager {
     }
 
     /// Unlike a move, an archive also drops what the chat asks the person to decide.
-    fn unfinished(&self, chat: &Chat) -> Result<Option<&'static str>, SeamError> {
+    pub(super) fn unfinished(&self, chat: &Chat) -> Result<Option<&'static str>, SeamError> {
         if let Some(work) = self.shared.open_work(chat)? {
             return Ok(Some(work));
         }
@@ -111,17 +121,21 @@ impl ChatManager {
         chat_id: &str,
         seen: &IdleArchiveRequest,
     ) -> Result<(), ArchiveError> {
-        self.archive_checked(chat_id, None, Some(seen)).await?;
+        let only_if = OnlyIf {
+            seen,
+            finished: false,
+        };
+        self.archive_checked(chat_id, None, Some(only_if)).await?;
         Ok(())
     }
 
-    async fn archive_checked(
+    pub(super) async fn archive_checked(
         &self,
         chat_id: &str,
         delete_worktree: Option<&[String]>,
-        seen: Option<&IdleArchiveRequest>,
+        only_if: Option<OnlyIf<'_>>,
     ) -> Result<Option<WorktreeRemoval>, ArchiveError> {
-        let refused = || match seen {
+        let refused = || match only_if {
             Some(_) => Err(ArchiveError::Changed),
             None => Ok(None),
         };
@@ -134,8 +148,8 @@ impl ChatManager {
             .chain([chat_id])
             .collect();
         let _closing = self.lifecycle.claim_closing(&held).await;
-        if let Some(seen) = seen {
-            self.check_idle_archive(chat_id, seen, side_chat_id.as_deref())?;
+        if let Some(only_if) = &only_if {
+            self.check_idle_archive(chat_id, only_if, side_chat_id.as_deref())?;
         }
         self.stop_archive_side_chat(side_chat_id.as_deref()).await?;
         let stopped = self.lifecycle.stop_for_archive(chat_id).await?;

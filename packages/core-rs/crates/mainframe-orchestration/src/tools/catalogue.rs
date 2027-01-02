@@ -6,9 +6,9 @@ use serde_json::Value;
 
 use super::{
     ToolDef, artifact_create, artifact_read, artifact_update, automation, capabilities,
-    chat_interrupt, chat_launch, chat_list, chat_move_propose, chat_read, chat_send, chat_wait,
-    computer, computer_run, computer_use, credential_list, credential_request, delegate_task,
-    env_key_request, handoff_propose, html_render, result_show, task_status,
+    chat_archive, chat_interrupt, chat_launch, chat_list, chat_move_propose, chat_read, chat_send,
+    chat_wait, computer, computer_run, computer_use, credential_list, credential_request,
+    delegate_task, env_key_request, handoff_propose, html_render, result_show, task_status,
 };
 use crate::calls::CallCtx;
 use crate::computer_access::ComputerTools;
@@ -26,6 +26,7 @@ pub(crate) enum Tool {
     ChatLaunch,
     ChatSend,
     ChatInterrupt,
+    ChatArchive,
     DelegateTask,
     TaskStatus,
     TaskCancel,
@@ -50,7 +51,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ALL: [Self; 28] = [
+    pub(crate) const ALL: [Self; 29] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -58,6 +59,7 @@ impl Tool {
         Self::ChatLaunch,
         Self::ChatSend,
         Self::ChatInterrupt,
+        Self::ChatArchive,
         Self::DelegateTask,
         Self::TaskStatus,
         Self::TaskCancel,
@@ -90,6 +92,7 @@ impl Tool {
             Self::ChatLaunch => "chat_launch",
             Self::ChatSend => "chat_send",
             Self::ChatInterrupt => "chat_interrupt",
+            Self::ChatArchive => "chat_archive",
             Self::DelegateTask => "delegate_task",
             Self::TaskStatus => "task_status",
             Self::TaskCancel => "task_cancel",
@@ -175,6 +178,7 @@ impl Tool {
             Self::ChatLaunch => chat_launch::definition(),
             Self::ChatSend => chat_send::definition(),
             Self::ChatInterrupt => chat_interrupt::definition(),
+            Self::ChatArchive => chat_archive::definition(),
             Self::DelegateTask => delegate_task::definition(),
             Self::TaskStatus => task_status::status_definition(),
             Self::TaskCancel => task_status::cancel_definition(),
@@ -213,6 +217,7 @@ impl Tool {
             Self::ChatLaunch => chat_launch::run(svc, ctx, args).await,
             Self::ChatSend => chat_send::run(svc, ctx, args).await,
             Self::ChatInterrupt => chat_interrupt::run(svc, ctx, args).await,
+            Self::ChatArchive => chat_archive::run(svc, ctx, args).await,
             Self::DelegateTask => delegate_task::run(svc, ctx, args).await,
             Self::TaskStatus => task_status::run_status(svc, ctx, args).await,
             Self::TaskCancel => task_status::run_cancel(svc, ctx, args).await,
@@ -239,7 +244,7 @@ impl Tool {
 }
 
 /// The catalogue a caller sees: `handoff_propose` and the automation tools only in a Home,
-/// `result_show` only for an assistant, `chat_move_propose` anywhere but a
+/// `result_show` only for an assistant, `chat_archive` only for a bot, `chat_move_propose` anywhere but a
 /// bot's conversation, of the computer tools those of `computer`, and in a
 /// shared bot's only what [`Tool::open_to_shared_bots`] allows.
 #[must_use]
@@ -249,6 +254,7 @@ pub(crate) fn list(home: bool, bot: Option<BotKind>, computer: ComputerTools) ->
         .filter(|tool| home || !tool.is_for_assistants())
         .filter(|tool| bot == Some(BotKind::Assistant) || *tool != Tool::ResultShow)
         .filter(|tool| bot.is_none() || *tool != Tool::ChatMovePropose)
+        .filter(|tool| bot.is_some() || *tool != Tool::ChatArchive)
         .filter(|tool| tool.shown_with(computer))
         .filter(|tool| bot != Some(BotKind::Shared) || tool.open_to_shared_bots())
         .map(|tool| tool.definition().to_json(tool))

@@ -122,6 +122,8 @@ When a Home on another worker asks a bot on This Mac for a build, the desktop co
 
 A coordinator and the personal assistant propose automations with `automation_propose`, and list them with `automation_list`. The person confirms on a card in the conversation, and each run's result comes back there. See [the tools](../specs/2026-10-06-mcp-orchestration-server.md#automations-of-an-assistant). A waiting proposal also sets `decisionWaiting` and is pushed.
 
+A coordinator, the personal assistant and private specialists archive finished sessions with `chat_archive`. See [what can go and what stays](../specs/2026-10-06-mcp-orchestration-server.md#archiving-finished-sessions).
+
 A coordinator proposing work uses `handoff_propose` with a specialist and question. A proposal runs nothing. While one is open, or a move an agent suggested, the chat carries `decisionWaiting: true`. A new one is pushed to paired phones like a permission request. A proposal reaches only the bots on the Home's own worker. On a personal worker the app adds the person's private bots on other workers, each with its worker's name, to the coordinator's context, so the coordinator can tell the person to ask them with @. While the project's delegation is Manual, every proposal is rejected. An approved request uses the existing consult route with a stable request ID. A declined request stays declined. Switching to Manual blocks approval of pending requests. Decline the proposal or ask directly. A retry of an already approved request keeps its original approval. An approved request that never started can still be declined. An approval may carry the `messageId` its answer belongs under. Provider permission checks apply to every path.
 
 ### A specialist on another worker
