@@ -1,5 +1,6 @@
 import { createStore, useStore } from 'zustand';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { onPageGoing } from '@/lib/page-going';
 import { mfToast } from '@/lib/toast';
 import type { PendingAttachment } from './sidebar/use-task-attachments';
 
@@ -52,6 +53,7 @@ function workerDraft(worker: string) {
       });
   function save() {
     clearTimeout(pause);
+    pause = undefined;
     if (db)
       saved = access(db, worker, store.getState().draft).then(
         () => true,
@@ -73,6 +75,9 @@ function workerDraft(worker: string) {
     clearTimeout(pause);
     pause = setTimeout(() => void save(), 400);
   }
+  onPageGoing(() => {
+    if (pause !== undefined) void save();
+  });
   return { store, change, type, worker };
 }
 
