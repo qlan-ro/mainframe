@@ -17,7 +17,8 @@ it('sends in your own direct chat behind the audience notice and retries with th
   ).toBeVisible();
   fireEvent.change(screen.getByLabelText('Message Atlas'), { target: { value: 'Check the build' } });
   world.cloud.state.dropReplies = 2;
-  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  // The draft is drawn once the composer has subscribed to it, which can be after its first paint.
+  fireEvent.click(await screen.findByRole('button', { name: 'Send message' }));
   expect(await screen.findByTestId('shared-bot-send-error')).toBeVisible();
   expect(screen.getByLabelText('Message Atlas')).toHaveValue('Check the build');
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
