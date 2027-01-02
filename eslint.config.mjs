@@ -52,20 +52,29 @@ const shellImports = {
   message: 'Ask the shell through `@/lib/host`. Add the ability to HostBridge when it is missing.',
 };
 const approvalImports = {
-  regex: '(^|/)host/approval-window$',
+  regex: '(^|/)host/approval-window(\\.ts)?$',
   message: 'Only the approval window may ask for this.',
 };
 const mainWindowImports = {
-  regex: '(^|/)lib/host(?!/approval-window$)',
+  regex: '(^|/)lib/host(?!/approval-window(\\.ts)?$)',
   message: 'The approval window never sees the main bridge. Use `@/lib/host/approval-window`.',
 };
-const shellGlobals = [
-  {
-    selector: 'ImportExpression > Literal[value=/^@tauri-apps|host.(tauri|detect)|lib.tauri/]',
-    message: shellImports.message,
-  },
-  { selector: ':matches(Identifier[name=/^__TAURI/], Literal[value=/__TAURI/])', message: shellImports.message },
-];
+const shellGlobals = {
+  selector: ':matches(Identifier[name=/^__TAURI/], Literal[value=/__TAURI/])',
+  message: shellImports.message,
+};
+/** `no-restricted-imports` leaves out `import()`. */
+const onlyThroughHost = (...patterns) => ({
+  'no-restricted-imports': ['error', { patterns }],
+  'no-restricted-syntax': [
+    'error',
+    shellGlobals,
+    ...patterns.map(({ regex, message }) => ({
+      selector: `ImportExpression[source.value=/${regex.replaceAll('/', '\\/')}/]`,
+      message,
+    })),
+  ],
+});
 
 export default defineConfig(
   tseslint.configs.recommended,
@@ -104,15 +113,12 @@ export default defineConfig(
   {
     files: ['packages/ui/src/**/*.{ts,tsx}'],
     ignores: ['packages/ui/src/lib/host/**', '**/__tests__/**'],
-    rules: {
-      'no-restricted-imports': ['error', { patterns: [shellImports, approvalImports] }],
-      'no-restricted-syntax': ['error', ...shellGlobals],
-    },
+    rules: onlyThroughHost(shellImports, approvalImports),
   },
   {
     files: ['packages/ui/src/approval/**/*.{ts,tsx}'],
     ignores: ['**/__tests__/**'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [shellImports, mainWindowImports] }] },
+    rules: onlyThroughHost(shellImports, mainWindowImports),
   },
   {
     // `purity` stays an error everywhere else: the build compiler does not

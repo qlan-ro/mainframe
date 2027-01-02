@@ -96,6 +96,12 @@ it.each<[string, () => unknown, unknown, unknown[]]>([
     ['set_sidebar_material', { width: 316, dark: true }],
   ],
   [
+    'setSidebarMaterial with no width',
+    () => host.setSidebarMaterial(0, false),
+    undefined,
+    ['set_sidebar_material', { width: 0, dark: false }],
+  ],
+  [
     'a banner',
     () => host.notify('Studio is offline', '2 agents were working there'),
     true,

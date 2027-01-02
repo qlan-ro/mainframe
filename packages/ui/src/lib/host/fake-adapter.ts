@@ -113,9 +113,8 @@ export class FakeHostBridge implements HostBridge {
   };
 
   shell = {
-    openExternal: (url: string): Promise<void> => {
+    openExternal: async (url: string): Promise<void> => {
       window.open(url, '_blank', 'noopener,noreferrer');
-      return Promise.resolve();
     },
   };
 
