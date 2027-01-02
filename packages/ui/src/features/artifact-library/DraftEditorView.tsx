@@ -199,7 +199,8 @@ export function DraftEditorView(props: Props) {
   const { source, draft, access, onReload, onBack, onClose } = props;
   const [picked, setView] = useState<DraftViewName>(props.initialView);
   const comparable = !!draft.agentChange && !props.newer;
-  const view = picked === 'changes' && !comparable ? 'preview' : picked;
+  if (picked === 'changes' && !comparable) setView('preview');
+  const view = picked;
   const editor = useDraftEditor({
     source,
     draft,

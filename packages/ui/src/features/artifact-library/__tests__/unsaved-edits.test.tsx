@@ -206,3 +206,12 @@ it('Close others asks once about unsaved edits, and closes every other tab or no
   await closeOthers('Discard');
   await waitFor(() => expect(tabs()).toEqual(['kept.ts']));
 });
+
+it('preserves Windows line endings when the textarea inserts a line', async () => {
+  worker.draft = withText(1, 'one\r\ntwo');
+  await openEditor();
+  await userEvent.type(field(), '{enter}three');
+  await userEvent.click(save());
+  await waitFor(() => expect(save()).toHaveTextContent('Saved'));
+  expect(atob(stored().files[0]!.contentBase64)).toBe('one\r\ntwo\r\nthree');
+});

@@ -75,8 +75,11 @@ export function EditorPanel({
     <Textarea
       data-testid="artifact-library-editor"
       aria-label={`Edit ${path}`}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
+      value={value.replace(/\r\n/g, '\n')}
+      onChange={(e) => {
+        const text = e.target.value;
+        onChange(decoded.text?.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text);
+      }}
       spellCheck={false}
       className="min-h-64 flex-1 resize-none rounded-none border-0 p-4 font-mono shadow-none text-xs leading-relaxed"
     />
