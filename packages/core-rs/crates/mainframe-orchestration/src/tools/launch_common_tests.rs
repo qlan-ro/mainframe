@@ -64,22 +64,25 @@ fn claude_auto_delegating_to_codex_gets_accept_edits_not_auto() {
 }
 
 #[test]
-fn codex_auto_delegating_to_claude_gets_accept_edits() {
+fn a_sandboxed_codex_chat_opens_only_codex_chats() {
     let mut caller = chat_view("codex-caller");
     caller.adapter_id = "codex".into();
-    caller.permission_mode = ExecutionMode::Auto; // effective rank 1 on codex
-    let target = resolve("claude", None, &caller).unwrap();
-    // Claude's own rank-1 mode, not the inherited "auto" label, which
-    // would be Claude's rank-2 mode and get refused as an escalation.
-    assert_eq!(target.mode, ExecutionMode::AcceptEdits);
+    for mode in [ExecutionMode::Default, ExecutionMode::Auto] {
+        caller.permission_mode = mode;
+        assert!(resolve("codex", None, &caller).is_ok(), "{mode:?}");
+        for other in ["claude", "grok"] {
+            let err = resolve(other, None, &caller).map(|_| ()).unwrap_err();
+            let expected = ErrorCode::PermissionModeEscalationDenied;
+            assert_eq!(err.code, expected, "{mode:?} to {other}");
+        }
+    }
 }
 
 #[test]
 fn an_explicitly_requested_mode_is_still_checked_against_the_ceiling() {
-    let mut caller = chat_view("codex-caller");
-    caller.adapter_id = "codex".into();
-    caller.permission_mode = ExecutionMode::Auto;
-    let err = resolve("claude", Some(ExecutionMode::Auto), &caller).unwrap_err();
+    let mut caller = chat_view("claude-caller");
+    caller.permission_mode = ExecutionMode::AcceptEdits;
+    let err = resolve("grok", Some(ExecutionMode::Auto), &caller).unwrap_err();
     assert_eq!(err.code, ErrorCode::PermissionModeEscalationDenied);
 }
 
@@ -113,17 +116,4 @@ fn a_claude_default_parent_can_delegate_to_codex_and_the_child_gets_codex_defaul
     let caller = chat_view("claude-caller");
     let target = resolve("codex", None, &caller).unwrap();
     assert_eq!(target.mode, ExecutionMode::Default);
-}
-
-#[test]
-fn a_codex_default_parent_cannot_create_a_claude_accept_edits_child() {
-    // Reverse direction: a Codex `default` caller (rank 0) explicitly
-    // asking for a Claude `acceptEdits` child (rank 1) must be refused
-    // as an escalation, even though both labels say "default"-adjacent
-    // things on paper.
-    let mut caller = chat_view("codex-caller");
-    caller.adapter_id = "codex".into();
-    caller.permission_mode = ExecutionMode::Default;
-    let err = resolve("claude", Some(ExecutionMode::AcceptEdits), &caller).unwrap_err();
-    assert_eq!(err.code, ErrorCode::PermissionModeEscalationDenied);
 }

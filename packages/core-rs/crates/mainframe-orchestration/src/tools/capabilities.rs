@@ -13,7 +13,8 @@ use crate::errors::ToolError;
 use crate::input::{Validate, object_schema, parse_args};
 use crate::policy::{
     DEFAULT_WAIT_MS, MAX_ACTIVE_TASKS_PER_TREE, MAX_DEPTH, MAX_SINGLE_WAIT_MS, MAX_WAIT_MS,
-    READ_MAX_CHARS, READ_MAX_ITEMS, effective_mode_rank, mode_label_supported, mode_meaning,
+    READ_MAX_CHARS, READ_MAX_ITEMS, effective_mode_rank, leaves_sandbox, mode_label_supported,
+    mode_meaning,
 };
 use crate::ports::{AdapterView, ChatView};
 use crate::service::OrchestrationService;
@@ -58,11 +59,10 @@ pub(super) async fn run(
     // Keyed by adapter, not one flat list: the ceiling compares *effective*
     // privilege (`policy::effective_mode_rank`), which a mode's label does not
     // carry across providers.
-    let caller_rank = effective_mode_rank(&caller.adapter_id, caller.permission_mode);
     let mut allowed_modes = Map::new();
     let mut mode_meanings = Map::new();
     for adapter in &adapters {
-        let allowed = allowed_modes_on(adapter, caller_rank);
+        let allowed = allowed_modes_on(adapter, &caller);
         let meanings: Map<_, _> = allowed
             .iter()
             .map(|mode| {
@@ -116,8 +116,12 @@ async fn limits(svc: &OrchestrationService, caller_id: &str) -> Result<Value, To
     }))
 }
 
-/// The modes a caller ranked `caller_rank` may give a chat on `adapter`.
-fn allowed_modes_on(adapter: &AdapterView, caller_rank: u8) -> Vec<ExecutionMode> {
+/// The modes `caller` may give a chat on `adapter`. Empty when it may start none there.
+fn allowed_modes_on(adapter: &AdapterView, caller: &ChatView) -> Vec<ExecutionMode> {
+    if leaves_sandbox(&caller.privileges(), &adapter.id) {
+        return Vec::new();
+    }
+    let caller_rank = effective_mode_rank(&caller.adapter_id, caller.permission_mode);
     EXECUTION_MODES
         .into_iter()
         .filter(|mode| mode_label_supported(*mode, adapter.auto_mode))
