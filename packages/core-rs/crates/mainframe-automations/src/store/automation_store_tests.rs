@@ -27,14 +27,23 @@ async fn update_rewrites_fields_and_touches_updated_at() {
 
     let mut input = create_input("after");
     input.description = Some("now with a description".to_string());
-    let updated = h.automations.update(&created.id, input).await.unwrap();
+    let updated = h
+        .automations
+        .update(&created.id, created.updated_at, input)
+        .await
+        .unwrap();
 
     assert_eq!(updated.name, "after");
     assert_eq!(
         updated.description.as_deref(),
         Some("now with a description")
     );
-    assert!(updated.updated_at >= created.updated_at);
+    assert!(updated.updated_at > created.updated_at);
+    let stale = h
+        .automations
+        .update(&created.id, created.updated_at, create_input("stale"))
+        .await;
+    assert!(matches!(stale, Err(StoreError::AutomationChanged)));
     assert_eq!(updated.created_at, created.created_at);
 }
 

@@ -150,13 +150,15 @@ impl AutomationStore {
     pub async fn update(
         &self,
         id: &str,
+        expected_updated_at: i64,
         input: AutomationCreateInput,
     ) -> Result<AutomationRecord, StoreError> {
         let id = id.to_string();
         self.db
             .call(move |conn| {
-                let changed = conn.execute(
-                    "UPDATE automations SET name = ?2, description = ?3, scope = ?4, project_id = ?5, definition = ?6, updated_at = ?7 WHERE id = ?1",
+                let tx = conn.transaction()?;
+                let changed = tx.execute(
+                    "UPDATE automations SET name = ?2, description = ?3, scope = ?4, project_id = ?5, definition = ?6, updated_at = MAX(updated_at + 1, ?7) WHERE id = ?1 AND updated_at = ?8",
                     params![
                         id,
                         input.name,
@@ -165,12 +167,15 @@ impl AutomationStore {
                         input.project_id,
                         serde_json::to_string(&input.definition)?,
                         epoch_ms_now(),
+                        expected_updated_at,
                     ],
                 )?;
+                let record = require(&tx, &id)?;
                 if changed == 0 {
-                    return Err(not_found(&id));
+                    return Err(StoreError::AutomationChanged);
                 }
-                require(conn, &id)
+                tx.commit()?;
+                Ok(record)
             })
             .await
     }
@@ -184,7 +189,7 @@ impl AutomationStore {
         self.db
             .call(move |conn| {
                 let changed = conn.execute(
-                    "UPDATE automations SET enabled = ?2, updated_at = ?3 WHERE id = ?1",
+                    "UPDATE automations SET enabled = ?2, updated_at = MAX(updated_at + 1, ?3) WHERE id = ?1",
                     params![id, enabled as i64, epoch_ms_now()],
                 )?;
                 if changed == 0 {

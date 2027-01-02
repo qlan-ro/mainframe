@@ -231,7 +231,10 @@ async fn an_automation_of_a_removed_project_accepts_silently_without_a_run() {
         project_id: Some("removed".to_string()),
         definition: saved.definition,
     };
-    h.automations.update(&saved.id, input).await.unwrap();
+    h.automations
+        .update(&saved.id, saved.updated_at, input)
+        .await
+        .unwrap();
 
     let body = opened_body();
     let decision = h

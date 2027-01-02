@@ -62,12 +62,16 @@ async fn a_one_off_that_has_run_stays_while_the_rest_is_edited() {
     assert!(engine.create(once("Release", past)).await.is_err());
 
     let stored = engine.automations.create(once("Release", past)).await;
-    let id = stored.unwrap().id;
-    let renamed = engine.update(&id, once("Release day", past)).await.unwrap();
+    let stored = stored.unwrap();
+    let id = stored.id;
+    let renamed = engine
+        .update(&id, stored.updated_at, once("Release day", past))
+        .await
+        .unwrap();
     assert_eq!(renamed.name, "Release day");
 
     let moved = once("Release day", "2026-07-02T09:00");
-    assert!(engine.update(&id, moved).await.is_err());
+    assert!(engine.update(&id, renamed.updated_at, moved).await.is_err());
     let moved = once("Release day", "2026-08-01T09:00");
-    assert!(engine.update(&id, moved).await.is_ok());
+    assert!(engine.update(&id, renamed.updated_at, moved).await.is_ok());
 }

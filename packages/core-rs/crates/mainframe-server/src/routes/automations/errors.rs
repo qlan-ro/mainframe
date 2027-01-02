@@ -13,7 +13,9 @@ use crate::routes::automation_admin::storage_failed;
 pub(crate) fn engine_error(err: EngineError) -> Response {
     match err {
         EngineError::ChatCleanup => fail(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
-        EngineError::NewRun => fail(StatusCode::CONFLICT, err.to_string()),
+        EngineError::Store(StoreError::AutomationChanged) | EngineError::NewRun => {
+            fail(StatusCode::CONFLICT, err.to_string())
+        }
         EngineError::Validation { errors } => (
             StatusCode::BAD_REQUEST,
             Json(json!({

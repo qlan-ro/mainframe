@@ -253,7 +253,10 @@ async fn create_accepts_a_definition_whose_only_issue_is_a_warning() {
 #[tokio::test]
 async fn update_missing_automation_is_not_found() {
     let (engine, _sink, _dir) = engine().await;
-    let err = engine.update("ghost", notify_input("X")).await.unwrap_err();
+    let err = engine
+        .update("ghost", 0, notify_input("X"))
+        .await
+        .unwrap_err();
     assert!(matches!(
         err,
         EngineError::Store(StoreError::NotFound { .. })

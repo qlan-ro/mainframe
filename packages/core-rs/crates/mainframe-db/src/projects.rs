@@ -142,7 +142,7 @@ impl ProjectsRepository {
         if let Some(id) = &returning {
             // As when an automation is enabled again, slots missed meanwhile are not made up.
             tx.execute(
-                "UPDATE automations SET updated_at = ? WHERE project_id = ?",
+                "UPDATE automations SET updated_at = MAX(updated_at + 1, ?) WHERE project_id = ?",
                 rusqlite::params![now_ms(), id],
             )?;
         }

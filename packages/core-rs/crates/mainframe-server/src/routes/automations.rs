@@ -90,14 +90,25 @@ async fn get_one(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Resp
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AutomationUpdateInput {
+    expected_updated_at: i64,
+    #[serde(flatten)]
+    input: AutomationCreateInput,
+}
+
 async fn update(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>, body: Bytes) -> Response {
     let Some(engine) = engine(&ctx) else {
         return unavailable();
     };
-    let Some(input): Option<AutomationCreateInput> = parse_body(&body) else {
+    let Some(edit): Option<AutomationUpdateInput> = parse_body(&body) else {
         return fail(StatusCode::BAD_REQUEST, "invalid automation body");
     };
-    match engine.update(&id, input).await {
+    match engine
+        .update(&id, edit.expected_updated_at, edit.input)
+        .await
+    {
         Ok(summary) => ok(summary),
         Err(err) => engine_error(err),
     }

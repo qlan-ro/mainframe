@@ -54,9 +54,10 @@ export function useEditorDraft() {
   const { projects, listed } = useProjects();
   const activeProjectId = useActiveIdentity().projectId ?? null;
 
-  function openingState(): ParkedEditor['state'] {
+  function openingState(): ParkedEditor['opened'] {
     const source = existing ?? (editorTarget?.mode === 'new' ? editorTarget.draft : undefined);
     return {
+      source: existing,
       draft: source ? draftFrom(source, catalog) : startingDraft(catalog),
       projectId: existing
         ? existing.projectId
@@ -103,7 +104,13 @@ export function useEditorDraft() {
     untouched: !dirty,
     /** The step a new automation begins with, open and ready to write in. */
     startAt: editorTarget?.mode === 'edit' ? undefined : opened.draft.definition.steps[0]?.id,
-    existing,
+    existing: opened.source,
+    resolve(latest: AutomationSummary, keep: boolean) {
+      const next = { draft: draftFrom(latest, catalog), projectId: latest.projectId };
+      setOpened({ ...next, source: latest });
+      if (!keep) setState(next);
+      setSaveIssues([]);
+    },
     projects,
     listed,
     saveIssues,

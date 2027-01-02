@@ -64,9 +64,9 @@ describe('automation routes', () => {
     },
     {
       name: 'updateAutomation',
-      call: () => api.updateAutomation('auto-1', INPUT),
+      call: () => api.updateAutomation('auto-1', { ...INPUT, expectedUpdatedAt: 123 }),
       url: `${A}/auto-1`,
-      init: send('PUT', INPUT),
+      init: send('PUT', { ...INPUT, expectedUpdatedAt: 123 }),
       data: AUTOMATION,
     },
     {

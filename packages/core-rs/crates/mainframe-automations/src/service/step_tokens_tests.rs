@@ -39,16 +39,16 @@ async fn a_step_token_goes_with_the_last_step_that_names_it() {
         request("s", "step-shared"),
         request("n", "notion"),
     ];
-    let first = engine.create(automation(steps)).await.unwrap().id;
+    let first = engine.create(automation(steps)).await.unwrap();
     let other = automation(vec![request("s", "step-shared")]);
     engine.create(other).await.unwrap();
 
     engine
-        .update(&first, automation(vec![nested]))
+        .update(&first.id, first.updated_at, automation(vec![nested]))
         .await
         .unwrap();
     assert_eq!(stored(&engine).await, ["notion", "step-b", "step-shared"]);
 
-    engine.delete(&first, async |_| Ok(())).await.unwrap();
+    engine.delete(&first.id, async |_| Ok(())).await.unwrap();
     assert_eq!(stored(&engine).await, ["notion", "step-shared"]);
 }

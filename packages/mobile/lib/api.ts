@@ -1,4 +1,9 @@
-import type { GeneralConfigPatch, LaunchConfiguration, SwitchProviderBody } from '@qlan-ro/mainframe-types';
+import type {
+  AutomationUpdateInput,
+  GeneralConfigPatch,
+  LaunchConfiguration,
+  SwitchProviderBody,
+} from '@qlan-ro/mainframe-types';
 import type { UploadAttachmentItem } from '@qlan-ro/mainframe-client-core/api/attachments';
 import { createAutomationsApi } from '@qlan-ro/mainframe-client-core/api/automations';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
@@ -202,6 +207,8 @@ export const searchFiles = (projectId: string, query: string, limit = 20, chatId
 export const getAutomationRun = (runId: string) =>
   withDaemon((http) => createAutomationsApi(http).getAutomationRun(runId));
 export const getAutomation = (id: string) => withDaemon((http) => createAutomationsApi(http).getAutomation(id));
+export const updateAutomation = (id: string, input: AutomationUpdateInput) =>
+  withDaemon((http) => createAutomationsApi(http).updateAutomation(id, input));
 export const listAutomationActions = () => withDaemon((http) => createAutomationsApi(http).listAutomationActions());
 export const startAutomationRun = (id: string) =>
   withDaemon((http) => createAutomationsApi(http).startAutomationRun(id));

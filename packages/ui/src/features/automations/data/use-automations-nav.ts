@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createShelf } from '@/lib/unsent-shelf';
 import { useUiPrefs } from '@/store/ui-prefs';
-import type { AutomationCreateInput } from '../contract';
+import type { AutomationCreateInput, AutomationSummary } from '../contract';
 import type { DraftState } from '../editor/draft';
 import { showUnsaved } from '../../shared/unsaved-notice';
 import { editorOnScreen } from './editor-on-screen';
@@ -27,7 +27,7 @@ export interface EditorState {
 export interface ParkedEditor {
   workerId: string;
   target: AutomationsEditorTarget;
-  opened: EditorState;
+  opened: EditorState & { source?: AutomationSummary };
   state: EditorState;
   /** From its notice: it replaces whatever the editor on screen shows. */
   reopened?: boolean;

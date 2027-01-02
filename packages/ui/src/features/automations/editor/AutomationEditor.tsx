@@ -4,7 +4,8 @@
  * decides whether to mount it.
  */
 import { useMemo, useState } from 'react';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { ApiRequestError } from '@/lib/api/http';
+import { getActiveDaemon, sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { ActionCatalogEntry, AutomationCreateInput, AutomationStep, AutomationSummary } from '../contract';
 import { saveOnce, settleSave, useSaving } from '../data/settle-save';
@@ -12,6 +13,7 @@ import { useAutomationsNav, type AutomationsEditorTarget } from '../data/use-aut
 import { useAutomationsStore } from '../data/use-automations-store';
 import { builtinTokens, triggerTokens } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
+import { AutomationConflict } from './AutomationConflict';
 import { AutomationProjectPicker } from './AutomationProjectPicker';
 import { automaticName } from './automatic-name';
 import { applyStepsEdit } from './definition-actions';
@@ -108,13 +110,47 @@ function EditorBody({
   );
 }
 
+function useVersionedUpdate({ existing, resolve }: Editor, editorTarget: AutomationsEditorTarget | null) {
+  const gateway = useAutomationsStore((s) => s.gateway);
+  const patchDefinition = useAutomationsStore((s) => s.patchDefinition);
+  const [conflict, setConflict] = useState<{ target: AutomationsEditorTarget; latest: AutomationSummary }>();
+  const currentTarget = () => useAutomationsNav.getState().editorTarget;
+
+  async function update(target: Extract<AutomationsEditorTarget, { mode: 'edit' }>, input: AutomationCreateInput) {
+    if (!existing || existing.id !== target.automationId)
+      throw new Error('Reopen this automation to load the saved version.');
+    const current = sameWorkerCheck();
+    try {
+      return await gateway.updateAutomation(existing.id, { ...input, expectedUpdatedAt: existing.updatedAt });
+    } catch (error) {
+      if (!(error instanceof ApiRequestError) || error.status !== 409) throw error;
+      if (!current() || currentTarget() !== target) return;
+      const latest = await gateway.getAutomation(existing.id);
+      if (current() && currentTarget() === target) {
+        setConflict({ target, latest });
+        patchDefinition(latest);
+      }
+    }
+  }
+
+  const latest = conflict?.target === editorTarget ? conflict?.latest : undefined;
+  function choose(keep: boolean) {
+    if (!latest) return;
+    resolve(latest, keep);
+    setConflict(undefined);
+  }
+  return { latest, choose, update };
+}
+
 /** Sends the draft to the daemon, and closes the editor once it is stored. What is typed meanwhile stays open. */
-function useSaveAutomation({ draft, projectId, existing, setSaveIssues }: Editor) {
+function useSaveAutomation(editor: Editor) {
+  const { draft, projectId, existing, setSaveIssues } = editor;
   const editorTarget = useAutomationsNav((s) => s.editorTarget);
   const catalog = useAutomationsStore((s) => s.catalog);
   const gateway = useAutomationsStore((s) => s.gateway);
   const patchDefinition = useAutomationsStore((s) => s.patchDefinition);
   const saving = useSaving(editorTarget);
+  const { latest, choose, update } = useVersionedUpdate(editor, editorTarget);
 
   async function save(target: AutomationsEditorTarget): Promise<void> {
     const workerId = getActiveDaemon().id;
@@ -124,10 +160,8 @@ function useSaveAutomation({ draft, projectId, existing, setSaveIssues }: Editor
         projectId,
         definitionToSave(draft.definition, catalog, projectId),
       );
-      const stored =
-        target.mode === 'edit'
-          ? await gateway.updateAutomation(target.automationId, input)
-          : await gateway.createAutomation(input);
+      const stored = target.mode === 'edit' ? await update(target, input) : await gateway.createAutomation(input);
+      if (!stored) return;
       if (workerId === getActiveDaemon().id) patchDefinition(stored);
       const webhooks = addedWebhooks(stored, existing);
       settleSave({ workerId, target, saved: { draft, projectId }, stored, webhooks });
@@ -137,7 +171,12 @@ function useSaveAutomation({ draft, projectId, existing, setSaveIssues }: Editor
     }
   }
 
-  return { save: () => editorTarget && saveOnce(editorTarget, () => save(editorTarget)), saving };
+  return {
+    latest,
+    choose,
+    save: () => !latest && editorTarget && saveOnce(editorTarget, () => save(editorTarget)),
+    saving,
+  };
 }
 
 /** A draft that has no name goes by what it does. */
@@ -169,7 +208,7 @@ export function AutomationEditor() {
   const cancelEditor = useAutomationsNav((s) => s.cancelEditor);
   const catalog = useAutomationsStore((s) => s.catalog);
   const editor = useEditorDraft();
-  const { save, saving } = useSaveAutomation(editor);
+  const { save, saving, latest, choose } = useSaveAutomation(editor);
   const { projectId, saveIssues, existing } = editor;
   const [focus, setFocus] = useState<IssueFocusRequest | null>(
     editorTarget?.mode === 'edit' ? (editorTarget.focus ?? null) : null,
@@ -194,16 +233,23 @@ export function AutomationEditor() {
         title={isNew ? 'New automation' : 'Edit automation'}
         saveLabel={isNew ? 'Create' : 'Save'}
         saving={saving}
-        problem={issues.some((issue) => issue.level === 'error') ? 'Fill in what is missing first' : undefined}
+        problem={
+          latest
+            ? 'Choose which version to keep'
+            : issues.some((issue) => issue.level === 'error')
+              ? 'Fill in what is missing first'
+              : undefined
+        }
         onCancel={cancelEditor}
         onSave={() => void save()}
       />
+      {latest && <AutomationConflict latest={latest} choose={choose} projects={editor.projects} catalog={catalog} />}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <IssueFocusContext value={focus}>
           <EditorBody isNew={isNew} notes={schedules.notes} editor={editor} issues={quiet ? [] : issues} />
         </IssueFocusContext>
       </div>
-      {!quiet && (
+      {!quiet && !latest && (
         <EditorFooter issues={issues} definition={draft.definition} isNew={isNew} onOpen={(key) => setFocus({ key })} />
       )}
     </div>

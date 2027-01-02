@@ -3,6 +3,7 @@ import type { GithubDevicePollResult, GithubDeviceStart } from '@/lib/api/automa
 import type {
   ActionCatalogEntry,
   AutomationCreateInput,
+  AutomationUpdateInput,
   AutomationInteractionSummary,
   AutomationNewsAnswer,
   AutomationRunSummary,
@@ -20,7 +21,7 @@ export interface AutomationsGateway {
   previewSchedule(pattern: SchedulePattern): Promise<{ nextRuns: number[] }>;
   createAutomation(input: AutomationCreateInput): Promise<AutomationSummary>;
   getAutomation(id: string): Promise<AutomationSummary>;
-  updateAutomation(id: string, input: AutomationCreateInput): Promise<AutomationSummary>;
+  updateAutomation(id: string, input: AutomationUpdateInput): Promise<AutomationSummary>;
   deleteAutomation(id: string): Promise<void>;
   setEnabled(id: string, enabled: boolean): Promise<AutomationSummary>;
   /**

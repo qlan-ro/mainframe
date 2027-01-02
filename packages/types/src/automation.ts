@@ -304,6 +304,10 @@ export interface AutomationCreateInput {
   definition: AutomationDefinition;
 }
 
+export interface AutomationUpdateInput extends AutomationCreateInput {
+  expectedUpdatedAt: number;
+}
+
 export type AutomationRunStatus = 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled';
 export type AutomationRunTriggerKind = 'schedule' | 'event' | 'webhook' | 'manual';
 
