@@ -82,6 +82,81 @@ test('a process left behind keeps the lock under the name of its job', async (t)
   assert.match(second.output.text, /^Waiting for sh on /);
 });
 
+/** Starts `command` while a job in the Rust slot, one in the UI slot, or both run, and says for which ones it waits. */
+async function waitsFor(t, command, files = {}) {
+  const { dir, heavy } = locked(t);
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text.replaceAll('DIR', dir));
+  const waits = [];
+  for (const [slot, word] of [
+    ['rust', 'cargo'],
+    ['ui', 'vitest'],
+  ]) {
+    const go = join(dir, `go-${slot}`);
+    const first = heavy('sh', '-c', `echo ${word}; until [ -e '${go}' ]; do sleep 0.05; done`);
+    await once(first.child.stdout, 'data');
+    const second = heavy(...command.map((part) => part.replace('DIR', dir)));
+    const waiting = await Promise.race([
+      once(second.child.stderr, 'data').then(() => true),
+      second.closed.then(() => false),
+    ]);
+    if (waiting) waits.push(slot);
+    writeFileSync(go, '');
+    await Promise.all([first.closed, second.closed]);
+  }
+  return waits;
+}
+
+for (const [name, command, expected, files] of [
+  ['cargo', ['echo', 'cargo', 'test', '-p', 'mainframe-db'], ['rust']],
+  ['a built Rust test program', ['echo', 'packages/core-rs/target/debug/deps/integration-1a2b'], ['rust']],
+  ['Vitest', ['echo', 'pnpm', '--filter', '@qlan-ro/mainframe-ui', 'exec', 'vitest', 'run'], ['ui']],
+  ['a package test', ['echo', 'pnpm', '--filter', '@qlan-ro/mainframe-mobile', 'test'], ['ui']],
+  ['a script with Vitest', ['sh', 'DIR/x.sh'], ['ui'], { 'x.sh': 'true vitest run' }],
+  [
+    'a script with Rust and UI steps',
+    ['sh', 'DIR/x.sh'],
+    ['rust', 'ui'],
+    { 'x.sh': 'true cargo test\ntrue vitest run' },
+  ],
+  [
+    'a shell expression whose script builds Rust',
+    ['sh', '-c', 'echo lint; sh DIR/x.sh'],
+    ['rust', 'ui'],
+    { 'x.sh': 'true cargo build' },
+  ],
+  [
+    'a script that runs another one',
+    ['sh', 'DIR/x.sh'],
+    ['rust'],
+    { 'x.sh': 'sh DIR/y.sh', 'y.sh': 'true cargo build' },
+  ],
+  ['a script that cannot be read', ['echo', 'vitest', 'DIR/missing.sh'], ['rust', 'ui']],
+  [
+    'cargo and a quoted UI package',
+    ['echo', "cargo test && pnpm --filter '@qlan-ro/mainframe-ui' test"],
+    ['rust', 'ui'],
+  ],
+  ['cargo and a UI folder', ['echo', 'cargo test && cd packages/ui && pnpm test'], ['rust', 'ui']],
+  ['the Rust crate mainframe-types', ['echo', 'cargo test -p mainframe-types'], ['rust']],
+  ['a native phone build', ['echo', 'pnpm --filter @qlan-ro/mainframe-mobile ios'], ['rust', 'ui']],
+  [
+    'the desktop app build by package',
+    ['echo', 'pnpm --filter @qlan-ro/mainframe-app-tauri tauri:build'],
+    ['rust', 'ui'],
+  ],
+  ['the desktop app build by Cargo', ['echo', 'cd packages/app-tauri && cargo tauri build'], ['rust', 'ui']],
+  [
+    'the Rust tests of the desktop app',
+    ['echo', 'cargo test --manifest-path packages/app-tauri/src-tauri/Cargo.toml'],
+    ['rust'],
+  ],
+  ['a command that names neither', ['echo', 'capture'], ['rust', 'ui']],
+  ['Vitest in one queue', ['echo', 'vitest'], ['rust', 'ui'], { 'lock.one-queue': '' }],
+])
+  test(`${name} waits for: ${expected.join(' and ')}`, async (t) => {
+    assert.deepEqual(await waitsFor(t, command, files), expected);
+  });
+
 for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
   test(`${signal} ends a job with what it started and frees the lock`, async (t) => {
     const { heavy } = locked(t);

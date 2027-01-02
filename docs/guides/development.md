@@ -10,7 +10,7 @@ Run daemon Cargo commands inside `packages/core-rs` so rustup selects its pinned
 
 | Task | Command |
 |---|---|
-| Run one heavy job at a time on this machine | `pnpm heavy <command>` |
+| Take a turn with other heavy jobs on this machine | `pnpm heavy <command>` ([two slots](#two-slots-for-heavy-jobs)) |
 | Before a release: capture the desktop boards on GitHub and commit them | `pnpm design:refresh` |
 | Check `main` now | `gh workflow run main.yml` |
 | Install JS dependencies | `pnpm install` |
@@ -42,6 +42,21 @@ Typecheck affected TypeScript packages after code changes. Prefer focused test f
 New routes, database operations, and core behavior need behavior-focused tests. Preserve coverage thresholds. Report which checks ran and any failures; successful compilation does not establish runtime behavior.
 
 For live branch testing, use the project's [test environment script](../../.agents/test-env.sh). Consult [Rust builds](rust-builds.md) when changing Cargo configuration or managing build artifacts.
+
+## Two slots for heavy jobs
+
+`pnpm heavy` runs at most one Rust and one UI job at a time, across all worktrees. It picks the slot from the words of the command and of every shell script (`.sh`) it names, directly or through another script:
+
+| The command names | It waits for | Example |
+|---|---|---|
+| `cargo`, `rustc`, a program in `target/`, or a native phone build (`ios`, `android`, `xcodebuild`) | the Rust slot | `pnpm heavy cargo test -p mainframe-db` |
+| `vitest`, `tsc`, `eslint`, `prettier`, `vite`, `typecheck`, `lint`, `pnpm test`, `pnpm build`, or a JavaScript package such as `@qlan-ro/mainframe-ui` or `packages/ui` | the UI slot | `pnpm heavy pnpm --filter @qlan-ro/mainframe-ui exec vitest run <file>` |
+| both, the desktop app's own build (`tauri build`), neither, or a script it can't read | both slots | `pnpm heavy bash check-everything.sh` |
+
+- Run Rust and UI steps as separate commands. A script with both holds up everybody.
+- A script that starts a Rust build through another program, such as Node, must name `cargo` itself, for example in a comment.
+- To go back to one queue in all worktrees at once, run `touch /tmp/mainframe-heavy-$(id -u).lock.one-queue`. Delete the file to get the second slot back. A restart of the Mac may delete it too.
+- A worktree from before the second slot uses the Rust slot for every job.
 
 ## The check of main
 
