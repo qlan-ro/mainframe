@@ -18,6 +18,8 @@ pub(crate) struct Question {
 #[derive(Serialize)]
 pub(crate) struct Standing {
     active: bool,
+    /// Said only about an active member, who can still read the bot's conversations.
+    removed: bool,
 }
 
 pub(super) fn owns_project(tx: &Transaction<'_>, member: &str) -> Result<bool, ApiError> {
@@ -48,18 +50,23 @@ pub(super) fn receipt(tx: &Transaction<'_>, bot: &str, member: &str) -> Result<S
 
 /// An unknown receipt reads like an ended access, so the answer says nothing about anyone else.
 pub(crate) fn check(tx: &Transaction<'_>, asked: &Question) -> Result<Standing, ApiError> {
-    let active = tx.query_row(
-        "SELECT EXISTS (SELECT 1 FROM shared_bot_receipts r
+    let removed = tx
+        .query_row(
+            "SELECT b.removed_at IS NOT NULL FROM shared_bot_receipts r
          JOIN shared_bots b ON b.id = r.bot_id
          JOIN shared_bot_viewers v ON v.bot_id = r.bot_id AND v.membership_id = r.membership_id
-         WHERE r.receipt = ?1 AND b.id = ?2 AND b.project_id = ?3 AND b.worker_id = ?4)",
-        [
-            &asked.receipt,
-            &asked.bot_id,
-            &asked.project_id,
-            &asked.worker_id,
-        ],
-        |row| row.get(0),
-    )?;
-    Ok(Standing { active })
+         WHERE r.receipt = ?1 AND b.id = ?2 AND b.project_id = ?3 AND b.worker_id = ?4",
+            [
+                &asked.receipt,
+                &asked.bot_id,
+                &asked.project_id,
+                &asked.worker_id,
+            ],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(Standing {
+        active: removed.is_some(),
+        removed: removed.unwrap_or(false),
+    })
 }

@@ -47,10 +47,15 @@ impl Shared {
             "receipt":receipt})
     }
 
-    async fn stands(&self, question: &Value) -> bool {
+    async fn standing(&self, question: &Value) -> Value {
         let reply = self.h.anonymous().post(STANDING, question.clone()).await;
-        let active = reply.data()["active"].as_bool().unwrap();
-        assert_eq!(reply.body, json!({"data":{"active":active}}));
+        reply.data().clone()
+    }
+
+    async fn stands(&self, question: &Value) -> bool {
+        let standing = self.standing(question).await;
+        let active = standing["active"].as_bool().unwrap();
+        assert_eq!(standing, json!({"active":active, "removed":false}));
         active
     }
 
@@ -131,4 +136,20 @@ async fn a_retired_worker_and_a_deleted_project_end_everyones_standing() {
     let owner = x.question(&x.t.james).await;
     x.t.james.delete(NORTHWIND).await.data();
     assert!(!x.stands(&owner).await);
+}
+
+#[tokio::test]
+async fn a_removed_bot_is_named_only_to_members_who_can_still_read_it() {
+    let x = shared().await;
+    let (olivia, james) = (x.question(&x.t.olivia).await, x.question(&x.t.james).await);
+    let path = format!("{BOTS}/{}?revision=1", x.bot);
+    x.t.james.delete(&path).await.data();
+    let removed = json!({"active":true, "removed":true});
+    assert_eq!(x.standing(&olivia).await, removed);
+    let member = &x.t.olivia_membership;
+    grant(&x.t.james, &x.s.worker, member, 2, false)
+        .await
+        .data();
+    assert!(!x.stands(&olivia).await);
+    assert_eq!(x.standing(&james).await, removed);
 }

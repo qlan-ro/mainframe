@@ -37,6 +37,16 @@ pub fn sessions(db: &Connection, bot_id: &str) -> Result<Vec<(SharedSession, Str
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// The member and the chat of every conversation that has one, also those no member sees.
+pub fn bound_chats(db: &Connection, bot_id: &str) -> Result<Vec<(String, String)>, DbError> {
+    let mut stmt = db.prepare(
+        "SELECT membership_id, chat_id FROM shared_bot_sessions
+         WHERE bot_id = ?1 AND chat_id IS NOT NULL",
+    )?;
+    let rows = stmt.query_map([bot_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// One visible conversation and the chat behind it.
 pub fn session(
     db: &Connection,

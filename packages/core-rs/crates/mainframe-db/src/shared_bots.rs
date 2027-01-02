@@ -234,4 +234,4 @@ pub fn accept(
 
 #[path = "shared_bots_reads.rs"]
 mod reads;
-pub use reads::{save_definition, session, sessions, turn_instructions};
+pub use reads::{bound_chats, save_definition, session, sessions, turn_instructions};

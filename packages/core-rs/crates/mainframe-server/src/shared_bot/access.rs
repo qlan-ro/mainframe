@@ -76,9 +76,12 @@ struct Answer<T> {
     data: T,
 }
 
-#[derive(Deserialize)]
-struct Standing {
-    active: bool,
+/// What Cloud says about a member whose work runs here.
+#[derive(Clone, Copy, Deserialize)]
+pub(super) struct Standing {
+    pub active: bool,
+    /// The bot was removed: its conversations stay readable and no turn may start.
+    pub removed: bool,
 }
 
 #[derive(Deserialize)]
@@ -120,13 +123,10 @@ impl Gate {
         &self.config.bot_id
     }
 
-    /// Whether Cloud says that the member's access ended. Anything but a clear answer is a no.
-    pub(super) async fn has_ended(&self, membership_id: &str) -> bool {
-        let Some(receipt) = self.receipts.of(membership_id) else {
-            return false;
-        };
-        let asked = self.ask::<Standing>("standing", About::Receipt(&receipt));
-        matches!(asked.await, Ok(Standing { active: false }))
+    /// `None` without a clear answer from Cloud.
+    pub(super) async fn standing(&self, membership_id: &str) -> Option<Standing> {
+        let receipt = self.receipts.of(membership_id)?;
+        self.ask("standing", About::Receipt(&receipt)).await.ok()
     }
 
     /// Asks Cloud about the bearer ticket in `headers`.
