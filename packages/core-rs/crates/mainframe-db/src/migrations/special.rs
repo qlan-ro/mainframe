@@ -158,3 +158,17 @@ pub(super) fn v47(db: &Connection) -> Result<(), DbError> {
     )?;
     Ok(())
 }
+
+pub(super) fn v123(db: &Connection) -> Result<(), DbError> {
+    add_column_if_missing(
+        db,
+        "projects",
+        "request_id",
+        "ALTER TABLE projects ADD COLUMN request_id TEXT",
+    )?;
+    db.execute_batch(
+        "CREATE UNIQUE INDEX IF NOT EXISTS projects_request ON projects(request_id)
+         WHERE request_id IS NOT NULL",
+    )?;
+    Ok(())
+}

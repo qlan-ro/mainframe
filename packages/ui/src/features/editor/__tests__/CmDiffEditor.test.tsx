@@ -44,3 +44,22 @@ describe('CmDiffEditor', () => {
     expect(useTheme.getState().mode).toBe('system');
   });
 });
+
+it('counts six small changes far apart in a long file', () => {
+  const lines = Array.from({ length: 1600 }, (_, i) => 'const value' + i + ' = 1;');
+  const original = lines.join('\n');
+  for (const line of [2, 320, 640, 960, 1280, 1595]) lines[line] = 'const value' + line + ' = 2;';
+  let count, stats;
+  render(
+    <CmDiffEditor
+      original={original}
+      modified={lines.join('\n')}
+      language="plaintext"
+      path="data.txt"
+      onChunksChange={(n) => (count = n)}
+      onStats={(v) => (stats = v)}
+    />,
+  );
+  expect(count).toBe(6);
+  expect(stats).toEqual({ additions: 6, deletions: 6 });
+});

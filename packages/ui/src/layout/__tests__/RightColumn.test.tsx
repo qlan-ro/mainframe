@@ -46,6 +46,7 @@ vi.mock('@/features/session-panel/TasksSection', () => ({ TasksSection: stub('ta
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useDirectory, type Listing } from '@/features/projects/bot-listings';
+import { OVERLAY_SELECTOR } from '@/lib/host/tauri/page-view/use-preview-occlusion';
 import { useLayoutStore } from '@/store/layout';
 import { useRightColumn } from '@/store/right-column';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
@@ -198,7 +199,10 @@ it('stays closed on an Overview page, where it holds only Files', () => {
   setWidth(2400);
   expect(mode()).toBe('away');
   fireEvent.click(toggle());
-  expect(screen.getByRole('complementary', { name: 'Files' })).toHaveAttribute('data-mode', 'overlay');
+  const floating = screen.getByRole('complementary', { name: 'Files' });
+  expect(floating).toHaveAttribute('data-mode', 'overlay');
+  // A web page drawn above the DOM steps aside for it.
+  expect(floating.matches(OVERLAY_SELECTOR)).toBe(true);
 });
 
 it('has nothing to show for a chat without a project until the chat has something of its own', () => {

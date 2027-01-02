@@ -56,3 +56,14 @@ pub struct ChatOrchestration {
     #[serde(skip)]
     pub owes_result: bool,
 }
+
+/// Who opened a chat, through every chat in between. A person's own fork or side chat starts anew.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OpenedBy {
+    /// It is an automation run's chat, or a chat of the run opened it.
+    pub automation: bool,
+    /// It is a delegated task's chat, or a chat of the task opened it.
+    pub task: bool,
+    /// A bot answers another chat's question in it.
+    pub question: bool,
+}

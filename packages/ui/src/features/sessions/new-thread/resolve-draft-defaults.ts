@@ -43,3 +43,9 @@ export function resolveDraftDefaults(
     adaptiveThinking: features.adaptiveThinking,
   };
 }
+
+export function supportedDraft(adapter: AdapterInfo, draft: DraftCfg): DraftCfg {
+  return draft.permissionMode === 'auto' && !adapter.capabilities.autoMode
+    ? { ...draft, permissionMode: 'default' }
+    : draft;
+}

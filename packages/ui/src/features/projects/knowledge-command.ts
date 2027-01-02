@@ -63,6 +63,7 @@ export function saveLocal(id: string, text: string, previous?: string) {
   if (previous !== undefined) {
     const index = rows.indexOf(previous);
     if (index < 0) throw new Error(NOTE_GONE);
+    if (previous === text) return;
     if (rows.includes(text)) throw new Error('Another note already says this.');
     rows[index] = text;
   } else {

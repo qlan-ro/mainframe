@@ -11,7 +11,8 @@ use crate::PluginError;
 use crate::context::PluginContext;
 use crate::github_port::StateReason;
 use crate::todos::types::stored_string_array;
-use crate::todos_github::reconcile::Baseline;
+use crate::todos_github::reconcile::{Baseline, Superseded};
+use crate::todos_github::touch;
 
 use super::is_linked_in;
 
@@ -236,9 +237,10 @@ pub(crate) fn write_baseline_in(
     db: &Connection,
     todo_id: &str,
     baseline: &Baseline,
+    previous: &Superseded,
     at: &str,
 ) -> rusqlite::Result<()> {
-    db.execute(
+    let updated = db.execute(
         "UPDATE github_pairs SET base_title = ?, base_body = ?, base_state = ?, base_labels = ?, base_at = ?, base_reason = ?
          WHERE todo_id = ?",
         params![
@@ -251,6 +253,9 @@ pub(crate) fn write_baseline_in(
             todo_id,
         ],
     )?;
+    if updated != 0 && previous != &baseline.superseded {
+        touch::save_superseded(db, todo_id, &baseline.superseded, at)?;
+    }
     Ok(())
 }
 
@@ -284,9 +289,11 @@ pub(crate) async fn set_pair_state(
 pub(crate) async fn delete_pair(ctx: &PluginContext, todo_id: &str) -> Result<(), PluginError> {
     let todo_id = todo_id.to_string();
     ctx.db()?
-        .call(move |db| {
-            db.execute("DELETE FROM github_pairs WHERE todo_id = ?", [todo_id])?;
-            Ok(())
+        .call_mut(move |db| {
+            let tx = db.transaction()?;
+            touch::clear_superseded(&tx, &todo_id)?;
+            tx.execute("DELETE FROM github_pairs WHERE todo_id = ?", [todo_id])?;
+            Ok(tx.commit()?)
         })
         .await
 }

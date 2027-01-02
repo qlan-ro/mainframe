@@ -43,6 +43,7 @@ pub struct NewNamedProject<'a> {
     pub id: &'a str,
     pub name: &'a str,
     pub managed_path: &'a str,
+    pub request_id: Option<&'a str>,
     pub folders: &'a [String],
 }
 
@@ -64,9 +65,9 @@ impl ProjectsRepository {
         let now = now_iso8601();
         let tx = self.db.unchecked_transaction()?;
         tx.execute(
-            "INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) \
-             VALUES (?, ?, ?, 'named', ?, ?)",
-            rusqlite::params![new.id, new.name, new.managed_path, now, now],
+            "INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, request_id) \
+             VALUES (?, ?, ?, 'named', ?, ?, ?)",
+            rusqlite::params![new.id, new.name, new.managed_path, now, now, new.request_id],
         )?;
         replace_folders(&tx, new.id, new.folders)?;
         tx.commit()?;

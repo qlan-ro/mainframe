@@ -16,6 +16,7 @@ import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { draftGeneration, startDraftGeneration } from './draft-generation';
 import { placeName, samePlace, watchPlace, type DraftPlace } from './draft-place';
 import { rescopeNewThreadDraft } from './reset-new-thread-draft';
+import { forgetUnplacedChoice } from './unplaced-draft';
 
 /** Long enough to read and reach. */
 const UNDO_MS = 12_000;
@@ -120,6 +121,7 @@ export function applySetup(threadId: string, setup: DraftCfg): void {
     return;
   }
   rescopeNewThreadDraft(threadId);
+  forgetUnplacedChoice(threadId);
   setDraftConfig(threadId, setup);
   // Also ends an initialization still on its way for the other project.
   useNewThreadReady.getState().beginReadyReplacement(threadId);

@@ -22,6 +22,7 @@ fn forks_and_their_side_chats_leave_and_everything_else_stays() {
     let (db, other) = memory_db();
     db.projects
         .create_named(&NewNamedProject {
+            request_id: None,
             id: "team",
             name: "Team",
             managed_path: "/managed/team",
@@ -59,6 +60,7 @@ fn a_lost_managed_folder_is_still_in_use_by_a_released_fork() {
     let (db, _) = memory_db();
     db.projects
         .create_named(&NewNamedProject {
+            request_id: None,
             id: "team",
             name: "Team",
             managed_path: "/managed/team",

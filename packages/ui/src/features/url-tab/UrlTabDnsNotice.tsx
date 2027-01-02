@@ -1,7 +1,7 @@
 /**
  * The strip under a URL tab's toolbar while its tunnel's DNS check has timed
- * out (#438). It sits outside the webview frame, which a native webview draws
- * over, so it stays visible while the page loads behind it.
+ * out (#438). It sits between the toolbar and the page, so it stays
+ * visible while the page loads.
  */
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';

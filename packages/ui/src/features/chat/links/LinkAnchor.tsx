@@ -142,7 +142,18 @@ export function LinkAnchor({
   return (
     <ContextMenu onOpenChange={feedback.handleOpenChange}>
       <LinkAddress address={destination}>
-        {(triggerProps) => <AnchorTrigger {...anchor} onOpen={onOpen} {...triggerProps} />}
+        {(triggerProps) => (
+          <AnchorTrigger
+            {...anchor}
+            onOpen={onOpen}
+            {...triggerProps}
+            onAuxClick={(event) => {
+              if (event.button !== 1) return;
+              event.preventDefault();
+              onOpenIn('open-browser');
+            }}
+          />
+        )}
       </LinkAddress>
       <LinkMenu href={anchor.href} address={destination} onOpenIn={onOpenIn} menu={menu} feedback={feedback} />
     </ContextMenu>

@@ -65,7 +65,7 @@ async fn a_picked_folder_is_opened_until_it_leaves_the_project() {
     let folders = format!("/api/projects/{}/folders", project.as_str().unwrap());
     let unlink = http
         .put(server.http_url(&folders))
-        .json(&json!({"folders":[first.path()]}));
+        .json(&json!({"folders":[first.path()],"expectedFolders":[first.path(),linked.path()]}));
     assert_eq!(unlink.send().await.unwrap().status(), StatusCode::OK);
     failure(redeem(&server, &pending).await, StatusCode::BAD_REQUEST).await;
 }

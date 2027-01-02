@@ -2,9 +2,9 @@
  * UrlTabInstance on a local daemon, where no address needs a tunnel: the webview lifecycle, the
  * toolbar, and the address bar that stays live when nothing is mounted (#281).
  */
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
-import { daemonSays, handle, launch, mount, renderTab } from './url-tab-tunnel-harness';
+import { daemonSays, handle, launch, mount, renderTab, ORIGIN, settle } from './url-tab-tunnel-harness';
 import { rememberAddress } from '../AddressSuggestions';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { useLayoutStore } from '@/store/layout';
@@ -28,7 +28,7 @@ it('loads a local address with no launch config and keeps one webview until it u
 
   // The device toggle is the v2 Tabs recipe — triggers activate on mouse-down.
   fireEvent.click(screen.getByTestId('preview-device-mobile'));
-  expect(handle.reanchor).toHaveBeenCalled();
+  expect(handle.setDevice).toHaveBeenLastCalledWith('mobile');
   expect(mount).toHaveBeenCalledTimes(1);
   expect(handle.destroy).not.toHaveBeenCalled();
 
@@ -172,4 +172,31 @@ it('offers every running server of the project, whether or not it has a tab', as
     'weblocalhost:5173',
     'storybooklocalhost:6006',
   ]);
+});
+
+it.each([true, false])('commits the original address after following a link (local %s)', async (local) => {
+  vi.mocked(useDaemonIsLocal).mockReturnValue(local);
+  const url = 'http://localhost:5173/start';
+  const address = local ? url : ORIGIN + '/start';
+  useLayoutStore.setState({
+    run: {
+      dir: 'v',
+      flex: [1],
+      panes: [{ id: 'p', active: 't1', tabs: [{ id: 't1', kind: 'url', title: url, url }] }],
+    },
+  });
+  renderTab(url);
+  await settle();
+  const input = screen.getByRole('textbox', { name: 'Address' });
+  const next = local ? 'https://example.test/next' : ORIGIN + '/next?view=full#end';
+  act(() => {
+    for (const [report] of handle.onNavigate.mock.calls) report(next);
+  });
+  expect(input).toHaveValue(next);
+  if (local) fireEvent.change(input, { target: { value: url } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  const saved = local ? url : 'http://localhost:5173/next?view=full#end';
+  expect(useLayoutStore.getState().run?.panes[0]?.tabs[0]).toMatchObject({ url: saved });
+  expect(Object.values(useRecentAddresses.getState().places).flat()).toContain(saved);
+  if (local) expect(handle.navigate).toHaveBeenCalledExactlyOnceWith(address);
 });

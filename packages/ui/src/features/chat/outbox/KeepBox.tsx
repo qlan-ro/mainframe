@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { flushBox } from '@/features/sessions/new-thread/unsent-in-chat';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { onPageGoing } from '@/lib/page-going';
 import { useChatExtras } from '../runtime/chat-extras';
 import { subscribeDrafts } from '../runtime/take-drafts';
 
@@ -21,18 +22,27 @@ export function KeepBox(): null {
   useEffect(() => {
     if (!chat) return;
     const worker = getActiveDaemon().id;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const save = () => {
+      if (worker === getActiveDaemon().id) flushBox(chat);
+    };
     const schedule = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        if (worker === getActiveDaemon().id) flushBox(chat);
+        timer = undefined;
+        save();
       }, SETTLE_MS);
     };
     schedule();
     const off = subscribeDrafts(schedule);
+    // The timer stays, to try again if the storage refuses this save.
+    const stopSaving = onPageGoing(() => {
+      if (timer !== undefined) save();
+    });
     return () => {
       clearTimeout(timer);
       off();
+      stopSaving();
     };
   }, [chat, text, files]);
   return null;

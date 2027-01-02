@@ -1,5 +1,5 @@
 import { requireOwner, watchOwner } from '@/features/chat/outbox/scope';
-import type { AdapterModel, Chat } from '@qlan-ro/mainframe-types';
+import { SESSION_CONFIG_IDS, type AdapterModel, type Chat } from '@qlan-ro/mainframe-types';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { pickedFolder } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
 import { draftConfigValues } from '@qlan-ro/mainframe-client-core/sessions/session-config';
@@ -46,7 +46,14 @@ export async function applyDraftTuning(port: number, chatId: string, cfg: Initia
   const current = watchOwner();
   const model = cfg.effort ? await shownModel(port, cfg) : null;
   requireOwner(current);
-  await applySetupConfig(port, cfg.adapterId, chatId, draftConfigValues(cfg, model));
+  const values = draftConfigValues(cfg, model);
+  const reset = cfg.effort === null && cfg.picks?.providers?.[cfg.adapterId]?.effort === null && !cfg.ultracode;
+  await applySetupConfig(
+    port,
+    cfg.adapterId,
+    chatId,
+    reset ? [...values, [SESSION_CONFIG_IDS.effort, 'default']] : values,
+  );
 }
 
 export async function applyPendingWorktree(port: number, chatId: string, cfg: DraftCfg): Promise<void> {

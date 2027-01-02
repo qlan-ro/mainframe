@@ -3,7 +3,7 @@ export interface AskQuestion {
   id?: string;
   question: string;
   header?: string;
-  options: { label: string; description?: string }[];
+  options?: { label: string; description?: string }[];
   multiSelect?: boolean;
 }
 

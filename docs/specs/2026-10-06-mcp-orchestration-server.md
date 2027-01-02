@@ -687,7 +687,10 @@ entry does not exist, and it is behind the normal auth layer.
   prompt-before-every-edit Claude `default` parent delegate to a Codex child that edited unprompted;
   `effective_mode_rank` ranking Codex `default` at 1 closed that gap, at the cost of refusing a Claude
   `default` parent delegating to Codex altogether, which todo #772 then reopened correctly by making
-  Codex `default` actually prompt.) Plan mode is narrower than not-plan, compared as before. A delegated
+  Codex `default` actually prompt.) Rank alone doesn't cover the sandbox: no other
+  provider runs inside Codex's, so a Codex caller in any mode but `yolo` reaches only Codex chats
+  (`policy::leaves_sandbox`), and `capabilities` lists no mode for the other providers. Plan mode is
+  narrower than not-plan, compared as before. A delegated
   child, a launched chat, and the target of `chat_send` or `chat_interrupt` must each have effective
   rank ≤ the caller's, and a plan-mode caller may only create or target plan-mode chats. The target
   check runs again immediately before dispatch, against the live `ActiveChat` (`chat_send`,

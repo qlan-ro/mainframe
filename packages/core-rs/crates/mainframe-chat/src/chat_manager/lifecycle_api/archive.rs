@@ -1,5 +1,6 @@
 use super::*;
 use crate::chat_manager::KeepError;
+use mainframe_runtime::sync::FlightClaim;
 use mainframe_services::workspace::{AgreedLoss, LinkedFiles, WorktreeRemoval};
 use mainframe_types::chat::ChatStatus;
 use mainframe_types::git::{IdleArchiveRequest, SideChatSeen};
@@ -102,7 +103,9 @@ impl ChatManager {
         delete_worktree: bool,
     ) -> Result<Option<WorktreeRemoval>, ArchiveError> {
         let named = delete_worktree.then_some(&[][..]);
-        self.archive_checked(chat_id, named, None).await
+        self.archive_checked(chat_id, named, None)
+            .await
+            .map(|(removal, _)| removal)
     }
 
     /// Archives the chat and deletes its worktree, unless it has ignored files of its own that aren't
@@ -112,21 +115,23 @@ impl ChatManager {
         chat_id: &str,
         named: &[String],
     ) -> Result<Option<WorktreeRemoval>, ArchiveError> {
-        self.archive_checked(chat_id, Some(named), None).await
+        self.archive_checked(chat_id, Some(named), None)
+            .await
+            .map(|(removal, _)| removal)
     }
 
-    /// Archives the chat only while it and its side chat are idle and still `seen`. Its worktree stays.
-    pub async fn archive_idle_chat(
+    async fn hold_for_archive(
         &self,
-        chat_id: &str,
-        seen: &IdleArchiveRequest,
-    ) -> Result<(), ArchiveError> {
-        let only_if = OnlyIf {
-            seen,
-            finished: false,
-        };
-        self.archive_checked(chat_id, None, Some(only_if)).await?;
-        Ok(())
+        id: &str,
+        side: Option<&str>,
+        only_if: Option<&OnlyIf<'_>>,
+    ) -> Result<Vec<FlightClaim>, ArchiveError> {
+        let ids = side.into_iter().chain([id]).collect::<Vec<_>>();
+        let closing = self.lifecycle.claim_closing(&ids).await;
+        if let Some(only_if) = only_if {
+            self.check_idle_archive(id, only_if, side)?;
+        }
+        Ok(closing)
     }
 
     pub(super) async fn archive_checked(
@@ -134,23 +139,17 @@ impl ChatManager {
         chat_id: &str,
         delete_worktree: Option<&[String]>,
         only_if: Option<OnlyIf<'_>>,
-    ) -> Result<Option<WorktreeRemoval>, ArchiveError> {
+    ) -> Result<(Option<WorktreeRemoval>, Vec<FlightClaim>), ArchiveError> {
         let refused = || match only_if {
             Some(_) => Err(ArchiveError::Changed),
-            None => Ok(None),
+            None => Ok((None, Vec::new())),
         };
         let side_chat_id =
             storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id), refused())
                 .and_then(|chat| chat.side_chat_id);
-        let held: Vec<&str> = side_chat_id
-            .as_deref()
-            .into_iter()
-            .chain([chat_id])
-            .collect();
-        let _closing = self.lifecycle.claim_closing(&held).await;
-        if let Some(only_if) = &only_if {
-            self.check_idle_archive(chat_id, only_if, side_chat_id.as_deref())?;
-        }
+        let closing = self
+            .hold_for_archive(chat_id, side_chat_id.as_deref(), only_if.as_ref())
+            .await?;
         self.stop_archive_side_chat(side_chat_id.as_deref()).await?;
         let stopped = self.lifecycle.stop_for_archive(chat_id).await?;
         let written = storage_event!(
@@ -159,10 +158,9 @@ impl ChatManager {
         let worktree =
             delete_worktree.and_then(|named| Some((self.chat_worktree(chat_id)?, named)));
         // Asked before its sub-agents are stopped: one that worked until now left its work half done.
-        let in_use = match &worktree {
-            Some((path, _)) => self.helper_works_in(path).await,
-            None => false,
-        };
+        let in_use = self
+            .helper_works_in(worktree.as_ref().map(|(path, _)| path.as_str()))
+            .await;
         // Its transcript can't be found any more once it is discarded.
         let side_links = match (&worktree, &side_chat_id) {
             (Some((path, _)), Some(side)) if !in_use => self.links_of(path, side).await,
@@ -184,7 +182,7 @@ impl ChatManager {
             .or(kept);
         self.settle_closed_queue(chat_id, written).await;
         self.forget_archived(chat_id);
-        Ok(removal)
+        Ok((removal, closing))
     }
 
     async fn end_what_it_started(&self, chat_id: &str, side_chat_id: Option<String>) {
@@ -227,7 +225,10 @@ impl ChatManager {
     }
 
     /// A worktree whose sessions can't be listed counts as in use.
-    async fn helper_works_in(&self, worktree: &str) -> bool {
+    async fn helper_works_in(&self, worktree: Option<&str>) -> bool {
+        let Some(worktree) = worktree else {
+            return false;
+        };
         match self.shared.worktree_users(worktree).await {
             Ok(users) => users
                 .iter()

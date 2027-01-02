@@ -49,7 +49,7 @@ fn stored_pair_json(pair: &store::Pair, todo_number: i64) -> Value {
     })
 }
 
-/// Removes only the pairing row (AC26) — no field write, no outbound call.
+/// Unpairing leaves the task and GitHub issue unchanged (AC26).
 pub(crate) async fn delete_pair(
     State(ctx): State<Arc<PluginContext>>,
     Path(todo_id): Path<String>,

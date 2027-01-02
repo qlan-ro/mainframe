@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import type { ReactNode } from 'react';
 import { Play } from 'lucide-react';
 import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { StateRow } from '@/features/shared/StateRow';
@@ -7,8 +7,8 @@ interface PreviewBodyStateProps {
   status: LaunchProcessStatus | null;
   configName?: string;
   port?: number | null;
-  device: 'desktop' | 'mobile';
-  anchorRef: RefObject<HTMLDivElement | null>;
+  /** The page, shown while the server runs. */
+  page: ReactNode;
   onStart: () => void;
   onRestart: () => Promise<void>;
   /** Remote-daemon preview: status is 'running' but the tunnel URL hasn't arrived yet. */
@@ -22,15 +22,14 @@ export function PreviewBodyState({
   status,
   configName,
   port,
-  device,
-  anchorRef,
+  page,
   onStart,
   onRestart,
   tunnelPending,
   tunnelFailed,
   tunnelError,
 }: PreviewBodyStateProps) {
-  // Checked before `tunnelPending` — `usePreviewLifecycle` reports pending
+  // Checked before `tunnelPending` — the tunnel counts as pending
   // whenever there's no resolved URL yet, which is also true once the tunnel
   // has failed. Failure is the more terminal state and wins. Also wins over
   // `running` — status IS 'running' while the tunnel is down, but the
@@ -90,15 +89,7 @@ export function PreviewBodyState({
   if (status === 'running') {
     return (
       <div data-testid="preview-body-running" className="absolute inset-0">
-        {device === 'desktop' ? (
-          <div ref={anchorRef} className="absolute inset-0" />
-        ) : (
-          <div className="flex h-full items-center justify-center bg-muted">
-            <div className="relative h-full w-full max-w-[392px] overflow-hidden border-x border-border bg-background">
-              <div ref={anchorRef} className="size-full" />
-            </div>
-          </div>
-        )}
+        {page}
       </div>
     );
   }

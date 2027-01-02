@@ -242,6 +242,17 @@ it.each(['cancelled', 'refused'])('recovers edits made after a %s move', async (
   expect(records(next)).toMatchObject([{ draft: { text: 'after' } }]);
 });
 
+it('leaves no copy with the original when the window hides after the chat moved', async () => {
+  const app = await start();
+  typeIn(app, 'see these');
+  await handOff(app);
+  await wait();
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  document.dispatchEvent(new Event('visibilitychange'));
+  hidden.mockRestore();
+  expect(records(app)).toMatchObject([{ ...THERE, draft: { text: 'see these' } }]);
+});
+
 it.each(['mf:session-moves', 'mf:outbox:'])('does not send a move when storage refuses %s', async (prefix) => {
   const app = await start();
   putBack(app, 'before');

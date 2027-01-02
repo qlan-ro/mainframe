@@ -94,6 +94,7 @@ async fn caller_in_the_second_folder(h: &Handoff, folders: &[String; 3]) -> Stri
     let linked = folders.to_vec();
     let create = move |d: &mainframe_db::DatabaseManager| {
         d.projects.create_named(&NewNamedProject {
+            request_id: None,
             id: "several",
             name: "Several",
             managed_path: "/managed/several",

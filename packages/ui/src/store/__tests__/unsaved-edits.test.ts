@@ -45,6 +45,17 @@ it('stores an edit soon after typing, so a crash costs no more than that', () =>
   expect(store().getBuffer('a.ts')?.value).toBe('mine');
 });
 
+it('stores the last keystrokes when a quit hides the window', () => {
+  store().setBuffer('a.ts', 'mine', true);
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  document.dispatchEvent(new Event('visibilitychange'));
+  hidden.mockRestore();
+  stop();
+  useEditorStore.setState({ buffers: new Map() });
+  stop = keepUnsavedEdits();
+  expect(store().getBuffer('a.ts')?.value).toBe('mine');
+});
+
 it.each([
   ['saved', () => store().setBuffer('a.ts', 'mine', false)],
   ['dropped', () => store().clearBuffer('a.ts')],

@@ -110,8 +110,16 @@ async function runWorkflow(localId: string, workflow: CreateWorkflow): Promise<{
     }
   }
   requireOwnedWorkflow(localId, workflow);
-  await applyDraftTuning(port, workflow.chatId, cfg);
-  requireOwnedWorkflow(localId, workflow);
+  let draft;
+  do {
+    draft = getDraftConfig(localId);
+    const latest =
+      draft && draft.projectId === cfg.projectId && draft.adapterId === cfg.adapterId
+        ? requireInitializedDraft(localId, draft)
+        : cfg;
+    await applyDraftTuning(port, workflow.chatId, latest);
+    requireOwnedWorkflow(localId, workflow);
+  } while (draft !== getDraftConfig(localId));
   movePendingNotes(localId, cfg);
   clearDraftConfig(localId);
   useNewThreadReady.getState().clearReady(localId);

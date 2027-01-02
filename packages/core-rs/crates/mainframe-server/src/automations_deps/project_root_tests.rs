@@ -49,8 +49,9 @@ async fn a_chat_worktree_is_the_folder_stored_on_the_chat() {
 
 #[tokio::test]
 async fn dropping_event_source_releases_the_daemon_receiver() {
+    let ctx = crate::AppCtx::test_ctx();
     let (tx, _) = broadcast::channel(16);
-    let source = DaemonEventSource::spawn(tx.subscribe());
+    let source = DaemonEventSource::spawn(tx.subscribe(), ctx.core.db.clone());
     assert_eq!(tx.receiver_count(), 1);
     drop(source);
     mainframe_runtime::test_support::poll_until(

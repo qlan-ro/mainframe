@@ -13,6 +13,8 @@ use mainframe_types::chat::Chat;
 use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
 use tokio::sync::broadcast;
 
+use crate::db::Db;
+
 /// WS `automation.notification` + mobile push (`data: {runId, chatId?}`, default
 /// priority). Best-effort by contract.
 pub struct DaemonNotifier {
@@ -151,7 +153,7 @@ pub struct DaemonEventSource {
 }
 
 impl DaemonEventSource {
-    pub fn spawn(mut daemon_rx: broadcast::Receiver<DaemonEvent>) -> Arc<Self> {
+    pub fn spawn(mut daemon_rx: broadcast::Receiver<DaemonEvent>, db: Db) -> Arc<Self> {
         let (tx, _keep) = broadcast::channel(256);
         let pump_tx = tx.clone();
         let pump = tokio::spawn(async move {
@@ -160,7 +162,10 @@ impl DaemonEventSource {
                     Ok(DaemonEvent::ChatUpdated {
                         chat,
                         reason: Some(reason),
-                    }) if !is_helper_chat(&chat) => {
+                    }) => {
+                        if is_helper_chat(&db, &chat).await {
+                            continue;
+                        }
                         let _ = pump_tx.send(CuratedEvent::SessionFinished {
                             project_id: chat.project_id,
                             chat_id: chat.id,
@@ -191,9 +196,21 @@ impl EventSource for DaemonEventSource {
     }
 }
 
-/// Each run opens new ones, so counting them would let an automation restart itself.
-fn is_helper_chat(chat: &Chat) -> bool {
-    chat.automation_run_id.is_some() || chat.is_delegated()
+/// Each run opens new ones, so counting them would let an automation restart itself. A side chat
+/// and a bot's answer are questions beside a session, not sessions that finish.
+async fn is_helper_chat(db: &Db, chat: &Chat) -> bool {
+    let is_side_chat = chat.temporary && chat.parent_chat_id.as_ref().is_some_and(Option::is_some);
+    if is_side_chat || chat.automation_run_id.is_some() || chat.is_delegated() {
+        return true;
+    }
+    let id = chat.id.clone();
+    match db.call(move |db| db.chats.opened_by(&id)).await {
+        Ok(opened) => opened.automation || opened.question,
+        Err(error) => {
+            tracing::warn!(chat_id = chat.id, %error, "could not read who opened the chat; it starts no automation");
+            true
+        }
+    }
 }
 
 fn reason_str(reason: ChatUpdatedReason) -> &'static str {

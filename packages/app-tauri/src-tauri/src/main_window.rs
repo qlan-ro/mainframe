@@ -41,3 +41,105 @@ pub fn close_main_window(app: AppHandle) {
         }
     });
 }
+
+#[cfg(target_os = "macos")]
+mod frames;
+
+#[cfg(target_os = "macos")]
+pub(super) fn allow_embedded_frames(window: &tauri::WebviewWindow) {
+    window
+        .with_webview(|webview| {
+            // Tauri supplies the main window's WKWebView on the main thread.
+            frames::install(unsafe { &*webview.inner().cast() });
+        })
+        .expect("cannot install the main window navigation delegate");
+}
+
+// WebKitGTK identifies the target frame on the response, not the navigation action.
+#[cfg(target_os = "linux")]
+pub(super) fn guard_main_response(window: &tauri::WebviewWindow, dev: Option<tauri::Url>) {
+    use webkit2gtk::{
+        glib::prelude::Cast, PolicyDecisionExt, ResponsePolicyDecision, ResponsePolicyDecisionExt,
+        URIResponseExt, WebViewExt,
+    };
+
+    window
+        .with_webview(move |webview| {
+            webview
+                .inner()
+                .connect_decide_policy(move |_, decision, _| {
+                    let Some(response) = decision.downcast_ref::<ResponsePolicyDecision>() else {
+                        return false;
+                    };
+                    if !response.is_main_frame_main_resource() {
+                        return false;
+                    }
+                    let url = response
+                        .response()
+                        .and_then(|r| r.uri())
+                        .and_then(|u| u.parse().ok());
+                    if url
+                        .as_ref()
+                        .is_some_and(|url| allow_navigation(dev.as_ref(), url))
+                    {
+                        return false;
+                    }
+                    decision.ignore();
+                    true
+                });
+        })
+        .expect("cannot install the main window navigation guard");
+}
+
+pub(super) fn allow_navigation(dev: Option<&tauri::Url>, url: &tauri::Url) -> bool {
+    if let Some(server) = dev {
+        return url.scheme() == server.scheme() && url.origin() == server.origin();
+    }
+    let (scheme, host) = if cfg!(windows) {
+        ("http", "tauri.localhost")
+    } else {
+        ("tauri", "localhost")
+    };
+    url.scheme() == scheme && url.host_str() == Some(host) && url.port().is_none()
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use super::allow_navigation;
+
+    #[test]
+    fn navigation_stays_on_the_configured_dev_server() {
+        let server = "http://localhost:5312".parse().unwrap();
+        for (url, allowed) in [
+            ("http://localhost:5312/index.html#chat", true),
+            ("http://localhost:5313/", false),
+            ("https://localhost:5312/", false),
+            ("https://example.test/", false),
+            ("tauri://localhost/", false),
+        ] {
+            assert_eq!(
+                allow_navigation(Some(&server), &url.parse().unwrap()),
+                allowed,
+                "{url}"
+            );
+        }
+    }
+
+    #[test]
+    fn navigation_stays_on_the_packaged_app() {
+        for (url, allowed) in [
+            ("tauri://localhost/index.html", !cfg!(windows)),
+            ("http://tauri.localhost/", cfg!(windows)),
+            ("https://example.test/", false),
+            ("tauri://localhost.example.test/", false),
+            ("http://localhost:5174/", false),
+            ("tauri://localhost:9876/", false),
+        ] {
+            assert_eq!(
+                allow_navigation(None, &url.parse().unwrap()),
+                allowed,
+                "{url}"
+            );
+        }
+    }
+}

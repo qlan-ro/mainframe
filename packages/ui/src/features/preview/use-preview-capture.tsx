@@ -1,17 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { PreviewHandle, Region } from '@qlan-ro/mainframe-types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Region, WebPage } from '@qlan-ro/mainframe-types';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
-import { pickTarget, regionPlace, type PickTarget } from '@/features/chat/composer/draft-content/PickedNote';
+import {
+  PickedNote,
+  pickTarget,
+  regionPlace,
+  type Picked,
+  type PickTarget,
+} from '@/features/chat/composer/draft-content/PickedNote';
 import { usePointing, type Pointing } from '@/features/workspace-tab/use-pointing';
 import { mfToast } from '@/lib/toast';
-import { pageZoom } from '@/store/theme';
-import { PagePick, type PickOnPage } from './PagePick';
-
-function bytesToDataUrl(bytes: Uint8Array) {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
-  return 'data:image/png;base64,' + btoa(binary);
-}
 
 function padded(rect: Region, w: number, h: number) {
   const x = Math.max(0, rect.x - 20),
@@ -54,17 +52,15 @@ interface Pick {
 
 const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
 
-async function takePicture(handle: PreviewHandle, { at, selector, view }: Pick, target: PickTarget) {
+async function takePicture(page: WebPage, { at, selector, view }: Pick, target: PickTarget) {
   const part = at && selector ? padded(at, view.w, view.h) : at;
-  const imageDataUrl = bytesToDataUrl(await handle.capture(part));
-  const page = part ? handle.compositesAboveDom && bytesToDataUrl(await handle.capture()) : imageDataUrl;
+  const imageDataUrl = await page.capture(part);
   const item = selector
     ? { type: 'element' as const, selector }
     : { type: 'screenshot' as const, region: part && { w: part.w, h: part.h } };
   return {
     target,
     item: { kind: 'capture' as const, note: '', imageDataUrl, ...item },
-    still: (handle.compositesAboveDom && page) || undefined,
     place: selector ?? (part ? regionPlace(part) : 'Whole page'),
     at: at ? { x: at.x / view.w, y: at.y / view.h, w: at.w / view.w, h: at.h / view.h } : WHOLE,
   };
@@ -80,9 +76,8 @@ interface Picker {
 
 function startPicking(
   thread: string | undefined,
-  handle: PreviewHandle,
-  page: () => Pick['view'],
-  picked: (pick: PickOnPage) => void,
+  page: WebPage,
+  picked: (pick: Picked) => void,
   stop: () => void,
 ): Picker {
   let alive = true;
@@ -92,14 +87,14 @@ function startPicking(
     stop();
     mfToast.error('Couldn’t capture the page', { description: 'Try again.' });
   }
-  const gate = createPickGate(() => void handle.startInspect().catch(fail));
+  const gate = createPickGate(() => void page.startInspect().catch(fail));
   async function take(pick: Pick) {
     if (busy) return;
     busy = true;
     gate.close();
     try {
       const target = pickTarget(thread);
-      const pictured = await takePicture(handle, pick, target);
+      const pictured = await takePicture(page, pick, target);
       if (!alive) return;
       if (target.generation !== pickTarget(thread).generation) {
         mfToast.warning('The session changed during the capture', { description: 'Capture the page again.' });
@@ -112,13 +107,13 @@ function startPicking(
       busy = false;
     }
   }
-  const inspect = handle.onInspect(({ selector, rect, viewport }) => {
+  const inspect = page.onInspect(({ selector, rect, viewport }) => {
     if (!selector || !rect || !viewport) stop();
     else if (gate.admits()) void take({ at: rect, selector, view: viewport });
   });
-  const region = handle.onRegionSelect(({ region }) => {
+  const region = page.onRegionSelect(({ region }) => {
     if (!region) stop();
-    else if (gate.admits()) void take({ at: region, view: page() });
+    else if (gate.admits()) void take({ at: region, view: page.size() });
   });
   gate.arm();
   function end() {
@@ -126,37 +121,32 @@ function startPicking(
     gate.close();
     inspect();
     region();
-    void handle.cancelInspect?.().catch(() => undefined);
+    void page.cancelInspect?.().catch(() => undefined);
   }
-  return { end, next: gate.arm, whole: () => void take({ view: page() }) };
-}
-
-function sizeOf(page: HTMLElement | null): Pick['view'] {
-  const zoom = pageZoom();
-  return { w: (page?.clientWidth || 1) * zoom, h: (page?.clientHeight || 1) * zoom };
+  return { end, next: gate.arm, whole: () => void take({ view: page.size() }) };
 }
 
 /**
  * The page's own picker reports a click on an element and a drag alike, so both buttons start it.
- * `page`: the element the page is drawn over. Each pick gets the box for its note there, in `note`.
+ * Each pick gets the box for its note in `note`, to lay over the page.
  */
-export function usePreviewCapture(handle: PreviewHandle | null, visible: boolean, page: RefObject<HTMLElement | null>) {
+export function usePreviewCapture(page: WebPage | null, visible: boolean) {
   const thread = useActiveThreadId();
   const { mode, toggle, stop } = usePointing();
-  const [pick, setPick] = useState<PickOnPage | null>(null);
+  const [pick, setPick] = useState<Picked | null>(null);
   const picker = useRef<Picker | null>(null);
   const picking = mode !== null;
   useEffect(() => {
     if (!picking) return undefined;
-    if (!handle || !visible) return stop();
-    const started = startPicking(thread, handle, () => sizeOf(page.current), setPick, stop);
+    if (!page || !visible) return stop();
+    const started = startPicking(thread, page, setPick, stop);
     picker.current = started;
     return () => {
       picker.current = null;
       started.end();
       setPick(null);
     };
-  }, [handle, visible, picking, thread, page, stop]);
+  }, [page, visible, picking, thread, stop]);
   useEffect(() => stop, [thread, stop]);
   const whole = useCallback(() => picker.current?.whole(), []);
   const pointing: Pointing = useMemo(() => ({ mode, toggle, stop, whole }), [mode, toggle, stop, whole]);
@@ -164,8 +154,6 @@ export function usePreviewCapture(handle: PreviewHandle | null, visible: boolean
     setPick(null);
     picker.current?.next();
   }
-  const note = pick && handle && visible && page.current && (
-    <PagePick page={page.current} picked={pick} close={close} />
-  );
+  const note = pick && page && visible && <PickedNote picked={pick} close={close} />;
   return { pointing, note };
 }

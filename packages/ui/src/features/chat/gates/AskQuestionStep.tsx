@@ -71,7 +71,7 @@ export function AskQuestionStep({ question, index, asker, counted, entered, onSt
     >
       <QuestionHead question={question} asker={asker} counted={counted} titleId={titleId} />
       <QuestionnaireChoices className="px-4 pb-2">
-        {question.options.map((opt) => {
+        {question.options?.map((opt) => {
           const testId = `chat-question-option-${index}-${opt.label}`;
           return (
             <QuestionnaireChoice

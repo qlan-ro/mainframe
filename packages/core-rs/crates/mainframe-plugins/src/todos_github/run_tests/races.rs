@@ -74,8 +74,7 @@ async fn edits_during_update_survive_our_own_newer_issue_timestamp() {
     assert_eq!(h.get("/github/report").await["report"]["rows"], json!([]));
 }
 
-#[tokio::test]
-async fn edits_during_update_survive_an_interrupted_retry() {
+async fn interrupted_retry() -> Harness {
     let h = Harness::new().await;
     h.link().await;
     h.add_pair(1, &fields("Old"), &fields("Old")).await;
@@ -98,7 +97,14 @@ async fn edits_during_update_survive_an_interrupted_retry() {
         run = h.sync() => panic!("expected a retry: {run}"),
         _hold = edit => {}
     }
+    h
+}
+
+#[tokio::test]
+async fn edits_during_update_survive_an_interrupted_retry() {
+    let h = interrupted_retry().await;
     let report = h.get("/github/report").await["report"].take();
+    assert_eq!(report["rows"].as_array().unwrap().len(), 1);
     assert_eq!(report["rows"][0]["replacedValue"], "Theirs");
     assert_eq!(report["pairsReconciled"], 0);
     h.sync().await;
@@ -106,6 +112,37 @@ async fn edits_during_update_survive_an_interrupted_retry() {
     assert_eq!(task["title"], "Mine");
     assert_eq!(task["labels"], json!([]));
     assert_eq!(task["body"], "Mine2");
+    h.github
+        .edit_issue(1, |issue| assert_eq!(issue.title, "Mine"));
+    let report = h.get("/github/report").await["report"].take();
+    assert_eq!(report["rows"][0]["replacedValue"], "Renamed");
+    assert_eq!(report["rows"][0]["winningValue"], "Mine");
+    assert_eq!(report["rows"].as_array().unwrap().len(), 1);
+
+    let next = json!({ "title": "Mine again" });
+    assert_eq!(h.call("PATCH /todos/t1", next).await.0, StatusCode::OK);
+    assert_eq!(h.sync().await["overwrites"], 0);
+}
+
+#[tokio::test]
+async fn a_new_pair_does_not_inherit_a_pending_overwrite() {
+    for unlink in [false, true] {
+        let h = interrupted_retry().await;
+        if unlink {
+            h.unlink().await;
+            h.link().await;
+        } else {
+            let (status, _) = h.call("DELETE /github/pairs/t1", Value::Null).await;
+            assert_eq!(status, StatusCode::NO_CONTENT);
+        }
+        let body = json!({ "projectId": h.project, "todoId": "t1" });
+        assert_eq!(h.call("POST /github/publish", body).await.0, StatusCode::OK);
+        let patch = json!({ "title": "New title" });
+        assert_eq!(h.call("PATCH /todos/t1", patch).await.0, StatusCode::OK);
+        assert_eq!(h.sync().await["overwrites"], 0, "unlink: {unlink}");
+        h.github
+            .edit_issue(2, |issue| assert_eq!(issue.title, "New title"));
+    }
 }
 
 #[tokio::test]
@@ -152,6 +189,19 @@ async fn sending_a_title_does_not_make_an_older_github_body_win() {
 
 #[tokio::test]
 async fn sending_labels_preserves_later_local_edits_when_github_has_no_field_times() {
+    check_label_upload(None).await;
+}
+
+#[tokio::test]
+async fn a_failed_retry_reports_nothing_until_github_accepts_the_overwrite() {
+    check_label_upload(Some(GitHubPortError::Request {
+        status: 503,
+        message: "Unavailable".into(),
+    }))
+    .await;
+}
+
+async fn check_label_upload(error: Option<GitHubPortError>) {
     let h = Harness::new().await;
     h.link().await;
     let mut local = fields("Old");
@@ -159,25 +209,54 @@ async fn sending_labels_preserves_later_local_edits_when_github_has_no_field_tim
     h.add_pair(1, &fields("Old"), &local).await;
     h.github.edit_issue(1, |issue| {
         issue.title = "Theirs".into();
+        issue.body = "Remote text".into();
         issue.state = IssueState::Closed;
         issue.state_reason = Some(StateReason::Completed);
     });
     let (reading, send) = h.github.pause_next_call();
     let edit = async {
-        let patch = json!({ "title": "Mine", "status": "done", "resolution": "duplicate" });
+        let patch = json!({
+            "title": "Mine", "body": "My text", "status": "done", "resolution": "duplicate"
+        });
         let resume = edit_during_update(&h, reading, send, patch).await;
+        if let Some(error) = error.clone() {
+            h.github.fail_next_update(error);
+        }
         resume.send(()).unwrap();
     };
 
-    let (run, ()) = tokio::join!(h.sync(), edit);
+    let (mut run, ()) = tokio::join!(h.sync(), edit);
 
+    if error.is_some() {
+        assert_eq!(run["pairsReconciled"], 0);
+        assert_eq!(h.get("/github/report").await["report"]["rows"], json!([]));
+        run = h.sync().await;
+    }
     assert_eq!(run["pairsReconciled"], 1);
+    check_overwrites(&h).await;
+}
+
+async fn check_overwrites(h: &Harness) {
     let task = &h.get("/todos").await["todos"][0];
     assert_eq!(task["title"], "Mine");
+    assert_eq!(task["body"], "My text");
     assert_eq!(task["resolution"], "duplicate");
     h.github.edit_issue(1, |issue| {
         assert_eq!(issue.title, "Mine");
+        assert_eq!(issue.body, "My text");
         assert_eq!(issue.state_reason, Some(StateReason::Duplicate));
         assert_eq!(issue.labels, ["bug"]);
     });
+    let report = h.get("/github/report").await["report"].take();
+    let rows = report["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    for (field, replaced, winning) in [
+        ("title", "Theirs", "Mine"),
+        ("body", "Remote text", "My text"),
+        ("state", "closed", "done (duplicate)"),
+    ] {
+        let row = rows.iter().find(|row| row["field"] == field).unwrap();
+        assert_eq!(row["replacedValue"], replaced, "{field}");
+        assert_eq!(row["winningValue"], winning, "{field}");
+    }
 }

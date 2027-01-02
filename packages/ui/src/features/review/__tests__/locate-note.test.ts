@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { locateNote } from '../locate-note';
+import { createNoteLocator } from '../locate-note';
 
 const FILE = 'a\n}\nb\n}\nc\n';
 
@@ -17,6 +17,6 @@ it.each([
   ['the file deleted', [2, 2], '', ['gone', 2, 2]],
   ['other line endings only', [3, 3], FILE.split('\n').join('\r\n'), ['here', 3, 3]],
 ])('with %s', (_name, [startLine, endLine], current, expected, source = FILE) => {
-  const found = locateNote({ source, startLine: startLine!, endLine: endLine! }, current);
+  const found = createNoteLocator(current)({ source, startLine: startLine!, endLine: endLine! });
   expect([found.state, found.startLine, found.endLine]).toEqual(expected);
 });

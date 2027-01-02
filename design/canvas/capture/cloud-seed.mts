@@ -85,6 +85,22 @@ function answers({ project, issues, worker }: ReturnType<typeof sharedProject>):
     [/\/issues\/iss-2$/, issues[1]],
     [/\/issues$/, issues],
     [/\/members$/, [JAMES, OLIVIA]],
+    [
+      /\/shares$/,
+      [
+        {
+          id: 'release',
+          projectId: project.id,
+          ownerId: JAMES.membershipId,
+          sourceId: 'branch_release',
+          title: 'Release notes',
+          revision: 1,
+          audience: 'project',
+          membershipIds: [],
+          createdAt: at(2),
+        },
+      ],
+    ],
     [/\/workers$/, [worker]],
     [/\/knowledge$/, { instructions: '', revision: 0, authorId: null, updatedAt: null, entries: [] }],
     [/\/settings$/, { sharedBotVoice: false, revision: 1 }],

@@ -18,11 +18,9 @@ interface PreviewGeometryProps {
    */
   containerRef: RefObject<HTMLDivElement | null>;
   active: boolean;
-  /** Re-attach the observer when the anchor (un)mounts — i.e. when a webview is mounted. */
-  mounted: boolean;
 }
 
-export function usePreviewGeometry({ handle, anchorRef, containerRef, active, mounted }: PreviewGeometryProps): void {
+export function usePreviewGeometry({ handle, anchorRef, containerRef, active }: PreviewGeometryProps): void {
   const rafRef = useRef<number | null>(null);
 
   function scheduleRefit() {
@@ -65,5 +63,5 @@ export function usePreviewGeometry({ handle, anchorRef, containerRef, active, mo
       window.removeEventListener('resize', onWindowResize);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  }, [anchorRef, containerRef, mounted, handle]);
+  }, [anchorRef, containerRef, handle]);
 }

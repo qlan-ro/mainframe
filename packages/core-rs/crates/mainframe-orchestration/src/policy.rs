@@ -90,18 +90,13 @@ pub(crate) fn mode_rank(mode: ExecutionMode) -> u8 {
     }
 }
 
-/// The mode's real privilege on `adapter_id`, for the ceiling. Mode *labels*
-/// do not carry the same privilege on every provider. Codex `default` maps
-/// to approval `on-request` plus sandbox `read-only`
-/// (`mainframe-adapter-codex::session_thread::permission_mode_policy`): reads
-/// and searches run inside the read-only sandbox without a prompt, but
-/// anything that writes or needs the network is blocked by the sandbox and
-/// has to ask for escalation first, so it still never edits without
-/// approval — the same real privilege as Claude's `default`, rank 0. Codex
-/// `acceptEdits` and `auto` both map to approval `on-request` plus sandbox
-/// `workspace-write`: they edit the workspace unprompted, the same real
-/// privilege as Claude's `acceptEdits`, rank 1. Only Codex `yolo` (`never`
-/// approval, `danger-full-access`) is more privileged, rank 3.
+/// The mode's real privilege on `adapter_id`, for the ceiling: a label does not
+/// carry the same privilege on every provider. Codex `default` (approval
+/// `on-request`, sandbox `read-only`; see `permission_mode_policy` in
+/// `mainframe-adapter-codex`) asks before anything that writes or needs the
+/// network, like Claude's `default`: rank 0. Codex `acceptEdits` and `auto` both
+/// edit the workspace unprompted (sandbox `workspace-write`), like Claude's
+/// `acceptEdits`: rank 1. Codex `yolo` has no sandbox and no prompts: rank 3.
 #[must_use]
 pub(crate) fn effective_mode_rank(adapter_id: &str, mode: ExecutionMode) -> u8 {
     if adapter_id == "codex" {
@@ -192,13 +187,28 @@ pub struct Privileges {
     pub plan: bool,
 }
 
+/// Whether a chat on `target_adapter_id` takes a caller out of its sandbox. Every Codex mode but
+/// `yolo` has one, and no other provider runs inside it.
+pub(crate) fn leaves_sandbox(caller: &Privileges, target_adapter_id: &str) -> bool {
+    let sandboxed = caller.adapter_id == "codex" && caller.mode != ExecutionMode::Yolo;
+    sandboxed && target_adapter_id != "codex"
+}
+
+pub(crate) fn check_sandbox(caller: &Privileges, target_adapter_id: &str) -> Result<(), ToolError> {
+    if leaves_sandbox(caller, target_adapter_id) {
+        return Err(ToolError::new(
+            ErrorCode::PermissionModeEscalationDenied,
+            "Only Codex chats run in this chat's sandbox. Use one, or ask the user to do it.",
+        ));
+    }
+    Ok(())
+}
+
 /// A target (a new chat, or a chat the caller drives) may never hold more
-/// privilege than the caller: no higher *effective* mode, and a plan-mode
-/// caller may only reach plan-mode chats. The comparison is cross-provider:
-/// a Claude caller's rank and a Codex target's rank are both read through
-/// [`effective_mode_rank`] before comparing, so the same label on different
-/// providers does not compare as equal unless it really is.
+/// privilege than the caller: no higher [`effective_mode_rank`], no way out of
+/// its sandbox, and only plan-mode chats for a plan-mode caller.
 pub fn check_ceiling(caller: &Privileges, target: &Privileges) -> Result<(), ToolError> {
+    check_sandbox(caller, &target.adapter_id)?;
     let caller_rank = effective_mode_rank(&caller.adapter_id, caller.mode);
     let target_rank = effective_mode_rank(&target.adapter_id, target.mode);
     if target_rank > caller_rank {

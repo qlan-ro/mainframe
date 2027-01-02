@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useProjectsStore } from '@/store/projects';
 import { useUnreadStore } from '@/store/unread-store';
+import { closeShareDialog, useShareRequest } from '../../branch-view/navigation';
 import { useCloudAccount } from '../../cloud/account';
 import { bindLocalProject, CloudSync } from '../../cloud/workspace';
 import { oliviaMember, ownerProject, sampleComment } from '../../cloud-team/__tests__/fixtures';
@@ -112,4 +113,26 @@ it.each([
   fake.threads = [thread(id, 'Coordinator', { ...asks })];
   show();
   expect(await screen.findByTestId('needs-you')).toHaveTextContent(line);
+});
+
+it('opens access management from Overview for a share with no local chat', async () => {
+  const owned = makeShare({ id: 'mine', title: 'Release notes', audience: 'project' });
+  shares.splice(0, shares.length, owned);
+  await openProject({ issues: [mine()] });
+  await screen.findByTestId('project-activity');
+  await userEvent.click(await screen.findByRole('button', { name: /Manage Release notes/ }));
+  expect(useShareRequest.getState().request).toMatchObject({ share: owned, scope: { localId: 'desk' } });
+  closeShareDialog();
+});
+
+it('offers one retry in Shared sessions and hides the section once no shares are mine', async () => {
+  fake.sharesFailed = true;
+  shares.splice(0, shares.length, makeShare({ ownerId: oliviaMember.membershipId }));
+  await openProject({ issues: [mine()] });
+  await screen.findByText('Couldn’t load shared sessions');
+  expect(screen.getAllByText('Couldn’t load shared sessions')).toHaveLength(1);
+  const section = screen.getByRole('region', { name: 'Shared sessions' });
+  fake.sharesFailed = false;
+  await userEvent.click(within(section).getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Shared sessions' })).toBeNull());
 });

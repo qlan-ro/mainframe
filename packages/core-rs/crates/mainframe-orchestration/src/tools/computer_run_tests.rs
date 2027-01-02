@@ -6,6 +6,7 @@ use mainframe_types::adapter::EffortLevel;
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::orchestration::{TaskDelivery, TaskStatus};
 use mainframe_types::settings::ExecutionMode;
+use mainframe_types::settings_kv::SettingsKv as _;
 
 use super::*;
 use crate::test_computer::Computer;
@@ -61,6 +62,19 @@ async fn a_goal_runs_on_the_chosen_model_and_the_next_one_does_not_ask_again() {
     // The panel named Codex, so the chat's own Claude gets no picture.
     let own = c.call("chat", "computer_observe", json!({})).await;
     assert!(refusal(&own).contains("no approved app"));
+}
+
+#[tokio::test]
+async fn a_sandboxed_codex_chat_asks_for_no_app_that_claude_would_use() {
+    let c = start().await;
+    c.port
+        .update("chat", |chat| chat.adapter_id = "codex".into());
+    let chosen = json!({ "adapterId": "claude", "model": "default" }).to_string();
+    let set = c.settings.set("general", "computerUse.model", &chosen);
+    set.await.unwrap();
+    let reply = c.call("chat", "computer_run", goal("seeOnly")).await;
+    assert!(refusal(&reply).contains("sandbox"), "{reply}");
+    assert_eq!(questions(&c), []);
 }
 
 /// Two calls overlapped, and the other one got its app after this one did.

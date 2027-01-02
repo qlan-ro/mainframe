@@ -17,6 +17,7 @@ export interface PermissionControl {
   asking: boolean;
   /** Picking the shown mode counts as a choice: a draft's next provider would otherwise bring its own. */
   resendsSame: boolean;
+  sent?: () => ExecutionMode | undefined;
   onSelect: (mode: ExecutionMode) => void;
 }
 
@@ -41,6 +42,7 @@ export interface ModelMenuProps {
   setAdapter: (adapterId: string, model?: string, effort?: EffortLevel) => Promise<void>;
   setModel: (model: string, options?: ModelPickOptions) => void;
   draftMode?: boolean;
+  pendingEffort?: () => EffortLevel | null | undefined;
   setEffort: (effort: EffortLevel | null) => void;
   setFeature: (key: FeatureKey, on: boolean) => void;
   /** Hides the provider strip (side chats: the adapter is a copy of the parent's). */

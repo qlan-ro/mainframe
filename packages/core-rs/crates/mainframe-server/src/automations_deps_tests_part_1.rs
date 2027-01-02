@@ -2,9 +2,8 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use mainframe_automations::ports::{
-    AgentOutcome, AgentPort, AgentRequest, AgentStartError, AutomationEvent, CuratedEvent,
-    EventSink, EventSource, Notification, NotificationLinks, Notifier, RunSummary,
-    RunTriggerSummary, WorktreeRequest,
+    AgentOutcome, AgentPort, AgentRequest, AgentStartError, AutomationEvent, EventSink,
+    Notification, NotificationLinks, Notifier, RunSummary, RunTriggerSummary, WorktreeRequest,
 };
 use mainframe_chat::chat_manager::SendError;
 use mainframe_chat::config_manager::ConfigError;
@@ -20,7 +19,7 @@ use crate::ctx::GitFactory;
 use crate::db::Db;
 
 use super::agent::DaemonAgentPort;
-use super::bridges::{DaemonEventSink, DaemonEventSource, DaemonNotifier, map_automation_event};
+use super::bridges::{DaemonEventSink, DaemonNotifier, map_automation_event};
 use super::chat_port::AgentChatPort;
 
 #[derive(Default)]

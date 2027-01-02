@@ -21,16 +21,13 @@ function spinnerDelayStyle(): CSSProperties {
 
 /**
  * An opaque sheet over the card while the last chat is restored. The surfaces
- * under it stay mounted and laid out while the card is inert. The cover marks
- * itself `data-preview-overlay`, so a native
- * preview webview, which composites above all DOM, steps aside for it too.
+ * under it stay mounted and laid out while the card is inert.
  */
 function BootCover() {
   const [spinnerStyle] = useState(spinnerDelayStyle);
   return (
     <div
       data-testid="content-card-boot-cover"
-      data-preview-overlay
       aria-hidden
       className="absolute inset-0 z-50 flex items-center justify-center bg-background"
     >

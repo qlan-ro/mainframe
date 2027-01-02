@@ -280,6 +280,11 @@ jobs:
           jq -s '.[0] * .[1]' tauri.conf.json tauri.computer-helper.conf.json > tauri.conf.json.tmp
           mv tauri.conf.json.tmp tauri.conf.json
 
+      # A release that needs a newer macOS than earlier ones must say so in latest.json, as a
+      # top-level field: "minimum_system_version": "13.0". Nothing writes it yet. Add it to the
+      # asset after this step, while the release is still a draft. The updater then treats the
+      # release as "no update" on an older Mac. Versions of the app that don't know the field
+      # ignore it and install the release anyway.
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

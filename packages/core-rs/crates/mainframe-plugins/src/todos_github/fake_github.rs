@@ -34,6 +34,7 @@ pub(crate) struct FakeGitHub {
     issues: Mutex<BTreeMap<u64, Result<IssueSnapshot, GitHubPortError>>>,
     renamed_at: Mutex<HashMap<u64, String>>,
     outage: Mutex<Option<GitHubPortError>>,
+    next_update_error: Mutex<Option<GitHubPortError>>,
     pause: Mutex<Option<(Sender<()>, Receiver<()>)>>,
     drops_labels: AtomicBool,
 }
@@ -73,6 +74,10 @@ impl FakeGitHub {
     /// Fails listing and creating issues from now on.
     pub(crate) fn fail_everything(&self, error: GitHubPortError) {
         *self.outage.lock().unwrap() = Some(error);
+    }
+
+    pub(crate) fn fail_next_update(&self, error: GitHubPortError) {
+        *self.next_update_error.lock().unwrap() = Some(error);
     }
 
     /// Whether labels sent from now on are ignored, as for an account that
@@ -186,6 +191,9 @@ impl GitHubIssues for FakeGitHub {
         credential: &str,
     ) -> Answer<'_, IssueSnapshot> {
         self.record(repo, credential, json!(["update", number, patch]));
+        if let Some(error) = self.next_update_error.lock().unwrap().take() {
+            return Box::pin(async { Err(error) });
+        }
         self.edit_issue(number, |issue| {
             issue.title = patch.title.unwrap_or_else(|| issue.title.clone());
             issue.body = patch.body.unwrap_or_else(|| issue.body.clone());

@@ -1,11 +1,15 @@
 import { useEffect } from 'react';
 import { isPaired } from './open-placed';
-import { pinConversation, usePlacement, type Origin, type Placed } from './placement-store';
+import { ASSISTANT, pinConversation, usePlacement, type Origin, type Placed } from './placement-store';
 import { conversationStarted, workerApi } from './worker-client';
 
-async function started(placed: Placed): Promise<boolean> {
+async function started(placed: Placed, slot: string): Promise<boolean> {
   try {
-    return conversationStarted(await (await workerApi(placed.workerId)).chat(placed.chatId));
+    const api = await workerApi(placed.workerId);
+    if (!conversationStarted(await api.chat(placed.chatId))) return false;
+    if (slot === ASSISTANT) return true;
+    const { bots } = await api.directory(placed.projectId);
+    return bots.some((bot) => bot.coordinator && !bot.removedAt && bot.chatId === placed.chatId);
   } catch {
     return false;
   }
@@ -28,7 +32,7 @@ export function useStartedLock(slot: string, origin: Origin, homeChatId?: string
     let live = true;
     void (async () => {
       for (const placed of candidates) {
-        if (!(await started(placed))) continue;
+        if (!(await started(placed, slot))) continue;
         if (live && !usePlacement.getState().pins[slot]) pinConversation(slot, placed);
         return;
       }

@@ -4,7 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/ui/sonner';
 import { useProjectSettings } from '../../project-settings-store';
-import { resetNet, showSettings } from './worker-net';
+import { DaemonPortProvider } from '../../../sessions/runtime/daemon-port-context';
+import { ProjectFolders } from '../ProjectFolders';
+import { net, project, refuse, resetNet, showSettings } from './worker-net';
 
 vi.mock('@/lib/host', () => ({ getHost: () => ({ daemons: { list: async () => [], getToken: async () => null } }) }));
 vi.mock('@/lib/session-nav', () => ({ openSessionById: () => true, openSessionOn: vi.fn(async () => true) }));
@@ -97,4 +99,39 @@ it('keeps an unsaved project name while the person is elsewhere', async () => {
   expect(name()).toHaveValue('Southwind');
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(name()).toHaveValue('Northwind');
+});
+
+it('accepts a trailing space on a note without duplicating it', async () => {
+  showSettings();
+  await userEvent.click(await screen.findByText('The launch is in March'));
+  type('The launch is in March ');
+  fireEvent.keyDown(field(), { key: 'Enter' });
+  expect(await screen.findByText('The launch is in March')).toHaveFocus();
+  expect(JSON.parse(localStorage.getItem(NOTES)!)).toEqual(['The launch is in March', 'Prices are in cents']);
+});
+
+it('shows the latest folders after another computer changes the list', async () => {
+  let saved = ['/one', '/two'];
+  net.answer = ({ path, method, body }) => {
+    if (!path.endsWith('/folders')) return;
+    if (method === 'PUT') {
+      const { folders, expectedFolders } = body as { folders: string[]; expectedFolders?: string[] };
+      if (expectedFolders && JSON.stringify(expectedFolders) !== JSON.stringify(saved))
+        return refuse(409, 'The folders changed. Review them and try again.');
+      saved = folders;
+    }
+    return Response.json({ success: true, data: saved });
+  };
+  render(
+    <DaemonPortProvider port={1}>
+      <ProjectFolders project={{ ...project, kind: 'named' }} access={null} waiting={false} />
+    </DaemonPortProvider>,
+  );
+  const detach = await screen.findByTestId('project-folder-remove-1');
+  saved.push('/new');
+  await userEvent.click(detach);
+  expect(await screen.findByLabelText('Detach /new')).toBeVisible();
+  expect(screen.getByText(/The folders changed/)).toBeVisible();
+  await userEvent.click(screen.getByLabelText('Detach /two'));
+  await waitFor(() => expect(saved).toEqual(['/one', '/new']));
 });

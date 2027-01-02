@@ -56,6 +56,7 @@ it('asks for a note beside each pick, over a still of the page, until Escape', a
   await act(async () => element());
   expect(native.handle.capture).toHaveBeenCalledWith({ x: 0, y: 0, w: 800, h: 600 });
   expect(screen.getByRole('dialog')).toHaveAccessibleName('Note on .btn');
+  expect(document.querySelector('[data-page-cover] img')).toHaveAttribute('src', PNG);
   await waitFor(() => expect(native.handle.setVisible).toHaveBeenLastCalledWith(false));
   await write('Show when it resets');
   await addNote();
@@ -86,6 +87,19 @@ it('asks for a note beside each pick, over a still of the page, until Escape', a
   pointAtPage();
   await act(async () => element());
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('keeps a note that is being written when the view changes', async () => {
+  fireEvent.click(picker());
+  pointAtPage();
+  await act(async () => element());
+  await write('Half a note');
+  for (let i = 0; i < 2; i++) {
+    await act(async () => void fireEvent.click(get('device-mobile')));
+    expect(await note()).toHaveValue('Half a note');
+  }
+  expect(draftItemsOf('chat-1')).toEqual([]);
+  expect(native.handle.destroy).not.toHaveBeenCalled();
 });
 
 it.each(['closing the tab', 'switching sessions', 'a second press on the button'])(

@@ -17,7 +17,7 @@ use crate::calls::CallCtx;
 use crate::computer_access::{ComputerAccess, check_mode, unavailable};
 use crate::errors::ToolError;
 use crate::input::{Validate, check_text, object_schema, parse_args, text_schema};
-use crate::policy::MAX_SINGLE_WAIT_MS;
+use crate::policy::{MAX_SINGLE_WAIT_MS, check_sandbox};
 use crate::service::OrchestrationService;
 
 /// Its child would be an ordinary chat, which stays with all it saw.
@@ -91,6 +91,10 @@ pub(super) async fn run(
     let _slot = ctx.caller.begin_wait()?;
     let deadline = Instant::now() + Duration::from_millis(MAX_SINGLE_WAIT_MS);
     let driver = svc.driver_for(&caller).await;
+    let chosen = driver.chosen.as_ref();
+    let adapter = chosen.map_or(&caller.adapter_id, |chosen| &chosen.adapter_id);
+    // Before the question, which would ask for an app that nothing may use.
+    check_sandbox(&caller.privileges(), adapter)?;
     let receivers = (driver.provider.clone(), driver.reports_to.clone());
     let request = app_request(svc, ctx, receivers, target(&input.app)?, mode);
     // An approval to control from before a plan serves nothing during it.

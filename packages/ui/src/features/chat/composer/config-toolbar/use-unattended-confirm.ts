@@ -5,6 +5,7 @@
  * composer's permissions and the plan gate share the answer. `run` does
  * anything else straight away.
  */
+import { draftGeneration } from '@/features/sessions/new-thread/draft-generation';
 import { useCallback, useState } from 'react';
 import type { ExecutionMode } from '@qlan-ro/mainframe-types';
 
@@ -27,7 +28,8 @@ interface Pending {
   action: () => void;
 }
 
-export function useUnattendedGuard(chatId: string | null): UnattendedGuard {
+export function useUnattendedGuard(id: string | null): UnattendedGuard {
+  const chatId = id?.startsWith('__LOCALID_') ? id + ':' + draftGeneration(id) : id;
   const [pending, setPending] = useState<Pending | null>(null);
   // Leaving the chat drops the question: coming back must not reopen it.
   if (pending != null && pending.chatId !== chatId) setPending(null);

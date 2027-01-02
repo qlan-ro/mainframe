@@ -48,15 +48,13 @@ export const ORIGIN = 'https://abc.trycloudflare.com';
 
 export const handle = {
   setVisible: vi.fn(),
-  compositesAboveDom: false,
   navigate: vi.fn((_url: string) => Promise.resolve()),
   capture: vi.fn(() => Promise.resolve(new Uint8Array())),
   startInspect: vi.fn(() => Promise.resolve()),
   onInspect: vi.fn(() => () => {}),
   onRegionSelect: vi.fn(() => () => {}),
-  onNavigate: vi.fn(() => () => {}),
+  onNavigate: vi.fn<PreviewHandle['onNavigate']>(() => () => {}),
   refit: vi.fn(),
-  reanchor: vi.fn(),
   setDevice: vi.fn(),
   destroy: vi.fn(),
 } satisfies PreviewHandle;

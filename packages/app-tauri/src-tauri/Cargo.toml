@@ -67,6 +67,9 @@ mcp-bridge = ["dep:tauri-plugin-mcp-bridge"]
 # turns on the loopback base port 9323 instead of dev's 9223. Not default.
 mcp-bridge-qa = ["mcp-bridge"]
 
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "3", features = ["v2_40"] }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
@@ -82,7 +85,7 @@ objc2-user-notifications = "0.3"
 raw-window-handle = "0.6"
 window-vibrancy = "0.8"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["std", "NSArray", "NSError", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
+objc2-foundation = { version = "0.3", features = ["std", "NSArray", "NSError", "NSProcessInfo", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
 objc2-app-kit = { version = "0.3", features = ["std", "block2", "NSImage", "NSBitmapImageRep", "NSGraphicsContext", "NSPasteboard", "NSRunningApplication", "NSWorkspace"] }
 objc2-web-kit = { version = "0.3", features = ["std", "WKWebView", "WKSnapshotConfiguration", "block2"] }
 block2 = "0.6"

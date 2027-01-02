@@ -2,7 +2,8 @@
 //! (`GET|PUT /api/projects/{id}/folders`). Links never create or delete files
 //! in a linked folder.
 
-use std::path::PathBuf;
+mod creation;
+
 use std::sync::Arc;
 
 use axum::Router;
@@ -14,22 +15,24 @@ use axum::routing::{get, post};
 use serde::Deserialize;
 use serde_json::json;
 
-use mainframe_db::NewNamedProject;
-
 use crate::ctx::AppCtx;
 use crate::respond::{fail, ok};
 use crate::routes::body::parse_body;
-use crate::routes::project_folders::{managed_dir_name, managed_root, validate_folders};
+use crate::routes::project_folders::validate_folders;
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct CreateNamedBody {
+    request_id: Option<String>,
     name: String,
     #[serde(default)]
     folders: Vec<String>,
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct FoldersBody {
+    expected_folders: Vec<String>,
     folders: Vec<String>,
 }
 
@@ -54,31 +57,7 @@ async fn create_named(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
         Ok(folders) => folders,
         Err(err) => return fail(StatusCode::BAD_REQUEST, err.to_string()),
     };
-    let id = nanoid::nanoid!();
-    let root = managed_root(&ctx.core.data_dir, dirs::home_dir().as_deref());
-    let managed: PathBuf = root.join(managed_dir_name(&name, &id));
-    let managed = managed.to_string_lossy().into_owned();
-    if folders.is_empty()
-        && let Err(response) = ensure_dir(&managed).await
-    {
-        return response;
-    }
-    let created = ctx
-        .core
-        .db
-        .call(move |db| {
-            db.projects.create_named(&NewNamedProject {
-                id: &id,
-                name: &name,
-                managed_path: &managed,
-                folders: &folders,
-            })
-        })
-        .await;
-    match created {
-        Ok(project) => ok(project),
-        Err(err) => crate::async_err::internal_error("create named project", &err),
-    }
+    creation::create(&ctx, name, folders, parsed.request_id).await
 }
 
 async fn get_folders(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
@@ -120,16 +99,24 @@ pub(super) async fn refuse_moving_running_chats(
     Err((StatusCode::CONFLICT, Json(body)).into_response())
 }
 
-async fn managed_path_of(ctx: &AppCtx, project_id: &str) -> Result<String, Response> {
+async fn managed_path_of(
+    ctx: &AppCtx,
+    project_id: &str,
+    expected: &[String],
+) -> Result<String, Response> {
     let pid = project_id.to_string();
     match ctx
         .core
         .db
-        .call(move |db| db.projects.managed_path(&pid))
+        .call(move |db| Ok((db.projects.managed_path(&pid)?, db.projects.folders(&pid)?)))
         .await
     {
-        Ok(Some(managed)) => Ok(managed),
-        Ok(None) => Err(fail(
+        Ok((Some(managed), current)) if current == expected => Ok(managed),
+        Ok((Some(_), _)) => Err(fail(
+            StatusCode::CONFLICT,
+            "The folders changed. Review them and try again.",
+        )),
+        Ok((None, _)) => Err(fail(
             StatusCode::CONFLICT,
             "Only a named project can link folders",
         )),
@@ -161,14 +148,17 @@ async fn put_folders(
     body: Bytes,
 ) -> Response {
     let Some(parsed): Option<FoldersBody> = parse_body(&body) else {
-        return fail(StatusCode::BAD_REQUEST, "Expected a folders list");
+        return fail(
+            StatusCode::BAD_REQUEST,
+            "Expected the original and updated folder lists",
+        );
     };
     let _guard = ctx.chat.chat_manager.lock_project_folders(&id).await;
     let project = match ctx.require_project(&id).await {
         Ok(project) => project,
         Err(err) => return err.into_response(),
     };
-    let managed = match managed_path_of(&ctx, &id).await {
+    let managed = match managed_path_of(&ctx, &id, &parsed.expected_folders).await {
         Ok(managed) => managed,
         Err(response) => return response,
     };
