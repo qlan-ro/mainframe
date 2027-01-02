@@ -11,8 +11,6 @@ interface ComputeVisibleInput {
   sliding: boolean;
   /** A DOM overlay (popover/menu/dialog) is overlapping the preview region. */
   occluded: boolean;
-  /** Whether the webview composites above the DOM (only then do DOM overlays hide it). */
-  compositesAboveDom: boolean;
 }
 
 export function computePreviewVisible({
@@ -21,19 +19,15 @@ export function computePreviewVisible({
   overlayMounted,
   sliding,
   occluded,
-  compositesAboveDom,
 }: ComputeVisibleInput): boolean {
-  const hiddenAboveDom = compositesAboveDom && (overlayMounted || sliding || occluded);
-  return isActiveTab && surfaceVisible && !hiddenAboveDom;
+  return isActiveTab && surfaceVisible && !overlayMounted && !sliding && !occluded;
 }
 
 /**
  * Drives the native webview's visibility from the React state, and returns
  * [overlayMounted, setOverlayMounted] — the seam the capture flow uses to hide
  * the webview behind its own overlays. `occluded` (from `usePreviewOcclusion`)
- * hides it when a DOM overlay overlaps it ONLY when `compositesAboveDom` is
- * true (Tauri: the webview paints above the DOM). On Electron the `<webview>`
- * is an in-DOM element that stacks under DOM overlays, so hiding is not needed.
+ * hides it when a DOM overlay overlaps it.
  */
 export function usePreviewVisibility(
   handle: PreviewHandle | null,
@@ -48,8 +42,6 @@ export function usePreviewVisibility(
   const sliding = useWorkspaceSlide((s) => s.sliding);
   const prevVisibleRef = useRef<boolean | null>(null);
   const prevHandleRef = useRef<PreviewHandle | null>(null);
-
-  const compositesAboveDom = handle?.compositesAboveDom ?? false;
 
   useEffect(() => {
     // A recreated webview (stop/start, navigate, tab rebuild) is shown by default,
@@ -67,14 +59,13 @@ export function usePreviewVisibility(
       overlayMounted,
       sliding,
       occluded,
-      compositesAboveDom,
     });
     if (visible === prevVisibleRef.current) return;
     prevVisibleRef.current = visible;
     // Hidden, it may have moved: it must be in its place before it can be seen.
     if (visible) handle?.refit();
     handle?.setVisible(visible);
-  }, [handle, isActiveTab, surfaceVisible, overlayMounted, sliding, occluded, compositesAboveDom]);
+  }, [handle, isActiveTab, surfaceVisible, overlayMounted, sliding, occluded]);
 
   return [overlayMounted, setOverlayMounted];
 }

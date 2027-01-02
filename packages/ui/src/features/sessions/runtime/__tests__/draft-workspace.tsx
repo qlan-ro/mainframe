@@ -1,6 +1,10 @@
 import { act, fireEvent, screen } from '@testing-library/react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { vi } from 'vitest';
+import type { WebPage } from '@qlan-ro/mainframe-types';
+import { HostProvider } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { PageView } from '@/lib/host/PageView';
 import { ImageRegion } from '@/features/viewers/ImageRegion';
 import { useFileNotes } from '@/features/editor/inline-comments/use-file-notes';
 import { InlineCommentWidget } from '@/features/editor/inline-comments/InlineCommentWidget';
@@ -14,20 +18,25 @@ import { useSubmitComposition } from '@/features/chat/composer/send/use-submit-c
 import { ComposerPrimitive } from '@assistant-ui/react';
 
 export const preview = fakePreviewHandle();
+const host = new FakeHostBridge();
+host.preview.mount = () => preview.handle;
 export function Preview() {
-  const page = useRef<HTMLDivElement>(null);
-  const { pointing, note } = usePreviewCapture(preview.handle, true, page);
+  const [page, setPage] = useState<WebPage | null>(null);
+  const { pointing, note } = usePreviewCapture(page, true);
   return (
     <PageFrame
       address={{ seedUrl: null, enabled: true }}
-      handle={preview.handle}
+      handle={page}
       device="desktop"
       onDeviceChange={() => undefined}
       pointing={pointing}
       facts={[]}
     >
-      <div ref={page} />
-      {note}
+      <HostProvider host={host}>
+        <PageView url="http://localhost:3000" device="desktop" visible onPage={setPage}>
+          {note}
+        </PageView>
+      </HostProvider>
     </PageFrame>
   );
 }

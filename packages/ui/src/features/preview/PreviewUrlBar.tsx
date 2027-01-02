@@ -7,10 +7,10 @@ import { usePreviewAddress } from './use-preview-address';
 import { normalizePreviewUrl } from './normalize-url';
 import { useHost } from '@/lib/host';
 import { cn } from '@/lib/utils';
-import type { PreviewHandle } from '@qlan-ro/mainframe-types';
+import type { WebPage } from '@qlan-ro/mainframe-types';
 
 interface PreviewUrlBarProps {
-  handle: PreviewHandle | null;
+  handle: Pick<WebPage, 'navigate' | 'goHistory' | 'onNavigate'> | null;
   /** The address to show until the webview navigates somewhere else. */
   seedUrl: string | null;
   /** Whether the bar accepts typing — the URL tab keeps it live with no webview. */

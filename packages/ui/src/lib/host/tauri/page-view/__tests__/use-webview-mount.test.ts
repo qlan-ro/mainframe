@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { useWebviewMount } from '../use-webview-mount';
-import { fakePreviewHandle } from './fake-preview-handle';
+import { fakePreviewHandle } from '@/features/preview/__tests__/fake-preview-handle';
 
 afterEach(resetHostForTesting);
 

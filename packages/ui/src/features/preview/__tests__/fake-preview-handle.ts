@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import type { InspectResult, PreviewHandle, Region, RegionSelectResult } from '@qlan-ro/mainframe-types';
 
 /** A native webview handle; `page` is the webview's side: what it reports back to the app. */
-export function fakePreviewHandle(compositesAboveDom = true) {
+export function fakePreviewHandle() {
   const page = {
     navigated: (_url: string) => {},
     inspected: (_result: InspectResult) => {},
@@ -14,7 +14,6 @@ export function fakePreviewHandle(compositesAboveDom = true) {
       return () => {};
     });
   const handle = {
-    compositesAboveDom,
     setVisible: vi.fn((_visible: boolean) => {}),
     navigate: vi.fn(async (_url: string) => {}),
     goHistory: vi.fn(async (_direction: -1 | 1) => {}),
@@ -26,7 +25,6 @@ export function fakePreviewHandle(compositesAboveDom = true) {
     onRegionSelect: subscribe('regionPicked'),
     onNavigate: subscribe('navigated'),
     refit: vi.fn(() => {}),
-    reanchor: vi.fn((_element: HTMLElement) => {}),
     setDevice: vi.fn(),
     destroy: vi.fn(),
   } satisfies PreviewHandle;

@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { Smartphone } from 'lucide-react';
-import type { PreviewHandle } from '@qlan-ro/mainframe-types';
+import type { WebPage } from '@qlan-ro/mainframe-types';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { TabMenu } from '@/features/workspace-tab/FileMenu';
 import { TabTool } from '@/features/workspace-tab/TabButtons';
@@ -14,7 +14,7 @@ interface PageFrameProps extends Pick<
   'testId' | 'facts' | 'end' | 'foot' | 'children'
 > {
   address: Omit<ComponentProps<typeof PreviewUrlBar>, 'handle'>;
-  handle: PreviewHandle | null;
+  handle: WebPage | null;
   device: Device;
   onDeviceChange: (device: Device) => void;
   pointing: Pointing;
