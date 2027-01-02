@@ -4,6 +4,7 @@ import { markArtifactDirty, type ArtifactLocation } from '@/store/artifact-tab';
 import { type Ref, useContext, useLayoutEffect, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
+import { closeFindBar } from '../editor/editor-tools';
 import { ArtifactPage } from '../published-artifacts/ArtifactPage';
 import { useShelf } from '../published-artifacts/use-shelf';
 import { ArtifactBar } from './ArtifactBar';
@@ -18,6 +19,12 @@ import { startDraft, useLibraryAccess, usePublishBlock, useWaitingForCloud } fro
 import { draftOf } from './own-draft';
 import { type DraftEntry, useDrafts } from './use-drafts';
 
+/** What the dialog around the library asks of it. */
+export interface LibraryHandle {
+  dismiss: () => void;
+  closeFindBar: typeof closeFindBar;
+}
+
 export interface ArtifactLibraryProps {
   projectId: string;
   visible?: boolean;
@@ -26,7 +33,7 @@ export interface ArtifactLibraryProps {
   /** The worker holding that draft; the connected one when absent. */
   initialWorker?: string;
   initialVersion?: { artifactId: string; version?: number };
-  dismiss?: Ref<() => void>;
+  handle?: Ref<LibraryHandle>;
   onClose: () => void;
   onChanged: () => void;
 }
@@ -233,7 +240,7 @@ export function ArtifactLibrary(props: ArtifactLibraryProps) {
   const library = useLibrary(props);
   const { pages, access, shelf, drafts } = library;
   const { page } = pages;
-  useImperativeHandle(props.dismiss, () => () => pages.request('close'));
+  useImperativeHandle(props.handle, () => ({ dismiss: () => pages.request('close'), closeFindBar }));
   return (
     <section
       aria-label="Artifacts"

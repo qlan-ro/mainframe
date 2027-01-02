@@ -27,7 +27,7 @@ vi.mock('@/lib/api/files', () => ({
   searchFiles: (...args: unknown[]) => searchFilesMock(...args),
 }));
 
-import { ArtifactLibrary } from '../ArtifactLibrary';
+import { ArtifactLibrary, type LibraryHandle } from '../ArtifactLibrary';
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -105,14 +105,14 @@ describe('ArtifactLibrary', () => {
   it('asks before a filled form for a new draft goes', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
-    const dismiss = createRef<() => void>();
+    const library = createRef<LibraryHandle>();
     listArtifactDraftsMock.mockResolvedValue([]);
     getFileTreeMock.mockResolvedValue([{ name: 'brief.md', path: 'brief.md', type: 'file' }]);
-    render(<ArtifactLibrary projectId={PROJECT_ID} dismiss={dismiss} onClose={onClose} onChanged={vi.fn()} />);
+    render(<ArtifactLibrary projectId={PROJECT_ID} handle={library} onClose={onClose} onChanged={vi.fn()} />);
     await user.click(await screen.findByTestId('artifact-library-open-capture'));
     const title = screen.getByTestId('artifact-library-capture-title');
     await user.type(title, 'Plan');
-    act(() => dismiss.current!());
+    act(() => library.current!.dismiss());
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('This draft isn’t created yet. Discard it and continue?');
     await user.click(screen.getByTestId('artifact-library-dirty-stay'));
@@ -120,7 +120,7 @@ describe('ArtifactLibrary', () => {
 
     await user.clear(title);
     await user.click(await screen.findByTestId('artifact-library-capture-file-brief.md'));
-    act(() => dismiss.current!());
+    act(() => library.current!.dismiss());
     await user.click(screen.getByTestId('artifact-library-dirty-discard'));
     expect(onClose).toHaveBeenCalledOnce();
   });
