@@ -56,11 +56,11 @@ test('waiting costs almost no CPU, and the job starts soon after the lock is fre
   const second = heavy.timed('echo', 'mine');
   await once(second.child.stderr, 'data');
   await sleep(4000);
+  const at = (event) => event.then(() => Date.now());
+  const times = Promise.all([at(first.closed), at(once(second.child.stdout, 'data'))]);
   writeFileSync(go, '');
-  await first.closed;
-  const freed = Date.now();
-  await once(second.child.stdout, 'data');
-  const delay = Date.now() - freed;
+  const [freed, started] = await times;
+  const delay = started - freed;
   const [status] = await second.closed;
   assert.equal(status, 0);
   assert.match(second.output.text, /^mine$/m);
