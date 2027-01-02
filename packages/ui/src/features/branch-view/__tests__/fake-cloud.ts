@@ -89,3 +89,16 @@ export function fakeCloud(existing: Stored[] = []) {
 
   return { shares, requests, worker, transport, fetchWorker, setDown: (value: boolean) => (down = value) };
 }
+
+export function delayStatus(cloud: ReturnType<typeof fakeCloud>) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const fetchWorker = cloud.fetchWorker;
+  cloud.fetchWorker = async (url, init) => {
+    if (url.endsWith('/status')) await gate;
+    return fetchWorker(url, init);
+  };
+  return release;
+}

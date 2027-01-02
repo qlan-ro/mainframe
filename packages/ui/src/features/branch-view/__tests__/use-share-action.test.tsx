@@ -162,3 +162,12 @@ it('shares a chat from another of this person’s workers in the project the sid
     scope: { localId: 'there', project: 'cloud-p', projectName: 'Northwind', member: 'm' },
   });
 });
+
+it('offers no share action when the worker refuses a bot session', async () => {
+  fake.status.mockResolvedValue({ state: 'blocked', checked: true });
+  const result = openChat();
+  await waitFor(() => expect(result.current.state.kind).toBe('unavailable'));
+  expect(result.current.hasReaders).toBeFalsy();
+  result.current.run();
+  expect(useShareRequest.getState().request).toBeNull();
+});

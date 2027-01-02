@@ -21,19 +21,23 @@ struct Answer {
 /// Why an answer stays behind.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-enum Missing {
+pub(super) enum Missing {
     Unfinished,
     Unavailable,
 }
 
 /// An answer the move can't carry, for the review.
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Loss {
-    kind: &'static str,
-    bot: String,
-    question: String,
-    reason: Missing,
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(super) enum Loss {
+    BotAnswer {
+        bot: String,
+        question: String,
+        reason: Missing,
+    },
+    Attachment {
+        name: String,
+    },
 }
 
 /// The exchanges of `chat`, oldest first.
@@ -73,7 +77,7 @@ fn first_answer(projection: &Projection, messages: &[ChatMessage]) -> Result<Ans
         .collect();
     let last = reply.last().filter(|_| !text.is_empty());
     let last = last.ok_or(Missing::Unfinished)?;
-    if reply.iter().any(|row| !row.complete) {
+    if reply.iter().any(|row| !row.complete || !row.settled) {
         return Err(Missing::Unfinished);
     }
     Ok(Answer {
@@ -84,8 +88,7 @@ fn first_answer(projection: &Projection, messages: &[ChatMessage]) -> Result<Ans
 
 pub(super) fn losses(exchanges: &[Exchange]) -> Vec<Loss> {
     let missing = |exchange: &Exchange| {
-        Some(Loss {
-            kind: "botAnswer",
+        Some(Loss::BotAnswer {
             bot: exchange.asked.bot.clone(),
             question: exchange.asked.question.clone(),
             reason: *exchange.answer.as_ref().err()?,
@@ -175,7 +178,7 @@ pub(super) fn weave(
         });
         out.push(carried(
             row.role,
-            row.text,
+            super::attachments::annotate(row.text, row.role, &messages[row.message]),
             &messages[row.message].timestamp,
         ));
     }

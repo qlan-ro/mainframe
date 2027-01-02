@@ -15,6 +15,7 @@ import { TravelReview } from './TravelReview';
 import { Unseen } from './Unseen';
 
 interface ReviewContentsProps {
+  chatId: string;
   review: Pick<MoveReview, 'git' | 'scheduled' | 'losses'>;
   rows: PrivateForkRow[];
   /** What came up since the sender offered the chat. */
@@ -75,7 +76,14 @@ export function ReviewContents(props: ReviewContentsProps) {
         </StaysHere>
       )}
       {left && <LeftHere {...left} />}
-      <TravelReview {...review} rows={rows} nextStep={nextStep} keeping={keeping} checking={checking} />
+      <TravelReview
+        chatId={props.chatId}
+        {...review}
+        rows={rows}
+        nextStep={nextStep}
+        keeping={keeping}
+        checking={checking}
+      />
     </div>
   );
 }

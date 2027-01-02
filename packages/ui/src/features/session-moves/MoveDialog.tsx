@@ -52,7 +52,7 @@ function Checking({ again }: { again: () => void }) {
 }
 
 /** What goes along with the choice above. */
-function Contents({ handOff, withdraws }: { handOff: HandOff; withdraws?: string }) {
+function Contents({ handOff, withdraws, chatId }: { chatId: string; handOff: HandOff; withdraws?: string }) {
   const { plan, leftOut, keepHere, letGo } = handOff;
   const { shown, checking } = plan;
   const keeping = { files: leftOut, where: getActiveDaemon().label, keepHere, letGo };
@@ -62,6 +62,7 @@ function Contents({ handOff, withdraws }: { handOff: HandOff; withdraws?: string
       <Separator />
       {shown ? (
         <ReviewContents
+          chatId={chatId}
           review={shown.plan.review}
           rows={shown.plan.rows}
           nextStep={shown.kind === 'worker' ? shown.plan.nextStep : undefined}
@@ -139,7 +140,7 @@ export function HandOffDialog({ request, close }: { request: HandOffRequest; clo
             disabled={there.cloning || sending}
             reconnect={handOff.reconnect}
           />
-          <Contents handOff={handOff} withdraws={earlier.open?.to} />
+          <Contents chatId={request.chatId} handOff={handOff} withdraws={earlier.open?.to} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={close} data-testid="hand-off-cancel">

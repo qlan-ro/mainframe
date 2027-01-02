@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 #[serde(rename_all = "camelCase")]
 enum LossKind {
     BotAnswer,
+    Attachment,
     Scheduled,
     Ignored,
 }
@@ -102,7 +103,7 @@ pub(super) struct Travelling {
 }
 
 /// The conversation as the recipient will read it, with what Git needs beside it.
-async fn pack(ctx: &AppCtx, id: &str) -> Result<Parcel, ApiError> {
+async fn pack(ctx: &AppCtx, id: &str) -> Result<(Parcel, Vec<bot_exchanges::Loss>), ApiError> {
     let said = conversation::load(ctx, id).await?;
     let (path, _) = checkout::source(ctx, id, None).await?;
     let task = ctx
@@ -112,18 +113,42 @@ async fn pack(ctx: &AppCtx, id: &str) -> Result<Parcel, ApiError> {
         .and_then(|chat| chat.task_key);
     // A remote that can't be cloned elsewhere still leaves the recipient their own copy.
     let remote = source_remote(&path).await.ok().flatten();
-    Ok(Parcel {
-        title: said.title,
-        adapter_id: said.adapter_id,
-        branch: None,
-        remote: remote.map(|found| Remote {
-            name: found.name,
-            url: found.address.as_str().to_owned(),
-        }),
-        rows: said.rows,
-        task_key: task.filter(|key| is_shared_task(key)),
-        left_out: Vec::new(),
-    })
+    Ok((
+        Parcel {
+            title: said.title,
+            adapter_id: said.adapter_id,
+            branch: None,
+            remote: remote.map(|found| Remote {
+                name: found.name,
+                url: found.address.as_str().to_owned(),
+            }),
+            rows: said.rows,
+            task_key: task.filter(|key| is_shared_task(key)),
+            left_out: Vec::new(),
+        },
+        said.losses,
+    ))
+}
+
+fn loss_kinds(
+    losses: &[bot_exchanges::Loss],
+    scheduled: bool,
+    ignored: bool,
+) -> BTreeSet<LossKind> {
+    let mut kinds: BTreeSet<_> = losses
+        .iter()
+        .map(|loss| match loss {
+            bot_exchanges::Loss::BotAnswer { .. } => LossKind::BotAnswer,
+            bot_exchanges::Loss::Attachment { .. } => LossKind::Attachment,
+        })
+        .collect();
+    if scheduled {
+        kinds.insert(LossKind::Scheduled);
+    }
+    if ignored {
+        kinds.insert(LossKind::Ignored);
+    }
+    kinds
 }
 
 /// Needs the chat's move lock. Without `agreed` nothing counts as unseen, and
@@ -136,10 +161,9 @@ pub(super) async fn capture(
     agreed: Option<&Agreed>,
 ) -> Result<Travelling, Held> {
     let other = held(HoldUp::Other);
-    let mut parcel = pack(ctx, id).await.map_err(&other)?;
+    let (mut parcel, losses) = pack(ctx, id).await.map_err(&other)?;
     let scheduled = scheduled::of(ctx, id).await;
-    let exchanges = bot_exchanges::read(ctx, id).await.map_err(&other)?;
-    let losses = bot_exchanges::losses(&exchanges);
+
     let (path, updated_at) = checkout::source(ctx, id, None).await.map_err(&other)?;
     let offer = prepare_offer(
         &path,
@@ -153,15 +177,7 @@ pub(super) async fn capture(
     parcel.left_out.clone_from(&review.left_out.items);
     let size = parcel.check_size(&offer.prepared.payload);
     size.map_err(held(HoldUp::Size))?;
-    let kinds = [
-        (LossKind::BotAnswer, !losses.is_empty()),
-        (LossKind::Scheduled, !scheduled.is_empty()),
-        (LossKind::Ignored, review.ignored.total > 0),
-    ];
-    let kinds = kinds
-        .into_iter()
-        .filter_map(|(kind, lost)| lost.then_some(kind));
-    let kinds: BTreeSet<_> = kinds.collect();
+    let kinds = loss_kinds(&losses, !scheduled.is_empty(), review.ignored.total > 0);
     let new = |kind: &LossKind| agreed.is_some_and(|agreed| !agreed.losses.contains(kind));
     let unseen = Unseen {
         content: offer.unseen,

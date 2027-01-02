@@ -20,7 +20,7 @@ export function useChatShareStatus(localId: string | undefined, chatId: string |
     [port, worker, localId, chatId],
   );
   const { entries, reload } = shelf.useShelf(sources);
-  return { status: entries[0]?.value, failed: entries[0]?.failed === true, reload };
+  return { entry: entries[0], status: entries[0]?.value, failed: entries[0]?.failed === true, reload };
 }
 
 /** What teammates would see an unshared chat called in their lists: null for a placeholder, undefined until known. */

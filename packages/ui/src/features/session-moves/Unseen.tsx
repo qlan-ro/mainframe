@@ -3,6 +3,7 @@ import type { UnseenContent } from '@qlan-ro/mainframe-client-core/api/person-ha
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 const LOSSES: Record<UnseenContent['losses'][number], string> = {
+  attachment: 'A message attachment stays here.',
   botAnswer: 'A bot’s answer stays here.',
   scheduled: 'The agent scheduled work, which stops when the session moves.',
   ignored: 'There are files Git ignores now. They stay here.',

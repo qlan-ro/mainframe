@@ -294,3 +294,5 @@ async fn each_worker_names_itself_the_same_way_across_restarts() {
     assert_eq!(id(again.data(ROUTE, "").await), first);
     assert_ne!(first, other);
 }
+
+mod move_losses;

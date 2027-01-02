@@ -86,6 +86,7 @@ pub(super) async fn title(
     State(ctx): State<Arc<AppCtx>>,
     Path((project, chat)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
+    super::validate(&ctx, &chat).await?;
     let frame = frame::snapshot(&ctx, &chat, Some(&project)).await?;
     Ok(ok(Listed {
         title: frame.listed,

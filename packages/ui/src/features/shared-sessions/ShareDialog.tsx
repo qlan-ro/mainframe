@@ -24,6 +24,8 @@ export interface ShareDialogProps extends ShareFormInput {
   /** What viewers see it called in their lists: null while it only has a placeholder, undefined until known. */
   listed?: string | null;
   projectName: string;
+  restricted?: boolean;
+  grants?: readonly string[];
   membershipId: string;
   members: readonly CloudMember[];
   /** Readers' devices that this worker doesn't trust yet. */
@@ -114,12 +116,22 @@ function ShareActions({ form, busy, onClose }: ShareActionsProps) {
 function ShareForm({ busy, setBusy, ...props }: FormProps) {
   const form = useShareForm(props, busy, setBusy);
   const others = props.members.filter((member) => member.membershipId !== props.membershipId);
+  const excluded = others.filter(
+    (m) =>
+      props.restricted &&
+      props.grants &&
+      !props.grants.includes(m.membershipId) &&
+      !form.selected.includes(m.membershipId),
+  );
+  const project = props.restricted
+    ? { title: 'Project members with access', detail: 'Only members with access to this server can read the session.' }
+    : READERS.project;
   const { current } = form;
   return (
     <>
       <div className="-mx-1 min-h-0 space-y-4 overflow-auto px-1">
         <DialogDescription data-testid="share-access">
-          {accessSentence(current, props.members, props.projectName)}
+          {accessSentence(current, props.members, props.projectName, props.restricted)}
         </DialogDescription>
         {!current && <VisibilityNotice />}
         {current &&
@@ -127,12 +139,20 @@ function ShareForm({ busy, setBusy, ...props }: FormProps) {
         <AudienceSection
           {...READERS}
           mode={form.mode}
-          members={others}
+          project={project}
+          empty={excluded.length ? 'No other member has access to this server.' : READERS.empty}
+          members={others.filter((m) => !excluded.includes(m))}
           selectedIds={form.selected}
           disabled={busy !== null}
           onModeChange={form.setMode}
           onToggle={form.toggle}
         />
+        {form.mode === 'selected' &&
+          excluded.map((m) => (
+            <p key={m.membershipId} className="text-meta text-muted-foreground">
+              {m.name} needs access to this server.
+            </p>
+          ))}
         <TitleNote listed={props.listed} />
         {form.error && (
           <div data-testid="share-error">

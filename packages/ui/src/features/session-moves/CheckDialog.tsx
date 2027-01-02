@@ -73,6 +73,7 @@ export function CheckDialog({ request, close }: { request: CheckRequest; close: 
         {!ended && <ProblemAlert problem={error} />}
         {shown && (
           <HandOffReview
+            chatId={request.chatId}
             to={to}
             review={checked.review}
             rows={checked.rows}

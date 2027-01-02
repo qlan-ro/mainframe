@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 mod arrived;
+mod attachments;
 mod bot_exchanges;
 mod clones;
 mod conversation;

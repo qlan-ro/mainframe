@@ -80,8 +80,15 @@ function readers({ membershipIds = [] }: Audience, members: readonly CloudMember
 }
 
 /** Who can read the session, as a sentence. */
-export function accessSentence(share: Audience | null, members: readonly CloudMember[], projectName: string): string {
+export function accessSentence(
+  share: Audience | null,
+  members: readonly CloudMember[],
+  projectName: string,
+  restricted = false,
+): string {
   if (!share) return 'Only you can see this session.';
+  if (restricted && share.audience === 'project')
+    return `Only members of ${projectName} with access to this server can read this session.`;
   if (share.audience === 'project') return `Everyone in ${projectName} can read this session.`;
   if (!share.membershipIds?.length) return 'Nobody can read this session right now.';
   return `${readers(share, members)} can read this session.`;

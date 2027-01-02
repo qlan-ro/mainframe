@@ -1,4 +1,6 @@
-import { useMemo } from 'react';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { liveWorkspace } from '../project-workers/workspace-access';
+import { useMemo, useState } from 'react';
 import { loadOnOpen, usePreload } from '@/lib/load-on-open';
 import { mfToast } from '@/lib/toast';
 import { useChatTitle } from '../chat/orchestration/use-session-items';
@@ -31,6 +33,12 @@ function RequestedShare({ request }: { request: ShareRequest }) {
   const title = useChatTitle(chatId ?? '');
   const sharing = useChatShareStatus(scope.localId, chatId);
   const share = chatId === undefined ? request.share : shareOfChat(shares, scope, chatId, sharing.status);
+  const [initial] = useState(sharing.entry);
+  const server = liveWorkspace(getActiveDaemon().id);
+  const waiting = chatId && (!sharing.status || sharing.entry === initial);
+  const mismatch = sharing.status?.state === 'live' && !share;
+  const refused = sharing.status?.state === 'blocked';
+  const failed = sharing.failed || mismatch || refused;
   const listed = useListedTitle(scope.localId, share ? undefined : chatId);
   const devices = useWaitingDevices(port, scope.project, share?.sourceId);
   return (
@@ -44,9 +52,14 @@ function RequestedShare({ request }: { request: ShareRequest }) {
       membershipId={scope.member}
       members={members}
       devices={devices}
-      status={status}
-      loadError={error}
-      onRetry={() => void refreshShares(scope).catch(() => undefined)}
+      restricted={server?.projectWide === false}
+      grants={server?.grantedMembershipIds}
+      status={status !== 'ready' ? status : waiting && !sharing.failed ? 'loading' : failed ? 'failed' : 'ready'}
+      loadError={error || (refused ? 'Fork this conversation to share it.' : 'Couldn’t confirm who has access.')}
+      onRetry={() => {
+        sharing.reload();
+        void refreshShares(scope).catch(() => undefined);
+      }}
       onClose={closeShareDialog}
       onDone={(outcome) => {
         closeShareDialog();

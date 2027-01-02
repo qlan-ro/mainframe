@@ -21,6 +21,8 @@ pub(super) struct Conversation {
     pub(super) rows: Vec<ForkRow>,
     /// Only for the owner's own workers.
     state: MovedState,
+    #[serde(skip)]
+    pub(super) losses: Vec<bot_exchanges::Loss>,
 }
 
 pub(super) async fn read(
@@ -54,6 +56,7 @@ pub(super) async fn load(ctx: &AppCtx, id: &str) -> Result<Conversation, ApiErro
         adapter_id: chat.adapter_id,
         updated_at: chat.updated_at,
         state,
+        losses: super::attachments::losses(&messages, &exchanges),
         rows,
     })
 }

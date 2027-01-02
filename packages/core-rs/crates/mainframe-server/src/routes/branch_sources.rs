@@ -41,18 +41,21 @@ struct Start {
     revision: String,
 }
 
-async fn validate(ctx: &AppCtx, id: &str) -> Result<(), ApiError> {
+async fn blocked(ctx: &AppCtx, id: &str) -> Result<bool, ApiError> {
     let id = id.to_owned();
     let blocked = ctx
         .core
         .db
         .call(move |db| {
             Ok(session_moves::get(db.connection(), &id)?.is_some()
-                || db.project_bots.turn_instructions(&id)?.is_some()
-                || mainframe_db::shared_bots::turn_instructions(db.connection(), &id)?.is_some())
+                || crate::routes::session_moves::eligible::bot_kind(db, &id)?.is_some())
         })
         .await?;
-    if blocked {
+    Ok(blocked)
+}
+
+async fn validate(ctx: &AppCtx, id: &str) -> Result<(), ApiError> {
+    if blocked(ctx, id).await? {
         return Err(ApiError::Conflict(
             "Choose an active project session. To share a topic from Home, fork it first.".into(),
         ));

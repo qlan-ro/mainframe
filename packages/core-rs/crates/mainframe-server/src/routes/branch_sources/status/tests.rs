@@ -156,3 +156,36 @@ async fn only_this_worker_and_its_paired_devices_read_it_and_only_in_the_chats_p
         assert_eq!(worker.get(project, from, paired).await.0, want);
     }
 }
+
+#[tokio::test]
+async fn a_specialist_session_is_blocked_before_the_title_is_listed() {
+    let worker = Worker::start("specialist").await;
+    let project = worker.project.clone();
+    let chat = worker.chat.clone();
+    worker
+        .ctx
+        .core
+        .db
+        .call(move |db| {
+            db.project_bots.create(
+                &project,
+                &mainframe_types::project_bots::NewProjectBot {
+                    name: "Finch".into(),
+                    adapter_id: "claude".into(),
+                    ..Default::default()
+                },
+            )?;
+            let bot = db
+                .project_bots
+                .directory(&project)?
+                .bots
+                .into_iter()
+                .find(|bot| bot.name == "Finch")
+                .unwrap();
+            db.project_bots.bind_conversation(&bot.id, &chat)?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(worker.status().await["state"], "blocked");
+}

@@ -29,7 +29,7 @@ pub(crate) struct Row {
     pub(crate) message: usize,
     /// False for a reply that was stopped or failed. The provider may not keep it.
     #[serde(skip)]
-    pub(super) settled: bool,
+    pub(crate) settled: bool,
 }
 
 pub(crate) struct Projection {

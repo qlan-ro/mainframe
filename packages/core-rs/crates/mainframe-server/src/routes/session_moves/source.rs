@@ -115,12 +115,19 @@ pub(super) async fn review(
     check_left_out(&leave_out)?;
     let _guard = lock(&ctx, &id).await?;
     // Loading history can update the chat, so its stamp is read afterwards.
+    source(&ctx, &id, None).await?;
+    let messages = ctx
+        .chat
+        .chat_manager
+        .try_get_messages(&id, false)
+        .await
+        .map_err(|_| ApiError::Unavailable("Couldn’t read this session. Try again.".into()))?;
     let scheduled = scheduled::of(&ctx, &id).await;
     let (path, updated_at) = source(&ctx, &id, None).await?;
     let prepared = prepare_continuation(&path, &advert, &leave_out)
         .await
         .map_err(git_error)?;
-    let losses = bot_exchanges::losses(&bot_exchanges::read(&ctx, &id).await?);
+    let losses = attachments::losses(&messages, &bot_exchanges::read(&ctx, &id).await?);
     let shared = ctx
         .core
         .db
