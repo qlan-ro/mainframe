@@ -113,7 +113,8 @@ export interface ActiveRecording {
 export interface VoiceMedia {
   /** Resolves when audio flows and the data channel is open. The microphone starts on. */
   connect(events: LiveConnectionEvents): Promise<LiveConnection>;
-  record(): Promise<ActiveRecording>;
+  /** Calls `lost` when the microphone goes away meanwhile. What was recorded until then can still be stopped for. */
+  record(lost: () => void): Promise<ActiveRecording>;
 }
 
 /** The device's own system voice. */

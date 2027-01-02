@@ -69,9 +69,9 @@ export class VoiceEngine {
     await this.begin(run);
   }
 
-  /** Ends voice. The agent keeps working. */
-  async end(): Promise<void> {
-    this.finish(null);
+  /** Ends voice. The agent keeps working. With a `reason` the person did not ask for it, so unsent words are kept. */
+  async end(reason: VoiceEnd | null = null): Promise<void> {
+    this.finish(reason);
     await this.closing;
   }
 

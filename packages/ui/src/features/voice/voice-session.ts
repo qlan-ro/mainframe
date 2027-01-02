@@ -20,6 +20,8 @@ export interface VoiceSubject {
   /** A shared bot's chat, which others read. */
   readonly shared: boolean;
   readonly dictate?: boolean;
+  /** The session it is, for a chat on this worker. A new one gets its id with the first message. */
+  chatId?(): string;
   target(): VoiceTarget;
   /** Shows the chat again. */
   open(): void;

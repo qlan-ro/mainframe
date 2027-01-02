@@ -2,11 +2,11 @@ import { router } from 'expo-router';
 import { createChatVoiceTarget } from '@qlan-ro/mainframe-client-core/voice/chat-target';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { composerDraftKey, updateDraft } from '../../store/composer-drafts';
-import { getActiveServerEpoch, useServersStore, type Server } from '../../store/servers';
-import { chatDirectory } from '../acp-session';
+import { useServersStore, type Server } from '../../store/servers';
 import { switchServer } from '../switch-server';
 import { ChatFollower } from './chat-follower';
-import { reportOnline, type VoiceSubject } from './voice-session';
+import { chatLocator, watchChatPlace } from './chat-place';
+import { leaveVoice, reportOnline, type VoiceSubject } from './voice-session';
 
 /** Unsent words go after whatever the message box already holds. */
 export const addToComposer = (draftKey: string, text: string) =>
@@ -33,11 +33,14 @@ export function chatSubject(
     workerName: server.label,
     shared: false,
     async target() {
-      const epoch = getActiveServerEpoch();
-      const cwd = await chatDirectory(chat, () => {
-        if (epoch !== getActiveServerEpoch()) throw new Error('The worker changed.');
+      const follower = new ChatFollower({
+        server,
+        chatId: chat.id,
+        locate: chatLocator(server, chat.id, () => leaveVoice(chat.id, 'chat-ended')),
+        watch: (moved) => watchChatPlace(chat.id, moved),
+        onOnline: reportOnline,
       });
-      return createChatVoiceTarget(new ChatFollower({ server, chat, cwd, onOnline: reportOnline }));
+      return createChatVoiceTarget(follower);
     },
     keepDraft: (text) => addToComposer(composerDraftKey(server.id, chat.id), text),
     open,

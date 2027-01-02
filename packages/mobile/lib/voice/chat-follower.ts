@@ -20,13 +20,13 @@ import {
   isIdleState,
   MAINFRAME_META_NAMESPACE,
   REVISION_REPLAY_CURSOR,
-  type Chat,
   type SessionUpdate,
 } from '@qlan-ro/mainframe-types';
 import { facadeClient } from '../acp-session';
 import { getToken, normalizeUrl } from '../auth';
 import { turnContext } from '../project-rules';
 import type { Server } from '../../store/servers';
+import type { ChatPlace } from './chat-place';
 
 const RETRY_MS = 3_000;
 /** A worker that drops every line at once is not called back in a tight loop. */
@@ -34,8 +34,11 @@ const REDIAL_MS = 1_000;
 
 interface FollowedChat {
   readonly server: Server;
-  readonly chat: Chat;
-  readonly cwd: string;
+  readonly chatId: string;
+  /** Where the chat runs now. Rejects with `NotSentError` once it is gone. */
+  readonly locate: () => Promise<ChatPlace>;
+  /** Calls back when the chat may have moved, until unsubscribed. */
+  readonly watch: (moved: () => void) => () => void;
   /** Whether the chat's worker can be reached right now. */
   readonly onOnline: (online: boolean) => void;
 }
@@ -47,6 +50,8 @@ interface FollowedChat {
 export class ChatFollower implements VoiceChatSource {
   readonly chatId: string;
   private client: AcpFacadeClient | null = null;
+  /** Where the line goes. */
+  private place: ChatPlace | null = null;
   private attached: Promise<AcpFacadeClient> | null = null;
   private items = new AcpItemAccumulator();
   /** The screen's reading of the items: a subagent, a system line or an error is not the agent's reply. */
@@ -70,7 +75,7 @@ export class ChatFollower implements VoiceChatSource {
   private retry: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly followed: FollowedChat) {
-    this.chatId = followed.chat.id;
+    this.chatId = followed.chatId;
   }
 
   getState(): VoiceChatState {
@@ -97,7 +102,9 @@ export class ChatFollower implements VoiceChatSource {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     this.reattach();
+    const unwatch = this.followed.watch(() => void this.follow().catch(() => undefined));
     return () => {
+      unwatch();
       this.listeners.delete(listener);
       this.leaveWhenDone();
     };
@@ -116,15 +123,33 @@ export class ChatFollower implements VoiceChatSource {
   }
 
   private async write(text: string, key: string): Promise<PromptSubmission> {
-    const client = await this.attach().catch(() => {
-      throw new NotSentError('The worker could not be reached.');
+    const reach = () =>
+      this.attach().catch(() => {
+        throw new NotSentError('The worker could not be reached.');
+      });
+    await reach();
+    // Without its place the words could go to where the chat no longer is.
+    await this.follow().catch(() => {
+      throw new NotSentError('The worker could not say where the session is.');
     });
-    const context = await turnContext(this.followed.server, this.followed.chat);
+    const client = await reach();
+    const context = await turnContext(this.followed.server, this.place!.chat);
     const meta = { turnContext: { ...context, spoken: true } };
     return this.submissions.submit({
       ...promptRequest(this.chatId, text, meta, client.prompts.extensions, key),
       idempotencyKey: key,
     });
+  }
+
+  /** Gives up the line when the chat has moved since it was opened: the old one takes no more words. */
+  private async follow(): Promise<void> {
+    // It may have moved while the line was being opened.
+    await this.attached?.catch(() => undefined);
+    const { client, place } = this;
+    if (!client || !place || !this.live) return;
+    const now = await this.followed.locate();
+    const moved = now.cwd !== place.cwd || now.chat.adapterId !== place.chat.adapterId;
+    if (moved) this.renew(client);
   }
 
   private answered(): void {
@@ -165,13 +190,15 @@ export class ChatFollower implements VoiceChatSource {
   }
 
   private async open(wanted: () => boolean): Promise<AcpFacadeClient> {
-    const { server, chat } = this.followed;
+    const { server } = this.followed;
+    const place = await this.followed.locate();
     const token = await getToken(server.id);
     if (!wanted()) throw new NotSentError('Voice left this chat.');
-    const client = facadeClient(acpSocketUrl(normalizeUrl(server.host), chat.adapterId, token), () =>
+    const client = facadeClient(acpSocketUrl(normalizeUrl(server.host), place.chat.adapterId, token), () =>
       this.dropped(client),
     );
     this.client = client;
+    this.place = place;
     this.listen(client);
     await client.ensureConnected();
     await this.resume(client);
@@ -231,7 +258,7 @@ export class ChatFollower implements VoiceChatSource {
     this.resuming = [];
     await client.resume({
       sessionId: this.chatId,
-      cwd: this.followed.cwd,
+      cwd: this.place!.cwd,
       replayFrom,
       ...(!this.begun && { window: { containers: 1 } }),
       onReply: (response) => {

@@ -12,6 +12,7 @@ afterEach(() => {
 
 describe('startRecording', () => {
   const released = vi.fn();
+  let track: EventTarget;
 
   class FakeRecorder extends EventTarget {
     static supported = ['audio/mp4'];
@@ -38,12 +39,13 @@ describe('startRecording', () => {
   beforeEach(() => {
     released.mockClear();
     vi.stubGlobal('MediaRecorder', FakeRecorder);
-    const stream = { getTracks: () => [{ stop: released }] };
+    track = Object.assign(new EventTarget(), { stop: released });
+    const stream = { getTracks: () => [track] };
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => stream } });
   });
 
   it('gives a compressed recording and has freed the microphone by then', async () => {
-    const recording = await startRecording();
+    const recording = await startRecording(() => {});
     const result = await recording.stop();
     expect(result).toMatchObject({ audio: btoa('hello'), mediaType: 'audio/mp4' });
     expect(released).toHaveBeenCalled();
@@ -51,13 +53,22 @@ describe('startRecording', () => {
 
   it('never claims more than the ten minutes the daemon accepts', async () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(0);
-    const recording = await startRecording();
+    const recording = await startRecording(() => {});
     now.mockReturnValue(600_250);
     expect((await recording.stop()).durationMs).toBe(600_000);
   });
 
+  it('says that the microphone was unplugged and keeps what was recorded until then', async () => {
+    const lost = vi.fn();
+    const recording = await startRecording(lost);
+    expect(lost).not.toHaveBeenCalled();
+    track.dispatchEvent(new Event('ended'));
+    expect(lost).toHaveBeenCalledOnce();
+    expect((await recording.stop()).audio).toBe(btoa('hello'));
+  });
+
   it('frees the microphone when the recording is thrown away', async () => {
-    await (await startRecording()).cancel();
+    await (await startRecording(() => {})).cancel();
     expect(released).toHaveBeenCalled();
   });
 });

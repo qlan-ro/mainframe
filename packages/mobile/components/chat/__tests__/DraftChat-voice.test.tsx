@@ -36,6 +36,10 @@ vi.mock('../../../lib/acp-session', async (original) => ({
   createSession: phone.created,
   findSession: async (id: string) => ({ id, adapterId: 'codex', worktreePath: '/garden', ...phone.found }),
 }));
+vi.mock('../../../lib/worker-projects', async (original) => ({
+  ...(await original<typeof import('../../../lib/worker-projects')>()),
+  readChatOn: async (_server: unknown, id: string) => ({ id, adapterId: 'codex', worktreePath: '/garden' }),
+}));
 vi.mock('../composer/config-api', () => ({ persistDraftConfig: phone.configured }));
 vi.mock('../../../lib/send-draft-prompt', () => ({ sendDraftPrompt: phone.ordinary }));
 vi.mock('../../../lib/voice/voice-api', () => ({

@@ -48,7 +48,7 @@ export class ExactSession implements VoiceDriver {
     this.queue = [];
     this.host.deps.speech.stop();
     try {
-      const recording = await this.host.deps.media.record();
+      const recording = await this.host.deps.media.record(() => void this.finish(true));
       // Closed, or the agent began to wait, while the microphone opened.
       if (this.closed || this.host.conversation.waiting) {
         await recording.cancel();
@@ -65,20 +65,11 @@ export class ExactSession implements VoiceDriver {
     }
   }
 
-  /** Stops recording and sends what was said. */
-  async finish(): Promise<void> {
-    const recording = this.takeRecording();
-    if (!recording) return;
+  /** Stops recording and sends what was said. `cutOff`: the microphone went away, so it may be half a sentence. */
+  async finish(cutOff = false): Promise<void> {
     const waits = this.waits;
-    try {
-      const audio = await recording.stop();
-      this.release();
-      if (audio.durationMs < RECORDING_MIN_MS) return this.host.notice('nothing-heard');
-      await this.transcribe(audio, waits);
-    } catch {
-      this.release();
-      this.host.notice('microphone-failed');
-    }
+    const audio = await this.takeAudio(cutOff);
+    if (audio) await this.transcribe(audio, waits, cutOff);
   }
 
   async cancel(): Promise<void> {
@@ -140,10 +131,15 @@ export class ExactSession implements VoiceDriver {
     this.hush.unpause(reason);
   }
 
-  async close(): Promise<void> {
+  async close(keepAll: boolean): Promise<void> {
     this.closed = true;
     this.silence();
-    await this.cancel();
+    if (!keepAll) return this.cancel();
+    void this.retry();
+    const { waits } = this;
+    const audio = await this.takeAudio();
+    // Not awaited: the next session needs only the microphone.
+    if (audio) void this.transcribe(audio, waits);
   }
 
   private silence(): void {
@@ -159,19 +155,35 @@ export class ExactSession implements VoiceDriver {
     return recording;
   }
 
+  /** What was recorded, once the microphone is released. Null when there is nothing to write down. */
+  private async takeAudio(cutOff = false): Promise<VoiceRecording | null> {
+    const recording = this.takeRecording();
+    if (!recording) return null;
+    try {
+      const audio = await recording.stop();
+      this.release();
+      if (audio.durationMs >= RECORDING_MIN_MS) return audio;
+      this.host.notice(cutOff ? 'microphone-failed' : 'nothing-heard');
+    } catch {
+      this.release();
+      this.host.notice('microphone-failed');
+    }
+    return null;
+  }
+
   private release(): void {
     this.microphoneBusy = false;
     void this.readOn();
     this.host.changed();
   }
 
-  private async transcribe(audio: VoiceRecording, waits: number): Promise<void> {
+  private async transcribe(audio: VoiceRecording, waits: number, cutOff = false): Promise<void> {
     this.transcribing++;
     this.host.changed();
     try {
       const { text } = await this.host.deps.api.transcribe(audio);
       this.host.usage.transcribed(audio.durationMs);
-      await this.deliver(text.trim(), waits);
+      await this.deliver(text.trim(), waits, cutOff);
     } catch (error) {
       if (!this.closed) this.failed = audio;
       this.host.failed(error);
@@ -181,9 +193,13 @@ export class ExactSession implements VoiceDriver {
     }
   }
 
-  private async deliver(text: string, waits: number): Promise<void> {
+  private async deliver(text: string, waits: number, cutOff: boolean): Promise<void> {
     const { conversation, deps } = this.host;
     if (!text) return this.host.notice('nothing-heard');
+    if (cutOff) {
+      this.host.keepDraft(text);
+      return this.host.end('microphone-lost');
+    }
     // Others read a shared bot's chat, so its words wait in the composer for the person to send them.
     if (this.closed || waits !== this.waits || conversation.audience) return this.host.keepDraft(text);
     this.resumeReading();

@@ -17,6 +17,14 @@ export function UnconfirmedWords({ snapshot: { unconfirmed } }: { snapshot: Voic
       >
         Send again
       </Button>
+      <Button
+        size="xs"
+        variant="ghost"
+        data-testid="voice-dismiss-unconfirmed"
+        onClick={() => voiceEngine.dismissUnconfirmed()}
+      >
+        Dismiss
+      </Button>
     </div>
   );
 }

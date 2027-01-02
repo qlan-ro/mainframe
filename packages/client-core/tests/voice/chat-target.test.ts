@@ -174,6 +174,18 @@ describe('the chat target', () => {
     expect(await target.send('hi', 'k1')).toEqual(result);
   });
 
+  it.each<[string, PromptOutcome | Error]>([
+    ['does not go out', new NotSentError('offline')],
+    ['is refused', { kind: 'refused', error: null } as unknown as PromptOutcome],
+  ])('never gives back words that may have arrived when the second try %s', async (_, second) => {
+    const { target, answer } = chat();
+    answer({ kind: 'uncertain', error: null });
+    await target.send('hi', 'k1');
+    answer(second);
+    expect(await target.send('hi', 'k1')).toEqual({ kind: 'uncertain' });
+    expect(await target.send('new words', 'k2')).toEqual({ kind: 'returned' });
+  });
+
   it('reads a thread state', () => {
     const state = createChatThreadState('c1');
     expect(voiceChatState(state)).toEqual({ messages: [], running: false, waiting: false });

@@ -17,12 +17,28 @@ vi.mock('../../project-rules', () => ({ turnContext: context.read }));
 
 const { ChatFollower } = await import('../chat-follower');
 
-const chat = { id: 'c1', adapterId: 'claude' } as Chat;
 const server = { id: 'studio', label: 'Studio', host: 'studio.example', pairedAt: 0 };
+const chat = { id: 'c1', adapterId: 'claude' } as Chat;
+/** The chat as its worker has it now, and who hears of a change. */
+let place: { chat: Chat; cwd: string };
+/** Why the worker cannot say where the chat is. */
+let lookup: Error | null = null;
+let changed = () => {};
+const followed = {
+  server,
+  chatId: 'c1',
+  locate: async () => {
+    if (lookup) throw lookup;
+    return place;
+  },
+  watch: (listener: () => void) => ((changed = listener), () => (changed = () => {})),
+};
 
 let worker: FakeWorker;
 beforeEach(() => {
   vi.useFakeTimers();
+  place = { chat, cwd: '/work' };
+  lookup = null;
   vi.stubGlobal('WebSocket', FakeSocket);
   worker = new FakeWorker('c1');
   answerCallsWith(worker);
@@ -40,9 +56,7 @@ async function listen() {
   const online: boolean[] = [];
   const reader = new ReplyReader();
   let now: Partial<Record<'running' | 'waiting', boolean>> = {};
-  const target = createChatVoiceTarget(
-    new ChatFollower({ server, chat, cwd: '/work', onOnline: (value) => online.push(value) }),
-  );
+  const target = createChatVoiceTarget(new ChatFollower({ ...followed, onOnline: (value) => online.push(value) }));
   const hangUp = target.follow((event: TargetEvent) => {
     if (event.type === 'reply') said.push(...reader.take(event.reply));
     if (event.type === 'activity') now = { ...now, running: event.running };
@@ -185,6 +199,94 @@ it('reports an approval while it is open and leaves the answer to the screen', a
   expect(worker.answers).toEqual([]);
 });
 
+describe('a chat that moved while voice is on', () => {
+  const codex = () => ({ ...place, chat: { ...chat, adapterId: 'codex' } as Chat });
+  const worktree = () => ({ ...place, cwd: '/work/.worktrees/fix' });
+
+  it.each([
+    ['another provider', codex],
+    ['a worktree', worktree],
+  ])('to %s takes the next words there, without a reconnect of its own', async (_, moved) => {
+    const { target } = await listen();
+    place = moved();
+    const sent = target.send('Go on', 'k1');
+    await pass();
+    expect(await sent).toEqual({ kind: 'sent' });
+    expect(worker.dialled.at(-1)).toContain(place.chat.adapterId);
+    expect(worker.cwds.at(-1)).toBe(place.cwd);
+    expect(worker.lines).toHaveLength(1);
+    expect(context.read).toHaveBeenLastCalledWith(server, place.chat);
+  });
+
+  it('is followed as soon as the phone hears of it, and only then', async () => {
+    const { said, target } = await listen();
+    await target.send('Go on', 'k1');
+    changed();
+    await pass();
+    expect(worker.dialled).toHaveLength(1);
+    place = codex();
+    changed();
+    await pass(2_000);
+    worker.emit(agent('a1', 'Done.'), state('idle'));
+    expect(worker.dialled).toHaveLength(2);
+    expect(said).toEqual(['Done.']);
+  });
+
+  it('is followed when the phone hears of it while the first line is being opened', async () => {
+    worker.beforeReply = () => {
+      place = codex();
+      changed();
+    };
+    await listen();
+    await pass(2_000);
+    expect(worker.dialled).toHaveLength(2);
+    expect(worker.dialled[1]).toContain('codex');
+  });
+
+  it('is followed when the first words wait for that line', async () => {
+    worker.beforeReply = () => void (place = codex());
+    const target = createChatVoiceTarget(new ChatFollower({ ...followed, onOnline() {} }));
+    const sent = target.send('Go on', 'k1');
+    await pass(50);
+    expect(await sent).toEqual({ kind: 'sent' });
+    expect(worker.dialled.at(-1)).toContain('codex');
+  });
+
+  it('is found again after a lost line', async () => {
+    const { online } = await listen();
+    worker.online = false;
+    worker.hangUp();
+    await pass(2_000);
+    place = worktree();
+    worker.online = true;
+    await pass(5_000);
+    expect(online.at(-1)).toBe(true);
+    expect(worker.cwds.at(-1)).toBe(place.cwd);
+  });
+
+  it('gets no words while nobody can tell where it is, and the next ones once somebody can', async () => {
+    const { target } = await listen();
+    lookup = new Error('network');
+    const first = target.send('Go on', 'k1');
+    await pass();
+    expect(await first).toEqual({ kind: 'returned' });
+    expect(worker.prompts).toEqual([]);
+    lookup = null;
+    const second = target.send('Go on', 'k2');
+    await pass();
+    expect(await second).toEqual({ kind: 'sent' });
+  });
+
+  it('gets no more words once it is gone', async () => {
+    const { target } = await listen();
+    lookup = new NotSentError('The session is gone.');
+    const sent = target.send('Go on', 'k1');
+    await pass();
+    expect(await sent).toEqual({ kind: 'returned' });
+    expect(worker.prompts).toEqual([]);
+  });
+});
+
 describe('leaving', () => {
   it('hangs up and does not call again', async () => {
     const { hangUp, online } = await listen();
@@ -196,14 +298,14 @@ describe('leaving', () => {
   });
 
   it('opens no line when voice ends before the first one was made', async () => {
-    const follower = new ChatFollower({ server, chat, cwd: '/work', onOnline() {} });
+    const follower = new ChatFollower({ ...followed, onOnline() {} });
     follower.subscribe(() => {})();
     await pass(10_000);
     expect(worker.lines).toEqual([]);
   });
 
   it('keeps the new line when voice comes back while the old one is failing', async () => {
-    const follower = new ChatFollower({ server, chat, cwd: '/work', onOnline() {} });
+    const follower = new ChatFollower({ ...followed, onOnline() {} });
     worker.online = false;
     const leave = follower.subscribe(() => {});
     await pass(0);

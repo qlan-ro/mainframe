@@ -59,7 +59,9 @@ export function ComposerVoiceButton({ live = false }: { live?: boolean }) {
   const dictating = useDictating();
   if (!controller || (here && live)) return live ? <SendButton ready={false} /> : null;
   if (here && dictating) return null;
-  const create = () => aui.threadListItem.initialize();
+  const threadId = controller.getThreadId();
+  // Named by its id: another session may be on screen by the time the first words are sent.
+  const create = () => aui.threads.item({ id: threadId }).initialize();
   return (
     <VoiceButton
       dictate={!live}

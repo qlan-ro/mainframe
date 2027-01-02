@@ -2,7 +2,17 @@ import type { SendResult, TargetEvent, VoiceAudience, VoiceTarget } from './port
 import { ReplyReader } from './speakable';
 
 /** Why a voice session ended without the person asking. */
-export type VoiceEnd = 'quiet' | 'audience-changed' | 'not-allowed' | 'access-lost' | 'replaced';
+export type VoiceEnd =
+  | 'quiet'
+  | 'audience-changed'
+  | 'not-allowed'
+  | 'access-lost'
+  /** The chat was archived or deleted. */
+  | 'chat-ended'
+  /** The microphone was unplugged during a recording. */
+  | 'microphone-lost'
+  /** The app ended it for something else, such as another session, and nothing needs saying. */
+  | 'replaced';
 
 export type VoiceNotice =
   | 'send-refused'
