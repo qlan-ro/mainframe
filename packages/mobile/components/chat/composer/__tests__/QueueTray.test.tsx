@@ -133,6 +133,33 @@ const HELD = [
   { messageId: 'h2', content: 'Prune the roses', unconfirmed: true },
 ];
 
+it.each([
+  { chat: 'a writable chat', onEdit: vi.fn(), action: true },
+  { chat: 'a read-only chat', onEdit: undefined, action: false },
+])('names a refused message apart from the held ones in $chat', ({ onEdit, action }) => {
+  const refused = [{ messageId: 'm1', content: 'Water the ferns', delivery: 'rejected' as const }];
+  render(
+    <QueueTray
+      chatId="chat-1"
+      rows={refused}
+      heldRows={HELD}
+      editingId={null}
+      onEdit={onEdit}
+      onCopy={vi.fn()}
+      onRemove={vi.fn()}
+    />,
+  );
+  expect(screen.getByTestId('chat-queue-line')).toHaveTextContent(action ? 'Not sentSend now' : 'Not sent');
+  expect(screen.queryByTestId('queue-send-now') !== null).toBe(action);
+});
+
+it('says how to send a refused picture again, which the worker does not take as an edit', () => {
+  tray([{ messageId: 'm1', content: '', attachmentIds: ['a'], delivery: 'rejected' }]);
+  expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
+  expect(screen.getByText('Copy it to the message box, then remove this one.')).toBeTruthy();
+});
+
 function heldTray(heldRows: typeof HELD, rows: Parameters<typeof QueueTray>[0]['rows'] = []) {
   const onSendHeld = vi.fn();
   const tray = (held: typeof HELD) => (

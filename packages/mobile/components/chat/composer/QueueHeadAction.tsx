@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
-import { Clock, Pause } from 'lucide-react-native';
+import { Alert, Pressable } from 'react-native';
 import type { embedQueueRows } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { confirmQueuedMessage, resumeQueuedMessages, retryQueuedMessage, sendHeldQueueNow } from '../../../lib/api';
 import { Text } from '../../ui/text';
-import { TRAY_ICON, TRAY_INSET, TRAY_ROW_HEIGHT, useTrayTheme } from '../activity/ComposerTray';
+import { TRAY_ROW_HEIGHT, useTrayTheme } from '../activity/ComposerTray';
 
 export type QueueRow = ReturnType<typeof embedQueueRows.parse>[number];
 
@@ -24,6 +23,8 @@ const SEND = { label: 'Send now', testID: 'queue-send-now', failed: 'Could not s
 
 /** What gets the queue going again from its first message. */
 function headAction({ messageId, content, delivery, pauseReason, heldByWork }: QueueRow) {
+  // The worker takes no edit without text, so a picture alone can't go out again this way.
+  if (delivery === 'rejected' && !content.trim()) return null;
   if (delivery === 'rejected')
     return {
       ...SEND,
@@ -72,23 +73,5 @@ export function QueueHeadAction({ chatId, head }: { chatId: string; head: QueueR
     >
       <Text style={{ color: t.accentInk, fontSize: 15, fontWeight: '600' }}>{action.label}</Text>
     </Pressable>
-  );
-}
-
-/** Under a held batch, the daemon's queue keeps its own count, pause state and action. */
-export function QueueLine({ chatId, rows }: { chatId: string; rows: QueueRow[] }) {
-  const t = useTrayTheme();
-  const head = rows[0];
-  if (!head) return null;
-  const Icon = head.pauseReason ? Pause : Clock;
-  const label = `${queueCount(rows)}${head.pauseReason ? ' · Paused' : ''}`;
-  return (
-    <View testID="chat-queue-line" className="flex-row items-center" style={{ minHeight: TRAY_ROW_HEIGHT }}>
-      <View className="min-w-0 flex-1 flex-row items-center gap-2" style={{ paddingLeft: TRAY_INSET }}>
-        <Icon size={TRAY_ICON} color={head.pauseReason ? t.amber : t.text3} />
-        <Text style={{ flex: 1, color: t.text2, fontSize: 15, fontWeight: '600' }}>{label}</Text>
-      </View>
-      <QueueHeadAction chatId={chatId} head={head} />
-    </View>
   );
 }

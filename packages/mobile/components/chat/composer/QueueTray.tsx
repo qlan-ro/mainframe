@@ -2,9 +2,17 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { CircleAlert, Clock, Pause } from 'lucide-react-native';
 import { Text } from '../../ui/text';
-import { TRAY_ICON, TRAY_TEXT_INSET, TrayCard, TrayHeader, useTrayTheme } from '../activity/ComposerTray';
+import {
+  TRAY_ICON,
+  TRAY_INSET,
+  TRAY_ROW_HEIGHT,
+  TRAY_TEXT_INSET,
+  TrayCard,
+  TrayHeader,
+  useTrayTheme,
+} from '../activity/ComposerTray';
 import { HeldSend, heldSummary, type HeldRow } from './HeldSend';
-import { QueueHeadAction, QueueLine, SEND_NOW_DETAIL, queueCount, type QueueRow } from './QueueHeadAction';
+import { QueueHeadAction, SEND_NOW_DETAIL, queueCount, type QueueRow } from './QueueHeadAction';
 import { QueuedMessage, preview, trouble, type TrayRow } from './QueuedMessage';
 
 export { SEND_NOW_DETAIL, type QueueRow, type TrayRow };
@@ -25,6 +33,25 @@ interface QueueTrayProps {
   onRemove: (row: TrayRow) => void;
   /** The held rows shown when the user pressed Send: the page sends exactly these, or none. */
   onSendHeld?: (rows: HeldRow[]) => void;
+}
+
+/** Under a held batch, the daemon's queue keeps its own count, state and action. */
+function QueueLine({ chatId, rows, writable }: { chatId: string; rows: QueueRow[]; writable: boolean }) {
+  const t = useTrayTheme();
+  const head = rows[0];
+  if (!head) return null;
+  const failed = trouble(head)?.state;
+  const Icon = failed ? CircleAlert : head.pauseReason ? Pause : Clock;
+  const label = failed ?? `${queueCount(rows)}${head.pauseReason ? ' · Paused' : ''}`;
+  return (
+    <View testID="chat-queue-line" className="flex-row items-center" style={{ minHeight: TRAY_ROW_HEIGHT }}>
+      <View className="min-w-0 flex-1 flex-row items-center gap-2" style={{ paddingLeft: TRAY_INSET }}>
+        <Icon size={TRAY_ICON} color={failed || head.pauseReason ? t.amber : t.text3} />
+        <Text style={{ flex: 1, color: t.text2, fontSize: 15, fontWeight: '600' }}>{label}</Text>
+      </View>
+      {writable && <QueueHeadAction chatId={chatId} head={head} />}
+    </View>
+  );
 }
 
 export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, editLocked, ...actions }: QueueTrayProps) {
@@ -65,7 +92,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
         toggleTestID="chat-queue-toggle"
         accessibilityLabel={expanded ? 'Hide queued messages' : 'Show queued messages'}
       />
-      {holding && <QueueLine chatId={chatId} rows={queued} />}
+      {holding && <QueueLine chatId={chatId} rows={queued} writable={onEdit !== undefined} />}
       {expanded && (
         <View testID="chat-queue-list">
           {editLocked && (
@@ -79,6 +106,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
               row={row}
               index={index}
               queueHead={row === queued[0]}
+              titled={row === head}
               blocked={stuck && !('held' in row)}
               editing={row.messageId === editingId}
               editLocked={editLocked === true}

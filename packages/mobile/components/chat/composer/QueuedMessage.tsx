@@ -29,6 +29,8 @@ interface QueuedMessageProps {
   row: TrayRow;
   index: number;
   queueHead: boolean;
+  /** The tray's title tells the state of this row. */
+  titled: boolean;
   /** The first queued message needs the person, so this one waits. */
   blocked?: boolean;
   editing: boolean;
@@ -40,14 +42,12 @@ interface QueuedMessageProps {
 
 /** Two lines of a waiting message, all of them after a tap, with what can be done to it in words below. */
 export function QueuedMessage(props: QueuedMessageProps) {
-  const { row, index, queueHead, blocked, editing } = props;
+  const { row, index, queueHead, titled, blocked, editing } = props;
   const t = useTrayTheme();
   const [whole, setWhole] = useState(false);
   const failed = heldLabel(row) ?? trouble(row)?.state ?? null;
   const paused = queueHead && 'pauseReason' in row && row.pauseReason;
   const state = failed ?? (editing ? 'Editing' : paused ? 'Paused' : null);
-  /** The tray's title says it already. */
-  const titled = queueHead && trouble(row) !== undefined;
   const images = imagesOf(row);
   const text = row.content.trim() || (images > 1 ? imageCount(images) : 'Image attachment');
   return (
@@ -67,7 +67,9 @@ export function QueuedMessage(props: QueuedMessageProps) {
       <View className="flex-row items-center gap-5">
         <RowActions {...props} />
         <View className="flex-1" />
-        {state && !titled && <Text style={{ color: failed ? t.red : t.text3, fontSize: 14 }}>{state}</Text>}
+        {state && !(titled && trouble(row)) && (
+          <Text style={{ color: failed ? t.red : t.text3, fontSize: 14 }}>{state}</Text>
+        )}
         {images > 0 && row.content.trim() !== '' && (
           <Text className="text-mv-14 text-mv-text-3">{imageCount(images)}</Text>
         )}
@@ -79,9 +81,11 @@ export function QueuedMessage(props: QueuedMessageProps) {
 function Notes({ row, queueHead, blocked }: Pick<QueuedMessageProps, 'row' | 'queueHead' | 'blocked'>) {
   const t = useTrayTheme();
   const failed = trouble(row);
+  const unsendable = 'delivery' in row && row.delivery === 'rejected' && !row.content.trim();
   const pause = queueHead && 'pauseReason' in row && row.pauseReason ? row : null;
   const notes = [
     failed && { text: failed.note, color: t.amber },
+    unsendable && { text: 'Copy it to the message box, then remove this one.', color: t.amber },
     !failed && blocked && { text: 'Waiting on the message above', color: t.text3 },
     pause && { text: `Paused · ${pause.pauseReason}`, color: t.text3 },
     pause?.heldByWork && { text: SEND_NOW_DETAIL, color: t.text3 },
