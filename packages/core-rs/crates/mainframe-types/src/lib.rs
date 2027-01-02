@@ -21,6 +21,7 @@ pub mod automation;
 pub mod background_task;
 pub mod base64_data;
 pub mod bot_face;
+pub mod bot_instructions;
 pub mod chat;
 pub mod chat_patch;
 pub mod chat_text;

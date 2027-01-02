@@ -79,6 +79,18 @@ describe('one wire ID across entity types', () => {
     expect(kinds(acc)).toEqual(['message:x', 'tool-call:x']);
   });
 
+  it.each<[string, (acc: AcpItemAccumulator, page: SessionUpdate[]) => void]>([
+    ['below', (acc, page) => acc.append(page)],
+    ['above', (acc, page) => acc.prepend(page)],
+    ['before an item', (acc, page) => acc.insertBefore('held', page)],
+  ])('adopts every entity type of a page that lands %s', (side, land) => {
+    const acc = filled([wire({ sessionUpdate: 'user_message', messageId: 'held', content: text('held') })]);
+    land(acc, SAME_ID);
+    const page = kinds(filled());
+    expect(kinds(acc)).toEqual(side === 'below' ? ['message:held', ...page] : [...page, 'message:held']);
+    expect(acc.itemsInOrder).toHaveLength(6);
+  });
+
   it('drops a trimmed entity without dropping a same-ID entity of another type', () => {
     const acc = filled([
       SAME_ID[1]!,

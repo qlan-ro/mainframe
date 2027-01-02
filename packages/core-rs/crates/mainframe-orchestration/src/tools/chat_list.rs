@@ -24,8 +24,9 @@ pub(super) fn definition() -> ToolDef {
         title: "List Mainframe chats",
         description: "List chats in a project (default: the caller's), most recently updated \
             first. Side chats, temporary chats, and automation chats are never listed. Use this \
-            to find a chat id, or to check whether a launch whose result was lost created a chat \
-            before retrying it.",
+            to find an earlier session on a subject, with includeDelegated false since delegated \
+            tasks take no follow-ups, or to check whether a launch whose result was lost created \
+            a chat before retrying it.",
         input_schema: object_schema(
             json!({
                 "projectId": id_schema("Project id, or \"no-project\". Default: the caller's."),

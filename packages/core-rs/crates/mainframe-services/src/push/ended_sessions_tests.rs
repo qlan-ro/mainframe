@@ -48,9 +48,15 @@ fn unread(is: bool) -> Arc<AtomicBool> {
     Arc::new(AtomicBool::new(is))
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn sessions_that_ended_before_the_desktop_went_idle_share_one_notice() {
     let mut desk = Desk::active().await;
+    desk.end("Old failure", true, unread(true)).await;
+    for _ in 0..45 {
+        tokio::time::advance(std::time::Duration::from_secs(4 * 60)).await;
+        desk.service.set_desktop_active("mac", true);
+    }
+    tokio::time::resume();
     let read_later = unread(true);
     desk.end("Quota refresh", false, unread(true)).await;
     desk.end("Read on the Mac", false, read_later.clone()).await;
