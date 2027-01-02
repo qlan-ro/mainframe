@@ -16,7 +16,7 @@ debug = "line-tables-only"
 debug = false
 ```
 
-The daemon workspace compiles only `mainframe-server` incrementally. After an edit, its unit tests then build in about 25 seconds instead of 140, for 1.7 GB in each worktree. The other crates compile in 11 seconds or less, and incremental files for all of them take twice the space. `CARGO_INCREMENTAL` overrules this, so leave it unset.
+The daemon workspace compiles only `mainframe-server` incrementally. After an edit, its unit tests then build in about 25 seconds instead of 140, for 1.7 GB in each worktree, or 2.9 GB once the integration tests and Clippy ran too. The other crates compile in 11 seconds or less, and incremental files for all crates take twice the space. `CARGO_INCREMENTAL` overrules this, so leave it unset.
 
 Do not set `CARGO_TARGET_DIR`. Daemon discovery and packaging use workspace-local `target/debug` and `target/release` paths, including `packages/core-rs/target`. Supporting a relocated target directory requires updating and validating those consumers first.
 
