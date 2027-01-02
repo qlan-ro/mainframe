@@ -15,13 +15,13 @@
  */
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { StateRow } from '@/features/shared/StateRow';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, LogIn, Plug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getHost } from '@/lib/host';
-import { isStorageProblem } from '@/features/credentials/problems';
+import { isOffline, isStorageProblem } from '@/features/credentials/problems';
 import { useSaveValue } from '@/features/credentials/use-save-value';
-import type { GithubDeviceStart } from '@/lib/api/automations';
+import type { GithubDeviceStart, GithubDevicePollResult } from '@/lib/api/automations';
 import { ApiRequestError } from '@/lib/api/http';
 import { useAutomationsStore } from '../data/use-automations-store';
 
@@ -51,14 +51,19 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
   const [copied, setCopied] = useState(false);
   const cancelled = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const expiresAt = useRef(0);
+  const change = useRef(onChange);
+  useLayoutEffect(() => {
+    change.current = onChange;
+  }, [onChange]);
 
-  useEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    cancelled.current = false;
+    return () => {
       cancelled.current = true;
       clearTimeout(timer.current);
-    },
-    [],
-  );
+    };
+  }, []);
 
   // Copy-then-open: `openExternal` reaches the system browser, where a bare anchor
   // would open inside the app — a bad place to type GitHub credentials.
@@ -68,38 +73,51 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
   }
 
   function schedulePoll(started: GithubDeviceStart, intervalSeconds: number) {
-    timer.current = setTimeout(() => void poll(started, intervalSeconds), intervalSeconds * 1000);
+    const remaining = expiresAt.current - Date.now();
+    timer.current = setTimeout(
+      () => {
+        if (Date.now() >= expiresAt.current) setPhase({ kind: 'expired' });
+        else void poll(started, intervalSeconds);
+      },
+      Math.min(remaining, intervalSeconds * 1000),
+    );
   }
 
   async function poll(started: GithubDeviceStart, intervalSeconds: number) {
     if (cancelled.current) return;
+    let result: GithubDevicePollResult;
     try {
-      const result = await save(() => gateway.pollGithubDeviceFlow(started.deviceCode));
-      if (cancelled.current) return;
-      switch (result.status) {
-        case 'pending':
-          schedulePoll(started, intervalSeconds);
-          return;
-        case 'slow_down':
-          schedulePoll(started, result.interval ?? intervalSeconds + 5);
-          return;
-        case 'expired':
-          setPhase({ kind: 'expired' });
-          return;
-        case 'denied':
-          setPhase({ kind: 'denied' });
-          return;
-        case 'connected':
-          addCredential(GITHUB_LABEL);
-          onChange(GITHUB_LABEL);
-          return;
-        case 'error':
-          setPhase({ kind: 'error', message: result.message ?? 'GitHub connect failed' });
-      }
+      result = await save(() => gateway.pollGithubDeviceFlow(started.deviceCode));
     } catch (err) {
       if (cancelled.current) return;
+      if (isOffline(err) || (err instanceof ApiRequestError && err.status === 502)) {
+        schedulePoll(started, intervalSeconds);
+        return;
+      }
       const message = explain(err);
       setPhase(isStorageProblem(err) ? { kind: 'unsaved', start: started, message } : { kind: 'error', message });
+      return;
+    }
+    if (cancelled.current) return;
+    switch (result.status) {
+      case 'pending':
+        schedulePoll(started, intervalSeconds);
+        return;
+      case 'slow_down':
+        schedulePoll(started, result.interval ?? intervalSeconds + 5);
+        return;
+      case 'expired':
+        setPhase({ kind: 'expired' });
+        return;
+      case 'denied':
+        setPhase({ kind: 'denied' });
+        return;
+      case 'connected':
+        addCredential(GITHUB_LABEL);
+        change.current(GITHUB_LABEL);
+        return;
+      case 'error':
+        setPhase({ kind: 'error', message: result.message ?? 'GitHub connect failed' });
     }
   }
 
@@ -114,6 +132,7 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
       const started = await gateway.startGithubDeviceFlow();
       if (cancelled.current) return;
       setPhase({ kind: 'waiting', start: started });
+      expiresAt.current = Date.now() + started.expiresIn * 1000;
       schedulePoll(started, started.interval);
     } catch (err) {
       if (cancelled.current) return;
