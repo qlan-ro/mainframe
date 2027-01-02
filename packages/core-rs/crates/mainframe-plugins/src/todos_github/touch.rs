@@ -1,8 +1,5 @@
-//! Per-field local-recency touch map: records only whether
-//! `title`/`body`/`state` changed locally, never the row's own `updated_at`.
-//! Every other write — labels, priority, milestone, assignees, and moves that
-//! don't cross the `done` boundary — is deliberately invisible here, so a
-//! reconcile run only sees genuine 3-way-diff candidates.
+//! Tracks local edit times and, separately, which incoming fields those edits
+//! superseded during an upload. Only the latter belong to the pairing.
 //!
 //! The helpers take a connection so the todo write and its stamps commit in
 //! one transaction.
@@ -11,7 +8,7 @@ use rusqlite::{Connection, params};
 
 use crate::todos::input::PatchTodo;
 use crate::todos::types::{Todo, TodoStatus};
-use crate::todos_github::reconcile::TouchTimes;
+use crate::todos_github::reconcile::{Superseded, TouchTimes};
 
 const TRACKED_FIELDS: [&str; 3] = ["title", "body", "state"];
 
@@ -91,11 +88,39 @@ pub(crate) fn clear_for_todo(db: &Connection, todo_id: &str) -> rusqlite::Result
     Ok(())
 }
 
-pub(crate) fn touch_times(db: &Connection, todo_id: &str) -> rusqlite::Result<TouchTimes> {
+pub(super) fn clear_superseded(db: &Connection, todo_id: &str) -> rusqlite::Result<()> {
+    db.execute(
+        "DELETE FROM github_touch WHERE todo_id = ? AND field GLOB 'superseded:*'",
+        [todo_id],
+    )?;
+    Ok(())
+}
+
+pub(super) fn save_superseded(
+    db: &Connection,
+    todo_id: &str,
+    fields: &Superseded,
+    at: &str,
+) -> rusqlite::Result<()> {
+    clear_superseded(db, todo_id)?;
+    for (field, pending) in [
+        ("superseded:title", fields.title),
+        ("superseded:body", fields.body),
+        ("superseded:state", fields.state),
+    ] {
+        if pending {
+            stamp(db, todo_id, field, at)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn read(db: &Connection, todo_id: &str) -> rusqlite::Result<(TouchTimes, Superseded)> {
     let mut statement =
         db.prepare("SELECT field, changed_at FROM github_touch WHERE todo_id = ?")?;
     let mut rows = statement.query([todo_id])?;
     let mut times = TouchTimes::default();
+    let mut superseded = Superseded::default();
     while let Some(row) = rows.next()? {
         let field: String = row.get(0)?;
         let at: Option<String> = row.get(1)?;
@@ -103,8 +128,11 @@ pub(crate) fn touch_times(db: &Connection, todo_id: &str) -> rusqlite::Result<To
             "title" => times.title_at = at,
             "body" => times.body_at = at,
             "state" => times.state_at = at,
+            "superseded:title" => superseded.title = true,
+            "superseded:body" => superseded.body = true,
+            "superseded:state" => superseded.state = true,
             _ => {}
         }
     }
-    Ok(times)
+    Ok((times, superseded))
 }

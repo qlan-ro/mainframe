@@ -1,3 +1,4 @@
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -83,10 +84,25 @@ it('replaces the coordinator where its conversation runs before opening the new 
   expect(writes().slice(-1)[0]).toMatchObject({ worker: 'studio', path: '/api/projects/sp/bots/ada/conversation' });
 });
 
-it.each([
-  ['pinned', pinConversation, { isRunning: true }],
-  ['opened', recordOpened, { displayStatus: 'waiting' }],
-] as const)('checks the %s chat before publishing even when the next chat starts here', async (_, place, status) => {
+const server = { command: 'pnpm start', port: 4000 };
+const task = { id: 's', kind: 'bash' as const, description: 'Server', startedAt: 1, server };
+
+it.each<[string, typeof pinConversation, Partial<Chat>]>([
+  ['a running turn', pinConversation, { isRunning: true }],
+  ['a pending request', recordOpened, { displayStatus: 'waiting' }],
+  ['work after the turn', pinConversation, { isRunning: false, displayStatus: 'working' }],
+  ['a running side chat', pinConversation, { sideChatId: 'side', sideChatRunning: true }],
+  ['a waiting side chat', pinConversation, { sideChatId: 'side', sideChatWaiting: true }],
+  ['a waiting delegate', pinConversation, { delegatedWaiting: true }],
+  ['a pending decision', pinConversation, { decisionWaiting: true }],
+  ['a computer approval', pinConversation, { computerWaiting: 'press' }],
+  ['a queued result', pinConversation, { agentOutbox: [{ entryId: 'e', fromChatId: 'c', preview: 'Done' }] }],
+  [
+    'a server still running',
+    pinConversation,
+    { displayStatus: 'idle', backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks: [task] } },
+  ],
+])('checks the remote chat for %s before publishing even when the next chat starts here', async (_, place, status) => {
   await signIn('owner');
   await openReplacement();
   act(() => place(slot, studio));
@@ -102,6 +118,28 @@ it.each([
   await waitFor(() => expect(replacements().map((r) => r.worker)).toEqual(['studio', 'local']));
   await waitFor(() => expect(usePlacement.getState().pins[slot]).toBeUndefined());
   expect(usePlacement.getState().opened[slot]).toBeUndefined();
+});
+
+it('keeps the pinned coordinator when work starts after preflight and retries the published revision', async () => {
+  await signIn('owner');
+  await openReplacement();
+  act(() => pinConversation(slot, studio));
+  const conflict = 'The session isn’t idle (queued messages). It wasn’t archived.';
+  net.answer = ({ path }) => (path.endsWith('/coordinator') ? refuse(409, conflict) : undefined);
+  submit('Ada');
+  expect(await screen.findByRole('alert')).toHaveTextContent(conflict);
+  expect(usePlacement.getState().pins[slot]).toEqual(studio);
+  expect(screen.getByLabelText('Name')).toHaveValue('Ada');
+  expect(writes()).toMatchObject([{ worker: 'studio', body: { previousId: 'remote', cloudRevision: 5 } }]);
+  net.answer = () => undefined;
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(usePlacement.getState().pins[slot]).toBeUndefined());
+  expect(cloud.writes).toHaveLength(1);
+  expect(replacements()).toMatchObject([
+    { worker: 'studio' },
+    { worker: 'studio', body: { previousId: 'remote', cloudRevision: 5 } },
+    { worker: 'local', body: { previousId: 'coordinator', cloudRevision: 5 } },
+  ]);
 });
 
 it('checks the local chat before changing the preferred remote worker', async () => {
