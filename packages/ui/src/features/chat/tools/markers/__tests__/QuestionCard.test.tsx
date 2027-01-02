@@ -43,6 +43,15 @@ const drawn = (card = screen.getByTestId('chat-ask-card')) =>
       return [...checked, ...said].filter((text) => text !== undefined);
     });
 
+it.each([
+  ['choices as plain text', [{ question: 'Format?', options: 'MP4, GIF' }]],
+  ['a choice that is no object', [{ question: 'Format?', options: [null, 'MP4'], header: 1 }]],
+])('a refused question with %s is drawn without them', (_what, questions) => {
+  render(inScope({}, call('InputValidationError', { questions })));
+  expect(screen.getByTestId('chat-ask-question-text')).toHaveTextContent('Format?');
+  expect(screen.queryByTestId('chat-ask-option')).toBeNull();
+});
+
 const REPLY = 'The user answered: "Format?"="MP4", "Tags?"="b, a, matte". Read the answers carefully.';
 const ENVIRONMENT = { question: 'Which environment?', options: [{ label: 'Staging' }, { label: 'Prod' }] };
 const twins = [

@@ -58,5 +58,6 @@ export function QuestionCard({ unit, part }: { unit?: TurnUnit; part: ToolPart }
   const status = openStatus(part, scope, unit?.presentation);
   if (scope.pendingToolIds.has(part.toolCallId) && status === 'Waiting for your answer') return null;
   const records = questionRecords(part, status);
+  if (records.length === 0) return null;
   return <FrozenQuestionnaire records={records} label={cardLabel(records)} activityId={part.toolCallId} />;
 }

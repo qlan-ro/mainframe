@@ -1,10 +1,24 @@
-export interface AskQuestion {
-  /** Codex's question id; a Claude question has none. */
-  id?: string;
-  question: string;
-  header?: string;
-  options?: { label: string; description?: string }[];
-  multiSelect?: boolean;
+import type { QuestionArg } from '@qlan-ro/mainframe-client-core/transcript/tools/markers/question-record';
+
+export interface AskQuestion extends QuestionArg {
+  /** False when the choices are the only answers. */
+  isOther?: boolean;
+  /** The field of a provider's form, which takes only what its schema says. */
+  schema?: { type?: unknown };
+  required?: boolean;
+}
+
+/** Mirrors `takes_text` in `mainframe-acp/src/gate_questions.rs`. */
+export const takesTyped = ({ options, schema, isOther }: AskQuestion) =>
+  !options?.length || (!schema && isOther !== false);
+
+/** Why the field can't take the typed answer. */
+export function typedError({ schema }: AskQuestion, typed: string): string | undefined {
+  const text = typed.trim();
+  if (!text) return undefined;
+  if (schema?.type === 'integer' && !/^[+-]?\d+$/.test(text)) return 'Enter a whole number.';
+  if (schema?.type === 'number' && !Number.isFinite(Number(text))) return 'Enter a number.';
+  return undefined;
 }
 
 /**
@@ -53,13 +67,17 @@ export function readPicks(form: HTMLFormElement, count: number): QuestionPick[] 
   });
 }
 
-/** Everything the form shows, a typed answer that isn't the selected one included. */
+/**
+ * Everything the form shows. A typed answer that isn't the selected one is kept only beside the single
+ * choice that took its place: alone it belongs to a skipped question, and would come back as the answer.
+ */
 export function readEntries(form: HTMLFormElement, count: number): QuestionPick[] {
   const items = form.querySelectorAll('fieldset');
-  return readPicks(form, count).map(({ options }, index) => ({
-    options,
-    other: items[index]?.querySelector<HTMLInputElement>('input[type=text]')?.value ?? '',
-  }));
+  return readPicks(form, count).map(({ options }, index) => {
+    const typed = items[index]?.querySelector<HTMLInputElement>('input[type=text]');
+    const kept = typed?.name || items[index]?.querySelector('input[type=radio]:checked');
+    return { options, other: (kept && typed?.value) || '' };
+  });
 }
 
 export const hasEntries = (picks: readonly QuestionPick[] = []) =>

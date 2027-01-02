@@ -11,6 +11,7 @@
  * - The navigation parts take Mainframe's gate button sizes from the caller.
  * - `QuestionnaireItem` draws the inset focus line when the kit moves keyboard
  *   focus onto it (the next question after Enter).
+ * - A click on a typed answer that isn't the chosen one chooses it again. Until then its text is grey.
  */
 import * as React from 'react';
 import { Questionnaire as QuestionnairePrimitive } from '@shadcn/react/questionnaire';
@@ -134,15 +135,28 @@ function QuestionnaireChoiceDescription({ className, ...props }: React.Component
   );
 }
 
+const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+
+/** The kit chooses a typed answer only on a change, and names the field only while it is chosen. */
+function chooseTyped({ currentTarget: input }: React.MouseEvent<HTMLInputElement>) {
+  const text = input.value;
+  if (!text.trim() || input.name) return;
+  input.value = '';
+  // Past React's own setter, so that it sees a change.
+  setValue.call(input, text);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 function QuestionnaireInput({ className, ...props }: React.ComponentProps<typeof QuestionnairePrimitive.Input>) {
   return (
     <div data-slot="questionnaire-input-wrapper" className="group/questionnaire-input relative w-full min-w-0">
       <QuestionnairePrimitive.Input
         data-slot="questionnaire-input"
         className={cn(
-          'h-8 w-full min-w-0 rounded-md border border-transparent bg-chrome-chip pr-2.5 pl-[calc(1.625rem-1px)] text-row text-foreground shadow-none transition-colors outline-none placeholder:text-muted-foreground focus-visible:focus-line-inset disabled:cursor-default aria-invalid:border-fail',
+          'h-8 w-full min-w-0 rounded-md border border-transparent bg-chrome-chip pr-2.5 pl-[calc(1.625rem-1px)] text-row text-foreground shadow-none transition-colors outline-none placeholder:text-muted-foreground focus-visible:focus-line-inset disabled:cursor-default aria-invalid:border-fail [&:not([name])]:text-muted-foreground',
           className,
         )}
+        onMouseDown={chooseTyped}
         {...props}
       />
     </div>
