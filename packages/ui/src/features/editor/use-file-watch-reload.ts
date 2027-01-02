@@ -3,7 +3,7 @@
  * through a conflict banner to an unsaved edit of another version. An unsaved
  * edit is also checked when its file opens, for changes made in between.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
@@ -25,6 +25,8 @@ export interface UseFileWatchReloadResult {
   deletedOnDisk: boolean;
   /** Tells the hook that a save wrote the file. */
   onSaved: () => void;
+  readError: string | null;
+  retry: () => void;
   /** Apply disk content and clear the conflict banner. */
   reload: () => void;
   /** Dismiss the conflict banner without applying disk content. */
@@ -48,67 +50,66 @@ interface UseFileWatchReloadOptions {
   onSilentReload: (content: string) => void;
 }
 
-export function useFileWatchReload({
-  path,
-  bufferKey,
-  enabled,
-  port,
-  projectId,
-  chatId,
-  draftFolder,
-  viewRef,
-  onSilentReload,
-}: UseFileWatchReloadOptions): UseFileWatchReloadResult {
+function useDiskRead(options: UseFileWatchReloadOptions) {
+  const { path, bufferKey, port, projectId, chatId, draftFolder, viewRef, onSilentReload } = options;
   const [diskConflict, setDiskConflict] = useState<DiskConflict | null>(null);
   const [deletedOnDisk, setDeletedOnDisk] = useState(false);
-  const onSaved = useCallback(() => setDeletedOnDisk(false), []);
+  const [readError, setReadError] = useState<string | null>(null);
+  const generation = useRef(0);
+  const invalidate = useCallback(() => {
+    generation.current++;
+  }, []);
+  const retry = useCallback(async () => {
+    if (!projectId) return;
+    const request = ++generation.current;
+    try {
+      const content = await getProjectFile(port, projectId, path, folderScope(chatId, draftFolder));
+      if (request !== generation.current) return;
+      setDeletedOnDisk(false);
+      setReadError(null);
+      const buf = useEditorStore.getState().getBuffer(bufferKey);
+      if (buf?.dirty && buf.value !== content) {
+        setDiskConflict(buf.base === content ? null : { diskContent: content });
+      } else {
+        setDiskConflict(null);
+        onSilentReload(content);
+        if (viewRef.current) applyValueUpdate(viewRef.current, content);
+      }
+    } catch (error) {
+      if (request !== generation.current) return;
+      const message = error instanceof Error ? error.message : String(error);
+      const missing = message === 'File not found';
+      setDiskConflict(null);
+      setDeletedOnDisk(missing);
+      setReadError(missing ? null : message);
+    }
+  }, [projectId, port, path, chatId, draftFolder, bufferKey, onSilentReload, viewRef]);
+  return { diskConflict, setDiskConflict, deletedOnDisk, readError, retry, invalidate };
+}
 
+export function useFileWatchReload(options: UseFileWatchReloadOptions): UseFileWatchReloadResult {
+  const { path, bufferKey, enabled, projectId, chatId, draftFolder, viewRef, onSilentReload } = options;
+  const { diskConflict, setDiskConflict, deletedOnDisk, readError, retry, invalidate } = useDiskRead(options);
+  const active = useRef<typeof retry | null>(null);
   useEffect(() => {
     if (!enabled || !path) return;
-
-    let cancelled = false;
+    active.current = retry;
     const fileContext = projectId ? { projectId, chatId } : undefined;
-    // The watch takes no folder, so a session without a chat names its file by absolute path.
     const watched = (draftFolder && toFileRef(path, { projectPath: draftFolder }).absolute) || path;
+    const unregister = daemonWs.onFileChange(watched, retry);
     daemonWs.subscribeFile(watched, fileContext);
-
-    const buffer = () => useEditorStore.getState().getBuffer(bufferKey);
-    const readDisk = () => {
-      if (!projectId) return;
-      getProjectFile(port, projectId, path, folderScope(chatId, draftFolder))
-        .then((content) => {
-          if (cancelled) return;
-          setDeletedOnDisk(false);
-          const buf = buffer();
-          if (buf?.dirty && buf.value !== content) {
-            setDiskConflict(buf.base === content ? null : { diskContent: content });
-          } else {
-            setDiskConflict(null);
-            onSilentReload(content);
-            if (viewRef.current) {
-              applyValueUpdate(viewRef.current, content);
-            }
-          }
-        })
-        .catch((err: unknown) => {
-          if (cancelled) return;
-          if (err instanceof Error && err.message === 'File not found') {
-            setDiskConflict(null);
-            setDeletedOnDisk(true);
-            return;
-          }
-          console.warn('[useFileWatchReload] failed to read the file on disk', err);
-        });
-    };
-    const unregister = daemonWs.onFileChange(watched, readDisk);
-    if (buffer()?.dirty) readDisk();
-
+    if (useEditorStore.getState().getBuffer(bufferKey)?.dirty) void retry();
     return () => {
-      cancelled = true;
+      active.current = null;
+      invalidate();
       unregister();
       daemonWs.unsubscribeFile(watched, fileContext);
     };
-  }, [bufferKey, path, enabled, port, projectId, chatId, draftFolder, viewRef, onSilentReload]);
+  }, [bufferKey, path, enabled, projectId, chatId, draftFolder, retry, invalidate]);
+
+  const onSaved = () => {
+    if (active.current === retry) void retry();
+  };
 
   const reload = () => {
     if (!diskConflict) return;
@@ -125,5 +126,5 @@ export function useFileWatchReload({
     setDiskConflict(null);
   };
 
-  return { diskConflict, deletedOnDisk, onSaved, reload, keepMine };
+  return { diskConflict, deletedOnDisk, onSaved, readError, retry, reload, keepMine };
 }

@@ -100,7 +100,8 @@ fn upgrade_marks_delegates_at_every_depth_and_lists_a_deleted_parents_orphan() {
     insert(child, Some(root), None);
     insert(grandchild, Some(child), None);
     insert(manual_child, Some(manual), None);
-    chats.delete(manual).unwrap();
+    db.execute("DELETE FROM chats WHERE id = ?", [manual])
+        .unwrap();
 
     run_migrations(&db, LATEST_VERSION).unwrap();
 

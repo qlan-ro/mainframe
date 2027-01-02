@@ -20,11 +20,7 @@ pub(super) async fn read_file(
 ) -> Response {
     let external = matches!(source, Source::External);
     let copy = path.as_ref().to_string_lossy().into_owned();
-    let limit = if is_base64 || is_html(path.as_ref()) {
-        10 * MIB
-    } else {
-        TEXT_LIMIT
-    };
+    let limit = document_limit(path.as_ref(), is_base64);
     let bytes = match bounded_read::read(path, limit).await {
         Ok(bytes) => bytes,
         Err(error) => return document_error(error, limit, external).into_response(),
@@ -42,9 +38,35 @@ pub(super) async fn read_file(
         data["encoding"] = "base64".into();
         data["content"] = mainframe_types::base64_data::encode(&bytes).into();
     } else {
-        data["content"] = String::from_utf8_lossy(&bytes).into_owned().into();
+        let text = String::from_utf8_lossy(&bytes);
+        if matches!(text, std::borrow::Cow::Owned(_)) {
+            data["invalidUtf8"] = true.into();
+        }
+        data["content"] = text.into_owned().into();
     }
     ok(data)
+}
+
+fn document_limit(path: &Path, is_base64: bool) -> u64 {
+    if is_base64 || is_html(path) {
+        10 * MIB
+    } else {
+        TEXT_LIMIT
+    }
+}
+
+pub(super) fn check_save_size(path: &Path, content: &str) -> Result<(), ApiError> {
+    let limit = document_limit(path, false);
+    if content.len() as u64 > limit {
+        return Err(ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            format!(
+                "Shorten the file to {} MB or less and try again.",
+                limit / MIB
+            ),
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn is_html(path: &Path) -> bool {
@@ -57,7 +79,7 @@ pub(crate) fn document_error(error: ReadError, limit: u64, external: bool) -> Ap
     match error {
         ReadError::TooLarge => ApiError::new(
             StatusCode::PAYLOAD_TOO_LARGE,
-            format!("File too large (max {}MB)", limit / MIB),
+            format!("File too large (max {} MB)", limit / MIB),
         ),
         ReadError::NotRegular => ApiError::BadRequest("Path is not a file".into()),
         ReadError::Io(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {

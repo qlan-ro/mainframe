@@ -1,3 +1,4 @@
+import type { CredentialRequest } from '@qlan-ro/mainframe-types';
 import { openSessionById } from '@/lib/session-nav';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useAui } from '@assistant-ui/react';
@@ -8,6 +9,7 @@ import { selectRunById, useAutomationsStore } from '../automations/data/use-auto
 import { boundProject, useSharedWork } from '../cloud/workspace';
 import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
 import { reviewRequest } from '../credentials/review-request';
+import { openSettings } from '../settings/open-settings';
 import { useOpenArtifact } from '../projects/page/open-artifact';
 import { workerLabel } from '../projects/placement/worker-client';
 import { useOpenSettingsHere } from '../projects/open-settings-here';
@@ -29,6 +31,13 @@ function openRun(runId: string) {
 function openHere(aui: ReturnType<typeof useAui>, chatId: string) {
   takeTurn();
   aui.threads.switchToThread(chatId);
+}
+
+/** Where a request that another computer approves comes from. */
+function openAsker(aui: ReturnType<typeof useAui>, { grant }: CredentialRequest) {
+  if (grant?.chatId) return openHere(aui, grant.chatId);
+  takeTurn();
+  openSettings('credentials');
 }
 
 /** Opens a chat known by its ID only, on whichever worker has it. */
@@ -53,7 +62,7 @@ export function useOpenNeed() {
   const openArtifact = useOpenArtifact();
   const openElsewhere = useOpenWorkerSession();
   const openChatOn = useOpenChatOn();
-  const openSettings = useOpenSettingsHere();
+  const openProjectSettings = useOpenSettingsHere();
   const openProposal = useOpenProposal();
   return (item: NeedsYouItem) => {
     switch (item.kind) {
@@ -69,7 +78,7 @@ export function useOpenNeed() {
       case 'proposal':
         return openProposal(item.home);
       case 'credential':
-        return void reviewRequest(item.id);
+        return item.approveOn ? openAsker(aui, item.request) : void reviewRequest(item.id);
       case 'review': {
         const { artifactId, version } = item.review;
         return void openArtifact({ shared: item.library.project, initialVersion: { artifactId, version } });
@@ -91,7 +100,7 @@ export function useOpenNeed() {
         return account && void visit(account, item.project, item.issue.id);
       case 'invitation': {
         const localId = account && boundProject(account, item.project);
-        return localId ? void openSettings(localId, 'members') : undefined;
+        return localId ? void openProjectSettings(localId, 'members') : undefined;
       }
     }
   };

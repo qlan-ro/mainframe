@@ -77,6 +77,8 @@ impl DaemonOrchestrationPort {
                     branch_name: None,
                     task_key: None,
                     request_id: None,
+                    created_by_chat_id: Some(request.created_by_chat_id.clone()),
+                    parent_chat_id: request.parent_chat_id.clone(),
                 },
                 placement.worktree_path.as_deref(),
                 placement.branch_name.as_deref(),
@@ -86,10 +88,8 @@ impl DaemonOrchestrationPort {
         if let Some((base, branch)) = &placement.new_worktree
             && let Err(err) = self.chats.enable_worktree(&chat.id, base, branch).await
         {
-            // The chat would otherwise run in the project root, which the
-            // caller did not ask for; retire it instead of leaving a stray.
-            tracing::warn!(chat_id = chat.id, error = %err, "worktree provisioning failed; archiving the new chat");
-            self.chats.archive_chat(&chat.id, false).await;
+            tracing::warn!(chat_id = chat.id, error = %err, "worktree provisioning failed");
+            self.drop_failed(&chat.id).await;
             return Err(invalid(format!("Could not create the worktree: {err}")));
         }
         self.finish(&chat.id, &request).await
@@ -199,7 +199,15 @@ impl DaemonOrchestrationPort {
         Ok(cli_defaults::read_model(&self.db, &self.adapters, adapter_id, place).await)
     }
 
-    /// Effort, plan mode, title, and provenance, then the chat as it now stands.
+    /// The caller never learns this chat's id, so nobody would miss it.
+    async fn drop_failed(&self, chat_id: &str) {
+        if let Err(err) = self.chats.discard_unsent_chat(chat_id).await {
+            tracing::warn!(chat_id, error = %err, "removing a chat that failed to launch failed");
+            self.chats.archive_chat(chat_id, false).await;
+        }
+    }
+
+    /// Effort, plan mode and title, then the chat as it now stands.
     async fn finish(&self, chat_id: &str, request: &LaunchRequest) -> Result<ChatView, PortError> {
         let tuning = SessionTuning {
             effort: request.effort.map(Some),
@@ -209,8 +217,8 @@ impl DaemonOrchestrationPort {
         if tuning != SessionTuning::default()
             && let Err(err) = self.store_tuning(chat_id, tuning).await
         {
-            tracing::warn!(chat_id, error = %err, "setting effort or fast mode failed; archiving the new chat");
-            self.chats.archive_chat(chat_id, false).await;
+            tracing::warn!(chat_id, error = %err, "setting effort or fast mode failed");
+            self.drop_failed(chat_id).await;
             return Err(err);
         }
         if request.plan_mode
@@ -219,13 +227,8 @@ impl DaemonOrchestrationPort {
                 .update_chat_config(chat_id, None, None, None, Some(true))
                 .await
         {
-            // Same reasoning as the worktree failure above: the caller never
-            // learns this chat's id (the tool call fails), so an orphan here
-            // would be unreachable and, with plan mode never applied,
-            // misleading if anyone found it by other means. Retire it
-            // instead of leaving a stray.
-            tracing::warn!(chat_id, error = %err, "setting plan mode failed; archiving the new chat");
-            self.chats.archive_chat(chat_id, false).await;
+            tracing::warn!(chat_id, error = %err, "setting plan mode failed");
+            self.drop_failed(chat_id).await;
             return Err(PortError::Internal(format!("set plan mode: {err}")));
         }
         if let Some(title) = &request.title
@@ -233,24 +236,6 @@ impl DaemonOrchestrationPort {
         {
             tracing::warn!(chat_id, error = %err, "naming the new chat failed");
         }
-        let (id, creator) = (chat_id.to_string(), request.created_by_chat_id.clone());
-        let parent = request.parent_chat_id.clone();
-        if let Err(err) = self
-            .db
-            .call(move |d| d.chats.set_agent_lineage(&id, &creator, parent.as_deref()))
-            .await
-        {
-            // Same reasoning as the worktree and plan-mode failures above:
-            // the caller never learns this chat's id, so an orphan here
-            // would be unreachable and, with no recorded provenance,
-            // misleading if anyone found it by other means.
-            tracing::warn!(chat_id, error = %err, "recording provenance failed; archiving the new chat");
-            self.chats.archive_chat(chat_id, false).await;
-            return Err(PortError::Internal(format!("record provenance: {err}")));
-        }
-        // The live cell was built before the lineage write; pull it in so the
-        // sidebar nests a child (and names its creator) without a reload.
-        self.chats.refresh_agent_lineage(chat_id);
         let chat = self
             .chats
             .get_chat(chat_id)

@@ -11,22 +11,16 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::DbError;
 use crate::sql_types::{FromRow, SqlEnum, query_all, query_opt};
 
+mod identity;
+
+pub(crate) use identity::keep_cut_off;
+pub use identity::{ChatIdentity, chat_identity};
+
 const SELECT: &str = "SELECT id, credential_id, project_id, bot_id, access, duration, chat_id, \
      created_at FROM credential_approvals";
 
 /// Nobody remembers an unused one-time grant for long, so it stops counting.
 const LIVE: &str = "(duration <> 'once' OR julianday(created_at) > julianday('now', '-1 hour'))";
-
-/// Who a chat is, as stored. A delegated child and a chat of a removed bot
-/// have no bot, so neither can use a grant made to one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ChatIdentity {
-    pub chat_id: String,
-    pub project_id: String,
-    pub bot_id: Option<String>,
-    /// Another chat delegated a task to this one.
-    pub delegated: bool,
-}
 
 pub struct NewGrant<'a> {
     pub credential_id: &'a str,
@@ -60,36 +54,6 @@ impl FromRow for GrantRow {
             created_at: row.get(7)?,
         }))
     }
-}
-
-/// The chat's project and the bot it belongs to: its direct conversation, one
-/// of its consults, or a chat an older version started for a handoff from Home.
-pub fn chat_identity(db: &Connection, chat_id: &str) -> Result<Option<ChatIdentity>, DbError> {
-    Ok(db
-        .query_row(
-            "SELECT c.id, c.project_id,
-                 CASE WHEN EXISTS (SELECT 1 FROM delegated_tasks WHERE child_chat_id = c.id AND role <> 'session')
-                 THEN NULL ELSE (
-                     SELECT b.id FROM project_bots b
-                     WHERE b.project_id = c.project_id AND b.removed_at IS NULL AND (
-                         b.chat_id = c.id
-                         OR b.id IN (SELECT bot_id FROM project_bot_consults WHERE chat_id = c.id)
-                         OR (b.coordinator = 1 AND EXISTS (
-                             SELECT 1 FROM assistant_handoffs WHERE chat_id = c.id)))
-                     ORDER BY b.chat_id IS c.id DESC LIMIT 1) END,
-                 EXISTS (SELECT 1 FROM delegated_tasks WHERE child_chat_id = c.id AND role <> 'session')
-             FROM chats c WHERE c.id = ? AND c.deleted_at IS NULL",
-            [chat_id],
-            |row| {
-                Ok(ChatIdentity {
-                    chat_id: row.get(0)?,
-                    project_id: row.get(1)?,
-                    bot_id: row.get(2)?,
-                    delegated: row.get(3)?,
-                })
-            },
-        )
-        .optional()?)
 }
 
 /// How a person recognizes a grantee. Bots of different projects may share a
@@ -203,6 +167,9 @@ pub fn usable_for(
     chat: &ChatIdentity,
     target: Option<&str>,
 ) -> Result<Vec<CredentialGrant>, DbError> {
+    if chat.bot_removed {
+        return Ok(Vec::new());
+    }
     let sql = format!(
         "{SELECT} WHERE credential_id = ?1 AND ((project_id IS NULL AND bot_id IS NULL) OR (project_id = ?2 AND ?3 IS NULL) OR bot_id = ?3) \
          AND (chat_id IS NULL OR chat_id = ?4) AND (target IS NULL OR target = ?5) AND {LIVE} ORDER BY duration = 'once', created_at"

@@ -13,26 +13,53 @@
   /*__GUARD__*/
   const LOCAL = 'https://bundle.invalid/';
 
-  function storage(saved) {
-    const items = new Map(Object.entries(saved));
-    let queued = false;
-    const save = () => {
-      if (queued) return;
-      queued = true;
-      setTimeout(() => {
-        queued = false;
-        parent.postMessage({ type: 'mainframe-preview-data', data: Object.fromEntries(items) }, '*');
-      });
-    };
-    const localStorage = {
+  function storage(saved, id) {
+    const items = new Map(saved);
+    const changes = new Map();
+    function flush() {
+      if (!changes.size) return;
+      parent.postMessage({ id, data: Object.fromEntries(changes) }, '*');
+      changes.clear();
+    }
+    let leaving = false;
+    addEventListener('pagehide', () => { leaving = true; flush(); }, true);
+    function change(key, value) {
+      if (value === null) items.delete(key);
+      else items.set(key, value);
+      if (!changes.size) queueMicrotask(flush);
+      changes.set(key, value);
+      if (leaving) flush();
+    }
+    const methods = {
       get length() { return items.size; },
       key: (index) => [...items.keys()][index] ?? null,
       getItem: (key) => items.get(String(key)) ?? null,
-      setItem: (key, value) => { items.set(String(key), String(value)); save(); },
-      removeItem: (key) => { if (items.delete(String(key))) save(); },
-      clear: () => { items.clear(); save(); },
+      setItem: (key, value) => change(String(key), String(value)),
+      removeItem: (key) => { if (items.has(String(key))) change(String(key), null); },
+      clear: () => { for (const key of items.keys()) change(key, null); },
     };
+    const localStorage = new Proxy(Object.create(methods), {
+      get: (target, key) => key in target ? target[key] : items.get(key),
+      has: (target, key) => key in target || items.has(key),
+      set(_, key, value) { methods.setItem(key, value); return true; },
+      deleteProperty(_, key) { methods.removeItem(key); return true; },
+      ownKeys: () => [...items.keys()],
+      getOwnPropertyDescriptor: (_, key) => items.has(key)
+        ? { configurable: true, enumerable: true, writable: true, value: items.get(key) }
+        : undefined,
+    });
     Object.defineProperty(window, 'localStorage', { value: localStorage });
+  }
+
+  function start(id) {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }) => {
+      port1.close();
+      document.open();
+      document.write(data);
+      document.close();
+    };
+    parent.postMessage({ start: id }, '*', [port2]);
   }
 
   function local(url) {
@@ -60,25 +87,46 @@
     }
     if (preview.saved) {
       const script = doc.createElement('script');
-      const saved = JSON.stringify(preview.saved).replaceAll('<', '\\u003c');
-      script.textContent = `(${storage})(${saved}); document.currentScript.remove();`;
+      const saved = JSON.stringify(Object.entries(preview.saved)).replaceAll('<', '\\u003c');
+      script.textContent = `(${storage})(${saved}, "${id}"); document.currentScript.remove();`;
       doc.head.prepend(script);
     }
     const html = doc.documentElement.outerHTML;
     // The page's own address, so that `#` links stay on it.
-    return preview.network ? '<!doctype html><base href="about:srcdoc">' + html : closedPage(html);
+    if (!preview.network) return closedPage(html, preview.sandbox.includes('allow-downloads'));
+    return `<!doctype html><base href="about:srcdoc"><script>(${keepLinks})(true);<\/script>${html}`;
   }
 
   const frame = document.createElement('iframe');
   frame.title = 'Interactive artifact';
   frame.sandbox = preview.sandbox;
   frame.referrerPolicy = 'no-referrer';
-  addEventListener('message', ({ source, data }) => {
-    if (preview.saved && source === frame.contentWindow && data?.type === 'mainframe-preview-data') {
-      parent.postMessage(data, '*');
+  // Chromium clears the sender of a pagehide message before it reaches us.
+  const id = crypto.getRandomValues(new Uint32Array(4)).join('-');
+  const saved = new Map(Object.entries(preview.saved ?? {}));
+
+  addEventListener('message', ({ source, data, ports }) => {
+    if (!preview.saved) return;
+    if (source === parent && data === 'mainframe-preview-close') {
+      frame.srcdoc = '<script>parent.postMessage("closed", "*")<\/script>';
+    } else if (source === parent && data === 'mainframe-preview-resume') {
+      frame.srcdoc = initial;
+    } else if (source === frame.contentWindow && data === 'closed') {
+      parent.postMessage({ type: 'mainframe-preview-closed' }, '*');
+    } else if (source === frame.contentWindow && data?.start === id) {
+      parent.postMessage({ type: 'mainframe-preview-ready' }, '*');
+      preview.saved = Object.fromEntries(saved);
+      ports[0]?.postMessage(embed());
+    } else if (data?.id === id && (source === frame.contentWindow || source === null)) {
+      for (const [key, value] of Object.entries(data.data)) {
+        if (value === null) saved.delete(key);
+        else if (typeof value === 'string') saved.set(key, value);
+      }
+      parent.postMessage({ type: 'mainframe-preview-data', data: data.data }, '*');
     }
   });
-  frame.srcdoc = embed();
+  const initial = preview.saved ? `<!doctype html><script>(${start})("${id}");<\/script>` : embed();
+  frame.srcdoc = initial;
   document.body.append(frame);
 </script>
 </body>

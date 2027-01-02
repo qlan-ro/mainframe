@@ -102,7 +102,7 @@ it.each([
   expect(pane().active).toBe(original);
   expect(pane().tabs).toHaveLength(1);
   await saveKey(draft);
-  expect(save).toHaveBeenCalledExactlyOnceWith(4321, 'p', file, 'Draft' + markup, 'c');
+  expect(save).toHaveBeenCalledExactlyOnceWith(4321, 'p', file, 'Draft' + markup, 'c', markup);
 });
 
 it('uses the authorized symlink destination for editing and keeps external aliases read-only', async () => {
@@ -121,7 +121,7 @@ it('uses the authorized symlink destination for editing and keeps external alias
   const linked = await editor();
   expect(linked.state.doc.toString()).toBe(markup + ' other');
   await saveKey(linked);
-  expect(save).toHaveBeenCalledExactlyOnceWith(4321, 'p', target, markup + ' other', 'c');
+  expect(save).toHaveBeenCalledExactlyOnceWith(4321, 'p', target, markup + ' other', 'c', markup + ' other');
   fetchFile.mockReturnValueOnce(
     Response.json({ success: true, data: { absolutePath: absolute, access: 'external', content: markup } }),
   );

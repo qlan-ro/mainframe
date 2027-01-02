@@ -1,78 +1,15 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use mainframe_types::credential::CredentialAccess;
 use mainframe_types::sync::LockExt as _;
 
 use super::*;
-use crate::errors::PortError;
 use crate::input::golden::{fixture_keys, schema_properties};
-use crate::ports::{BoxFuture, CredentialUse, UsableCredential};
 use crate::test_support::{FakeDrafts, FakePort, FakePreviews, call_ctx, chat_view, service_parts};
 use crate::tools::Tool;
 
-/// A store whose user approves or declines when a test says so.
-#[derive(Clone, Default)]
-struct FakeStore(Arc<Mutex<State>>);
-
-type OnAsk = Box<dyn Fn(&mut State) + Send>;
-
-#[derive(Default)]
-struct State {
-    /// Runs at the ask of this number.
-    on_ask: Option<(usize, OnAsk)>,
-    approved: bool,
-    end: Option<Approval>,
-    env_keys: Vec<(String, String)>,
-    asked: usize,
-    sent: Vec<(String, CredentialCall)>,
-}
-
-impl CredentialUse for FakeStore {
-    fn list(&self, _: &str) -> BoxFuture<'_, Result<Vec<UsableCredential>, PortError>> {
-        Box::pin(async {
-            Ok(vec![UsableCredential {
-                name: "Staging API".into(),
-                hosts: vec!["api.example.com".into()],
-                access: CredentialAccess::ReadWrite,
-                approved: None,
-            }])
-        })
-    }
-
-    fn send(&self, chat: &str, call: CredentialCall) -> BoxFuture<'_, Result<Sent, PortError>> {
-        let mut state = self.0.lock_recover();
-        let sent = if state.approved {
-            state.sent.push((chat.into(), call));
-            Sent::Answer(CredentialAnswer {
-                http_status: 200,
-                body: Some("ok".into()),
-                ..Default::default()
-            })
-        } else {
-            Sent::NeedsApproval
-        };
-        Box::pin(async { Ok(sent) })
-    }
-
-    fn ask(&self, _: &str, _: &CredentialCall) -> BoxFuture<'_, Result<Approval, PortError>> {
-        let mut state = self.0.lock_recover();
-        let asked = state.asked;
-        state.asked += 1;
-        if let Some((_, run)) = state.on_ask.take_if(|(at, _)| *at == asked + 1) {
-            run(&mut state);
-        }
-        let approval = state.end.unwrap_or(Approval::Waiting);
-        Box::pin(async move { Ok(approval) })
-    }
-
-    fn ask_env_key(&self, chat: &str, name: &str) -> BoxFuture<'_, Result<(), PortError>> {
-        self.0
-            .lock_recover()
-            .env_keys
-            .push((chat.into(), name.into()));
-        Box::pin(async { Ok(()) })
-    }
-}
+#[path = "credential_request_fake.rs"]
+mod fake;
+use fake::{FakeStore, OnAsk};
 
 fn setup() -> (Arc<OrchestrationService>, CallCtx, FakePort, FakeStore) {
     let (port, store) = (FakePort::new(), FakeStore::default());
@@ -204,14 +141,25 @@ async fn a_declined_call_and_a_stopped_turn_send_nothing() {
     assert!(store.0.lock_recover().sent.is_empty());
 }
 
+/// Another approval can cover the call at the moment its own request ends.
 #[tokio::test]
-async fn a_request_nobody_answered_is_not_told_as_a_refusal() {
-    let (svc, ctx, _port, store) = setup();
-    store.0.lock_recover().end = Some(Approval::Expired);
-    let err = run(&svc, &ctx, get(60_000)).await.unwrap_err();
-    assert_eq!(err.code, ErrorCode::ApprovalExpired);
-    assert!(err.message.contains("did not decline"), "{}", err.message);
-    assert!(store.0.lock_recover().sent.is_empty());
+async fn a_request_that_ended_sends_nothing_and_says_why() {
+    use ErrorCode::{ApprovalExpired, CredentialRefused};
+    for (end, code, says) in [
+        (Approval::Declined, CredentialRefused, "declined this"),
+        (Approval::Withdrawn, CredentialRefused, "ended before"),
+        (Approval::Expired, ApprovalExpired, "did not decline"),
+    ] {
+        let (svc, ctx, _port, store) = setup();
+        let ends: OnAsk = Box::new(move |state| {
+            (state.approved, state.end) = (true, Some(end));
+        });
+        store.0.lock_recover().on_ask = Some((1, ends));
+        let err = run(&svc, &ctx, get(60_000)).await.unwrap_err();
+        assert_eq!(err.code, code);
+        assert!(err.message.contains(says), "{}", err.message);
+        assert!(store.0.lock_recover().sent.is_empty());
+    }
 }
 
 #[tokio::test]
@@ -265,4 +213,17 @@ async fn a_program_s_key_is_asked_for_by_name_and_the_call_does_not_wait() {
     }
     let asked = [("caller".to_string(), "POSTBOX_KEY".to_string())];
     assert_eq!(store.0.lock_recover().env_keys, asked);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_whose_approval_another_one_used_asks_again() {
+    let (svc, ctx, _port, store) = setup();
+    let used: OnAsk = Box::new(|state| {
+        state.end = Some(Approval::Approved);
+        state.on_ask = Some((3, Box::new(|state| state.end = None)));
+    });
+    store.0.lock_recover().on_ask = Some((2, used));
+    let out = run(&svc, &ctx, get(5_000)).await.unwrap();
+    assert_eq!(out["status"], "waiting_for_approval");
+    assert!(store.0.lock_recover().sent.is_empty());
 }

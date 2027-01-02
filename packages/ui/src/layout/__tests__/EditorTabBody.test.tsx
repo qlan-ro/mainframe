@@ -119,11 +119,12 @@ it('keeps unsaved edits in their own worktree across opens, disk changes and sav
   await act(async () => diskChange());
   expect(screen.getByText('New disk content')).toBeVisible();
   const second = edit('Saved');
+  vi.mocked(getProjectFile).mockResolvedValueOnce('Saved');
   vi.mocked(saveProjectFile).mockResolvedValueOnce(undefined);
   await act(async () => {
     fireEvent.keyDown(second, { key: 's', ctrlKey: true });
   });
-  expect(saveProjectFile).toHaveBeenCalledWith(4321, 'p', 'docs/a.md', 'Saved', 'chat-b');
+  expect(saveProjectFile).toHaveBeenCalledWith(4321, 'p', 'docs/a.md', 'Saved', 'chat-b', 'New disk content');
 
   switchTo('/a');
   expect(await screen.findByText('Unsaved')).toBeVisible();
@@ -194,7 +195,7 @@ it('preserves edits made after starting a save when the file is reopened', async
   open();
   await screen.findByText('Original');
   fireEvent.keyDown(edit('Saving'), { key: 's', ctrlKey: true });
-  expect(saveProjectFile).toHaveBeenCalledWith(4321, 'p', 'docs/a.md', 'Saving', 'chat-a');
+  expect(saveProjectFile).toHaveBeenCalledWith(4321, 'p', 'docs/a.md', 'Saving', 'chat-a', 'Original');
   switchTo('/b');
   switchTo('/a');
   await screen.findByText('Saving');

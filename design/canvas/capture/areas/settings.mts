@@ -4,6 +4,7 @@ import { addDialogs } from './groups/settings-dialogs.mts';
 import { addStaticState } from '../static-states.mts';
 import { fail, openSession, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
 import { addCredentials, addVoice, addWorkers } from './groups/settings-worker.mts';
+import { addSecondMac } from '../components/boards.mts';
 import type { CaptureArea } from '../types.mts';
 
 const area: CaptureArea = {
@@ -222,6 +223,7 @@ addDialogs(area);
 addSettingsFlow(area);
 addWorkers(area);
 addCredentials(area);
+addSecondMac(area);
 addVoice(area);
 
 export default area;

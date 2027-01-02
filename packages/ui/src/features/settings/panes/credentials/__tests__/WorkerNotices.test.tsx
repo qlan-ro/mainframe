@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CredentialStatus } from '@qlan-ro/mainframe-types';
-import { connect, credential, FakeWorker } from '@/features/credentials/__tests__/fake-worker';
+import { agentRequest, connect, credential, FakeWorker } from '@/features/credentials/__tests__/fake-worker';
 import { resetHostForTesting } from '@/lib/host';
 import { CredentialsPane } from '../CredentialsPane';
 
@@ -72,6 +72,28 @@ it('explains the reset where a worker added over SSH keeps its data', async () =
   expect(steps).toHaveTextContent('~/.mainframe-personal-worker/data');
   expect(steps).toHaveTextContent('systemctl --user restart mainframe-personal-worker-daemon');
   expect(steps).not.toHaveTextContent(/Quit Mainframe|~\/\.mainframe(?!-)/);
+});
+
+it('offers no reset for a second Mac with a key of its own, and says where its requests are approved', async () => {
+  const app = connect(worker, { id: 'studio' });
+  app.check.mockRejectedValue({ code: 'other_key', message: '' });
+  worker.waiting = [agentRequest()];
+  show();
+  expect(await screen.findByTestId('credentials-cannot-approve')).toHaveTextContent(
+    'Studio are approved in Mainframe on that Mac.',
+  );
+  expect(screen.getByTestId('credentials-row-cred-1')).toBeVisible();
+  expect(screen.getByTestId('credentials-request-req-agent')).toHaveTextContent('Approve this on Studio.');
+  expect(screen.queryByTestId('credentials-review-req-agent')).toBeNull();
+  expect(screen.queryByText('reset-credential-signing-key')).toBeNull();
+});
+
+it('still explains the reset of a server under another key', async () => {
+  const app = connect(worker, { id: 'box' });
+  app.check.mockRejectedValue({ code: 'other_key', message: '' });
+  worker.status = { ...worker.status, plaintextAllowed: true };
+  show();
+  expect(await screen.findByTestId('credentials-other-key')).toHaveTextContent('reset-credential-signing-key');
 });
 
 it.each([

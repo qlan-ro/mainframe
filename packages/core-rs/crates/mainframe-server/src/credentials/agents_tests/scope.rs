@@ -102,7 +102,7 @@ async fn parallel_requests_only_consume_their_own_decisions() {
     let first = Agent::call("GET");
     let mut second = first.clone();
     second.url.push_str("/two");
-    let ask = |call: &CredentialCall| agent.tools.ask(&w.chat, call);
+    let ask = async |call: &CredentialCall| agent.tools.ask_once(&w.chat, call).await;
     assert_eq!(ask(&first).await.unwrap(), Approval::Waiting);
     let request = w.service.requests().remove(0);
     assert_eq!(ask(&second).await.unwrap(), Approval::Waiting);
@@ -137,7 +137,7 @@ async fn changed_payload_requires_fresh_approval() {
     let agent = Agent::new().await;
     let chat = &agent.world.chat;
     let original = Agent::call("POST");
-    agent.tools.ask(chat, &original).await.unwrap();
+    agent.tools.ask_once(chat, &original).await.unwrap();
     agent.approve().await;
     let mut headers = original.clone();
     headers.headers.insert("x-action".into(), "publish".into());
@@ -151,7 +151,7 @@ async fn changed_payload_requires_fresh_approval() {
             Sent::NeedsApproval
         );
         assert_eq!(
-            agent.tools.ask(chat, &changed).await.unwrap(),
+            agent.tools.ask_once(chat, &changed).await.unwrap(),
             Approval::Waiting
         );
     }
@@ -197,7 +197,11 @@ async fn preview_keeps_only_query_names_and_never_query_values() {
     let mut call = Agent::call("POST");
     call.url
         .push_str("?delete&_method=delete&arg=a%26b&arg=two#ignored");
-    agent.tools.ask(&agent.world.chat, &call).await.unwrap();
+    agent
+        .tools
+        .ask_once(&agent.world.chat, &call)
+        .await
+        .unwrap();
     let grant = agent.approve().await;
     assert_eq!(
         grant.send,
@@ -240,17 +244,17 @@ async fn one_chat_waits_for_five_requests_and_leaves_room_for_others() {
         call
     };
     for item in 0..5 {
-        let asked = agent.tools.ask(&w.chat, &call(item)).await;
+        let asked = agent.tools.ask_once(&w.chat, &call(item)).await;
         assert_eq!(asked.unwrap(), Approval::Waiting);
     }
-    let sixth = agent.tools.ask(&w.chat, &call(5)).await.unwrap_err();
+    let sixth = agent.tools.ask_once(&w.chat, &call(5)).await.unwrap_err();
     assert!(matches!(sixth, PortError::Public(err) if err.code == ErrorCode::RateLimited));
-    let again = agent.tools.ask(&w.chat, &call(0)).await;
+    let again = agent.tools.ask_once(&w.chat, &call(0)).await;
     assert_eq!(again.unwrap(), Approval::Waiting);
     assert_eq!(agent.asks(&w.finch.1, "DELETE").await, Approval::Waiting);
 
     let first = w.service.requests().remove(0).id;
     w.service.decline(&first).unwrap();
-    let freed = agent.tools.ask(&w.chat, &call(5)).await;
+    let freed = agent.tools.ask_once(&w.chat, &call(5)).await;
     assert_eq!(freed.unwrap(), Approval::Waiting);
 }

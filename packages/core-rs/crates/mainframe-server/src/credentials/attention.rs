@@ -4,6 +4,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use mainframe_chat::credential_waits::CredentialWaits;
+use mainframe_db::credential_grants::{chat_identity, grantee_details};
+use mainframe_db::{DatabaseManager, DbError};
 use mainframe_types::credential::CredentialGrant;
 use mainframe_types::time::now_ms;
 
@@ -64,6 +66,68 @@ impl CredentialService {
             self.settled(Some(&chat));
         }
     }
+
+    /// Runs `removal` while nothing is asked for, approved or filled in, then
+    /// ends what removed bots and their chats ask for. Their grants stay and
+    /// reach nobody.
+    pub(crate) async fn while_removing<T>(&self, removal: impl Future<Output = T>) -> T {
+        let _turn = self.changes.lock().await;
+        let removed = removal.await;
+        self.end_removed().await;
+        removed
+    }
+
+    async fn end_removed(&self) {
+        let requests = self.pending.list(now_ms());
+        let keys = self.env_keys.chats();
+        let gone = self.query(move |db| Ok(without_bot(db, &requests, keys)?));
+        let (requests, chats) = match gone.await {
+            Ok(gone) => gone,
+            // No approval or call gets further: each looks the bot up itself.
+            Err(err) => {
+                tracing::error!(error = %err, "requests of a removed bot could not be ended");
+                return;
+            }
+        };
+        let mut ended = self.pending.withdraw_ids(&requests, now_ms());
+        for chat in chats {
+            if self.env_keys.withdraw(&self.env_keys.ids_of(&chat)) {
+                ended.insert(chat);
+            }
+        }
+        for chat in ended {
+            self.settled(Some(&chat));
+        }
+    }
+}
+
+/// The ids of `requests`, and those of `chats`, that belong to a removed bot.
+fn without_bot(
+    db: &DatabaseManager,
+    requests: &[PendingRequest],
+    mut chats: HashSet<String>,
+) -> Result<(HashSet<String>, HashSet<String>), DbError> {
+    let db = db.connection();
+    let removed = |chat: &str| -> Result<bool, DbError> {
+        Ok(chat_identity(db, chat)?.is_some_and(|chat| chat.bot_removed))
+    };
+    let mut ids = HashSet::new();
+    for request in requests {
+        let Some(grant) = &request.fields.grant else {
+            continue;
+        };
+        let of_chat = grant.chat_id.as_deref().map(removed).transpose()?;
+        if of_chat == Some(true) || grantee_details(db, &grant.grantee)?.is_none() {
+            ids.insert(request.id.clone());
+        }
+    }
+    let mut gone = HashSet::new();
+    for chat in chats.drain() {
+        if removed(&chat)? {
+            gone.insert(chat);
+        }
+    }
+    Ok((ids, gone))
 }
 
 impl CredentialWaits for CredentialService {
@@ -85,6 +149,12 @@ impl CredentialWaits for CredentialService {
 
     fn withdraw_env_keys(&self, chat_id: &str, ids: &[String]) {
         if self.env_keys.withdraw(ids) {
+            self.settled(Some(chat_id));
+        }
+    }
+
+    fn withdraw_approvals(&self, chat_id: &str) {
+        if self.pending.withdraw_chat(chat_id, now_ms()) {
             self.settled(Some(chat_id));
         }
     }

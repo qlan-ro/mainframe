@@ -26,7 +26,10 @@ export async function listen() {
 
 const EMBEDDER = `<!doctype html><script>
   window.messages = [];
-  addEventListener('message', ({ data }) => messages.push(data));
+  addEventListener('message', ({ data }) => {
+    if (data?.type === 'mainframe-preview-ready') window.previewReady = true;
+    else messages.push(data);
+  });
   async function embed(report) {
     const frame = document.createElement('iframe');
     frame.sandbox = 'allow-scripts';

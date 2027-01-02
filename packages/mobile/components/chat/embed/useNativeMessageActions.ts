@@ -10,13 +10,12 @@ import { setComposerQuote } from '../../../store/composer-quote';
 type Actions = Extract<EmbedEvent, { type: 'message-actions' | 'link-actions' }>;
 type Item = { text: string; onPress: () => void };
 
-/** Where a reply's actions go. Without `quote`, quoting isn't offered. */
+/** Where a reply's actions go, when not to its chat. Without `quote`, quoting isn't offered. */
 type Replies = {
   quote?: (markdown: string) => void;
   /** The conversation it is read aloud in, when the page's own id for it isn't the phone's. */
   readAs?: string;
 };
-const COMPOSER: Replies = { quote: setComposerQuote };
 
 export function useNativeMessageActions(
   document: string,
@@ -24,7 +23,7 @@ export function useNativeMessageActions(
   opened: RefObject<string>,
   web: RefObject<WebView<unknown> | null>,
   chatId?: string,
-  replies: Replies = COMPOSER,
+  replies?: Replies,
 ) {
   const active = useRef<object | undefined>(undefined);
   useLayoutEffect(() => {
@@ -41,14 +40,18 @@ export function useNativeMessageActions(
     if (event.type === 'message-actions' && event.action) {
       if (!event.markdown.trim()) return;
       if (event.action === 'copy') void copyText(event.text);
-      else void readAloud(replies.readAs ?? event.chatId, event.markdown);
+      else void readAloud(replies?.readAs ?? event.chatId, event.markdown);
       return;
     }
     const runInPage = (id: string, index: number) =>
       web.current?.injectJavaScript(
         `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptAction?.(${JSON.stringify(id)}, ${index}); true;`,
       );
-    const items = sheetItems(event, runInPage, replies).map((item) => ({
+    const items = sheetItems(
+      event,
+      runInPage,
+      replies ?? { quote: (markdown) => setComposerQuote(event.chatId, markdown) },
+    ).map((item) => ({
       ...item,
       onPress: () => {
         if (valid()) item.onPress();

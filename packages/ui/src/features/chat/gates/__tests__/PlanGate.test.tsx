@@ -150,6 +150,20 @@ it('keeps the feedback and the choices when the connection drops and the daemon 
   expect(feedback()).toHaveValue('');
 });
 
+it('keeps the feedback when a restart asks about the same plan under a new request id', () => {
+  const asked = (id: string, extra: object) => {
+    const front = gate({ ...input, ...extra }, { id, toolName: 'ExitPlanMode', chatId: 'restarted' });
+    front.entry.request.toolUseId = 'the-plan';
+    return front;
+  };
+  const { next } = show(asked('live', { planFilePath: '/tmp/plan.md' }));
+  click('chat-plan-keep-planning');
+  fireEvent.change(feedback()!, { target: { value: 'Split step 2' } });
+  next(asked('restored', {}));
+  arm();
+  expect(feedback()).toHaveValue('Split step 2');
+});
+
 it.each([
   ['# Quota\n\nSteps', 'Quota', '\nSteps'],
   ['Intro\n\n```sh\n# not this\n```\n# Quota\nSteps', 'Quota', 'Intro\n\n```sh\n# not this\n```\n# Quota\nSteps'],

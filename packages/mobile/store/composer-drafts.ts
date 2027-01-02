@@ -4,13 +4,16 @@ import type { EmbedEarlierSend, EmbedUnsettledSend } from '@qlan-ro/mainframe-cl
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { persistedDrafts, withStored, type PersistedDrafts } from './composer-drafts-storage';
+import { dropPhoto, keepOnlyPhotos } from './draft-photos';
 import {
   EMPTY,
   afterFailedSend,
   afterPageLoss,
   afterReport,
+  isChanged,
   isEmpty,
   joinDrafts,
+  sameDraft,
   since,
   withDraft,
   without,
@@ -23,7 +26,7 @@ import { useServersStore } from './servers';
 
 export type { ComposerDraft };
 
-const NOTHING: CopyState = { drafts: {}, sending: {}, sentAs: {}, copies: {}, notices: {} };
+const NOTHING: CopyState = { drafts: {}, edits: {}, sending: {}, sentAs: {}, copies: {}, notices: {} };
 
 export const useComposerDrafts = create<CopyState>()(
   persist((): CopyState => NOTHING, {
@@ -34,6 +37,20 @@ export const useComposerDrafts = create<CopyState>()(
   }),
 );
 
+const photosOf = ({ drafts, edits, sending, copies }: CopyState) =>
+  new Set(
+    [
+      ...Object.values(drafts),
+      ...[edits, sending, copies].flatMap((held) => Object.values(held).map((one) => one?.draft)),
+    ].flatMap((draft) => draft?.images ?? []),
+  );
+
+useComposerDrafts.subscribe((state, before) => {
+  const held = photosOf(state);
+  for (const photo of photosOf(before)) if (!held.has(photo)) dropPhoto(photo);
+});
+useComposerDrafts.persist.onFinishHydration((state) => keepOnlyPhotos([...photosOf(state)]));
+
 /** `scope` is a chat id, or the new-session id and its project. */
 export function composerDraftKey(serverId: string | null, ...scope: string[]) {
   return JSON.stringify([serverId, ...scope]);
@@ -42,9 +59,6 @@ export function composerDraftKey(serverId: string | null, ...scope: string[]) {
 export function useStoredDraft(key: string) {
   return useComposerDrafts((s) => s.drafts[key] ?? EMPTY);
 }
-
-const sameDraft = (a: ComposerDraft, b: ComposerDraft) =>
-  a.text === b.text && a.images.length === b.images.length && a.images.every((image, at) => image === b.images[at]);
 
 /** Changes a draft. A changed one is a new message, so it drops the key it went out under. */
 export function updateDraft(key: string, change: (draft: ComposerDraft) => ComposerDraft) {
@@ -61,16 +75,17 @@ export function updateDraft(key: string, change: (draft: ComposerDraft) => Compo
   });
 }
 
-/** Something was added to the message beside its draft, such as a quote. */
-export const forgetSentKey = (key: string) =>
-  useComposerDrafts.setState(({ sentAs }) => (sentAs[key] ? { sentAs: without(sentAs, key) } : {}));
-
-/** A new session got its chat: what is still unsent goes along. A draft whose own send is out stays with that send. */
+/** A new session got its chat: what is still unsent goes along. What a send has out stays with that send. */
 export function carryDraft(from: string, to: string) {
-  const rest = useComposerDrafts.getState().drafts[from];
-  if (!rest || isDraftSending(from)) return;
-  updateDraft(from, () => EMPTY);
+  const { drafts, sending } = useComposerDrafts.getState();
+  const out = sending[from];
+  const sent = out?.draft ?? EMPTY;
+  const rest = since(drafts[from] ?? EMPTY, sent);
+  if (isEmpty(rest)) return;
   updateDraft(to, (draft) => joinDrafts(draft, rest));
+  updateDraft(from, () => sent);
+  // Only the sent message is left, so it is still the same one if it comes back.
+  if (out) useComposerDrafts.setState((s) => ({ sending: { ...s.sending, [from]: { ...out, edited: undefined } } }));
 }
 
 export const useDraftSending = (key: string) => useComposerDrafts((s) => s.sending[key] !== undefined);
@@ -177,10 +192,11 @@ function workerId(key: string) {
 }
 
 export function hasUnsentMessages(serverId: string) {
-  const { drafts, sending, copies } = useComposerDrafts.getState();
+  const { drafts, edits, sending, copies } = useComposerDrafts.getState();
   const belongs = (key: string) => workerId(key) === serverId;
   return (
     Object.keys(drafts).some(belongs) ||
+    Object.entries(edits).some(([key, edit]) => belongs(key) && isChanged(edit)) ||
     Object.values(copies).some(
       ({ draftKey, state }) => belongs(draftKey) && (state === 'refused' || state === 'unknown' || state === 'sending'),
     ) ||
@@ -194,8 +210,9 @@ useServersStore.subscribe(({ servers }, previous) => {
   const stays = (key: string) => !removed.some(({ id }) => id === workerId(key));
   const staying = <T>(record: Record<string, T>) =>
     Object.fromEntries(Object.entries(record).filter(([key]) => stays(key)));
-  useComposerDrafts.setState(({ drafts, sending, sentAs, notices, copies }) => ({
+  useComposerDrafts.setState(({ drafts, edits, sending, sentAs, notices, copies }) => ({
     drafts: staying(drafts),
+    edits: staying(edits),
     sending: staying(sending),
     sentAs: staying(sentAs),
     notices: staying(notices),
@@ -217,6 +234,7 @@ export function moveWorkerDrafts(from: string, to: string) {
       .reduce((all, key) => afterFailedSend(all, key, true), state);
     return {
       drafts: rekey(settled.drafts),
+      edits: rekey(settled.edits),
       sending: settled.sending,
       sentAs: rekey(settled.sentAs),
       notices: rekey(settled.notices),

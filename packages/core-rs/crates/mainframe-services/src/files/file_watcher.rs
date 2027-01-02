@@ -2,7 +2,8 @@
 //! filters events by filename. Directory watching survives atomic replacement
 //! of the file and avoids single-file watch failures on macOS FSEvents. A 200 ms
 //! debounce emits one trailing `file:changed` event per burst. Reference counts
-//! keep each watcher alive until its final subscriber leaves.
+//! keep each watcher alive until its final subscriber leaves. A metadata check
+//! covers moves and retargeted links that the directory no longer reports.
 //!
 //! A watcher is never dropped while the map lock is held. On macOS, dropping
 //! an FSEvents watcher joins its run-loop thread, and the run loop's
@@ -20,6 +21,9 @@ use notify::{Config, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
+mod monitor;
+use monitor::{Stamp, stamp};
+
 const DEBOUNCE_MS: u64 = 200;
 
 type BroadcastFn = Arc<dyn Fn(DaemonEvent) + Send + Sync>;
@@ -28,7 +32,9 @@ type WatcherMap = Mutex<HashMap<String, WatchEntry>>;
 struct WatchEntry {
     // Held for its lifetime: dropping the watcher stops it (the field is never
     // read directly, but must outlive the subscription).
-    _watcher: notify::RecommendedWatcher,
+    _watcher: Option<RecommendedWatcher>,
+    monitor: Option<JoinHandle<()>>,
+    stamp: Stamp,
     ref_count: usize,
     debounce: Option<JoinHandle<()>>,
 }
@@ -60,15 +66,7 @@ impl FileWatcherService {
         self.lock().contains_key(key)
     }
 
-    /// Register a watch. `key` is the caller's identity for the subscription (the
-    /// realpath'd path used for ref-counting, tear-down, and the emitted
-    /// `file:changed` path — i.e. the client contract). `watch_path` is the path
-    /// handed to `notify`.
-    ///
-    /// These differ on macOS: FSEvents can miss a real path under `/private/var`
-    /// while the original `/var` symlink path still fires. The caller passes the
-    /// real path as `key` for the wire event and the original path as `watch_path`.
-    /// On paths without a symlinked prefix the two are equal.
+    /// Share a watch by the absolute path acknowledged to the client.
     pub fn subscribe(&self, key: &str, watch_path: &str) -> bool {
         {
             let mut map = self.lock();
@@ -83,9 +81,11 @@ impl FileWatcherService {
             }
         }
 
-        let Some(watcher) = self.start_watcher(key, watch_path) else {
+        let initial = stamp(std::fs::metadata(watch_path));
+        let watcher = self.start_watcher(key, watch_path);
+        if watcher.is_none() && self.rt.is_none() {
             return false;
-        };
+        }
 
         // Another subscriber may have registered the same key while the
         // watcher was being set up; join it and drop ours outside the lock.
@@ -97,6 +97,8 @@ impl FileWatcherService {
             Entry::Vacant(slot) => {
                 slot.insert(WatchEntry {
                     _watcher: watcher,
+                    monitor: self.monitor(key, watch_path),
+                    stamp: initial,
                     ref_count: 1,
                     debounce: None,
                 });
@@ -111,12 +113,6 @@ impl FileWatcherService {
     }
 
     fn start_watcher(&self, key: &str, watch_path: &str) -> Option<notify::RecommendedWatcher> {
-        // macOS FSEvents delivers no events for a single-file watch (and none at
-        // all for a directory under the canonicalized `/private/var` form), so we
-        // watch the file's parent directory in its original (pre-realpath) form and
-        // filter events down to the target file by name. Linux inotify would accept
-        // a single-file watch, but the directory form is correct on both. The dir
-        // holds exactly one file with this name, so a name match is unambiguous.
         let target_name = Path::new(watch_path)
             .file_name()
             .map(std::ffi::OsStr::to_os_string);
@@ -208,6 +204,7 @@ fn schedule_emit(map: &Arc<WatcherMap>, path: &str, broadcast: &BroadcastFn, rt:
                 let Some(map) = weak.upgrade() else {
                     return;
                 };
+                let observed = stamp(tokio::fs::metadata(&path_owned).await);
                 {
                     let mut guard = map.lock_recover();
                     // An abort cannot stop a timer already past its sleep: a newer
@@ -218,6 +215,7 @@ fn schedule_emit(map: &Arc<WatcherMap>, path: &str, broadcast: &BroadcastFn, rt:
                     else {
                         return;
                     };
+                    entry.stamp = observed;
                     entry.debounce = None;
                 }
                 tracing::debug!(
@@ -243,6 +241,9 @@ fn is_current(handle: Option<&JoinHandle<()>>) -> bool {
 fn stop_entry(mut entry: WatchEntry) {
     if let Some(handle) = entry.debounce.take() {
         handle.abort();
+    }
+    if let Some(task) = entry.monitor.take() {
+        task.abort();
     }
     drop(entry);
 }

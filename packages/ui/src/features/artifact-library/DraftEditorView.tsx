@@ -1,3 +1,4 @@
+import { useLeavePage } from './tab-context';
 /** An open private draft: its actions bar over the page or its text. */
 import { useCallback, useMemo, useState } from 'react';
 import { AlertCircleIcon, Eye, FileDiff, Pencil, MessageSquare } from 'lucide-react';
@@ -195,6 +196,7 @@ const openFile = (draft: Props['draft'], file: DecodedDraftFile, edits: DraftEdi
 });
 
 export function DraftEditorView(props: Props) {
+  const leave = useLeavePage();
   const { source, draft, access, onReload, onBack, onClose } = props;
   const [choice, setView] = useState<DraftViewName>(props.initialView);
   const comparable = !!draft.agentChange && !props.newer;
@@ -209,6 +211,13 @@ export function DraftEditorView(props: Props) {
   });
   const running = useDraftRun(props, editor);
   const comments = useOpenComments(props);
+  const [preview, restart] = useState(0);
+  function reload() {
+    leave(() => {
+      if (view === 'preview' && running.run) restart((n) => n + 1);
+      onReload();
+    });
+  }
   return (
     <>
       <ArtifactBar
@@ -218,9 +227,9 @@ export function DraftEditorView(props: Props) {
         path={view === 'changes' ? undefined : editor.file?.path}
         changed={Object.keys(editor.edits)}
         onPath={editor.setPath}
-        {...draftNavigation(props, comments, comparable, setView)}
+        {...draftNavigation(props, comments, comparable, (next) => leave(() => setView(next)))}
         view={view}
-        onReload={editor.dirty ? undefined : onReload}
+        onReload={editor.dirty ? undefined : reload}
         onBack={onBack}
         onClose={onClose}
       >
@@ -252,12 +261,12 @@ export function DraftEditorView(props: Props) {
         newer={props.newer}
         dirty={editor.dirty}
         comparing={view === 'changes'}
-        onCompare={() => setView('changes')}
+        onCompare={() => leave(() => setView('changes'))}
         onDecided={props.onUpdated}
         onStale={props.onRefresh}
       />
       <EditorProblems editor={editor} />
-      <DraftBody editor={editor} source={source} draft={draft} view={view} run={running.run} />
+      <DraftBody key={preview} editor={editor} source={source} draft={draft} view={view} run={running.run} />
     </>
   );
 }

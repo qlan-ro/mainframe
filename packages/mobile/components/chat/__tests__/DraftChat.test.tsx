@@ -2,7 +2,14 @@ import { act, render } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Composer } from '../Composer';
-import { failSend, finishSend, startSend, useComposerDrafts } from '../../../store/composer-drafts';
+import {
+  composerDraftKey,
+  failSend,
+  finishSend,
+  startSend,
+  updateDraft,
+  useComposerDrafts,
+} from '../../../store/composer-drafts';
 import { useDraftSessionStore } from '../../../store/draft-session';
 import { useServersStore } from '../../../store/servers';
 import { DraftChat } from '../DraftChat';
@@ -155,6 +162,29 @@ it('stays where the person went when the first message is answered after they le
   await sent;
   expect(mocks.addChat).toHaveBeenCalled();
   expect(mocks.setParams).not.toHaveBeenCalled();
+});
+
+it.each([
+  { name: 'while the chat starts', leave: false, chat: 'And water them', fresh: undefined },
+  { name: 'and left', leave: true, chat: undefined, fresh: 'And water them' },
+])('moves only what was written on into the new chat: $name', async ({ leave, chat, fresh }) => {
+  let started!: () => void;
+  mocks.send.mockImplementationOnce(() => new Promise<void>((resolve) => (started = resolve)));
+  const key = composerDraftKey('original', 'new', 'garden');
+  const write = (text: string) => updateDraft(key, (now) => ({ ...now, text }));
+  const view = render(<DraftChat />);
+  write('Label the seedlings');
+  const sent = mocks.onSend?.('Label the seedlings', []);
+  await vi.waitFor(() => expect(mocks.send).toHaveBeenCalled());
+  write('Label the seedlings\n\nAnd water them');
+  if (leave) view.unmount();
+  await act(async () => {
+    started();
+    await sent;
+  });
+  const { drafts } = useComposerDrafts.getState();
+  expect(drafts[composerDraftKey('original', 'seedlings')]?.text).toBe(chat);
+  expect(drafts[key]?.text).toBe(fresh);
 });
 
 it('sends a changed message, or the next one, under a new key', async () => {

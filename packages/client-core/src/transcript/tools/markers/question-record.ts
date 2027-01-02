@@ -42,10 +42,30 @@ export interface QuestionRecord {
 export const NOT_RECORDED = 'Answer not recorded';
 export const NOT_ANSWERED = 'Not answered';
 
-export function questionsOf(part: ToolPart): QuestionArg[] {
-  const questions = record(part.args)?.questions;
-  return Array.isArray(questions) ? (questions as QuestionArg[]) : [];
+const textOr = <T>(value: unknown, without: T) => (typeof value === 'string' ? value : without);
+
+/** A question as the agent sent it. What it wrote in the wrong format counts as missing. */
+function readQuestion(raw: unknown): QuestionArg {
+  const asked = record(raw) ?? { question: raw };
+  const options = Array.isArray(asked.options) ? asked.options : [];
+  return {
+    ...asked,
+    id: textOr(asked.id, undefined),
+    question: textOr(asked.question, ''),
+    header: textOr(asked.header, undefined),
+    options: options.flatMap((option) => {
+      const { label, description, ...rest } = record(option) ?? {};
+      if (typeof label !== 'string' || !label.trim()) return [];
+      return [{ ...rest, label, description: textOr(description, undefined) }];
+    }),
+    multiSelect: asked.multiSelect === true,
+  };
 }
+
+export const readQuestions = (questions: unknown): QuestionArg[] =>
+  Array.isArray(questions) ? questions.map(readQuestion) : [];
+
+export const questionsOf = (part: ToolPart) => readQuestions(record(part.args)?.questions);
 
 function hasStructure(entry: unknown): boolean {
   const value = record(entry);

@@ -22,7 +22,7 @@ use serde::Deserialize;
 use tokio::sync::{broadcast, mpsc};
 
 use crate::ctx::AppCtx;
-use crate::ws_file_watch::{WsFileWatch, resolve_subscribe_base, validate_relative};
+use crate::ws_file_watch::{WsFileWatch, subscription_path};
 use crate::ws_schemas::parse_client_event;
 
 mod access;
@@ -201,37 +201,11 @@ async fn handle_subscribe_file(
     project_id: Option<String>,
     chat_id: Option<String>,
 ) {
-    // Resolve the containment base (mirrors resolveSubscribePath). Absolute paths
-    // pass through untouched; relative paths need a projectId and a db lookup.
-    let base = if path.starts_with('/') {
-        Some(path.clone())
-    } else if let Some(project_id) = project_id.clone() {
-        resolve_subscribe_base(ctx, &project_id, chat_id.as_deref()).await
-    } else {
-        tracing::warn!(
-            path,
-            "subscribe:file rejected: relative path requires projectId"
-        );
-        None
-    };
-    let Some(base) = base else { return };
-
-    // Absolute paths are trusted as-is (no containment check); relative paths
-    // must validate inside the base.
-    let absolute = if path.starts_with('/') {
-        base
-    } else {
-        match validate_relative(&base, &path).await {
-            Some(resolved) => resolved,
-            None => {
-                tracing::warn!(
-                    path,
-                    base,
-                    "subscribe:file rejected: path escapes project base"
-                );
-                return;
-            }
-        }
+    let Some(absolute) =
+        subscription_path(ctx, &path, project_id.as_deref(), chat_id.as_deref()).await
+    else {
+        tracing::warn!("subscribe:file rejected: path or scope unavailable");
+        return;
     };
 
     if let Some((requested_path, resolved_path)) = file_watch
@@ -251,6 +225,8 @@ async fn handle_subscribe_file(
                 resolved_path,
             }),
         );
+    } else {
+        tracing::warn!("subscribe:file rejected: watch unavailable");
     }
 }
 

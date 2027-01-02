@@ -76,7 +76,6 @@ pub enum Sent {
     NeedsApproval,
 }
 
-/// How a request ended is told once, so the call after that asks again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Approval {
     Waiting,
@@ -84,6 +83,15 @@ pub enum Approval {
     Declined,
     /// Nobody decided in time, so perhaps nobody saw it.
     Expired,
+    /// It ended without the user: what it asked for, or who asked, is gone.
+    Withdrawn,
+}
+
+/// One request to the user. Several calls may wait for the same one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovalRequest {
+    pub id: String,
+    pub approval: Approval,
 }
 
 /// Who is asking comes from what is stored about `chat_id`.
@@ -93,12 +101,32 @@ pub trait CredentialUse: Send + Sync {
     /// Makes the request if a grant covers it.
     fn send(&self, chat_id: &str, call: CredentialCall) -> BoxFuture<'_, Result<Sent, PortError>>;
 
+    /// Whether the user declined this same call after it went back to its
+    /// agent. Told once.
+    fn declined(
+        &self,
+        chat_id: &str,
+        call: &CredentialCall,
+    ) -> BoxFuture<'_, Result<bool, PortError>>;
+
+    /// How often the chat's agent was stopped or crashed so far.
+    fn stops(&self, chat_id: &str) -> u64;
+
     /// Asks the user to approve `call` for this chat, once while it waits.
+    /// Refused when the agent stopped since it had `stops`. A
+    /// call that goes on waiting names its request in `waits_for` and hears how
+    /// that one ended.
     fn ask(
         &self,
         chat_id: &str,
         call: &CredentialCall,
-    ) -> BoxFuture<'_, Result<Approval, PortError>>;
+        stops: u64,
+        waits_for: Option<&str>,
+    ) -> BoxFuture<'_, Result<ApprovalRequest, PortError>>;
+
+    /// A call went back to its agent while `request` waited. The same call, made
+    /// again, hears how it ended.
+    fn stopped_waiting(&self, request: &str);
 
     /// Asks the user to type `name` into this chat's `.env.local`.
     fn ask_env_key(&self, chat_id: &str, name: &str) -> BoxFuture<'_, Result<(), PortError>>;
@@ -125,9 +153,25 @@ impl CredentialUse for NoCredentials {
         unavailable()
     }
 
-    fn ask(&self, _: &str, _: &CredentialCall) -> BoxFuture<'_, Result<Approval, PortError>> {
+    fn declined(&self, _: &str, _: &CredentialCall) -> BoxFuture<'_, Result<bool, PortError>> {
         unavailable()
     }
+
+    fn stops(&self, _: &str) -> u64 {
+        0
+    }
+
+    fn ask(
+        &self,
+        _: &str,
+        _: &CredentialCall,
+        _: u64,
+        _: Option<&str>,
+    ) -> BoxFuture<'_, Result<ApprovalRequest, PortError>> {
+        unavailable()
+    }
+
+    fn stopped_waiting(&self, _: &str) {}
 
     fn ask_env_key(&self, _: &str, _: &str) -> BoxFuture<'_, Result<(), PortError>> {
         unavailable()

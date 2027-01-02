@@ -1,4 +1,5 @@
-/** What of the drafts survives a restart: text and keys. Photos stay in memory: their data is too large for this storage. */
+/** What of the drafts survives a restart: all of it. Photos are files: their data is too large for this storage. */
+import { readPhoto, storedPhoto, type StoredPhoto } from './draft-photos';
 import {
   afterFailedSend,
   afterPageLoss,
@@ -9,25 +10,42 @@ import {
   without,
   type ComposerDraft,
   type CopyState,
+  type OpenEdit,
   type Outgoing,
   type SendCopy,
 } from './send-copies';
 
-type Stored<T extends { draft: ComposerDraft }> = Omit<T, 'draft'> & { text: string };
+type StoredDraft = Omit<ComposerDraft, 'images'> & { images?: StoredPhoto[] };
+/** `text`: a draft as the app stored it before it kept photos. */
+type Stored<T extends { draft: ComposerDraft }> = Omit<T, 'draft'> & { draft?: StoredDraft; text?: string };
 
 export interface PersistedDrafts extends Partial<Pick<CopyState, 'sentAs' | 'notices'>> {
+  drafts?: Record<string, StoredDraft>;
+  edits?: Record<string, Stored<OpenEdit>>;
+  /** The drafts as the app stored them before it kept photos. */
   texts?: Record<string, string>;
   sending?: Record<string, Stored<Outgoing>>;
   copies?: Stored<SendCopy>[];
 }
 
-const stored = <T extends { draft: ComposerDraft }>({ draft, ...send }: T): Stored<T> => ({
-  ...send,
-  text: draft.text,
-  ...(draft.images.length > 0 && { photosLost: true as const }),
+const storedDraft = ({ images, ...draft }: ComposerDraft): StoredDraft => ({
+  ...draft,
+  ...(images.length > 0 && { images: images.map(storedPhoto) }),
 });
-const reread = <T extends { draft: ComposerDraft }>({ text, ...send }: Stored<T>) =>
-  ({ ...send, draft: { text, images: [] } }) as unknown as T;
+const stored = <T extends { draft: ComposerDraft }>(held: T): Stored<T> => ({
+  ...held,
+  draft: storedDraft(held.draft),
+});
+
+function readDraft({ images = [], ...draft }: StoredDraft) {
+  const found = images.map(readPhoto).filter((image) => image !== undefined);
+  return {
+    draft: { ...draft, images: found },
+    ...(found.length < images.length && { photosLost: true as const }),
+  };
+}
+const reread = <T extends { draft: ComposerDraft }>({ text = '', draft = { text }, ...held }: Stored<T>) =>
+  ({ ...held, ...readDraft(draft) }) as unknown as T;
 
 const mapped = <T, R>(record: Record<string, T>, change: (value: T, key: string) => R | undefined) =>
   Object.fromEntries(
@@ -37,31 +55,37 @@ const mapped = <T, R>(record: Record<string, T>, change: (value: T, key: string)
     }),
   );
 
-export function persistedDrafts({ drafts, sending, sentAs, copies, notices }: CopyState): PersistedDrafts {
-  const photos = Object.keys(drafts).filter((key) => drafts[key]?.images.length);
+export function persistedDrafts({ drafts, edits, sending, sentAs, copies, notices }: CopyState): PersistedDrafts {
   return {
-    texts: mapped(drafts, ({ text }) => text || undefined),
+    drafts: mapped(drafts, storedDraft),
+    edits: mapped(edits, stored),
     sending: mapped(sending, (out) => (out && (out.content || !isEmpty(out.draft)) ? stored(out) : undefined)),
-    sentAs: mapped(sentAs, (sent, key) => (photos.includes(key) ? { ...sent, photosLost: true as const } : sent)),
+    sentAs,
     copies: Object.values(copies).map(stored),
-    notices: photos.reduce(
-      (all, key) => noted(all, key, { photosLost: true, ...(sentAs[key] && { unconfirmed: true }) }),
-      notices,
-    ),
+    notices,
   };
 }
 
 /** The page and every send ended with the app, so what was not settled goes back like after any other page. */
-function restored({ texts = {}, sending = {}, sentAs = {}, copies = [], notices = {} }: PersistedDrafts): CopyState {
+function restored(saved: PersistedDrafts): CopyState {
+  const { texts = {}, edits = {}, sentAs = {}, copies = [], notices = {} } = saved;
+  const read = mapped(saved.drafts ?? mapped(texts, (text) => ({ text })), readDraft);
+  const sending = mapped(saved.sending ?? {}, (out) => reread<Outgoing>(out));
+  const lost = Object.keys(read).filter((key) => read[key]?.photosLost);
+  const ofDrafts = lost.reduce(
+    (all, key) => noted(all, key, { photosLost: true, ...(sentAs[key] && { unconfirmed: true }) }),
+    notices,
+  );
   const state: CopyState = {
-    drafts: mapped(texts, (text) => ({ text, images: [] })),
-    sending: mapped(sending, (out) => reread<Outgoing>(out)),
-    sentAs,
+    drafts: mapped(read, ({ draft }) => (isEmpty(draft) ? undefined : draft)),
+    edits: mapped(edits, (edit) => reread<OpenEdit>(edit)),
+    sending,
+    sentAs: mapped(sentAs, (sent, key) => (lost.includes(key) ? { ...sent, photosLost: true as const } : sent)),
     copies: Object.fromEntries(copies.map((copy) => [copy.id, reread<SendCopy>(copy)])),
     notices: Object.entries(sending).reduce(
       (all, [key, { sent, photosLost }]) =>
         noted(all, key, { ...(sent && { unconfirmed: true }), ...(photosLost && { photosLost }) }),
-      notices,
+      ofDrafts,
     ),
   };
   return afterPageLoss(Object.keys(sending).reduce((all, key) => afterFailedSend(all, key, true), state));
@@ -82,6 +106,7 @@ export function withStored(current: CopyState, saved: PersistedDrafts): CopyStat
   }
   return {
     drafts,
+    edits: { ...before.edits, ...current.edits },
     sentAs,
     sending: current.sending,
     copies: { ...before.copies, ...current.copies },

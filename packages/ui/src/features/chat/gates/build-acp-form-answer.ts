@@ -5,6 +5,7 @@ import type {
   ElicitationContentValue,
   FormQuestionField,
 } from '@qlan-ro/mainframe-types';
+import { readQuestions } from '@qlan-ro/mainframe-client-core/transcript/tools/markers/question-record';
 import { answerKey, type AskQuestion } from './answers';
 
 /** A question form as the daemon sent it: the card's request, each question's fields, and their schemas. */
@@ -33,7 +34,7 @@ function typedValue(text: string, property: unknown): string | number {
  */
 export function buildAcpFormAnswer(form: AcpQuestionForm, response: ControlResponse): CreateElicitationResponse {
   if (response.behavior !== 'allow') return { action: 'decline' };
-  const questions = (form.control.input.questions as FormQuestion[] | undefined) ?? [];
+  const questions = readQuestions(form.control.input.questions) as FormQuestion[];
   const content: Record<string, ElicitationContentValue> = {};
   form.fields.forEach(({ field, other }, index) => {
     const question = questions[index];

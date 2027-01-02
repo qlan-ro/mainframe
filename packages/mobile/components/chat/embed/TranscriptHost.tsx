@@ -4,6 +4,7 @@ import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Portal, PortalProvider } from 'react-native-teleport';
 import { useUniwind } from 'uniwind';
 import { useTokenRevisions } from '../../../lib/token-store';
+import { setComposerQuote } from '../../../store/composer-quote';
 import { useServersStore } from '../../../store/servers';
 import { useSettingsStore } from '../../../store/settings';
 import { desktopPalette } from '../../../theme/desktop-palette.generated';
@@ -221,6 +222,7 @@ function TranscriptSlot({ document, target, visible, generation, theme, bridge, 
             <TranscriptWebView
               key={generation}
               document={document}
+              onQuote={(text) => target && setComposerQuote(target.chatId, text)}
               style={{ backgroundColor: desktopPalette[theme === 'dark' ? 'dark' : 'light'].content }}
               ref={bridge.web}
               onMessage={({ nativeEvent }) => onEvent(bridge.receive(nativeEvent.data))}

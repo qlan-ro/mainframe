@@ -120,6 +120,7 @@ mod tests {
             Vec::new()
         }
         fn withdraw_env_keys(&self, _: &str, _: &[String]) {}
+        fn withdraw_approvals(&self, _: &str) {}
         fn withdraw_chat(&self, _: &str) {}
     }
 

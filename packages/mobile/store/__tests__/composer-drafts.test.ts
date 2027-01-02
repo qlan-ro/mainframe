@@ -1,8 +1,10 @@
 /** A message that is out survives on its own, whatever its composer, its page or the app does meanwhile. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { SelectedImage } from '../../components/chat/Composer';
+import { files } from '../../vitest.file-system-mock';
 import { unsentMessage } from '../../lib/unsent-message';
 import {
+  carryDraft,
   composerDraftKey,
   failSend,
   finishSend,
@@ -35,16 +37,21 @@ function send(text: string, images: SelectedImage[] = []) {
 }
 
 /** Ends the app and starts it again with what it had stored; `before` happens ahead of storage being read. */
-async function restart(before = () => {}) {
+async function restart(before = () => {}, photosLost = false) {
   await new Promise((resolve) => setTimeout(resolve));
   const saved = disk.get('composer-drafts')!;
+  const photos = [...files];
   useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
+  for (const [name, data] of photosLost ? [] : photos) files.set(name, data);
   before();
   disk.set('composer-drafts', saved);
   await useComposerDrafts.persist.rehydrate();
 }
 
-beforeEach(() => useComposerDrafts.setState(useComposerDrafts.getInitialState(), true));
+beforeEach(() => {
+  useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
+  files.clear();
+});
 
 const ENDS = [
   { end: 'fails', over: async () => failSend(KEY), notice: undefined },
@@ -69,6 +76,20 @@ it.each(ENDS.flatMap((end) => MEANWHILE.map((row) => ({ ...end, ...row }))))(
   },
 );
 
+it.each([
+  { end: 'goes in', over: () => finishSend(KEY), left: undefined },
+  { end: 'fails', over: () => failSend(KEY), left: { text: 'yes', images: [photo] } },
+])('moves what was written during a send to the new chat at once, and the send then $end', ({ over, left }) => {
+  const chat = composerDraftKey('north', 'new-chat');
+  const key = send('yes', [photo]);
+  write('yes\n\nWater them too', [photo]);
+  carryDraft(KEY, chat);
+  expect(store().drafts[chat]).toEqual({ text: 'Water them too', images: [] });
+  over();
+  expect(draft()).toEqual(left);
+  if (left) expect(keyFor('yes')).toBe(key);
+});
+
 it('gives an earlier message back only after the send its composer has out, in the order they were sent', () => {
   const copy = { id: 'first', key: 'first', state: 'refused' as const, draftKey: KEY };
   const out = () => {
@@ -87,7 +108,7 @@ it('gives an earlier message back only after the send its composer has out, in t
   expect(draft()).toEqual({ text: 'First\n\nSecond', images: [photo] });
 });
 
-it.each([
+const WITH_PHOTO = [
   { name: 'a send', leave: () => void send('', [photo]), notice: { unconfirmed: true, photosLost: true } },
   { name: 'a draft', leave: () => write('', [photo]), notice: { photosLost: true } },
   {
@@ -98,11 +119,43 @@ it.each([
     },
     notice: { photosLost: true },
   },
-])('says after a restart that the photos of $name are gone', async ({ leave, notice }) => {
+];
+
+it.each(WITH_PHOTO)('has the photos of $name back after a restart', async ({ leave }) => {
   leave();
   await restart();
-  expect(draft()).toBeUndefined();
-  expect(store().notices[KEY]).toEqual(notice);
+  const { name, mediaType, base64 } = photo;
+  expect(draft()?.images).toEqual([{ name, mediaType, base64, uri: expect.stringMatching(/\.png$/) }]);
+  expect(store().notices[KEY]?.photosLost).toBeUndefined();
+});
+
+it.each(WITH_PHOTO)(
+  'says after a restart that the photos of $name are gone when they are',
+  async ({ leave, notice }) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    leave();
+    await restart(undefined, true);
+    expect(draft()).toBeUndefined();
+    expect(store().notices[KEY]).toEqual(notice);
+  },
+);
+
+it('keeps a photo on the phone until nothing holds it, and no longer', async () => {
+  write('', [photo]);
+  files.set('file:///documents/draft-photos/left-over.png', 'b2xk');
+  await restart();
+  expect([...files.values()]).toEqual([photo.base64]);
+  send('', draft()!.images);
+  expect(files.size).toBe(1);
+  finishSend(KEY);
+  expect(files.size).toBe(0);
+});
+
+it('reads the drafts an earlier version of the app stored', async () => {
+  write('');
+  disk.set('composer-drafts', JSON.stringify({ state: { texts: { [KEY]: 'Save the seeds' } }, version: 0 }));
+  await restart();
+  expect(draft()?.text).toBe('Save the seeds');
 });
 
 const NAMED = 'Referenced session @session[Beds]: /t/beds.jsonl\n\nSee @session[Beds]';

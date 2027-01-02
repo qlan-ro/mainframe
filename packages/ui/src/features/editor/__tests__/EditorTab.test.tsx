@@ -6,6 +6,7 @@ import type { ComponentProps } from 'react';
 vi.mock('@/lib/api/files', () => ({
   getExternalFile: vi.fn(),
   getFileForView: vi.fn(),
+  getProjectFile: vi.fn(async () => 'mine'),
   saveProjectFile: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({

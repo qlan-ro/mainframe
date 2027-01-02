@@ -57,8 +57,7 @@ pub struct NewChat {
     /// id under. Only meaningful when `project_id == NO_PROJECT_ID`; ignored
     /// otherwise.
     pub scratch_root: Option<String>,
-    /// Another non-project chat's directory to share, instead of a new one
-    /// under `scratch_root`.
+    /// Another non-project chat's directory to share, instead of a new one.
     pub scratch_path: Option<String>,
     /// Selected linked working folder for a named project, validated at
     /// creation against `project_folders` and persisted into `bound_project_path`.
@@ -72,6 +71,9 @@ pub struct NewChat {
     pub task_key: Option<String>,
     /// Names the request, so its repeat finds the chat it made.
     pub request_id: Option<String>,
+    /// The chat whose agent starts this one, and again as the parent of a task.
+    pub created_by_chat_id: Option<String>,
+    pub parent_chat_id: Option<String>,
 }
 
 /// Per-chat / per-session tuning override. Tri-state per field:

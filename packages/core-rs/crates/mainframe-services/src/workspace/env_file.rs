@@ -37,8 +37,16 @@ pub fn is_env_name(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Sets `name` in `<folder>/.env.local` once Git ignores that file.
-pub async fn fill_in(folder: &str, name: &str, value: &str) -> Result<(), EnvFileError> {
+/// A line for a `.env.local` that Git ignores.
+pub struct ReadyLine {
+    path: PathBuf,
+    name: String,
+    line: zeroize::Zeroizing<String>,
+}
+
+/// Has Git ignore `<folder>/.env.local`, so that [`ReadyLine::write`] can set
+/// `name` in it.
+pub async fn prepare(folder: &str, name: &str, value: &str) -> Result<ReadyLine, EnvFileError> {
     let line = env_line(name, value).ok_or(EnvFileError::InvalidValue)?;
     let path = Path::new(folder).join(ENV_FILE);
     ordinary(&path)?;
@@ -50,16 +58,25 @@ pub async fn fill_in(folder: &str, name: &str, value: &str) -> Result<(), EnvFil
             return Err(EnvFileError::NotIgnored);
         }
     }
-    let name = name.to_owned();
-    let write = move || {
-        write_line(&path, &name, &line).map_err(|error| {
-            tracing::warn!(kind = ?error.kind(), "could not write the env file");
-            EnvFileError::Unwritable
-        })
-    };
-    tokio::task::spawn_blocking(write)
-        .await
-        .map_err(|_| EnvFileError::Unwritable)?
+    Ok(ReadyLine {
+        path,
+        name: name.to_owned(),
+        line: line.into(),
+    })
+}
+
+impl ReadyLine {
+    pub async fn write(self) -> Result<(), EnvFileError> {
+        let write = move || {
+            write_line(&self.path, &self.name, &self.line).map_err(|error| {
+                tracing::warn!(kind = ?error.kind(), "could not write the env file");
+                EnvFileError::Unwritable
+            })
+        };
+        tokio::task::spawn_blocking(write)
+            .await
+            .map_err(|_| EnvFileError::Unwritable)?
+    }
 }
 
 /// Refuses a link, which could lead out of the folder.

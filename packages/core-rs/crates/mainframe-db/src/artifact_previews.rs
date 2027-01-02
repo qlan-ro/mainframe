@@ -1,6 +1,8 @@
 //! What the person on this worker allows one version of an interactive preview to do.
 //! Everything is off until they turn it on, and a row names exactly one version.
 
+use std::collections::BTreeMap;
+
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -125,14 +127,33 @@ pub fn set(db: &DatabaseManager, target: &Target, allow: Permissions) -> Result<
     Ok(true)
 }
 
-/// Stores what the page saved, only while its version may save data.
-pub fn save_data(db: &DatabaseManager, target: &Target, data: &str) -> Result<bool, DbError> {
-    if !current(db, target)? {
+pub const MAX_SAVED_BYTES: usize = 1024 * 1024;
+
+pub fn save_data(
+    db: &DatabaseManager,
+    target: &Target,
+    changes: BTreeMap<String, Option<String>>,
+) -> Result<bool, DbError> {
+    let tx = db.connection().unchecked_transaction()?;
+    let Some(grant) = get(db, target)?.filter(|grant| grant.permissions.saved_data) else {
         return Ok(false);
+    };
+    let mut entries: BTreeMap<String, String> =
+        serde_json::from_str(grant.data.as_deref().unwrap_or("{}"))?;
+    for (key, value) in changes {
+        if let Some(value) = value {
+            entries.insert(key, value);
+        } else {
+            entries.remove(&key);
+        }
+    }
+    let data = serde_json::to_string(&entries)?;
+    if data.len() > MAX_SAVED_BYTES {
+        return Err(DbError::Invalid("This page can save up to 1 MB.".into()));
     }
     let sql =
         format!("UPDATE artifact_preview_permissions SET data = ?5 WHERE {KEY} AND saved_data");
-    let changed = db.connection().execute(
+    let changed = tx.execute(
         &sql,
         params![
             target.project,
@@ -142,5 +163,6 @@ pub fn save_data(db: &DatabaseManager, target: &Target, data: &str) -> Result<bo
             data
         ],
     )?;
+    tx.commit()?;
     Ok(changed == 1)
 }
