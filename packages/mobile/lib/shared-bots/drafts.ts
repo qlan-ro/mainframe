@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { attempt, clear, type MessageDraft } from '@qlan-ro/mainframe-client-core/sessions/message-attempt';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { useCloudAccount } from '../cloud/account';
+import { useCloudAccount, type Account } from '../cloud/account';
 import { createRequestId } from './request-id';
 
 type Drafts = Record<string, MessageDraft>;
@@ -32,9 +32,18 @@ function drop(isGone: (key: string) => boolean) {
   });
 }
 
-// Being restored has no account yet either, and must keep what the last run saved.
+const signedOut = new WeakSet<Account>();
+
+export function keepVoiceDraft(account: Account, key: string, text: string) {
+  if (!signedOut.has(account)) addToDraft(key, text);
+}
+
 useCloudAccount.subscribe((next, prior) => {
-  if (!next.account && !next.restoring && (prior.account || prior.restoring)) drop(() => true);
+  if (prior.account && !next.account && !next.ended) {
+    signedOut.add(prior.account);
+    const { id } = prior.account.profile;
+    drop((key) => JSON.parse(key)[0] === id);
+  }
 });
 
 export function draftKey(profileId: string, projectId: string, membershipId: string, botId: string) {

@@ -9,6 +9,7 @@ import {
   afterFailedSend,
   afterPageLoss,
   afterReport,
+  isEmpty,
   joinDrafts,
   since,
   withDraft,
@@ -171,10 +172,26 @@ export function earlierSends(draftKey: string): EmbedEarlierSend[] {
 export const useDraftNotice = (key: string) => useComposerDrafts((s) => s.notices[key]);
 export const noticeSeen = (key: string) => useComposerDrafts.setState((s) => ({ notices: without(s.notices, key) }));
 
+function workerId(key: string) {
+  return (JSON.parse(key) as string[])[0];
+}
+
+export function hasUnsentMessages(serverId: string) {
+  const { drafts, sending, copies } = useComposerDrafts.getState();
+  const belongs = (key: string) => workerId(key) === serverId;
+  return (
+    Object.keys(drafts).some(belongs) ||
+    Object.values(copies).some(
+      ({ draftKey, state }) => belongs(draftKey) && (state === 'refused' || state === 'unknown' || state === 'sending'),
+    ) ||
+    Object.entries(sending).some(([key, out]) => belongs(key) && out && (out.content || !isEmpty(out.draft)))
+  );
+}
+
 useServersStore.subscribe(({ servers }, previous) => {
   const removed = previous.servers.filter(({ id }) => !servers.some((server) => server.id === id));
   if (!removed.length) return;
-  const stays = (key: string) => !removed.some(({ id }) => id === (JSON.parse(key) as string[])[0]);
+  const stays = (key: string) => !removed.some(({ id }) => id === workerId(key));
   const staying = <T>(record: Record<string, T>) =>
     Object.fromEntries(Object.entries(record).filter(([key]) => stays(key)));
   useComposerDrafts.setState(({ drafts, sending, sentAs, notices, copies }) => ({

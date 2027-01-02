@@ -22,6 +22,7 @@ export const useCloudAccount = create<{ account: Account | null; restoring: bool
 
 const PROFILE_RETRY = 5000;
 let active: CloudSession | undefined;
+let signingOut: CloudSession | undefined;
 
 export function cloudOrigin() {
   return httpsOrigin(process.env.EXPO_PUBLIC_MAINFRAME_CLOUD_URL);
@@ -47,7 +48,7 @@ function open(saved: SavedSession, grant?: CloudGrant) {
         saved.refreshToken = refreshToken;
         await save('cloud_session', saved);
       },
-      ended: () => active === session && clear(true),
+      ended: () => active === session && clear(signingOut !== session),
     },
     grant && accessFrom(grant),
   );
@@ -138,6 +139,11 @@ export async function signOutOfCloud(onFailure?: (retry: () => void) => void) {
 export async function signOutEverywhere() {
   const session = active;
   if (!session) return;
-  await session.revoke(true);
-  if (active === session) clear(false);
+  signingOut = session;
+  try {
+    await session.revoke(true);
+    if (active === session) clear(false);
+  } finally {
+    if (signingOut === session) signingOut = undefined;
+  }
 }
