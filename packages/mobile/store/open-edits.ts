@@ -6,8 +6,9 @@ export const useOpenEdit = (key: string): OpenEdit | undefined => useComposerDra
 export const openEdit = (key: string): OpenEdit | undefined => useComposerDrafts.getState().edits[key];
 
 /** Opens a waiting message in the message box, in place of an edit that is open there. */
-export function startEdit(key: string, { messageId, content }: Pick<OpenEdit, 'messageId' | 'content'>) {
-  const edit: OpenEdit = { id: Crypto.randomUUID(), messageId, content, draft: { text: content, images: [] } };
+export function startEdit(key: string, { messageId, content }: { messageId: string; content: string }) {
+  const draft = { text: content, images: [] };
+  const edit: OpenEdit = { id: Crypto.randomUUID(), messageId, saved: { text: content }, draft };
   useComposerDrafts.setState(({ edits }) => ({ edits: { ...edits, [key]: edit } }));
 }
 
@@ -25,8 +26,8 @@ export function settleEdit(key: string, saved: OpenEdit) {
   const edit = openEdit(key);
   if (edit?.id !== saved.id) return;
   if (sameDraft(edit.draft, saved.draft)) return endEdit(key);
-  const content = saved.draft.text;
-  useComposerDrafts.setState(({ edits }) => ({ edits: { ...edits, [key]: { ...edit, content } } }));
+  const { text, quote } = saved.draft;
+  useComposerDrafts.setState(({ edits }) => ({ edits: { ...edits, [key]: { ...edit, saved: { text, quote } } } }));
 }
 
 /** Changes what the message box shows: the open edit, else the draft. */

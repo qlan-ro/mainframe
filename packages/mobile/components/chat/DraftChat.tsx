@@ -40,7 +40,8 @@ export function DraftChat() {
 
   /** What is still unsent goes along. Opens once: a first message sent while voice is on is reported by both. */
   const show = (chat: Chat) => {
-    if (!open.current && !shown.current) return;
+    const reopened = shown.current && useDraftSessionStore.getState().draftKey === draftKey;
+    if (reopened || (!open.current && !shown.current)) return;
     carryDraft(draftKey, composerDraftKey(useServersStore.getState().activeId, chat.id));
     if (shown.current) return;
     shown.current = true;

@@ -151,6 +151,20 @@ it.each([
   await waitFor(() => expectDraft('Half-written note'));
 });
 
+it('asks before dropping the removal of a quote that was saved', async () => {
+  const settle = deferBridge();
+  await writeDraft();
+  editRow(2);
+  act(() => setComposerQuote('garden', 'Mint spreads'));
+  click('Save edit');
+  fireEvent.click(screen.getByTestId('composer-cancel-quote'));
+  await settle(() => true);
+  editRow(1);
+  expect(draftField()).toHaveValue('Repot the basil');
+  answer('Discard');
+  expect(draftField()).toHaveValue('Water the ferns');
+});
+
 it('asks before dropping words that were put back while the save was out', async () => {
   const settle = deferBridge();
   await writeDraft();

@@ -232,6 +232,25 @@ it('takes voice along with a first message that has a photo, and reads its answe
   expect(heard()).toEqual(['A fern.']);
 });
 
+it('leaves the text of a new session opened while a photo still goes to the last one', async () => {
+  const taken = Promise.withResolvers<void>();
+  phone.ordinary.mockImplementation(async (_server, _guard, _chat, text) => {
+    worker.typed(text);
+    await taken.promise;
+  });
+  const view = await talk();
+  fireEvent.click(screen.getByText('Send photo'));
+  await pass();
+  await say('Water them too');
+  expect(phone.shown).toHaveBeenCalledOnce();
+  view.unmount();
+  useDraftSessionStore.getState().init('garden', 'codex');
+  updateDraft(draftKey, () => ({ text: 'For another session', images: [] }));
+  taken.resolve();
+  await pass();
+  expect([written(draftKey), written(chatKey)]).toEqual(['For another session', 'Half a thought']);
+});
+
 it.each([
   { name: 'unchanged, past voice and under its key', edit: undefined, aloud: [] },
   { name: 'edited, through voice', edit: 'A whole thought', aloud: ['A whole thought'] },

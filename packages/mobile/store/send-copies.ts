@@ -13,8 +13,8 @@ export type ComposerDraft = {
 export interface OpenEdit {
   id: string;
   messageId: string;
-  /** What the message says as it waits. */
-  content: string;
+  /** What the worker has of it. */
+  saved: Pick<ComposerDraft, 'text' | 'quote'>;
   draft: ComposerDraft;
 }
 
@@ -77,7 +77,7 @@ export const sameDraft = (a: ComposerDraft, b: ComposerDraft) =>
   a.quote === b.quote &&
   a.images.length === b.images.length &&
   a.images.every((image, at) => image === b.images[at]);
-export const isChanged = ({ content, draft }: OpenEdit) => !sameDraft(draft, { text: content, images: [] });
+export const isChanged = ({ saved, draft }: OpenEdit) => !sameDraft(draft, { ...saved, images: [] });
 
 export const without = <T>(record: Record<string, T>, key: string): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([name]) => name !== key));
