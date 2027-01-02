@@ -49,7 +49,6 @@ impl Adapter for StubAdapter {
     fn create_session(&self, _options: SessionOptions) -> Arc<dyn AdapterSession> {
         unreachable!("resolve_one never spawns a session")
     }
-    fn kill_all(&self) {}
 
     fn locate_transcript(
         &self,
@@ -98,7 +97,6 @@ impl Adapter for DefaultOnlyAdapter {
     fn create_session(&self, _options: SessionOptions) -> Arc<dyn AdapterSession> {
         unreachable!("resolve_one never spawns a session")
     }
-    fn kill_all(&self) {}
 }
 
 /// Seed a project + a chat with `vendor_session_id` set, registered under

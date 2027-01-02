@@ -1,3 +1,4 @@
+use super::running::Running;
 use super::*;
 use crate::wiring::automation_reports;
 
@@ -130,7 +131,9 @@ impl Daemon {
     }
 
     pub async fn serve(self, signal: impl Future<Output = ()>) -> std::io::Result<()> {
-        self.post_bind().await.serve(signal).await
+        Running::of(&self.ctx)
+            .stopped_by_panic(async { self.post_bind().await.serve(signal).await })
+            .await
     }
 
     async fn shutdown(ctx: Arc<AppCtx>, handles: DaemonHandles) {
@@ -162,13 +165,7 @@ impl AppCtx {
                     .await;
                 self.chat.chat_manager.shut_down();
                 self.infra.plugin_manager.unload_all();
-                tokio::join!(
-                    self.core.adapter_registry.stop_sessions(),
-                    shutdown_launches_and_tunnels(
-                        &self.infra.launch_registry,
-                        &self.infra.tunnel_manager,
-                    ),
-                );
+                Running::of(self).stop().await;
             }
         );
     }

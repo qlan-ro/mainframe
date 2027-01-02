@@ -126,15 +126,9 @@ fn weekly_model_label(line: &str) -> Option<&str> {
 }
 
 fn strip_prefix_ci<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
-    if line.len() < prefix.len() {
-        return None;
-    }
-    let (head, tail) = line.split_at(prefix.len());
-    if head.eq_ignore_ascii_case(prefix) {
-        Some(tail)
-    } else {
-        None
-    }
+    let head = line.get(..prefix.len())?;
+    head.eq_ignore_ascii_case(prefix)
+        .then(|| &line[prefix.len()..])
 }
 
 fn parse_window(
@@ -173,7 +167,8 @@ fn parse_percent(line: &str) -> Option<f64> {
 
 /// `resets\s+([A-Za-z]{3,})\s+(\d{1,2})\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*\(([^)]+)\)`
 fn parse_reset_to_epoch_ms(line: &str, now: i64) -> Option<i64> {
-    let lower = line.to_lowercase();
+    // Unlike `to_lowercase`, this keeps the byte offsets of `line`.
+    let lower = line.to_ascii_lowercase();
     let resets_idx = lower.find("resets")?;
     let rest = line[resets_idx + "resets".len()..].trim_start();
 

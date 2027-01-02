@@ -91,7 +91,6 @@ impl Adapter for StubAdapter {
     fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession> {
         Arc::new(ReplaySession::new(options, Vec::new()))
     }
-    fn kill_all(&self) {}
 
     fn locate_transcript(
         &self,

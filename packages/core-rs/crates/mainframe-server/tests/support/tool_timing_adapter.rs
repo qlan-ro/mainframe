@@ -88,7 +88,6 @@ impl Adapter for ToolTimingAdapter {
             interrupts: Arc::clone(&self.interrupts),
         })
     }
-    fn kill_all(&self) {}
     fn skills(&self) -> Option<Arc<dyn mainframe_adapter_api::SkillsProvider>> {
         Some(self.shelf.clone())
     }

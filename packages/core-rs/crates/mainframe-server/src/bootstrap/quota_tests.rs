@@ -28,7 +28,6 @@ impl Adapter for IdentityAdapter {
     fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession> {
         mainframe_adapter_mock::MockCliAdapter::default().create_session(options)
     }
-    fn kill_all(&self) {}
     fn quota_source(&self) -> Option<Arc<dyn QuotaSource>> {
         Some(Arc::new(OldIdentity))
     }

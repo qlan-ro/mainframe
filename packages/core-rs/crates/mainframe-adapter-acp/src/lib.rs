@@ -177,16 +177,6 @@ impl Adapter for AcpAdapter {
         sessions.push(Arc::downgrade(&session));
         session
     }
-    fn kill_all(&self) {
-        for session in self
-            .sessions
-            .lock_recover()
-            .iter()
-            .filter_map(Weak::upgrade)
-        {
-            session.stop();
-        }
-    }
     fn live_sessions(&self) -> Vec<Arc<dyn AdapterSession>> {
         let sessions = self.sessions.lock_recover();
         let live = sessions.iter().filter_map(Weak::upgrade);
