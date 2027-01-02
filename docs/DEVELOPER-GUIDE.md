@@ -189,9 +189,10 @@ Desktop-app dev/build/package commands now live in `packages/app-tauri` (Tauri C
 
 The npm package uses the existing GitHub Actions [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for `qlan-ro/mainframe` and `publish-types.yml`. If recreating the registration, leave Environment blank and explicitly allow `npm publish`.
 
-1. Add the `run-e2e` label to the changesets version PR. Before merging, open the triggered PR release gate run for the current PR head and confirm that all suites and mock E2E passed in that run. If the head changes, add the label again and check the new run. Merge once review and CI pass. The version-merge workflow pushes the release tag.
-2. The Release workflow dispatches the npm publisher after publishing on GitHub. Publishing a draft from GitHub starts the same npm workflow through the release event.
-3. Verify the exact package version with `npm view @qlan-ro/mainframe-types@<version> version`. Prereleases use `next`. Stable versions older than `latest` get a version-specific `backfill-<version>` tag.
+1. Merge the changesets version PR when the newest commit of `main` has a green `Main check` status. To get one now, run `gh workflow run main.yml`. Merging pushes the release tag.
+2. The Release workflow builds a draft and runs every check on the tagged commit. It publishes only when all of them pass. After a flaky failure, rerun the failed jobs of that run. After a real one, delete the draft and the tag, fix `main` and release the next version.
+3. The Release workflow dispatches the npm publisher after publishing on GitHub. Publishing a draft from GitHub starts the same npm workflow through the release event.
+4. Verify the exact package version with `npm view @qlan-ro/mainframe-types@<version> version`. Prereleases use `next`. Stable versions older than `latest` get a version-specific `backfill-<version>` tag.
 
 For recovery or backfills, run `publish-types.yml` from the default branch and pass the release tag as its `ref` input.
 

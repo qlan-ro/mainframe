@@ -12,7 +12,7 @@ Mainframe's design source lives here. The hosted [Mainframe App canvas](https://
 | `canvas/foundations/` | The generator for `Foundations-Tokens`, from the tokens in `../DESIGN.md`. |
 | `canvas/lib/` | What the board builders share: the page shape, and the one check every board passes before it is written. |
 | `redesign/` | Window redesign history, including `DECISIONS.md` and the original prototype. |
-| `tools/check.mjs` | The CI check. |
+| `tools/check.mjs` | The design check. |
 | `../packages/ui/.impeccable/surfaces/` | Area-specific interaction constraints. Keep the target metadata when editing. Read the Markdown directly. Impeccable is optional. |
 
 ## Areas
@@ -25,22 +25,22 @@ Use the current visual rules in DESIGN.md and the relevant brief for interaction
 
 Define a desktop component once in `packages/ui`. Every product board uses the running component, either in the app or in a [component example](canvas/capture/components/). Recipes choose content, props, states and crops. A design change belongs in the shared component. Independent versions belong on Proposals.
 
-The canvas reads exported HTML. After a change to desktop UI source, `pnpm pr:check` captures it again on GitHub and commits the result. `pnpm design:refresh` does only that. This refreshes every desktop board, including other areas that embed the component. Editing an exported instance directly does not update the component.
+The canvas reads exported HTML. After a change to desktop UI source, `pnpm design:refresh` captures it again on GitHub and commits the result. This refreshes every desktop board, including other areas that embed the component. Editing an exported instance directly does not update the component.
 
 ## A PR that changes UI
 
 1. Identify affected boards before editing. Product boards come from the [capture tool](canvas/capture/README.md), which runs its own isolated mock instance. Use the [generator](#regenerating-the-other-boards) for Foundations tokens.
-2. Add missing states to the recipes and commit them. `pnpm pr:check` then [refreshes the desktop boards](#refreshing-the-desktop-boards). Look at the changed boards before you push. Never patch product board markup or change the spec to pass coverage.
+2. Add missing states to the recipes and commit them. Then [refresh the desktop boards](#refreshing-the-desktop-boards) and look at the changed ones before you push. Never patch product board markup or change the spec to pass coverage.
 3. Update the brief only when the area's behaviour or purpose changes. Replace implemented proposals with the corresponding product captures. Keep unfinished proposals on Proposals.
-4. Name changed boards in the PR. Check the [rendered evidence](../docs/guides/agent-rules.md#evidence) separately. Check the changed component both alone and in the surrounding screen. CI cannot tell when a new state needs an example.
+4. Name changed boards in the PR. Check the [rendered evidence](../docs/guides/agent-rules.md#evidence) separately. Check the changed component both alone and in the surrounding screen. The check cannot tell when a new state needs an example.
 
-`pnpm pr:check` includes this check. To run it alone after `pnpm install`, use `node design/tools/check.mjs --base origin/main`.
+Run `node design/tools/check.mjs --base origin/main` before you open the PR. The check of `main` repeats it without the coverage part, which needs a PR to compare.
 
 - **Canvas:** every board in `canvas.json` has a file, nothing is orphaned, `order` lists every board once, every board sits on its area's page, and every named brief exists. No board, brief (`packages/ui/.impeccable`), spec or prototype, nor `DESIGN.md` or this file, holds a local path (a home or temp directory, encoded ones too; `canvas/lib/local-paths.json` lists the shapes): this repository is public, so write `~/projects/…`. Private project names cannot be checked for; leave them out.
 - **Freshness.** A full capture writes `canvas/desktop-capture.json`. It records the tracked desktop sources and assets, shared client and type sources, type fixtures, UI build configuration, capture recipes, Tauri test helpers, all mock recordings and generator inputs. A package version bump alone leaves its hash unchanged. The lockfile check follows direct and transitive dependencies of UI, client-core, types and the capture harness. A change confined to mobile dependencies needs no desktop refresh. Each board has its own output hash, so an input change alone leaves unchanged board HTML intact. Stage new source files before capture. Changing a brief, copying HTML between boards or refreshing only one area leaves the check red. The map is editorial. The token board follows the front matter in DESIGN.md. Three phone references are frozen until they have native capture recipes. The check does not cover phone parity, the Rust mock daemon or other inputs outside this list.
 - **Coverage:** every area whose UI code changed (configured visual extensions and `visualDependencies`, subject to `ignore`, including moves and deletions) also adds or edits one of its own boards or its brief. A proposal board or a deleted board does not count.
 
-A PR with no visible change (a refactor, a performance fix) carries the `design: none` label, which skips only area coverage. The freshness check still runs, including for nonvisual edits to fingerprinted files.
+Coverage also names an area when its change has nothing to see, such as a refactor. Say so in the PR. Freshness still applies to nonvisual edits of fingerprinted files.
 
 ## Refreshing the desktop boards
 

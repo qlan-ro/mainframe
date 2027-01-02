@@ -48,7 +48,7 @@ test('the guard reads every variable it checks', () => {
 });
 
 for (const [file, jobs] of [
-  ['release.yml', ['create-release', 'build-daemon', 'e2e']],
+  ['release.yml', ['create-release', 'build-daemon', 'checks']],
   ['mobile-release.yml', ['build']],
 ]) {
   test(`${file} starts nothing before the guard passes`, () => {

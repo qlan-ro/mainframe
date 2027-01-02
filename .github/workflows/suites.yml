@@ -1,18 +1,11 @@
-name: Test suites
+# Every check there is. main.yml runs it on a schedule and release.yml on the release commit.
+name: Every check
 
 on:
   workflow_call:
-    inputs:
-      areas:
-        type: string
-        default: '[]'
-      full:
-        type: boolean
-        default: false
 
 jobs:
   changelog:
-    if: inputs.full || contains(fromJSON(inputs.areas), 'changelog')
     name: 'Changelog watch: helper tests and citations'
     runs-on: ubuntu-latest
 
@@ -40,12 +33,8 @@ jobs:
 
   javascript:
     uses: ./.github/workflows/js-suites.yml
-    with:
-      areas: ${{ inputs.areas }}
-      full: ${{ inputs.full }}
 
   daemon-lint:
-    if: inputs.full || contains(fromJSON(inputs.areas), 'daemon')
     name: 'Daemon: fmt, clippy, gate'
     runs-on: ubuntu-latest
     defaults:
@@ -85,13 +74,12 @@ jobs:
         with:
           workspaces: packages/core-rs
           key: daemon-lint
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
   daemon-tests:
-    if: inputs.full || contains(fromJSON(inputs.areas), 'daemon')
     name: 'Daemon: tests (${{ matrix.group }})'
     runs-on: ubuntu-latest
     strategy:
@@ -120,7 +108,7 @@ jobs:
         with:
           workspaces: packages/core-rs
           key: daemon-tests-${{ matrix.group }}
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
@@ -140,14 +128,10 @@ jobs:
           cargo nextest run "${selection[@]}" --lib --bins --tests --no-fail-fast
 
   acp-conformance:
-    if: inputs.full || contains(fromJSON(inputs.areas), 'acp-conformance')
     uses: ./.github/workflows/acp.yml
-    with:
-      harness: ${{ inputs.full || contains(fromJSON(inputs.areas), 'acp-harness') }}
 
   shell:
-    if: inputs.full || contains(fromJSON(inputs.areas), 'shell')
-    name: 'Tauri shell: cargo check'
+    name: 'Tauri shell: check and tests'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -167,7 +151,7 @@ jobs:
         with:
           workspaces: packages/app-tauri/src-tauri
           key: shell-check
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check shell
         working-directory: packages/app-tauri/src-tauri
@@ -176,14 +160,12 @@ jobs:
         run: cargo check --locked --all-targets
 
       - name: Test shell
-        if: inputs.full
         working-directory: packages/app-tauri/src-tauri
         env:
           TAURI_CONFIG: '{"bundle":{"externalBin":[]},"build":{"frontendDist":null}}'
         run: cargo test --locked
 
   computer-helper:
-    if: inputs.full || contains(fromJSON(inputs.areas), 'computer-helper')
     name: 'Computer Use helper: build and tests'
     # The release job builds the helper on the same runner.
     runs-on: macos-15
@@ -211,7 +193,78 @@ jobs:
         with:
           workspaces: packages/core-rs
           key: computer-helper
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Test with the daemon's client
         run: scripts/test-with-daemon.sh
+
+  workflows:
+    name: 'Workflow and tooling scripts'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node --run test:workflows
+
+  design:
+    name: 'Design: canvas consistency'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # The drift tests read boards with the UI package's jsdom.
+      - run: pnpm --filter mainframe --filter @qlan-ro/mainframe-ui install --frozen-lockfile --ignore-scripts
+
+      - run: node --run test:design
+      - run: node design/tools/check.mjs
+
+  e2e-mock:
+    uses: ./.github/workflows/e2e-mock.yml
+
+  row-and-tab:
+    name: 'UI: full row and tab matrix'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: pnpm build:types
+      - run: pnpm --filter @qlan-ro/mainframe-ui exec vitest run --maxWorkers=4 src/features/workspace-chat/__tests__/row-and-tab.test.tsx
+        env:
+          MF_FULL_ROW_AND_TAB_MATRIX: '1'
+
+  benchmark:
+    name: 'Rust streaming benchmark'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/core-rs
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Read pinned Rust toolchain
+        id: rust-toolchain
+        run: sed -n 's/^channel = "\(.*\)"/channel=\1/p' rust-toolchain.toml >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
+      # A filter that matches nothing passes, so the count is checked too.
+      - shell: bash
+        run: |
+          cargo test --locked --release -p mainframe-server --test integration long_turn_streaming::time_per_delta -- --ignored --nocapture | tee benchmark.log
+          grep -q 'test result: ok. 1 passed' benchmark.log

@@ -33,12 +33,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # GH_PAT, not GITHUB_TOKEN: a PR pushed and opened with the workflow token
-      # is authored by github-actions[bot], and GitHub does not run `pull_request`
-      # workflows for events the workflow token creates — the version PR's CI runs
-      # ended `action_required`/startup-failure with zero jobs, so its required
-      # checks never reported and every merge needed an admin bypass. With a PAT
-      # the PR is authored by the token owner and CI (incl. the e2e gate) runs.
+      # GH_PAT makes the token's owner the author of the version PR, and of its pushes.
       - name: Create or update version PR
         uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
@@ -46,5 +41,5 @@ jobs:
           commit-message: 'chore: version packages'
           version-script: pnpm version-packages
           github-token: ${{ secrets.GH_PAT }}
-          # Git CLI mode uses GH_PAT over checkout's credentials so the PAT owner's push triggers CI.
+          # Git CLI mode pushes with GH_PAT instead of checkout's credentials.
           push-with-git-cli: true

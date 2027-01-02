@@ -337,14 +337,11 @@ jobs:
               gh api -X PATCH "repos/$REPO/releases/assets/$id" -f name="$new" >/dev/null
             done
 
-  # The mock-mode Playwright suite, run in parallel with the builds (it compiles its own Rust
-  # daemon + UI bundle, so it needs none of the release artifacts). It never gates the DRAFT — the
-  # draft is always assembled by the `release` job below — it only decides whether `publish-release`
-  # flips that draft to published. A failed/flaky/cancelled e2e run leaves the draft for a manual
-  # publish, exactly as before this suite was wired in.
-  e2e:
+  # Every check, on the released commit and beside the builds. It never holds up the draft: it decides
+  # whether `publish-release` may publish it. After a flaky failure, rerun the failed jobs of this run.
+  checks:
     needs: cloud-release-guard
-    uses: ./.github/workflows/e2e-mock.yml
+    uses: ./.github/workflows/suites.yml
 
   release:
     needs: [create-release, build-daemon, build-app-tauri]
@@ -352,7 +349,7 @@ jobs:
     # `mainframe update` and must never be blocked by a Tauri build failure. `always()` overrides
     # the default "skip if any need failed". build-app-tauri uploads its own dmg/updater assets
     # straight to this tag's draft release via tauri-action. The draft stays private until `publish-release`
-    # promotes it to published only when the e2e gate is green.
+    # promotes it to published only when every check is green.
     if: ${{ always() && needs.build-daemon.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -395,28 +392,27 @@ jobs:
             echo "attached $name"
           done
 
-  # Auto-publish gate: promote the draft to a published release once the e2e suite is green.
-  # Runs only when BOTH the draft was assembled (`release`) and the mock e2e suite passed (`e2e`).
+  # Auto-publish gate: promote the draft to a published release once every check is green.
+  # Runs only when BOTH the draft was assembled (`release`) and every check passed (`checks`).
   # We PATCH only `draft=false` — the `prerelease` flag set by the `release`/tauri jobs (pre-release
   # suffix → GitHub pre-release) is left untouched, so an `-rc`/`-nightly` tag publishes as a
-  # pre-release, not "latest". If e2e failed/was cancelled this job is skipped and the draft waits
-  # for a manual publish.
+  # pre-release, not "latest". If a check failed or was cancelled, this job is skipped and the draft waits.
   publish-release:
-    needs: [create-release, release, e2e, build-app-tauri]
+    needs: [create-release, release, checks, build-app-tauri]
     # build-app-tauri is a gate here even though `release` deliberately ignores it:
     # that job uploads the installers AND the updater's latest.json straight to this
     # tag, so publishing without it yields a release whose only assets are the daemon
     # tarballs — and `releases/latest/download/latest.json`, which every installed app
     # polls, 404s. A failed app build now leaves the draft for a manual publish, the
-    # same way a failed e2e run already does.
+    # same way a failed check does.
     if: >-
-      ${{ always() && needs.release.result == 'success' && needs.e2e.result == 'success'
+      ${{ always() && needs.release.result == 'success' && needs.checks.result == 'success'
       && needs.build-app-tauri.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Publish the draft release (e2e is green)
+      - name: Publish the draft release (every check is green)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}

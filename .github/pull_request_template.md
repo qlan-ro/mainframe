@@ -14,7 +14,7 @@
 
 ## Validation
 
-<!-- State the result of `pnpm pr:check` and the other commands or scenarios actually run. Include relevant regression checks. If checks were not run, explain why and what remains unverified. -->
+<!-- No check runs on a PR. List the tests, typechecks and lints you ran and their results. Include relevant regression checks. If checks were not run, explain why and what remains unverified. -->
 
 ## Risks and rollout
 
