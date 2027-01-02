@@ -1,4 +1,4 @@
-//! Migration 130: assistants act on finished work at once, and nobody waits for a slow check.
+//! Migration 126: assistants act on finished work at once, and nobody waits for a slow check.
 
 use mainframe_types::project_bots::{COORDINATOR_INSTRUCTIONS, PERSONAL_ASSISTANT_INSTRUCTIONS};
 use rusqlite::Connection;

@@ -19,7 +19,7 @@ mod v120_assistant_follow_ups;
 mod v121_assistant_briefs;
 mod v122_finished_sessions;
 mod v124_import_time;
-mod v130_finished_work;
+mod v126_finished_work;
 pub(crate) mod v31_segments;
 mod v33_idle_compaction;
 mod v34_external_mcp;
