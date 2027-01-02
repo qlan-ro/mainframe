@@ -1,7 +1,7 @@
 //! `MoveRequests` and `SessionArchive` over [`FakePort`], which knows the bots' conversations.
 
 use mainframe_types::chat::ChatStatus;
-use mainframe_types::orchestration_chat::OpenedBy;
+use mainframe_types::orchestration::OpenedBy;
 use mainframe_types::session_move::NewMoveRequest;
 
 use crate::errors::{PortError, ToolError};

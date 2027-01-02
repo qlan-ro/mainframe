@@ -1,6 +1,6 @@
 //! Who opened a chat, also through the chats in between.
 
-use mainframe_types::orchestration_chat::OpenedBy;
+use mainframe_types::orchestration::OpenedBy;
 use rusqlite::params;
 
 use super::ChatsRepository;
@@ -35,7 +35,7 @@ impl ChatsRepository {
 #[cfg(test)]
 mod tests {
     use crate::DatabaseManager;
-    use mainframe_types::orchestration_chat::OpenedBy;
+    use mainframe_types::orchestration::OpenedBy;
 
     #[test]
     fn a_chat_is_traced_back_through_everything_that_opened_it() {

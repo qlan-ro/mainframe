@@ -3,7 +3,7 @@
 
 use crate::errors::{PortError, ToolError};
 use mainframe_types::BoxFuture;
-use mainframe_types::orchestration_chat::OpenedBy;
+use mainframe_types::orchestration::OpenedBy;
 use mainframe_types::session_move::NewMoveRequest;
 
 /// Whose conversation a bot's chat is.

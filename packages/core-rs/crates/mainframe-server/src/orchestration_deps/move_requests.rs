@@ -8,7 +8,7 @@ use mainframe_db::orchestration::chats_awaiting_decision;
 use mainframe_db::{DbError, session_move_requests};
 use mainframe_orchestration::errors::{PortError, ToolError};
 use mainframe_orchestration::ports::{BotKind, BoxFuture, MoveRequests};
-use mainframe_types::orchestration_chat::OpenedBy;
+use mainframe_types::orchestration::OpenedBy;
 use mainframe_types::session_move::NewMoveRequest;
 
 use crate::db::Db;
