@@ -21,6 +21,28 @@ export interface PageRun {
 
 type OpenedPage = Awaited<ReturnType<ArtifactPreviewsApi['openPreview']>>;
 
+function usePageStorage(
+  frame: React.RefObject<HTMLIFrameElement | null>,
+  previews: ArtifactPreviewsApi,
+  target: ArtifactPreviewTarget,
+  enabled: boolean,
+) {
+  const [saveError, setSaveError] = useState('');
+  const save = useCallback(
+    async (data: Record<string, string | null>) => {
+      await previews.savePreviewData(target, data);
+      setSaveError('');
+    },
+    [previews, target],
+  );
+  const saveFailed = useCallback(
+    (e: unknown) => setSaveError(`What this page saved couldn’t be kept. ${errorMessage(e, '')}`.trim()),
+    [],
+  );
+  const saved = useSavedPageData(frame, save, saveFailed, enabled);
+  return { saved, saveError, setSaveError };
+}
+
 function useRunningPage(run: PageRun, path: string) {
   // Mounted per version and file. Reading that version again must not restart the page.
   const [{ previews, target, bundle }] = useState(run);
@@ -46,21 +68,14 @@ function useRunningPage(run: PageRun, path: string) {
       current = false;
     };
   }, [previews, target, bundle, path, attempt]);
-  const save = useCallback(
-    (data: Record<string, string>) => previews.savePreviewData(target, data),
-    [previews, target],
-  );
-  const saveFailed = useCallback(
-    (e: unknown) => setProblem(`What this page saved couldn’t be kept. ${errorMessage(e, '')}`.trim()),
-    [],
-  );
-  const saved = useSavedPageData(frame, save, saveFailed);
+  const { saved, saveError, setSaveError } = usePageStorage(frame, previews, target, !!page?.permissions.savedData);
   function restart() {
     setFailure('');
     setPage(undefined);
     again();
   }
   async function allow(next: ArtifactPreviewPermissions) {
+    setSaveError('');
     setProblem('');
     // The page stops first: it must not run on with what is being taken away.
     setPage(undefined);
@@ -73,7 +88,7 @@ function useRunningPage(run: PageRun, path: string) {
     }
     restart();
   }
-  return { frame, page, allowed, failure, problem, restart, allow };
+  return { frame, page, allowed, failure, problem: problem || saveError, restart, allow };
 }
 
 function Starting({ onRetry }: { onRetry: () => void }) {

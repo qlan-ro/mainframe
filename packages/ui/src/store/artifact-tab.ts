@@ -7,7 +7,25 @@ export type ArtifactLocation = { projectId: string } & (
 );
 
 type Pending = { kind: 'draft' | 'shared'; discard: () => void };
+const pageClosers = new WeakMap<object, () => Promise<void>>();
 const pending = new WeakMap<ArtifactLocation, Pending>();
+
+export function registerPageClose(owner: object, close: () => Promise<void>) {
+  pageClosers.set(owner, close);
+  return () => {
+    if (pageClosers.get(owner) === close) pageClosers.delete(owner);
+  };
+}
+
+export function afterPageClose(owner: object, move: () => void) {
+  const close = pageClosers.get(owner);
+  if (!close) return move();
+  void close().then(() => {
+    if (pageClosers.get(owner) !== close) return;
+    pageClosers.delete(owner);
+    move();
+  });
+}
 
 export function markArtifactDirty(target: ArtifactLocation, change?: Pending) {
   if (change) pending.set(target, change);
@@ -45,9 +63,14 @@ export async function discardArtifacts(tabs: readonly RunTab[], unchanged = () =
 export function guardArtifacts(get: () => LayoutStore, paneId: string, tabId: string) {
   const { run } = get();
   const tabs = run?.panes.find((p) => p.id === paneId)?.tabs.filter((t) => t.id === tabId) ?? [];
-  if (!unsavedIn(tabs).length) return false;
+  const artifact = tabs[0]?.artifact;
+  const close = artifact && pageClosers.get(artifact);
+  if (!unsavedIn(tabs).length && !close) return false;
   void discardArtifacts(tabs, () => get().run === run).then((discarded) => {
-    if (discarded) get().closeRunTab(paneId, tabId);
+    if (!discarded) return;
+    const remove = () => get().closeRunTab(paneId, tabId);
+    if (artifact) afterPageClose(artifact, remove);
+    else remove();
   });
   return true;
 }

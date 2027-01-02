@@ -1,6 +1,6 @@
 /** A project's artifacts: the list, and one of them open over it. */
-import { ArtifactTabContext, tabComments } from './tab-context';
-import { markArtifactDirty, type ArtifactLocation } from '@/store/artifact-tab';
+import { ArtifactTabContext, PageOwner, tabComments } from './tab-context';
+import { markArtifactDirty, afterPageClose, type ArtifactLocation } from '@/store/artifact-tab';
 import { type Ref, useContext, useLayoutEffect, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
@@ -90,7 +90,11 @@ function usePages(props: ArtifactLibraryProps, drafts: Drafts) {
   useEffect(() => {
     if (!page && opener.current instanceof HTMLElement) opener.current.focus();
   }, [page]);
+  const [owner] = useState(() => target ?? {});
   function go(to: Page | null | 'close') {
+    afterPageClose(owner, () => move(to));
+  }
+  function move(to: Page | null | 'close') {
     if (tab) tabComments.delete(tab);
     setLeaving(undefined);
     setDirty(false);
@@ -103,6 +107,7 @@ function usePages(props: ArtifactLibraryProps, drafts: Drafts) {
   }
   return {
     page,
+    owner,
     tab,
     go,
     setDirty,
@@ -268,7 +273,7 @@ export function ArtifactLibrary(props: ArtifactLibraryProps) {
           />
         </div>
       )}
-      {page && <OpenPage {...props} library={library} page={page} />}
+      <PageOwner value={pages.owner}>{page && <OpenPage {...props} library={library} page={page} />}</PageOwner>
     </section>
   );
 }

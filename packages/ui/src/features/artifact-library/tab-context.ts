@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createContext, useLayoutEffect, useContext } from 'react';
 import type { ArtifactLocation } from '@/store/artifact-tab';
 
+export const PageOwner = createContext<object | null>(null);
 export const ArtifactTabContext = createContext<ArtifactLocation | null>(null);
 
 export const tabComments = new WeakMap<ArtifactLocation, { key: string; body: string }>();

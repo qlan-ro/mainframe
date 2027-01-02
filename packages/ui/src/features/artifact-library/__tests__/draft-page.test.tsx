@@ -134,3 +134,51 @@ it('discards a draft at once and goes back to a list without it', async () => {
   act(() => storeDeletes([]));
   expect(await screen.findByTestId('artifact-library-draft-draft-1')).toBeVisible();
 });
+
+async function openSavingPage() {
+  const draft = makeDraft();
+  const worker = previewWorker();
+  const target = { kind: 'draft', id: draft.id, version: 1 } as const;
+  await worker.api.setPreviewPermissions(target, { network: false, actions: false, savedData: true });
+  vi.mocked(artifactPreviews).mockReturnValue(worker.api);
+  vi.mocked(listArtifactDrafts).mockResolvedValue([makeSummary(draft)]);
+  vi.mocked(getArtifactDraft).mockResolvedValue(draft);
+  render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Interactive' }));
+  const frame = await screen.findByTestId<HTMLIFrameElement>('html-preview-frame');
+  return { frame, worker };
+}
+
+it('retries failed keys with later changes and clears the save warning', async () => {
+  const { frame, worker } = await openSavingPage();
+  vi.spyOn(worker.api, 'savePreviewData').mockRejectedValueOnce(new Error('Offline'));
+  pageSaves(frame, { first: 'one' });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Offline');
+  pageSaves(frame, { second: 'two' });
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  expect(worker.saved).toEqual([{ first: 'one', second: 'two' }]);
+});
+
+it('waits for the page to close and its last save before leaving', async () => {
+  const { frame, worker } = await openSavingPage();
+  let finish!: () => void;
+  const last = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const save = worker.api.savePreviewData;
+  worker.api.savePreviewData = async (...args) => {
+    await last;
+    await save(...args);
+  };
+  const source = frame.contentWindow!;
+  vi.spyOn(source, 'postMessage').mockImplementation((message) => {
+    if (message !== 'mainframe-preview-close') return;
+    pageSaves(frame, { last: 'notes' });
+    fireEvent(window, new MessageEvent('message', { source, data: { type: 'mainframe-preview-closed' } }));
+  });
+  fireEvent.click(screen.getByTestId('artifact-back'));
+  expect(frame.isConnected).toBe(true);
+  finish();
+  await waitFor(() => expect(frame.isConnected).toBe(false));
+  expect(worker.saved).toEqual([{ last: 'notes' }]);
+});
