@@ -245,11 +245,12 @@ function ReloadableArtifact(props: Open) {
   const { snapshot } = props;
   const [shown, setShown] = useState(snapshot);
   const leave = useLeavePage();
-  const update = useEffectEvent(() => {
-    if (shown.version.version === snapshot.version.version) setShown(snapshot);
-    else leave(() => setShown(snapshot));
-  });
-  useEffect(() => update(), [snapshot]);
+  const changed = shown.version.version !== snapshot.version.version;
+  if (!changed && shown !== snapshot) setShown(snapshot);
+  const replace = useEffectEvent(() => leave(() => setShown(snapshot)));
+  useEffect(() => {
+    if (changed) replace();
+  }, [changed, snapshot]);
   return <OpenArtifact key={shown.version.version} {...props} snapshot={shown} />;
 }
 
