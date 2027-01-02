@@ -14,6 +14,7 @@ export function WorkspaceDocument({ document, title, onReady, onFailure }: Props
     return (
       <WorkspaceReportFrame
         title={title}
+        path={document.absolutePath}
         report={document.report}
         hostUrl={document.hostUrl}
         onReady={onReady}

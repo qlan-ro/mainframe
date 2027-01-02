@@ -1,3 +1,4 @@
+import { PageStart } from '@/features/page-file/PageStart';
 import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef, useState } from 'react';
 import { BodyNote } from '../bodies/Surface';
@@ -13,7 +14,24 @@ interface FrameProps {
   onHeight: (height: number) => void;
 }
 
-export function HtmlPreviewFrame({ url, title, testId, height, onHeight, onRetry }: FrameProps) {
+export function HtmlPreviewFrame(props: FrameProps) {
+  const identity = 'chat:' + props.url.split('?')[0]!.split('/').pop();
+  return (
+    <PageStart key={identity} identity={identity} testId={props.testId} refresh={props.onRetry}>
+      {(answered) => <ChatSandbox {...props} answered={answered} />}
+    </PageStart>
+  );
+}
+
+function ChatSandbox({
+  url,
+  title,
+  testId,
+  height,
+  onHeight,
+  onRetry,
+  answered,
+}: FrameProps & { answered: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
@@ -26,6 +44,7 @@ export function HtmlPreviewFrame({ url, title, testId, height, onHeight, onRetry
       if (!data || typeof data !== 'object' || !('type' in data) || data.type !== 'mainframe-preview-height') return;
       if (!('height' in data) || typeof data.height !== 'number' || !Number.isFinite(data.height)) return;
       clearTimeout(readyTimeout);
+      answered();
       nextHeight = Math.max(320, Math.min(640, Math.ceil(data.height)));
       pending ??= setTimeout(() => {
         pending = undefined;
@@ -38,7 +57,7 @@ export function HtmlPreviewFrame({ url, title, testId, height, onHeight, onRetry
       clearTimeout(readyTimeout);
       clearTimeout(pending);
     };
-  }, [onHeight]);
+  }, [onHeight, answered]);
   if (unavailable)
     return onRetry ? (
       <StateRow
