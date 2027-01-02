@@ -30,7 +30,9 @@ pub(super) fn definition() -> ToolDef {
             conversation, so write to it again instead of starting another on the same subject. \
             The target's permission mode may not exceed the caller's. \
             A bot's conversation takes no messages from agents. reportBack true means the \
-            answer arrives in this chat as a message, as for a chat you started: end your turn.",
+            answer arrives in this chat as a message, as for a chat you started: end your \
+            turn. false means no answer comes here: tell the user, and read it with chat_read \
+            when they ask.",
         input_schema: object_schema(
             json!({
                 "chatId": id_schema("The chat to send to."),
