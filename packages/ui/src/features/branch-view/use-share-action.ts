@@ -58,7 +58,7 @@ function useSharing(localId: string | undefined, chatId: string) {
     scope,
     linked,
     blocked: status?.state === 'blocked',
-    hasReaders: !!status && members.some((m) => m.membershipId !== scope?.member),
+    hasReaders: (!!status || failed) && members.some((m) => m.membershipId !== scope?.member),
     failed: failed && !status,
     shared: listed || live ? label : undefined,
     stale,

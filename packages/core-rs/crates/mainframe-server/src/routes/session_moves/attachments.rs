@@ -6,7 +6,7 @@ use mainframe_types::{
     private_fork::ForkRole,
 };
 
-fn names(message: &ChatMessage) -> Vec<String> {
+pub(super) fn names(message: &ChatMessage) -> Vec<String> {
     let mut files = Vec::new();
     let mut images = 0;
     for part in &message.content {
@@ -64,13 +64,19 @@ fn merge_metadata(files: &mut Vec<String>, message: &ChatMessage) -> usize {
     named_images
 }
 
-pub(super) fn annotate(mut text: String, role: ForkRole, message: &ChatMessage) -> String {
+pub(super) fn annotate(text: String, role: ForkRole, message: &ChatMessage) -> String {
     if role == ForkRole::User {
-        for name in names(message) {
-            text.push_str("\n[Attachment left behind: ");
-            text.push_str(&name);
-            text.push(']');
-        }
+        with_names(text, &names(message))
+    } else {
+        text
+    }
+}
+
+pub(super) fn with_names(mut text: String, files: &[String]) -> String {
+    for name in files {
+        text.push_str(super::LEFT_ATTACHMENT);
+        text.push_str(name);
+        text.push(']');
     }
     text
 }

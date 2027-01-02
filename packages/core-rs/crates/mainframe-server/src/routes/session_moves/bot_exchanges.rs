@@ -10,6 +10,7 @@ use mainframe_types::private_fork::{ForkRole, ForkRow};
 
 pub(super) struct Exchange {
     asked: AskedConsult,
+    files: Vec<String>,
     answer: Result<Answer, Missing>,
 }
 
@@ -47,13 +48,22 @@ pub(super) async fn read(ctx: &AppCtx, chat: &str) -> Result<Vec<Exchange>, ApiE
     let asked = db.call(move |db| db.project_bots.asked_from(&home)).await?;
     let mut exchanges = Vec::with_capacity(asked.len());
     for asked in asked {
-        let answer = answer(ctx, asked.chat_id.as_deref()).await;
-        exchanges.push(Exchange { asked, answer });
+        let mut files = Vec::new();
+        let answer = answer(ctx, asked.chat_id.as_deref(), &mut files).await;
+        exchanges.push(Exchange {
+            asked,
+            answer,
+            files,
+        });
     }
     Ok(exchanges)
 }
 
-async fn answer(ctx: &AppCtx, chat: Option<&str>) -> Result<Answer, Missing> {
+async fn answer(
+    ctx: &AppCtx,
+    chat: Option<&str>,
+    files: &mut Vec<String>,
+) -> Result<Answer, Missing> {
     let chat = chat.ok_or(Missing::Unavailable)?;
     let manager = &ctx.chat.chat_manager;
     let messages = manager
@@ -61,6 +71,13 @@ async fn answer(ctx: &AppCtx, chat: Option<&str>) -> Result<Answer, Missing> {
         .await
         .map_err(|_| Missing::Unavailable)?;
     let projection = project_rows(&messages, manager.is_chat_working(chat));
+    if let Some(first) = projection
+        .rows
+        .first()
+        .filter(|row| row.role == ForkRole::User)
+    {
+        *files = attachments::names(&messages[first.message]);
+    }
     first_answer(&projection, &messages)
 }
 
@@ -94,7 +111,14 @@ pub(super) fn losses(exchanges: &[Exchange]) -> Vec<Loss> {
             reason: *exchange.answer.as_ref().err()?,
         })
     };
-    exchanges.iter().filter_map(missing).collect()
+    let files = exchanges.iter().flat_map(|exchange| {
+        exchange
+            .files
+            .iter()
+            .cloned()
+            .map(|name| Loss::Attachment { name })
+    });
+    exchanges.iter().filter_map(missing).chain(files).collect()
 }
 
 impl Exchange {
@@ -111,7 +135,8 @@ impl Exchange {
                 )
             }
         };
-        let question = format!("@{bot} {}", self.asked.question);
+        let question =
+            attachments::with_names(format!("@{bot} {}", self.asked.question), &self.files);
         let asked = &self.asked.asked_at;
         let answered = self.answer.as_ref().map_or(asked, |a| &a.timestamp);
         [

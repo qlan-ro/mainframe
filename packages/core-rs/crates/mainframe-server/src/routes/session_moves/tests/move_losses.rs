@@ -74,3 +74,45 @@ async fn a_followup_does_not_finish_a_stopped_bot_answer() {
             .contains("had not finished")
     );
 }
+
+#[tokio::test]
+async fn only_files_from_the_original_bot_question_are_listed() {
+    let pair = Pair::start().await;
+    let source = source(&pair, vec![ask("Plan?", None, "files")]).await;
+    let question = |id: &str, name: &str| {
+        let mut prompt = said(id, "user", "Plan?");
+        prompt.metadata = Some(
+            serde_json::from_value(json!({"attachments":[{"name":name,"kind":"file"}]})).unwrap(),
+        );
+        prompt
+    };
+    history(
+        &source,
+        "files",
+        vec![
+            question("q", "map.pdf"),
+            said("a", "assistant", "Yes"),
+            question("q2", "private.pdf"),
+        ],
+    );
+    let review = source
+        .data(
+            &format!("POST {}/review", pair.origin),
+            &pair.check["advert"],
+        )
+        .await;
+    assert_eq!(
+        review["losses"],
+        json!([{"kind":"attachment","name":"map.pdf"}])
+    );
+    let read = source
+        .data(&format!("GET {}/conversation", pair.origin), "")
+        .await;
+    assert!(
+        read["rows"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("map.pdf")
+    );
+    assert!(!read.to_string().contains("private.pdf"));
+}

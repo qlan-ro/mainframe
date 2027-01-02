@@ -15,6 +15,7 @@ export function fakeCloud(existing: Stored[] = []) {
   const shares: Stored[] = [...existing];
   const requests: CloudRequest[] = [];
   const worker = {
+    offline: false,
     published: [] as string[],
     stopped: [] as string[],
     waiting: [] as UnverifiedPeer[],
@@ -77,6 +78,7 @@ export function fakeCloud(existing: Stored[] = []) {
       return Response.json({ success: true, data: true });
     }
     if (!url.includes('/branch-sources/')) return Response.json({ success: true, data: null });
+    if (worker.offline && url.endsWith('/status')) throw new TypeError('Failed to fetch');
     if (url.endsWith('/status')) return Response.json({ success: true, data: sharing() });
     if (url.endsWith('/title')) return Response.json({ success: true, data: { title: worker.title } });
     if (init?.method !== 'POST')

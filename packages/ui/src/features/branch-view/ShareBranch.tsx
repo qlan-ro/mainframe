@@ -1,4 +1,6 @@
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import type { CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
+import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { liveWorkspace } from '../project-workers/workspace-access';
 import { useMemo, useState } from 'react';
 import { loadOnOpen, usePreload } from '@/lib/load-on-open';
@@ -25,6 +27,23 @@ const DONE: Record<ShareOutcome, string> = {
   stopped: 'Sharing stopped. Forks people already made stay with them.',
 };
 
+function restricted(server: CloudWorker | undefined, members: CloudMember[]) {
+  if (!server) return false;
+  const grants = server.grantedMembershipIds;
+  return !server.projectWide || (!!grants && members.some((m) => !grants.includes(m.membershipId)));
+}
+
+function useInitialAccess(sharing: ReturnType<typeof useChatShareStatus>, chatId: string | undefined, known: boolean) {
+  const [initial] = useState(sharing.entry);
+  const [opened, setOpened] = useState(false);
+  if (opened || !chatId) return 'ready';
+  if (!sharing.failed && (!sharing.status || sharing.entry === initial)) return 'loading';
+  if (!known && (sharing.failed || sharing.status?.state === 'blocked' || sharing.status?.state === 'live'))
+    return 'failed';
+  setOpened(true);
+  return 'ready';
+}
+
 function RequestedShare({ request }: { request: ShareRequest }) {
   const { scope, chatId } = request;
   const port = useDaemonPort();
@@ -33,12 +52,9 @@ function RequestedShare({ request }: { request: ShareRequest }) {
   const title = useChatTitle(chatId ?? '');
   const sharing = useChatShareStatus(scope.localId, chatId);
   const share = chatId === undefined ? request.share : shareOfChat(shares, scope, chatId, sharing.status);
-  const [initial] = useState(sharing.entry);
   const server = liveWorkspace(getActiveDaemon().id);
-  const waiting = chatId && (!sharing.status || sharing.entry === initial);
-  const mismatch = sharing.status?.state === 'live' && !share;
+  const access = useInitialAccess(sharing, chatId, !!share);
   const refused = sharing.status?.state === 'blocked';
-  const failed = sharing.failed || mismatch || refused;
   const listed = useListedTitle(scope.localId, share ? undefined : chatId);
   const devices = useWaitingDevices(port, scope.project, share?.sourceId);
   return (
@@ -52,9 +68,9 @@ function RequestedShare({ request }: { request: ShareRequest }) {
       membershipId={scope.member}
       members={members}
       devices={devices}
-      restricted={server?.projectWide === false}
+      restricted={restricted(server, members)}
       grants={server?.grantedMembershipIds}
-      status={status !== 'ready' ? status : waiting && !sharing.failed ? 'loading' : failed ? 'failed' : 'ready'}
+      status={status !== 'ready' ? status : access}
       loadError={error || (refused ? 'Fork this conversation to share it.' : 'Couldn’t confirm who has access.')}
       onRetry={() => {
         sharing.reload();

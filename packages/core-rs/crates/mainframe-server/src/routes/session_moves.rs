@@ -31,6 +31,8 @@ mod transfer;
 pub(crate) use handoffs::watch_kept;
 pub(crate) use transfer::MOVE_CONTENT_TYPE;
 
+pub(crate) const LEFT_ATTACHMENT: &str = "\n[Attachment left behind: ";
+
 const MAX_PATH_BYTES: usize = 4096;
 
 /// What the move routes reach outside this worker, and the clones in progress.

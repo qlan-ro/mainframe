@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCloudApi } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -82,12 +82,18 @@ it('waits for the worker even when Cloud already lists the share', async () => {
   await screen.findByTestId('shared-session-row-mine');
   await user.click(screen.getByTestId('icon'));
   await screen.findByTestId('share-dialog');
-  try {
-    expect(screen.queryByTestId('share-submit')).toBeNull();
-  } finally {
-    release();
-  }
-  expect(await screen.findByTestId('share-stop')).toBeVisible();
+  release();
+  expect(screen.queryByTestId('share-submit')).toBeNull();
+  await screen.findByTestId('share-stop');
+  await user.click(screen.getByTestId('share-audience-selected'));
+  await user.click(screen.getByTestId('share-member-mem-sam'));
+  cloud.worker.offline = true;
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  expect(screen.getByTestId('share-member-mem-sam')).toBeChecked();
+  await user.click(screen.getByTestId('share-stop'));
+  await waitFor(() => expect(cloud.shares[0]?.revoked).toBe(true));
 });
 
 it('shares with chosen people, shows it on the icon, and never tells Cloud which chat it is', async () => {
@@ -274,11 +280,11 @@ it('names each reader’s new device in the Share dialog, and lets it in once th
   expect(screen.getByTestId('share-dialog')).toBeVisible();
 });
 
-it('names members who cannot use a restricted project server', async () => {
+it.each([true, false])('names excluded members with projectWide=%s', async (projectWide) => {
   const access = await import('../../project-workers/workspace-access');
   const live = vi.spyOn(access, 'liveWorkspace').mockReturnValue({
     projectId: 'proj-northwind',
-    projectWide: false,
+    projectWide,
     grantedMembershipIds: [OLIVIA.membershipId],
   } as never);
   try {
