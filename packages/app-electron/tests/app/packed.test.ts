@@ -21,9 +21,9 @@ beforeAll(() => {
 afterAll(() => remove(folder));
 
 /** Starts the app with `args` and says how it ended and whether it got as far as making a profile. */
-function refused(args: string[], env: Record<string, string> = {}) {
+async function refused(args: string[], env: Record<string, string> = {}) {
   const profile = freshProfile();
-  const ended = runToEnd(program, args, { ...environment(profile, 31500), ...env });
+  const ended = await runToEnd(program, args, { ...environment(profile, 31500), ...env });
   const made = readdirSync(profile);
   remove(profile);
   return { ...ended, made };
@@ -70,11 +70,15 @@ it('starts from its archive, and its page reaches the daemon from its own addres
   const env = { ...environment(profile, port), NODE_OPTIONS: '--require=/nowhere.js', ELECTRON_MIRROR: 'x' };
   const app = spawn(program, [], { env, stdio: 'ignore' });
   const ended = once(app, 'exit');
-  await expect.poll(() => [...origins], { timeout: 15_000 }).toContain('tauri://localhost');
-  app.kill('SIGTERM');
-  expect(await ended).toEqual([0, null]);
-  server.close();
-  remove(profile);
+  try {
+    await expect.poll(() => [...origins], { timeout: 15_000 }).toContain('tauri://localhost');
+    app.kill('SIGTERM');
+    expect(await ended).toEqual([0, null]);
+  } finally {
+    app.kill('SIGKILL');
+    server.close();
+    remove(profile);
+  }
 });
 
 describe('ends before a window opens', () => {
@@ -90,31 +94,31 @@ describe('ends before a window opens', () => {
     '--user-data-dir=/tmp/mf-not-used',
     '--renderer-cmd-prefix=/usr/bin/true',
     '/tmp/other-app',
-  ])('for %s', (option) => {
-    const { status, output, made } = refused([option]);
+  ])('for %s', async (option) => {
+    const { status, output, made } = await refused([option]);
     expect(output).toContain('is not allowed');
     expect({ status, made }).toEqual({ status: 1, made: [] });
   });
 
-  it.each(['ELECTRON_ENABLE_LOGGING', 'ELECTRON_NO_ASAR', 'ELECTRON_RUN_AS_NODE'])('for %s', (name) => {
-    const { status, output, made } = refused([], { [name]: '1' });
+  it.each(['ELECTRON_ENABLE_LOGGING', 'ELECTRON_NO_ASAR', 'ELECTRON_RUN_AS_NODE'])('for %s', async (name) => {
+    const { status, output, made } = await refused([], { [name]: '1' });
     expect(output).toContain(`${name} is not allowed`);
     expect({ status, made }).toEqual({ status: 1, made: [] });
   });
 });
 
-it('runs no foreign code as Mainframe', () => {
+it('runs no foreign code as Mainframe', async () => {
   const proof = join(folder, 'proof');
   const code = `require('node:fs').writeFileSync(${JSON.stringify(proof)}, '')`;
   const script = join(folder, 'foreign.js');
   writeFileSync(script, code);
-  refused(['-e', code], { ELECTRON_RUN_AS_NODE: '1' });
-  refused(['--no-sandbox'], { NODE_OPTIONS: `--require=${script}` });
-  refused([script]);
+  await refused(['-e', code], { ELECTRON_RUN_AS_NODE: '1' });
+  await refused(['--no-sandbox'], { NODE_OPTIONS: `--require=${script}` });
+  await refused([script]);
   expect(existsSync(proof)).toBe(false);
 });
 
-it('does not start from a changed archive', () => {
+it('does not start from a changed archive', async () => {
   const archive = join(bundle, 'Contents/Resources/app.asar');
   const before = readFileSync(archive);
   const changed = Buffer.from(before);
@@ -123,7 +127,7 @@ it('does not start from a changed archive', () => {
   changed.write('X', at);
   writeFileSync(archive, changed);
   try {
-    const { status, output, made } = refused(['--no-sandbox']);
+    const { status, output, made } = await refused(['--no-sandbox']);
     expect(output).not.toContain('is not allowed');
     expect(status).not.toBe(0);
     expect(made).toEqual([]);

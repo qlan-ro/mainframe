@@ -1,6 +1,6 @@
 import { app, powerMonitor, session, type BrowserWindow } from 'electron';
 import { join } from 'node:path';
-import { RELEASE } from './build-kind';
+import { PACKED, RELEASE } from './build-kind';
 import { answerCalls } from './calls';
 import { guardPage, guardSession } from './guards';
 import { keepLink } from './handover';
@@ -16,7 +16,7 @@ import { bringForward, openWindow } from './window';
 const { port, profile } = prepare();
 const quiet = !RELEASE && process.env['MAINFRAME_ELECTRON_QUIET'] === '1';
 /** A local build that is not packed takes the interface from where it is built. */
-const ui = app.isPackaged ? join(app.getAppPath(), 'ui') : join(app.getAppPath(), '../ui/dist');
+const ui = PACKED ? join(app.getAppPath(), 'ui') : join(app.getAppPath(), '../ui/dist');
 
 let window: BrowserWindow | null = null;
 const show = () => window && bringForward(window, quiet);

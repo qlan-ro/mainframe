@@ -47,9 +47,11 @@ it('keeps what the page saved right before the quit, and where the window was', 
 
 it('lets only one copy run on a profile', async () => {
   running = await start(profile, daemon.port);
-  const told = running.app.evaluate(({ app }) => new Promise((done) => app.once('second-instance', () => done(true))));
-  expect(runToEnd(ELECTRON, [ROOT], environment(profile, daemon.port))).toMatchObject({ status: 0 });
-  expect(await told).toBe(true);
+  await running.app.evaluate(({ app }) => {
+    app.once('second-instance', () => Object.assign(globalThis, { told: true }));
+  });
+  expect(await runToEnd(ELECTRON, [ROOT], environment(profile, daemon.port))).toMatchObject({ status: 0 });
+  await expect.poll(() => running!.app.evaluate(() => 'told' in globalThis)).toBe(true);
 });
 
 it('keeps running when its window closes', async () => {
@@ -62,29 +64,40 @@ it('keeps running when its window closes', async () => {
   expect(await running.page.evaluate(() => document.title)).toBe('Mainframe');
 });
 
-it('asks in the window before a quit that would stop agents', async () => {
-  daemon.work = { pid: 1, sessions: [{ title: 'Upgrade', project: 'atlas' }], automation: null };
+/** Notes what the page hears, before anything is sent. */
+const listen = (event: 'arrival' | 'link-opened') =>
+  running!.page.evaluate((name) => {
+    const heard: unknown[][] = [];
+    Object.assign(window, { heard });
+    mainframeShell.on(name as 'arrival', (...args) => void heard.push(args));
+  }, event);
+const heard = () => running!.page.evaluate(() => (window as unknown as { heard: unknown[][] }).heard);
+
+it('asks the page before a quit that would stop agents, and quits on its word', async () => {
+  const sessions = [{ title: 'Upgrade', project: 'atlas' }];
+  daemon.work = { pid: 1, sessions, automation: null };
   running = await start(profile, daemon.port);
+  await listen('arrival');
   await running.app.evaluate(({ app }) => void setTimeout(() => app.quit()));
-  const question = running.page.getByTestId('quit-question');
-  await question.waitFor();
-  expect(await question.textContent()).toContain('Upgrade');
+  await expect.poll(heard).toEqual([['quit']]);
+  const take = () => running!.page.evaluate(() => mainframeShell.takeArrival('quit'));
+  expect(await take()).toEqual({ sessions, automation: null });
+  expect(await take()).toBeNull();
+  await new Promise((done) => setTimeout(done, 500));
   const closed = running.app.waitForEvent('close');
-  await running.page.getByTestId('quit-now').dispatchEvent('click');
+  await running.page.evaluate(() => void mainframeShell.quitNow());
   await closed;
 });
 
 it('tells the page that an invitation came, and nothing about any other link', async () => {
   running = await start(profile, daemon.port);
-  const heard = running.page.evaluate(
-    () => new Promise((done) => mainframeShell.on('link-opened', (...args) => done(args))),
-  );
+  await listen('link-opened');
   const part = 'a'.repeat(43);
   await running.app.evaluate(
     ({ app }, links) => links.forEach((link) => app.emit('open-url', { preventDefault: () => {} }, link)),
     [`mainframe://settings#${part}.${part}`, `mainframe://invite#${part}.${part}`],
   );
-  expect(await heard).toEqual([]);
+  await expect.poll(heard).toEqual([[]]);
 });
 
 it('has the menu of the Tauri app', async () => {
@@ -108,8 +121,8 @@ it.each([
   ['a folder of its own', { MAINFRAME_ELECTRON_PROFILE: '' }, 'MAINFRAME_ELECTRON_PROFILE'],
   ['a daemon of the developer', { MAINFRAME_EXTERNAL_DAEMON: '' }, 'MAINFRAME_EXTERNAL_DAEMON'],
   ['a port that is not the installed app’s', { DAEMON_PORT: '31415' }, '31415'],
-])('does not start without %s', (_what, change, named) => {
-  const ended = runToEnd(ELECTRON, [ROOT], { ...environment(profile, daemon.port), ...change });
+])('does not start without %s', async (_what, change, named) => {
+  const ended = await runToEnd(ELECTRON, [ROOT], { ...environment(profile, daemon.port), ...change });
   expect(ended.status).toBe(1);
   expect(ended.output).toContain(named);
   for (const name of ['Electron', 'Mainframe', 'mainframe', '@qlan-ro/mainframe-app-electron'])

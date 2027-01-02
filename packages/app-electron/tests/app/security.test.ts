@@ -217,7 +217,7 @@ describe('leaving', () => {
 describe('a frame', () => {
   it('shows a preview of the daemon, without the bridge', async () => {
     await addFrame({ src: preview() });
-    const frame = running.page.frames().find(({ parentFrame }) => parentFrame());
+    const frame = running.page.frames().find((each) => each.parentFrame());
     expect(await frame?.textContent('#preview')).toBe('A preview');
     expect(
       await frame?.evaluate(() => ['mainframeShell', '__MAINFRAME_BOOT_PORT__'].filter((n) => n in window)),
@@ -226,7 +226,7 @@ describe('a frame', () => {
 
   it('cannot take the window somewhere else', async () => {
     await addFrame({ src: preview() });
-    const frame = running.page.frames().find(({ parentFrame }) => parentFrame());
+    const frame = running.page.frames().find((each) => each.parentFrame());
     await frame?.evaluate(() => void (top!.location.href = 'https://example.test/')).catch(() => {});
     await new Promise((done) => setTimeout(done, 300));
     expect(running.page.url()).toMatch(/^tauri:/);
@@ -251,7 +251,7 @@ describe('a frame', () => {
       `http://127.0.0.1:${daemon.port}/other`,
     ]) {
       await addFrame({ src });
-      const inside = running.page.frames().filter(({ parentFrame }) => parentFrame());
+      const inside = running.page.frames().filter((each) => each.parentFrame());
       expect(
         inside.map((frame) => frame.url()).filter((url) => url === src),
         src,
@@ -273,11 +273,8 @@ describe('a frame', () => {
 });
 
 it('gives another window with the same preload no call', async () => {
-  const answer = await running.app.evaluate(async ({ BrowserWindow }) => {
-    const main = BrowserWindow.getAllWindows()[0]!;
-    const { preload } = (
-      main.webContents as unknown as { getLastWebPreferences(): { preload: string } }
-    ).getLastWebPreferences();
+  const answer = await running.app.evaluate(async ({ app, BrowserWindow }) => {
+    const preload = `${app.getAppPath()}/out/preload.cjs`;
     const other = new BrowserWindow({ show: false, webPreferences: { preload } });
     await other.loadURL('tauri://localhost/index.html');
     const call = 'mainframeShell.appInfo().then(() => "answered", (error) => error.message)';

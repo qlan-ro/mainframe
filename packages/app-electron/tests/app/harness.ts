@@ -1,5 +1,6 @@
 /** Starts the real app, hidden, with a profile and a daemon of its own. */
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -61,8 +62,13 @@ export async function start(profile: string, port: number): Promise<Running> {
   return { app, page };
 }
 
-/** Runs a program to its end, for starts that must not become an app. */
-export function runToEnd(program: string, args: string[], env: Record<string, string>) {
-  const { status, signal, stderr, stdout } = spawnSync(program, args, { env, encoding: 'utf8', timeout: 20_000 });
-  return { status, signal, output: stdout + stderr };
+/** Runs a program to its end, for starts that must not become an app. One that does is ended. */
+export async function runToEnd(program: string, args: string[], env: Record<string, string>) {
+  const child = spawn(program, args, { env });
+  let output = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', (part) => (output += part));
+  const stop = setTimeout(() => child.kill('SIGKILL'), 8000);
+  const [status, signal] = (await once(child, 'close')) as [number | null, string | null];
+  clearTimeout(stop);
+  return { status, signal, output };
 }
