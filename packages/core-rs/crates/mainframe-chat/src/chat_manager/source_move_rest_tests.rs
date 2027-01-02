@@ -78,3 +78,15 @@ async fn a_side_chat_that_opens_as_the_move_begins_is_held_by_it() {
     assert!(opened.await.unwrap().is_ok());
     assert!(guard._side_chat.is_some());
 }
+
+#[tokio::test]
+async fn a_late_discard_keeps_the_side_chat_opened_after_it() {
+    let (manager, _deps, _session) = fixture(claude()).await;
+    let opened = manager.open_side_chat("c").await.unwrap();
+
+    manager.forget_side_chat("c", "discarded earlier");
+    assert_eq!(manager.side_chat_of("c"), Some(opened.id.clone()));
+
+    manager.discard_chat(&opened.id).await.unwrap();
+    assert_eq!(manager.side_chat_of("c"), None);
+}

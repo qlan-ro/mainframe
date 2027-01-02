@@ -120,7 +120,7 @@ impl ChatManager {
         });
 
         if side_chat && let Some(parent_id) = chat.parent_chat_id.clone().flatten() {
-            self.sync_parent_side_chat_id(&parent_id, None);
+            self.forget_side_chat(&parent_id, chat_id);
         }
         Ok(())
     }
