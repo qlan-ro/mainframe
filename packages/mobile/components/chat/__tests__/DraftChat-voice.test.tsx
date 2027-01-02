@@ -244,8 +244,8 @@ it('leaves the text of a new session opened while a photo still goes to the last
   await say('Water them too');
   expect(phone.shown).toHaveBeenCalledOnce();
   view.unmount();
-  useDraftSessionStore.getState().init('garden', 'codex');
   updateDraft(draftKey, () => ({ text: 'For another session', images: [] }));
+  useDraftSessionStore.getState().init('orchard', 'codex');
   taken.resolve();
   await pass();
   expect([written(draftKey), written(chatKey)]).toEqual(['For another session', 'Half a thought']);

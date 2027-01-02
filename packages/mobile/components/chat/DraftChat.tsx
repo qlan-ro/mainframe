@@ -30,7 +30,6 @@ export function DraftChat() {
   useDraftNotice(draftKey);
   useEffect(refreshSettings, []);
   const open = useRef(true);
-  const shown = useRef(false);
   useEffect(() => {
     open.current = true;
     return () => {
@@ -40,11 +39,9 @@ export function DraftChat() {
 
   /** What is still unsent goes along. Opens once: a first message sent while voice is on is reported by both. */
   const show = (chat: Chat) => {
-    const reopened = shown.current && useDraftSessionStore.getState().draftKey === draftKey;
-    if (reopened || (!open.current && !shown.current)) return;
+    if (!open.current) return;
+    open.current = false;
     carryDraft(draftKey, composerDraftKey(useServersStore.getState().activeId, chat.id));
-    if (shown.current) return;
-    shown.current = true;
     useDraftSessionStore.getState().clear();
     router.setParams({ chatId: chat.id });
   };

@@ -4,6 +4,7 @@ import type { SelectedImage } from '../../components/chat/Composer';
 import { files } from '../../vitest.file-system-mock';
 import { unsentMessage } from '../../lib/unsent-message';
 import {
+  carryDraft,
   composerDraftKey,
   failSend,
   finishSend,
@@ -74,6 +75,19 @@ it.each(ENDS.flatMap((end) => MEANWHILE.map((row) => ({ ...end, ...row }))))(
     expect(keyFor('yes') === key).toBe(sameKey);
   },
 );
+
+it.each([
+  { end: 'goes in', over: () => finishSend(KEY), left: undefined },
+  { end: 'fails', over: () => failSend(KEY), left: { text: 'yes', images: [photo] } },
+])('moves what was written during a send to the new chat at once, and the send then $end', ({ over, left }) => {
+  const chat = composerDraftKey('north', 'new-chat');
+  send('yes', [photo]);
+  write('yes\n\nWater them too', [photo]);
+  carryDraft(KEY, chat);
+  expect(store().drafts[chat]).toEqual({ text: 'Water them too', images: [] });
+  over();
+  expect(draft()).toEqual(left);
+});
 
 it('gives an earlier message back only after the send its composer has out, in the order they were sent', () => {
   const copy = { id: 'first', key: 'first', state: 'refused' as const, draftKey: KEY };
