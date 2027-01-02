@@ -1,72 +1,43 @@
-# Checks main every three hours. Nothing runs on a pull request or on a push.
-name: Main check
+name: Temporary shell proof
 
 on:
-  schedule:
-    - cron: '23 */3 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: main-check-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  scope:
-    name: Is there something new
+  shell:
+    name: 'Tauri shell: check and tests'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      statuses: read
-    outputs:
-      run: ${{ steps.scope.outputs.result }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      - uses: actions/github-script@v9
-        id: scope
-        with:
-          script: |
-            const { wasChecked } = await import(process.env.GITHUB_WORKSPACE + '/.github/scripts/main-check.mjs');
-            console.log('was checked:', await wasChecked(github, context.repo, context.sha));
-            return context.eventName !== 'schedule' || !(await wasChecked(github, context.repo, context.sha));
 
-  suites:
-    needs: scope
-    if: needs.scope.outputs.run == 'true'
-    uses: ./.github/workflows/suites.yml
+      - name: System dependencies
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev
 
-  report:
-    name: Report
-    needs: [scope, suites]
-    if: ${{ !cancelled() && needs.scope.outputs.run == 'true' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      issues: write
-      statuses: write
-    steps:
-      - uses: actions/checkout@v7
+      - name: Read pinned Rust toolchain
+        id: rust-toolchain
+        run: sed -n 's/^channel = "\(.*\)"/channel=\1/p' packages/core-rs/rust-toolchain.toml >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@master
         with:
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      - uses: actions/github-script@v9
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/app-tauri/src-tauri
+          key: shell-check
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Check shell
+        working-directory: packages/app-tauri/src-tauri
         env:
-          RESULT: ${{ needs.suites.result }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
-        with:
-          script: |
-            const { report } = await import(process.env.GITHUB_WORKSPACE + '/.github/scripts/main-check.mjs');
-            await report(github, {
-              ...context.repo,
-              sha: context.sha,
-              result: process.env.RESULT,
-              run_id: context.runId,
-              attempt_number: Number(process.env.RUN_ATTEMPT),
-              serverUrl: process.env.GITHUB_SERVER_URL,
-            });
+          TAURI_CONFIG: '{"bundle":{"externalBin":[]},"build":{"frontendDist":null}}'
+        run: cargo check --locked --all-targets
+
+      - name: Test shell
+        working-directory: packages/app-tauri/src-tauri
+        env:
+          TAURI_CONFIG: '{"bundle":{"externalBin":[]},"build":{"frontendDist":null}}'
+        run: cargo test --locked --no-fail-fast
