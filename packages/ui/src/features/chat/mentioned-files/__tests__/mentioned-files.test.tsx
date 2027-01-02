@@ -81,6 +81,7 @@ it('leaves pictures a reply only links as links, and draws one it embeds', async
 
 it.each([
   ['links and code', 'See [it](/r/a.html), `out/b.htm` and **c.HTML**.', ['a.html', 'b.htm', 'c.HTML']],
+  ['a page after an open bracket', 'Range [0, 5) in /r/a.html, see [b.md](/r/b.md)', ['a.html']],
   ['a file named twice, once', '/r/a.html, again /r/a.html:12', ['a.html']],
   ['the last three', '1.html 2.html 3.html 4.html', ['2.html', '3.html', '4.html']],
   ['no web address', 'https://x.dev/a.html [w](https://x.dev/b.png) x.dev/c.html', []],
@@ -89,6 +90,13 @@ it.each([
   show(reply(answer), { extras });
   await settle();
   expect(files()).toEqual(names);
+});
+
+it('reads a page whose path has a space by its full path', async () => {
+  show(reply('[report.html](</r/My App/report.html>)'), { extras });
+  await settle();
+  expect(files()).toEqual(['report.html']);
+  expect(mocks.page.mock.calls.map(([target]) => target.path)).toEqual(['/r/My App/report.html']);
 });
 
 it.each([
