@@ -61,6 +61,29 @@ describe('PasteInputWrapper', () => {
     expect(onPaste).toHaveBeenCalledWith({ type: 'images', uris: ['file:///a.png'] });
   });
 
+  it('keeps the native wrapper, which holds smart punctuation off, when no paste is taken', async () => {
+    vi.doMock('expo', () => ({ requireOptionalNativeModule: () => ({}) }));
+    require.cache[pasteInputPath] = {
+      id: pasteInputPath,
+      filename: pasteInputPath,
+      loaded: true,
+      exports: {
+        TextInputWrapper: ({ children }: { children: React.ReactNode }) =>
+          React.createElement('div', { 'data-testid': 'native-paste-wrapper' }, children),
+      },
+    } as NodeJS.Module;
+
+    const { PasteInputWrapper } = await import('../PasteInputWrapper');
+
+    render(
+      <PasteInputWrapper>
+        <span data-testid="child">hello</span>
+      </PasteInputWrapper>,
+    );
+
+    expect(screen.getByTestId('native-paste-wrapper')).toBeTruthy();
+  });
+
   it('renders children bare and never loads expo-paste-input when the module is absent', async () => {
     const factory = vi.fn(() => ({
       TextInputWrapper: ({ children }: { children: React.ReactNode }) =>

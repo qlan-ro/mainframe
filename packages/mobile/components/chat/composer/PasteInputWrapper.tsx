@@ -15,8 +15,11 @@ interface PasteInputWrapperProps {
   children: ReactElement;
 }
 
+const ignorePaste = () => {};
+
 /** Routes system Paste in the wrapped input to `onPaste`; renders the input bare where the module is absent. */
 export function PasteInputWrapper({ onPaste, children }: PasteInputWrapperProps) {
-  if (!NativeTextInputWrapper || !onPaste) return children;
-  return <NativeTextInputWrapper onPaste={onPaste}>{children}</NativeTextInputWrapper>;
+  if (!NativeTextInputWrapper) return children;
+  // The native wrapper also keeps smart punctuation off, so it stays when nothing takes a paste (editing a message).
+  return <NativeTextInputWrapper onPaste={onPaste ?? ignorePaste}>{children}</NativeTextInputWrapper>;
 }
