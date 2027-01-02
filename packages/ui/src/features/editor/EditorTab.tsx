@@ -72,9 +72,26 @@ type EditorFileProps = EditorTabProps & {
 
 const saves = new Map<string, Promise<string>>();
 
-function queueSave(key: string, base: string | undefined, write: (expected?: string) => Promise<string>) {
+function queueSave(key: string, value: string, deleted: boolean, put: (expected?: string) => Promise<void>) {
+  const store = useEditorStore.getState();
+  const base = store.getBuffer(key)?.base;
+  const daemon = getActiveDaemon().id;
+  async function write(previous?: string) {
+    if (getActiveDaemon().id !== daemon) throw new Error('The worker changed.');
+    const before = store.getBuffer(key)?.base;
+    const followsSave = previous !== undefined && before === previous;
+    if (before !== base && !followsSave) throw new Error('File changed on disk');
+    await put(deleted && !followsSave ? undefined : before);
+    const buffer = store.getBuffer(key);
+    if (buffer && buffer.base === before) {
+      if (buffer.value === value) store.setBuffer(key, value, false);
+      else if (buffer.dirty) store.rebaseBuffer(key, value);
+    }
+    announceTreeChange();
+    return value;
+  }
   const prior = saves.get(key);
-  const current = prior ? prior.then(write) : write(base);
+  const current = prior ? prior.then(write, () => write()) : write();
   saves.set(key, current);
   return current.finally(() => {
     if (saves.get(key) === current) saves.delete(key);
@@ -99,23 +116,13 @@ function useFileEdits(
     },
     [bufferKey, setBuffer, promoteTab, tabId, readOnly],
   );
-
   const onSave = useCallback(
     async (value: string) => {
       if (readOnly || !projectId || watch.readError !== null || watch.diskConflict) return;
-      const store = useEditorStore.getState();
-      const base = watch.deletedOnDisk ? undefined : store.getBuffer(bufferKey)?.base;
-      const daemon = getActiveDaemon().id;
       try {
-        await queueSave(bufferKey, base, async (expected) => {
-          if (getActiveDaemon().id !== daemon) throw new Error('The worker changed.');
-          await saveProjectFile(port, projectId, path, value, folderScope(chatId, draftFolder), expected);
-          const current = store.getBuffer(bufferKey);
-          if (current?.value === value) setBuffer(bufferKey, value, false);
-          else if (current?.dirty) store.rebaseBuffer(bufferKey, value);
-          announceTreeChange();
-          return value;
-        });
+        await queueSave(bufferKey, value, watch.deletedOnDisk, (expected) =>
+          saveProjectFile(port, projectId, path, value, folderScope(chatId, draftFolder), expected),
+        );
         watch.onSaved();
         setSaveError(null);
       } catch (error) {
@@ -126,7 +133,7 @@ function useFileEdits(
         } else setSaveError(message);
       }
     },
-    [bufferKey, port, projectId, path, chatId, draftFolder, setBuffer, readOnly, watch],
+    [bufferKey, port, projectId, path, chatId, draftFolder, readOnly, watch],
   );
   return { saveError, onChange, onSave, readOnly };
 }

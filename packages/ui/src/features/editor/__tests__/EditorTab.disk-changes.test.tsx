@@ -1,66 +1,7 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const disk = { content: 'v1' };
-vi.mock('@/lib/api/files', () => ({
-  getProjectFile: vi.fn(async () => disk.content),
-  getFileForView: vi.fn(async () => ({ content: disk.content, external: false })),
-  saveProjectFile: vi.fn(async (_port: number, _project: string, _path: string, value: string) => {
-    disk.content = value;
-  }),
-}));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
-vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectId: 'proj-1', chatId: 'chat-1', projectPath: '/project' }),
-}));
-vi.mock('@/store/layout', () => {
-  const layout = { keepTab: vi.fn(), resolveHtmlTab: () => true };
-  return { useLayoutStore: (select: (s: typeof layout) => unknown) => select(layout) };
-});
-vi.mock('@/features/viewers/viewer-router', () => ({
-  ViewerRouter: ({ renderCode }: { renderCode: () => ReactNode }) => <>{renderCode()}</>,
-}));
-vi.mock('@/features/viewers/ViewerShell', () => ({
-  ViewerShell: ({ children }: { children: ReactNode }) => <>{children}</>,
-}));
-vi.mock('../context-menu/EditorContextMenu', () => ({
-  EditorContextMenu: ({ children }: { children: ReactNode }) => <>{children}</>,
-}));
-vi.mock('../use-lsp-document', () => ({ useLspDocument: () => ({ lspReady: false, extraExtensions: [] }) }));
-
-interface EditorProps {
-  readOnly?: boolean;
-  value: string;
-  onChange?: (value: string) => void;
-  onSave?: (value: string) => void;
-}
-let editor: EditorProps;
-vi.mock('../inline-comments/CmEditorWithComments', () => ({
-  CmEditorWithComments: (props: EditorProps) => {
-    editor = props;
-    return <div data-testid="editor-value">{props.value}</div>;
-  },
-}));
-vi.mock('../MarkdownEditorTab', () => ({
-  MarkdownEditorTab: (props: EditorProps) => {
-    editor = props;
-    return <div data-testid="editor-value">{props.value}</div>;
-  },
-}));
-const listeners = new Set<() => void>();
-vi.mock('@/lib/daemon/ws-client', () => ({
-  daemonWs: {
-    subscribeFile: () => undefined,
-    unsubscribeFile: () => undefined,
-    onEvent: () => () => undefined,
-    onFileChange: (_path: string, listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  },
-}));
-
+import { disk, editor, listeners } from './editor-disk-mocks';
 import { getProjectFile, getFileForView, saveProjectFile } from '@/lib/api/files';
 import { useTreeSignals } from '@/features/review/use-tree-signals';
 import { useEditorStore } from '@/store/editor';
@@ -297,4 +238,50 @@ it('lets the user shorten a rejected save and try again', async () => {
   type('ok');
   await save('ok');
   expect(disk.content).toBe('ok');
+});
+
+it.each([false, true])('honors Keep mine before a delayed save reply, queued save = %s', async (queued) => {
+  await open();
+  type('mine');
+  const pending = deferred<void>();
+  vi.mocked(saveProjectFile).mockImplementationOnce(() => {
+    disk.content = 'mine';
+    return pending.promise;
+  });
+  const first = editor.onSave?.('mine');
+  await agentWrites('v3');
+  await click('editor-tab-keep-mine');
+  const second = queued && editor.onSave?.('mine');
+  await act(async () => {
+    pending.resolve();
+    await Promise.all([first, second]);
+  });
+  if (!queued) {
+    expect([...useEditorStore.getState().buffers.values()]).toMatchObject([{ value: 'mine', dirty: true }]);
+    expect(conflict()).toBeNull();
+    await save('mine');
+  }
+  expect(vi.mocked(saveProjectFile).mock.lastCall?.[5]).toBe('v3');
+  expect(disk.content).toBe('mine');
+  expect([...useEditorStore.getState().buffers.values()]).toMatchObject([{ value: 'mine', dirty: false }]);
+});
+
+it('saves a shorter edit queued before the size rejection arrives', async () => {
+  await open();
+  type('long');
+  const pending = deferred<void>();
+  vi.mocked(saveProjectFile).mockImplementationOnce(async () => {
+    await pending.promise;
+    throw new Error('File too large');
+  });
+  const first = editor.onSave?.('long');
+  type('ok');
+  const last = editor.onSave?.('ok');
+  await act(async () => {
+    pending.resolve();
+    await Promise.all([first, last]);
+  });
+  expect(disk.content).toBe('ok');
+  expect(vi.mocked(saveProjectFile).mock.lastCall?.[5]).toBe('v1');
+  expect(screen.queryByTestId('editor-tab-save-error')).toBeNull();
 });
