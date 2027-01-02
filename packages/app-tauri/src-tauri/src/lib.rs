@@ -20,6 +20,7 @@ mod mcp_bridge;
 mod media_permission;
 mod memory_logger;
 mod menu;
+mod open_document;
 mod personal_worker;
 mod presence;
 mod preview;
