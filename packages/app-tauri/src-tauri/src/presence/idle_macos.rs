@@ -1,33 +1,35 @@
 //! Mouse movement and dragging alone should never hold phone alerts.
 
-use objc2_core_foundation::{CFBoolean, CFString, CFType};
+use objc2_core_foundation::{CFBoolean, CFDictionary, CFString, CFType};
 use objc2_core_graphics::{
     CGEventSource, CGEventSourceStateID, CGEventType, CGSessionCopyCurrentDictionary,
 };
 
 pub fn system_idle_seconds() -> f64 {
-    idle_seconds(screen_locked(), |event| {
+    idle_seconds(session_away(), |event| {
         CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, event)
     })
 }
 
-fn screen_locked() -> bool {
+fn session_away() -> bool {
     let Some(session) = CGSessionCopyCurrentDictionary() else {
         return false;
     };
     // SAFETY: Quartz session dictionaries map string keys to Core Foundation objects.
-    let session = unsafe { session.cast_unchecked::<CFString, CFType>() };
-    session
-        .get(&CFString::from_str("CGSSessionScreenIsLocked"))
-        .is_some_and(|value| {
-            value
-                .downcast_ref::<CFBoolean>()
-                .is_some_and(CFBoolean::value)
-        })
+    session_away_from_flags(unsafe { session.cast_unchecked() })
 }
 
-fn idle_seconds(locked: bool, age: impl Fn(CGEventType) -> f64) -> f64 {
-    if locked {
+fn session_away_from_flags(session: &CFDictionary<CFString, CFType>) -> bool {
+    let flag = |name| {
+        session
+            .get(&CFString::from_str(name))
+            .and_then(|value| value.downcast_ref::<CFBoolean>().map(CFBoolean::value))
+    };
+    flag("CGSSessionScreenIsLocked") == Some(true) || flag("kCGSSessionOnConsoleKey") == Some(false)
+}
+
+fn idle_seconds(away: bool, age: impl Fn(CGEventType) -> f64) -> f64 {
+    if away {
         return f64::INFINITY;
     }
     [
@@ -62,8 +64,31 @@ mod tests {
     }
 
     #[test]
-    fn locking_the_screen_overrides_recent_input() {
-        assert_eq!(classify(idle_seconds(true, |_| 1.0)), Presence::Idle);
+    fn a_locked_or_switched_out_session_overrides_recent_input() {
+        let locked = CFString::from_str("CGSSessionScreenIsLocked");
+        let console = CFString::from_str("kCGSSessionOnConsoleKey");
+        let yes: &CFType = CFBoolean::new(true).as_ref();
+        let no: &CFType = CFBoolean::new(false).as_ref();
+        for (name, keys, values, expected) in [
+            (
+                "locked",
+                vec![&*locked, &*console],
+                vec![yes, yes],
+                Presence::Idle,
+            ),
+            ("switched out", vec![&*console], vec![no], Presence::Idle),
+            (
+                "unlocked",
+                vec![&*locked, &*console],
+                vec![no, yes],
+                Presence::Active,
+            ),
+            ("missing flags", vec![], vec![], Presence::Active),
+        ] {
+            let session = CFDictionary::<CFString, CFType>::from_slices(&keys, &values);
+            let seconds = idle_seconds(session_away_from_flags(&session), |_| 1.0);
+            assert_eq!(classify(seconds), expected, "{name}");
+        }
     }
 
     #[test]
