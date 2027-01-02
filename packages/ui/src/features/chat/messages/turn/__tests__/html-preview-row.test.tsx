@@ -199,6 +199,7 @@ it('replaces an unresponsive frame with an inline error', () => {
     expect(screen.getByTestId('preview')).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(15_000));
     expect(screen.queryByTestId('preview')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Stop page' })).toBeNull();
     expect(screen.getByText('Couldn’t show the preview.')).toBeInTheDocument();
   } finally {
     vi.useRealTimers();
@@ -221,4 +222,13 @@ it('keeps the receipt when the client cannot observe visibility', () => {
   expect(screen.getByTestId('chat-row-hr-receipt')).toHaveTextContent('4 KB');
   expect(screen.getByText('Interactive previews aren’t available here.')).toBeInTheDocument();
   expect(api.getHtmlPreviewUrl).not.toHaveBeenCalled();
+});
+
+it('gets a fresh ticket when starting a stopped chat preview', async () => {
+  show();
+  act(() => report(true));
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop page' }));
+  api.getHtmlPreviewUrl.mockResolvedValueOnce(PREVIEW_URL + 'new');
+  fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+  expect(await screen.findByTitle('Counter')).toHaveAttribute('src', PREVIEW_URL + 'new');
 });

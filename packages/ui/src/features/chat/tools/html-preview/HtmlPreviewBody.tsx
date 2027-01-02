@@ -98,7 +98,7 @@ function FetchedPreview({
       </div>
     );
   return (
-    <div className="group/page relative">
+    <div className="group/page relative" style={{ minHeight: height }}>
       <HtmlPreviewFrame
         url={result.url}
         title={title ?? 'HTML preview'}

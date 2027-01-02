@@ -1,8 +1,11 @@
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { PageStart } from '@/features/page-file/PageStart';
 import { useLayoutEffect, useRef } from 'react';
 import type { WorkspaceReport } from '@qlan-ro/mainframe-types';
 import { useReportHost } from './use-report-host';
 
 interface Props {
+  path: string;
   title: string;
   hostUrl: string;
   report: WorkspaceReport;
@@ -12,7 +15,26 @@ interface Props {
 
 export function WorkspaceReportFrame(props: Props) {
   const hostUrl = useReportHost(props.hostUrl);
-  return hostUrl ? <ReportSandbox key={hostUrl} {...props} hostUrl={hostUrl} /> : null;
+  if (!hostUrl) return null;
+  return (
+    <PageStart
+      key={JSON.stringify([props.path, hostUrl])}
+      identity={JSON.stringify(['report', getActiveDaemon().id, props.path])}
+      onPaused={props.onReady}
+      testId="html-preview-frame"
+    >
+      {(answered) => (
+        <ReportSandbox
+          {...props}
+          hostUrl={hostUrl}
+          onReady={() => {
+            answered();
+            props.onReady();
+          }}
+        />
+      )}
+    </PageStart>
+  );
 }
 
 /** The report in its isolated host. Its network is exactly what `hostUrl` grants: none without a tunnel query. */

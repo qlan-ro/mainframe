@@ -107,3 +107,20 @@ it('replaces the sandbox when a verified development tunnel opens or closes', as
     act(() => resetPortTunnels());
   }
 });
+
+it('offers the browser without a loading prompt while the report is paused', async () => {
+  const grant = {
+    absolutePath: '/repo/wt/pause.html',
+    access: 'worktree',
+    documentId: 'd'.repeat(22),
+    ticket: 't'.repeat(43),
+  };
+  fetchFile
+    .mockResolvedValueOnce(Response.json({ success: true, data: grant }))
+    .mockResolvedValueOnce(Response.json({ html: '<script>run()</script>', scripts: {}, styles: {}, images: {} }));
+  open();
+  render(show());
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop page' }));
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(native()).not.toHaveAttribute('aria-disabled');
+});
