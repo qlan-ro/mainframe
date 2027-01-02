@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { StateRow } from '@/features/shared/StateRow';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { tunnelKeepAwake } from '@/lib/tauri/bridge';
+import { getHost } from '@/lib/host';
 import { ToggleRow } from '../shared/ToggleRow';
 
 function useKeepAwake() {
@@ -11,13 +11,15 @@ function useKeepAwake() {
 
   const load = useCallback(() => {
     if (getActiveDaemon().kind !== 'local') return;
-    return tunnelKeepAwake().then(
-      (value) => {
-        setEnabled(value);
-        setFailed(false);
-      },
-      () => setFailed(true),
-    );
+    return getHost()
+      .keepAwake()
+      .then(
+        (value) => {
+          setEnabled(value);
+          setFailed(false);
+        },
+        () => setFailed(true),
+      );
   }, []);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ function useKeepAwake() {
     setSaving(true);
     setFailed(false);
     try {
-      setEnabled(await tunnelKeepAwake(next));
+      setEnabled(await getHost().keepAwake(next));
     } catch {
       setFailed(true);
     } finally {

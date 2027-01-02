@@ -34,21 +34,11 @@ const app = await vi.hoisted(async () => {
 });
 vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threads: app.threads }), useAuiState: app.use }));
 vi.mock('@/features/shortcuts/platform', () => ({ isMacPlatform: () => true }));
-vi.mock('@/lib/tauri/bridge', async (original) => ({
-  ...(await original<typeof import('@/lib/tauri/bridge')>()),
-  onCloseTabMenu: async (handler: () => void) => {
-    app.closeMenu = handler;
-    return () => (app.closeMenu = undefined);
-  },
-  onWorkspaceTabMenu: async (handler: (to: 'previous' | 'next') => void) => {
-    app.tabMenu = handler;
-    return () => (app.tabMenu = undefined);
-  },
-  isAppWindowFocused: async () => app.inFront,
-}));
 
 import { getDraftConfig, setDraftConfig, useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
 import { useShortcutDispatcher } from '@/features/shortcuts/use-shortcut-dispatcher';
+import { resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { useLayoutStore } from '@/store/layout';
 import { recentIds, useRecentChats } from '../recent-chats';
 import { useRecentChatNavigation } from '../use-recent-chats';
@@ -70,8 +60,24 @@ const tabKey = (shiftKey = false) =>
 afterEach(() => {
   vi.restoreAllMocks();
   app.inFront = false;
+  resetHostForTesting();
 });
 beforeEach(() => {
+  setHostForTesting(
+    Object.assign(new FakeHostBridge(), {
+      menu: {
+        onCloseTab: async (handler: () => void) => {
+          app.closeMenu = handler;
+          return () => (app.closeMenu = undefined);
+        },
+        onWorkspaceTab: async (handler: (to: 'previous' | 'next') => void) => {
+          app.tabMenu = handler;
+          return () => (app.tabMenu = undefined);
+        },
+      },
+      isInFront: async () => app.inFront,
+    }),
+  );
   useRecentChats.setState({ chats: [] });
   useDraftConfigStore.setState({ drafts: new Map() });
   app.set({ mainThreadId: 'a', threadItems: ['a', 'b', 'c'].map((id) => chat(id)) });

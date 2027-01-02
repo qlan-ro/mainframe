@@ -14,7 +14,6 @@ import { TauriAdapter } from './tauri-adapter';
 import { isTauriRuntime } from './detect';
 
 export type { HostBridge } from '@qlan-ro/mainframe-types';
-export { isTauriRuntime } from './detect';
 
 let singleton: HostBridge | null = null;
 

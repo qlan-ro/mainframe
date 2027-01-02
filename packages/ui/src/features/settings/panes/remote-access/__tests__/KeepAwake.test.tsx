@@ -1,9 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { KeepAwake } from '../KeepAwake';
 
-const preference = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/tauri/bridge', () => ({ tunnelKeepAwake: preference }));
+const preference = vi.fn();
+
+beforeEach(() => setHostForTesting(Object.assign(new FakeHostBridge(), { keepAwake: preference })));
+afterEach(resetHostForTesting);
 
 it('hides the switch when the host cannot keep a Mac awake', async () => {
   preference.mockResolvedValue(null);

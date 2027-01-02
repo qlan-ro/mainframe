@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
-import { approvalWindow } from '@/lib/tauri/approval-window';
+import { approvalWindow } from '@/lib/host/approval-window';
 import { cn } from '@/lib/utils';
 import { finalProblem, openProblem } from './problem-text';
 import { workerText } from './request-text';

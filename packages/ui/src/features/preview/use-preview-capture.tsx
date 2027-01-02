@@ -3,8 +3,8 @@ import type { PreviewHandle, Region } from '@qlan-ro/mainframe-types';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import { pickTarget, regionPlace, type PickTarget } from '@/features/chat/composer/draft-content/PickedNote';
 import { usePointing, type Pointing } from '@/features/workspace-tab/use-pointing';
-import { getUiZoom } from '@/lib/tauri/bridge';
 import { mfToast } from '@/lib/toast';
+import { pageZoom } from '@/store/theme';
 import { PagePick, type PickOnPage } from './PagePick';
 
 function bytesToDataUrl(bytes: Uint8Array) {
@@ -132,7 +132,7 @@ function startPicking(
 }
 
 function sizeOf(page: HTMLElement | null): Pick['view'] {
-  const zoom = getUiZoom();
+  const zoom = pageZoom();
   return { w: (page?.clientWidth || 1) * zoom, h: (page?.clientHeight || 1) * zoom };
 }
 

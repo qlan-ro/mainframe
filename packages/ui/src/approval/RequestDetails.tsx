@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { ApprovalView } from '@/lib/tauri/approval-window';
+import type { ApprovalView } from '@/lib/host/approval-window';
 import { Facts } from './Facts';
 import { Name } from '@/features/credentials/Name';
 import { RequestIds } from './RequestIds';

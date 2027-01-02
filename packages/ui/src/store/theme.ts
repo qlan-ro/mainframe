@@ -70,6 +70,11 @@ export function applyStoredScale(): void {
   getHost().setZoom(UI_SCALE_FACTORS[readUiScale()]);
 }
 
+/** How much the shell zooms the page at this UI scale: 1 where it can't zoom. */
+export function pageZoom(scale: UiScale = useTheme.getState().uiScale): number {
+  return getHost().zoomsPage ? UI_SCALE_FACTORS[scale] : 1;
+}
+
 function persist(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);

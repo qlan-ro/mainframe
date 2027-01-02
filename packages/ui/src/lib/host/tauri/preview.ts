@@ -1,8 +1,6 @@
 /**
- * lib/tauri/preview.ts
- *
  * Typed wrappers over the Rust preview child-webview commands
- * (`src-tauri/src/preview/mod.rs`). Mirror structure of `lib/tauri/terminal.ts`.
+ * (`src-tauri/src/preview/mod.rs`). Mirror structure of `terminal.ts`.
  *
  * All commands require the Tauri runtime (they need a real WKWebView/add_child
  * backend). The `isTauri()` guard throws early in browser/test mode rather than

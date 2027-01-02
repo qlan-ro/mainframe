@@ -1,4 +1,4 @@
-import type { ApprovalView } from '@/lib/tauri/approval-window';
+import type { ApprovalView } from '@/lib/host/approval-window';
 
 function idsOf({ request, worker }: ApprovalView): Array<[string, string]> {
   const { credential, grant, valueFrom } = request;

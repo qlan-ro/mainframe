@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { CredentialAccess } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import { approvalWindow, type ApprovalView } from '@/lib/tauri/approval-window';
+import { approvalWindow, type ApprovalView } from '@/lib/host/approval-window';
 import { Name } from '@/features/credentials/Name';
 import { ACCESS, durationText, shortKey, workerText } from './request-text';
 

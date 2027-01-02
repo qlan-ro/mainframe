@@ -25,7 +25,7 @@ same session state to a companion mobile app. Three pieces do the work:
    consumed by `app-tauri` as a workspace dependency. It talks to the daemon
    over the same HTTP/WS port the mobile app uses; it does not talk to the
    Tauri shell except for a small set of desktop-only bridge calls
-   (`packages/ui/src/lib/tauri/`).
+   (`packages/ui/src/lib/host/`).
 
 This replaces an earlier Electron + Node.js daemon design (`mainframe-core`
 on Express/`ws`, `mainframe-app-electron` on Electron, `better-sqlite3`) that
@@ -234,7 +234,7 @@ Rust modules under `src-tauri/src/`:
 
 The webview loads `packages/ui`'s built assets and talks to the daemon
 directly over HTTP/WS; the Tauri `invoke`/`emit` bridge is used only for the
-desktop-native features above, via `packages/ui/src/lib/tauri/` — the single
+desktop-native features above, via `packages/ui/src/lib/host/` — the single
 module in the UI package allowed to know Tauri exists.
 
 ## The UI package (`packages/ui`)

@@ -1,10 +1,9 @@
 import { useEffect } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import { isMacPlatform } from '@/features/shortcuts/platform';
-import { isTauriRuntime } from '@/lib/host/detect';
+import { getHost } from '@/lib/host';
 import { UI_SCALE_FACTORS, useTheme } from '@/store/theme';
 
-export const supportsGraphite = () => isTauriRuntime() && isMacPlatform();
+export const supportsGraphite = () => !!getHost().setSidebarMaterial && isMacPlatform();
 
 export function GraphiteEffect() {
   const graphite = useTheme((s) => s.graphite);
@@ -20,7 +19,7 @@ export function GraphiteEffect() {
       const root = document.documentElement;
       if (!width) delete root.dataset.graphite;
       try {
-        await invoke('set_sidebar_material', { width, dark: root.classList.contains('dark') });
+        await getHost().setSidebarMaterial?.(width, root.classList.contains('dark'));
         if (current === revision && width) root.dataset.graphite = '';
       } catch {
         if (current === revision) delete root.dataset.graphite;

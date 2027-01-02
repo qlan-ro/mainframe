@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest';
-import * as native from '@/lib/tauri/preview';
+import * as native from '../tauri/preview';
 import { mountTauriPreview } from '../tauri-preview';
 
-vi.mock('@/lib/tauri/preview');
+vi.mock('../tauri/preview');
 
 const URL = 'http://localhost:3000';
 

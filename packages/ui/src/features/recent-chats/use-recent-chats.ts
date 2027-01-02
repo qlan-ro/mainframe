@@ -9,7 +9,7 @@ import { useOpenWorkerSession } from '@/features/sessions/sidebar/use-open-worke
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { isModalOpen } from '@/features/shortcuts/eligibility';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { log, onCloseTabMenu, onWorkspaceTabMenu } from '@/lib/tauri/bridge';
+import { getHost, useHost } from '@/lib/host';
 import { recentChat, useRecentChats } from './recent-chats';
 
 function useStep(): (direction: 1 | -1) => void {
@@ -44,7 +44,7 @@ function useMenuItem<T extends unknown[]>(
     let disposed = false;
     const subscription = listen((...args) => {
       if (!disposed) latest(...args);
-    }).catch((error: unknown) => log('warn', 'recent-chats', 'Could not listen to the menu', String(error)));
+    }).catch((error: unknown) => getHost().log('warn', 'recent-chats', 'Could not listen to the menu', String(error)));
     return () => {
       disposed = true;
       void subscription.then((unlisten) => unlisten?.());
@@ -54,10 +54,11 @@ function useMenuItem<T extends unknown[]>(
 
 /** ⌘W and, over a web page, ⇧⌘[ and ⇧⌘] are native menu items, so they arrive as events and not as keys. */
 function useTabKeys(onClose: () => void): void {
-  useMenuItem(onCloseTabMenu, () => {
+  const { menu } = useHost();
+  useMenuItem(menu.onCloseTab, () => {
     if (!isModalOpen() && !workspaceKey('close')) onClose();
   });
-  useMenuItem(onWorkspaceTabMenu, (to) => {
+  useMenuItem(menu.onWorkspaceTab, (to) => {
     if (!isModalOpen()) workspaceKey(to);
   });
   useEffect(() => {
