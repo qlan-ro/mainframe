@@ -26,9 +26,7 @@ impl ChatConfigManager {
                     &cell,
                     chat_id,
                     LiveRebind {
-                        project_id: &chat.project_id,
                         old_dir: effective_dir(chat.worktree_path.as_deref(), &project),
-                        old_worktree: chat.worktree_path.as_deref(),
                         active: ActiveSession {
                             adapter_id: &chat.adapter_id,
                             session_id: Some(session_id),
@@ -85,13 +83,8 @@ impl ChatConfigManager {
 
         self.detach_session(&cell).await?;
 
-        if let Some(fut) = self
-            .shared
-            .deps
-            .stop_launch_processes(&project_id, &worktree_path)
-        {
-            fut.await;
-        }
+        let leaving = cell.lock_recover().chat.clone();
+        self.lifecycle.leave_folder_of(&leaving).await;
 
         self.apply_worktree_update(&cell, chat_id, None, None, None, None)?;
         self.move_side_chat(chat_id).await;

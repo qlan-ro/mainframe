@@ -20,6 +20,8 @@ use super::chat_port::AgentChatPort;
 
 const STOPPED_UNWATCHED: &str = "the agent’s session stopped while Mainframe wasn’t watching it, such as during a restart; its result is unknown";
 
+mod worktree;
+
 pub struct DaemonAgentPort {
     chats: Arc<dyn AgentChatPort>,
     broadcast: broadcast::Sender<DaemonEvent>,
@@ -50,7 +52,7 @@ impl DaemonAgentPort {
     }
 
     /// Subscribes BEFORE the send, so the terminal event cannot race the upcoming `watch()` call.
-    fn expect_turn(&self, chat_id: &str) {
+    pub(super) fn expect_turn(&self, chat_id: &str) {
         let events = self.broadcast.subscribe();
         self.pending
             .lock_recover()
@@ -74,29 +76,6 @@ impl DaemonAgentPort {
                     .to_string(),
             )
         })
-    }
-
-    /// Step-provided base branch, else the project's current branch.
-    async fn resolve_base_branch(
-        &self,
-        project_id: &str,
-        requested: Option<&str>,
-    ) -> Result<String, AgentPortError> {
-        if let Some(base) = requested.filter(|s| !s.is_empty()) {
-            return Ok(base.to_string());
-        }
-        let id = project_id.to_string();
-        let path = self
-            .db
-            .call(move |d| Ok(d.projects.get(&id)?.map(|p| p.path)))
-            .await
-            .map_err(|err| AgentPortError(format!("project lookup failed: {err}")))?
-            .ok_or_else(|| AgentPortError(format!("project not found: {project_id}")))?;
-        self.git
-            .for_project(path)
-            .current_branch()
-            .await
-            .map_err(|err| AgentPortError(format!("cannot resolve a base branch: {err}")))
     }
 
     async fn wait_terminal(
@@ -175,6 +154,10 @@ impl DaemonAgentPort {
 fn terminal_reason(event: &DaemonEvent, chat_id: &str) -> Option<ChatUpdatedReason> {
     match event {
         DaemonEvent::ChatUpdated { chat, reason } if chat.id == chat_id => *reason,
+        // Closed for good: its agent's last report can come too late to be passed on.
+        DaemonEvent::ChatEnded { chat_id: ended } if ended == chat_id => {
+            Some(ChatUpdatedReason::Interrupted)
+        }
         _ => None,
     }
 }
@@ -205,14 +188,11 @@ impl AgentPort for DaemonAgentPort {
                 .await
                 .map_err(step_error)?;
 
-            if let Some(worktree) = &request.worktree {
-                let base = self
-                    .resolve_base_branch(&project_id, worktree.base_branch.as_deref())
-                    .await?;
-                self.chats
-                    .enable_or_reuse_worktree(&chat_id, &base, &worktree.branch_name)
-                    .await
-                    .map_err(step_error)?;
+            if let Some(worktree) = &request.worktree
+                && let Err(error) = self.enter_worktree(&project_id, &chat_id, worktree).await
+            {
+                self.chats.discard_unsent(&chat_id).await;
+                return Err(error.into());
             }
 
             self.expect_turn(&chat_id);

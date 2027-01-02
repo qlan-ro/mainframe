@@ -48,8 +48,40 @@ fn check(
         target,
         model,
         queued,
+        session_works: false,
+        scheduled: &[],
         from_name: "Claude",
     })
+}
+
+#[test]
+fn work_only_the_session_knows_and_timers_hold_a_switch() {
+    let (chat, codex) = (idle_chat(), codex(true));
+    let check = |session_works, scheduled| {
+        check_switch_allowed(&SwitchCheck {
+            chat: &chat,
+            target_id: "codex",
+            target: Some(&codex),
+            model: None,
+            queued: 0,
+            session_works,
+            scheduled,
+            from_name: "Claude",
+        })
+    };
+    assert!(matches!(
+        check(true, &[]),
+        Err(SwitchError::BackgroundWork(_))
+    ));
+    let err = check(false, &["Check the build".into(), "Watch the queue".into()]).unwrap_err();
+    assert_eq!(
+        (err.status_kind(), err.to_string()),
+        (
+            StatusKind::Conflict,
+            "Claude has work scheduled in this session, and switching ends it: Check the build; Watch the queue"
+                .to_string()
+        )
+    );
 }
 
 fn running(recovered: Option<bool>) -> BackgroundActivityTask {

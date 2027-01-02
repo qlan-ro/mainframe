@@ -1,6 +1,5 @@
-//! RED tests for the plan-mode dispatcher wiring: `ChatManager::respond_to_permission`
-//! must forward the three `PhDeps::plan_mode_*` branches to a resolved adapter handler.
-//! A child module of `tests`, so it sees `tests`' private `FakeDeps`/`RecSession`/`seed_active`.
+//! `ChatManager::respond_to_permission` forwards the three `PhDeps::plan_mode_*` branches to the
+//! adapter's handler. A child module of `tests`, for its private `FakeDeps`/`RecSession`/`seed_active`.
 
 use super::*;
 use mainframe_adapter_api::PlanActionContext;
@@ -14,6 +13,9 @@ mod refused;
 
 #[path = "chat_manager_tests_codex_plan.rs"]
 mod codex_plan;
+
+#[path = "chat_manager_tests_plan_clear.rs"]
+mod clear;
 
 /// Records which `PlanModeActionHandler` method fired, in order, plus the response
 /// each call received — enough to pin the dispatcher's forwarding without
@@ -103,7 +105,8 @@ fn exit_plan_response(
         tool_use_id: "t1".to_string(),
         tool_name: Some("ExitPlanMode".to_string()),
         behavior: ControlBehavior::Allow,
-        updated_input: None,
+        updated_input: clear_context
+            .map(|_| [("plan".to_string(), serde_json::json!("1. Fix it"))].into()),
         question_answers: None,
         updated_permissions: None,
         message: None,
@@ -153,7 +156,8 @@ async fn forwards_a_clear_context_approval_to_the_adapter_handler() {
     let deps = FakeDeps::arc();
     *deps.adapters.plan_handler.lock().unwrap() =
         Some(handler.clone() as Arc<dyn PlanModeActionHandler>);
-    let mgr = ChatManager::new(deps);
+    let mgr = Arc::new(ChatManager::new(deps));
+    mgr.attach_self();
     let session = RecSession::new("s1", false, true);
     seed_active(&mgr, "c1", test_chat("c1"), session);
 

@@ -3,10 +3,12 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use mainframe_types::adapter::{AdapterProcess, AdapterProcessStatus};
 use mainframe_types::sync::LockExt as _;
 
 use super::FakeSession;
-use crate::{AdapterError, BoxFuture};
+use crate::adapter::InputQuiescence;
+use crate::{AdapterError, AdapterSession as _, BoxFuture};
 
 pub(super) fn ok<'a>() -> BoxFuture<'a, Result<(), AdapterError>> {
     Box::pin(async { Ok(()) })
@@ -18,6 +20,26 @@ pub(super) fn err<'a, T: Send + 'a>(msg: &str) -> BoxFuture<'a, Result<T, Adapte
 }
 
 impl FakeSession {
+    pub(super) fn process(&self) -> AdapterProcess {
+        AdapterProcess {
+            id: self.id().to_string(),
+            adapter_id: self.adapter_id().to_string(),
+            chat_id: "c1".to_string(),
+            pid: 1,
+            status: AdapterProcessStatus::Running,
+            project_path: "/tmp".to_string(),
+            model: None,
+        }
+    }
+
+    pub(super) fn quiescence(&self) -> InputQuiescence {
+        if self.works.load(Ordering::SeqCst) {
+            InputQuiescence::Busy
+        } else {
+            InputQuiescence::Quiet
+        }
+    }
+
     pub(super) async fn spawn_failure(&self, errno: i32) -> AdapterError {
         if let Some(gate) = &self.spawn_failure_gate
             && let Ok(permit) = gate.acquire().await

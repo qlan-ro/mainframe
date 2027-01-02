@@ -134,6 +134,8 @@ async fn an_answer_the_chat_refused_asks_the_client_again() {
     for refusal in [
         || PermissionError::BackgroundWork("Claude".to_string()),
         || PermissionError::ModeRefused(AdapterError::Unavailable("Update the agent.")),
+        || PermissionError::NoPlanText,
+        || PermissionError::ReadOnly("Scout was removed.".to_string()),
     ] {
         let (hub, connection, rpc_id, mut frames) = receiving_a_gate();
         let asked = frames.try_recv().unwrap();

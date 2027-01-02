@@ -140,6 +140,21 @@ impl ControlResponse {
         self.updated_permissions = Some(kept);
         withheld
     }
+
+    /// The modes the answer moves the agent into, in order.
+    pub fn granted_modes(&self) -> Vec<PermissionMode> {
+        if self.behavior != super::ControlBehavior::Allow {
+            return Vec::new();
+        }
+        let updates = self.updated_permissions.iter().flatten();
+        let grantable = updates.filter(|update| update.grantable());
+        grantable
+            .filter_map(|update| match update {
+                ControlUpdate::SetMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]

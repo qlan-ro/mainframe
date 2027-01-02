@@ -28,6 +28,7 @@ fn to_codex() -> SwitchProviderRequest {
         adapter_id: "codex".into(),
         model: None,
         tuning: None,
+        end_scheduled: false,
     }
 }
 

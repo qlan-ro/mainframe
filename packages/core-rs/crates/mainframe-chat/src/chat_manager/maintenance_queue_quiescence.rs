@@ -81,6 +81,9 @@ impl ChatManager {
                     .shared
                     .queue_input_paused(chat_id, input.overtaking_uuid())
                 && !self.shared.maintenance.active(chat_id)
+                && (input.steered
+                    || self.shared.release_forced(chat_id, &input.uuid)
+                    || !self.shared.plan_waits(chat_id))
         }))
     }
 

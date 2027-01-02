@@ -47,7 +47,13 @@ impl Daemon {
             tokio::spawn(self.ctx.services.cli_updates.clone().run_periodic_checks());
         }
         let port_tunnels = self.ctx.infra.port_tunnels.clone();
-        tokio::spawn(async move { port_tunnels.run_idle_checks().await });
+        let clients = self.ctx.infra.ws_clients.clone();
+        tokio::spawn(async move {
+            port_tunnels
+                .run_idle_checks(move || !clients.is_empty())
+                .await
+        });
+        spawn_work_ended_bridge(&self.ctx.core.background_tasks, &self.ctx.chat.chat_manager);
         let quota_scheduler = self.start_quota_scheduler();
         ReadyDaemon {
             daemon: self,

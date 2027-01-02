@@ -125,7 +125,10 @@ async fn apply_control_response(
                         hand_back(rpc_id, &pending, hub, connection);
                     }
                     // The client let go of the request when it answered.
-                    PermissionError::BackgroundWork(_) | PermissionError::ModeRefused(_) => {
+                    PermissionError::BackgroundWork(_)
+                    | PermissionError::NoPlanText
+                    | PermissionError::ReadOnly(_)
+                    | PermissionError::ModeRefused(_) => {
                         connection.deliver_gate(&pending.chat_id, &pending.request);
                     }
                     _ => connection.restore_gate(rpc_id, pending),

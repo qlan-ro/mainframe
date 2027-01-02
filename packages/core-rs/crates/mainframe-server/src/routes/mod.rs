@@ -37,6 +37,8 @@ pub mod chat_read;
 pub mod chat_recovery;
 pub mod chat_side_chat;
 pub mod chat_switch;
+#[cfg(test)]
+mod chat_switch_tests;
 pub mod chat_unattended;
 pub mod chat_workflow_runs;
 pub mod chats;
@@ -65,6 +67,7 @@ pub mod launch;
 pub mod lsp_routes;
 pub mod mcp;
 pub mod notifications;
+pub(crate) mod older_stores;
 mod preview_guard;
 pub(crate) mod private_forks;
 mod project_bot_chats;

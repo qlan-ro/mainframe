@@ -1,15 +1,26 @@
 use mainframe_adapter_api::AdapterError;
 use mainframe_types::model_choice::SessionEffort;
+use mainframe_types::settings::{ExecutionMode, PermissionMode};
 use mainframe_types::sync::LockExt as _;
 use serde_json::json;
 
 use super::{CodexSession, PendingConfig};
+use crate::session_state::TurnMode;
 use crate::turn_model::non_empty;
 
 pub(super) fn explicit_model(model: Option<&str>) -> Option<String> {
     non_empty(model)
         .filter(|model| *model != "default")
         .map(str::to_owned)
+}
+
+impl PendingConfig {
+    pub(super) fn turn_mode(&self) -> TurnMode {
+        TurnMode {
+            permissions: self.permission_mode,
+            plans: self.plan_mode,
+        }
+    }
 }
 
 impl CodexSession {
@@ -34,6 +45,23 @@ impl CodexSession {
             return Ok(Some(model));
         }
         Ok(model)
+    }
+
+    /// Codex fixes a turn's permissions when it starts, so a change made while one runs
+    /// counts from the next. Other permissions than the requested ones matter more than a plan.
+    pub(super) fn running_mode(&self) -> Option<PermissionMode> {
+        let running = (*self.turn_mode.lock_recover())?;
+        let requested = self.config.lock_recover().turn_mode();
+        if running == requested {
+            return None;
+        }
+        Some(match running.permissions {
+            same if running.plans && same == requested.permissions => PermissionMode::Plan,
+            ExecutionMode::Default => PermissionMode::Default,
+            ExecutionMode::AcceptEdits => PermissionMode::AcceptEdits,
+            ExecutionMode::Auto => PermissionMode::Auto,
+            ExecutionMode::Yolo => PermissionMode::Yolo,
+        })
     }
 
     pub(super) fn read_effort(&self) -> SessionEffort {

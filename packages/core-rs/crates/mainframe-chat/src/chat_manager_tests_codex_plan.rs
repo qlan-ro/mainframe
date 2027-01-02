@@ -6,6 +6,47 @@ use mainframe_adapter_codex::CodexAdapter;
 use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
 use serde_json::json;
 
+/// The plan's turn is over, so its answer goes to a session started for it.
+#[tokio::test]
+async fn a_plan_restored_after_a_restart_is_carried_out_once_approved() {
+    let (deps, mgr) = no_session_chat("c1");
+    *deps.adapters.plan_handler.lock().unwrap() =
+        CodexAdapter::default().create_plan_mode_handler();
+    let session = Arc::new(mainframe_adapter_api::test_support::FakeSession {
+        adapter: Some("codex".into()),
+        spawn_ok: true,
+        set_permission_mode_ok: true,
+        set_plan_mode_ok: true,
+        ..Default::default()
+    });
+    deps.set_session_to_return(session.clone());
+    let mgr = Arc::new(mgr);
+    mgr.attach_self();
+    let plan = serde_json::from_value(json!({
+        "id": "plan-1", "chatId": "c1", "type": "assistant", "timestamp": "",
+        "content": [{"type": "text", "text": "1. Fix it"}]
+    }))
+    .unwrap();
+    let asked = ["plan-1".to_string()];
+    let card = {
+        let mut permissions = mgr.shared.permissions.lock().unwrap();
+        permissions.restore_pending_permission("c1", &[plan], &asked);
+        permissions.raised("c1").remove(0)
+    };
+
+    let response = exit_plan_response(&card.request_id, Some(ExecutionMode::AcceptEdits), None);
+    mgr.respond_to_permission("c1", response).await.unwrap();
+
+    assert!(session.is_spawned());
+    assert!(!mgr.has_pending_permission("c1"));
+    let chat = mgr.get_chat("c1").unwrap();
+    assert_eq!(chat.plan_mode, Some(false));
+    assert_eq!(chat.permission_mode, Some(ExecutionMode::AcceptEdits));
+    let messages = mgr.shared.messages.lock().unwrap().get("c1").cloned();
+    let messages = serde_json::to_string(&messages).unwrap();
+    assert!(messages.contains("Implement the plan."), "{messages}");
+}
+
 #[tokio::test]
 async fn approving_a_finished_codex_plan_leaves_plan_mode_and_starts_the_work() {
     let mut chat = test_chat("c1");

@@ -88,15 +88,24 @@ impl Holders {
         !self.pins.is_empty()
     }
 
-    /// Drops the pins once `usage` has stood still for `limit`; whether any was
-    /// dropped. A first measurement only starts the clock.
-    pub(super) fn remove_idle_pins(&mut self, usage: &TunnelUsage, limit: Duration) -> bool {
+    /// Drops the pins once `usage` has stood still for `limit`, with the
+    /// consumers when `apps_gone`; whether any was dropped. A first measurement
+    /// only starts the clock.
+    pub(super) fn remove_idle(
+        &mut self,
+        usage: &TunnelUsage,
+        limit: Duration,
+        apps_gone: bool,
+    ) -> bool {
         match &self.quiet {
             Some((requests, since)) if !usage.open && *requests == usage.requests => {
-                if since.elapsed() < limit || self.pins.is_empty() {
+                if since.elapsed() < limit || !(apps_gone || self.is_pinned()) {
                     return false;
                 }
                 self.pins.clear();
+                if apps_gone {
+                    self.consumers.clear();
+                }
                 true
             }
             _ => {

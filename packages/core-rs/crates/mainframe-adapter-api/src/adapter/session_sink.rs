@@ -64,6 +64,12 @@ pub trait SessionSink: Send + Sync {
     /// whose CLI has no cancel frame need not implement it.
     fn on_permission_cancelled(&self, _request_id: &str) {}
     fn on_result(&self, data: SessionResult);
+    /// A turn that ended with a plan, which `plan` asks the person about. Nothing
+    /// queued may start a turn before they answer.
+    fn on_result_with_plan(&self, data: SessionResult, plan: ControlRequest) {
+        self.on_result(data);
+        self.on_permission(plan);
+    }
     fn on_exit(&self, code: Option<i32>);
     fn on_force_stopping(&self) {}
     fn on_error(&self, error: AdapterError);

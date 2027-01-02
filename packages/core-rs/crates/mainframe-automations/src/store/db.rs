@@ -6,7 +6,7 @@ use mainframe_db::{
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, TransactionBehavior};
 
 use crate::error::StoreError;
 
@@ -49,13 +49,15 @@ impl AutomationDb {
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            let conn = open_sqlite(
+            let mut conn = open_sqlite(
                 &path,
                 OpenOptions {
                     busy_timeout: Some(Duration::from_millis(5000)),
                 },
             )?;
             mainframe_db::schema::initialize_schema(&conn)?;
+            // A transaction that reads before it writes fails at once, without the wait, when another connection wrote in between.
+            conn.set_transaction_behavior(TransactionBehavior::Immediate);
             Ok(conn)
         })?;
         Ok(Self { actor })

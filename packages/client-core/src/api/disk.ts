@@ -1,9 +1,11 @@
-import type { ClaudeChats, DiskSpace, WorktreeSpaceReport } from '@qlan-ro/mainframe-types';
+import type { ClaudeChats, DiskSpace, OlderStore, WorktreeSpaceReport } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
 export function createDiskApi(http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>) {
   return {
     readDiskSpace: (port: number): Promise<DiskSpace> => http.request('GET', `${http.apiBase(port)}/api/disk`),
+    readOlderStores: (port: number): Promise<OlderStore[]> =>
+      http.request('GET', `${http.apiBase(port)}/api/older-stores`),
     /** `fresh` reads the folders again unless that just happened. Ask again while it measures. */
     readWorktreeSpace: (port: number, fresh = false): Promise<WorktreeSpaceReport> =>
       http.request('GET', `${http.apiBase(port)}/api/worktrees/space${fresh ? '?fresh=true' : ''}`),

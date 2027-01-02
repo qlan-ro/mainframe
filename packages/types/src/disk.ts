@@ -16,6 +16,12 @@ export interface WorktreeSpace {
   stays: { reason: string; usedThisWeek: boolean } | null;
 }
 
+/** `GET /api/older-stores`: a file of an older version, changed after its content was imported. */
+export interface OlderStore {
+  holds: 'tasks' | 'automations';
+  path: string;
+}
+
 /** `GET /api/disk`. */
 export interface DiskSpace {
   freeBytes: number;

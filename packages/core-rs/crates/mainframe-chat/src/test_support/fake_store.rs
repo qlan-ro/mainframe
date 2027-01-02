@@ -26,6 +26,8 @@ pub(crate) struct FakeChatStore {
     pub(crate) idle_db: OnceLock<mainframe_db::actor::SqliteActor<mainframe_db::DatabaseManager>>,
     /// Runs once as the next list of asked calls is about to be stored.
     pub(crate) asked_write_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Runs once as the next side chat is about to be stored.
+    pub(crate) side_chat_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub(crate) asked_calls: Mutex<HashMap<String, Vec<String>>>,
     pub(crate) list_failure: Mutex<Option<String>>,
     claude_costs: Mutex<HashMap<(String, String), f64>>,

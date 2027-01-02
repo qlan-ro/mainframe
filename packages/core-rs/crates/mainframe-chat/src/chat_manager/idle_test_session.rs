@@ -43,6 +43,7 @@ pub(super) struct IdleTestSession {
     pub hold_send: AtomicBool,
     pub send_started: tokio::sync::Notify,
     pub quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
+    pub beside_turn: AtomicBool,
     pub turn_quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
     /// Runs inside the next interrupt, before it answers.
     pub during_interrupt: Mutex<Option<BoxFuture<'static, ()>>>,
@@ -89,6 +90,10 @@ impl AdapterSession for IdleTestSession {
     fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         self.lock_probe.asked("input_quiescence");
         *self.quiescence.lock_recover()
+    }
+    fn works_beside_turn(&self) -> bool {
+        self.lock_probe.asked("works_beside_turn");
+        self.beside_turn.load(Ordering::SeqCst)
     }
     fn native_compact(
         &self,

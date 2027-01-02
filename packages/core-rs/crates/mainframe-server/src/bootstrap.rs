@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
 use crate::cors_origin::PageOrigins;
@@ -32,7 +33,7 @@ use mainframe_types::events::DaemonEvent;
 use tokio::sync::broadcast;
 use tracing::info;
 
-use crate::wiring::events::spawn_task_event_bridge;
+use crate::wiring::events::{spawn_task_event_bridge, spawn_work_ended_bridge};
 use crate::wiring::quota::register_quota_sources;
 use crate::wiring::reconcile::{spawn_reconcile, spawn_worktree_backfill};
 use crate::wiring::refresh::DaemonRefreshDeps;
@@ -43,6 +44,7 @@ use mainframe_runtime::config::{BootPaths, MainframeConfig};
 
 mod assemble;
 pub(crate) mod boot_tunnel;
+mod data_folder;
 mod lifecycle;
 mod resources;
 mod running;
@@ -58,6 +60,11 @@ pub enum BootError {
     Listener(#[from] std::io::Error),
     #[error("database: {0}")]
     Database(#[from] mainframe_db::DbError),
+    #[error(
+        "{holder} already works in the data folder {}. Quit it first, or set MAINFRAME_DATA_DIR to another folder.",
+        folder.display()
+    )]
+    DataFolderInUse { holder: String, folder: PathBuf },
 }
 
 pub struct Bootstrap {
@@ -69,12 +76,14 @@ pub struct Bootstrap {
     page_origins: PageOrigins,
     gateway: Option<Gateway>,
     version: String,
+    in_app: bool,
 }
 
 pub struct BoundBootstrap {
     input: Bootstrap,
     listeners: Listeners,
     db: Db,
+    data_folder: data_folder::DataFolder,
 }
 
 impl Bootstrap {
@@ -94,6 +103,7 @@ impl Bootstrap {
             page_origins: PageOrigins::default(),
             gateway: None,
             version,
+            in_app: false,
         }
     }
 
@@ -112,18 +122,37 @@ impl Bootstrap {
         self
     }
 
+    /// Whether the desktop app runs this daemon.
+    pub fn in_app(mut self, in_app: bool) -> Self {
+        self.in_app = in_app;
+        self
+    }
+
+    /// How a second daemon on the same data folder names this one.
+    fn holder(&self) -> String {
+        if self.in_app {
+            return "The Mainframe app".to_owned();
+        }
+        let (pid, port) = (std::process::id(), self.config.port);
+        format!("mainframe-daemon (process {pid}, port {port})")
+    }
+
     pub async fn bind(self) -> Result<BoundBootstrap, BootError> {
         mainframe_chat::chat_manager::validate_idle_compaction_config()
             .map_err(|e| BootError::Configuration(e.to_string()))?;
         info!(data_dir = %self.paths.data_dir.display(), "data directory");
         let paths = self.paths.clone();
-        let (listener, db) =
+        let holder = self.holder();
+        let (listener, opened) =
             crate::wiring::startup::bind_before_database(self.config.port, move || {
-                Db::spawn(move || {
+                let folder = data_folder::claim(&paths, &holder)?;
+                let db = Db::spawn(move || {
                     mainframe_db::DatabaseManager::new(&paths.db_path, &paths.legacy_db_path)
-                })
+                })?;
+                Ok::<_, BootError>((db, folder))
             })
             .await?;
+        let (db, data_folder) = opened?;
         let gateway = match &self.gateway {
             Some(gateway) => Some(crate::wiring::gateway_socket::bind(&gateway.socket).await?),
             None => None,
@@ -134,7 +163,8 @@ impl Bootstrap {
                 tcp: listener,
                 gateway,
             },
-            db: db?,
+            db,
+            data_folder,
         })
     }
 }
@@ -153,6 +183,7 @@ pub struct Daemon {
     listeners: Listeners,
     config: MainframeConfig,
     handles: DaemonHandles,
+    _data_folder: data_folder::DataFolder,
 }
 
 struct DaemonHandles {

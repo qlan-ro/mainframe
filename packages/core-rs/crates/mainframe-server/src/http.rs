@@ -222,7 +222,7 @@ fn http_routes(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
         .merge(routes::session_moves::router())
         .merge(routes::tags::router())
         .merge(routes::turn_bookmarks::router())
-        .merge(routes::settings::router())
+        .merge(routes::settings::router().merge(routes::older_stores::router()))
         .merge(crate::external_mcp::clients::router(ctx))
         .merge(routes::commands::router())
         .merge(routes::artifact_drafts::router())

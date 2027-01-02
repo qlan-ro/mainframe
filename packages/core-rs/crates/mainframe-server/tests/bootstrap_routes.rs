@@ -14,6 +14,7 @@
 
 use axum::Router;
 use mainframe_plugins::{PluginContext, PluginError};
+use mainframe_server::bootstrap::{BootError, Bootstrap};
 use mainframe_server::{AppCtx, build_app, spawn_broadcast_pump};
 use mainframe_types::plugin::PluginManifest;
 use std::{net::SocketAddr, path::Path, sync::Arc};
@@ -37,7 +38,7 @@ fn manifest(id: &str) -> PluginManifest {
     }
 }
 
-async fn boot(data_dir: &Path, config_dir: &Path) -> Arc<AppCtx> {
+fn bootstrap(data_dir: &Path, config_dir: &Path) -> Bootstrap {
     let config = mainframe_runtime::config::MainframeConfig {
         port: 0,
         data_dir: data_dir.to_string_lossy().into_owned(),
@@ -47,20 +48,60 @@ async fn boot(data_dir: &Path, config_dir: &Path) -> Arc<AppCtx> {
         auth_secret: None,
     };
     let paths = mainframe_runtime::config::boot_paths(&config, config_dir);
-    let daemon = mainframe_server::bootstrap::Bootstrap::new(
-        config,
-        paths,
-        mainframe_runtime::ResolvedPath::from_value("/usr/bin:/bin"),
-        None,
-        "test".into(),
-    )
-    .bind()
-    .await
-    .unwrap()
-    .build()
-    .await
-    .unwrap();
-    daemon.ctx.clone()
+    let path = mainframe_runtime::ResolvedPath::from_value("/usr/bin:/bin");
+    Bootstrap::new(config, paths, path, None, "test".into())
+}
+
+async fn boot(data_dir: &Path, config_dir: &Path) -> Arc<AppCtx> {
+    let bound = bootstrap(data_dir, config_dir).bind().await.unwrap();
+    bound.build().await.unwrap().ctx.clone()
+}
+
+#[tokio::test]
+async fn a_second_daemon_on_the_same_data_folder_is_refused_before_it_opens_anything() {
+    let [data, config] = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let running = bootstrap(data.path(), config.path()).in_app(true);
+    let running = running.bind().await.unwrap().build().await.unwrap();
+    std::fs::remove_file(data.path().join("mainframe.db")).unwrap();
+
+    let refused = bootstrap(data.path(), config.path()).bind().await;
+
+    let refused = refused.err().unwrap().to_string();
+    assert!(
+        refused.starts_with("The Mainframe app already"),
+        "{refused}"
+    );
+    assert!(!data.path().join("mainframe.db").exists());
+    drop(running);
+    bootstrap(data.path(), config.path()).bind().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_database_that_can_move_between_two_folders_has_one_daemon() {
+    for moves_first in [true, false] {
+        let [moved, data] = [(); 2].map(|()| tempfile::tempdir().unwrap());
+        let daemons = [(data.path(), data.path()), (moved.path(), data.path())];
+        let [first, second] = if moves_first { [1, 0] } else { [0, 1] };
+        let bind = |(data, config)| bootstrap(data, config).bind();
+
+        let running = bind(daemons[first]).await.unwrap();
+        let refused = bind(daemons[second]).await;
+
+        let in_use = matches!(refused, Err(BootError::DataFolderInUse { .. }));
+        assert!(in_use, "moves_first={moves_first}");
+        drop(running);
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn one_folder_under_two_names_does_not_stop_its_own_daemon() {
+    let root = tempfile::tempdir().unwrap();
+    let [data, config] = ["data", "config"].map(|name| root.path().join(name));
+    std::fs::create_dir(&data).unwrap();
+    std::os::unix::fs::symlink(&data, &config).unwrap();
+
+    bootstrap(&data, &config).bind().await.unwrap();
 }
 
 #[tokio::test]
