@@ -102,3 +102,12 @@ describe('useGitHubSyncStore.sync', () => {
     expect(githubApi.runSync).not.toHaveBeenCalled();
   });
 });
+
+it('refreshes the synced project after switching the filter and keeps its report off the other project', async () => {
+  vi.mocked(githubApi.runSync).mockResolvedValueOnce(RUN);
+  const pending = store().sync();
+  store().init(PORT, 'other');
+  await pending;
+  expect(mockTodosLoad.mock.calls).toEqual(TASKS);
+  expect(store().lastRun).toBeNull();
+});

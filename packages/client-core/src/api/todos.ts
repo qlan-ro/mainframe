@@ -50,7 +50,10 @@ export interface CreateTodoInput {
   dependencies?: number[];
   source?: TodoSource;
 }
-export type UpdateTodoInput = Partial<Omit<CreateTodoInput, 'requestId' | 'source'>> & {
+type Editable = Omit<CreateTodoInput, 'requestId' | 'source' | 'projectId'>;
+export type UpdateTodoInput = Partial<Editable> & {
+  /** The daemon returns 409 if any of these fields changed before the write. */
+  expected?: Partial<Pick<Todo, keyof Editable | 'resolution'>>;
   resolution?: TodoResolution | null;
 };
 export interface AttachmentMeta {

@@ -5,6 +5,7 @@ import type { PendingAttachment } from './sidebar/use-task-attachments';
 export interface QuickAddDraft {
   title: string;
   pending: PendingAttachment[];
+  batch: number;
   /** Why the last try failed, until the next one or an edit. */
   error: string | null;
   adding: boolean;
@@ -14,7 +15,15 @@ export interface QuickAddDraft {
   requestId: string;
 }
 
-const EMPTY: QuickAddDraft = { title: '', pending: [], error: null, adding: false, created: '', requestId: '' };
+const EMPTY: QuickAddDraft = {
+  title: '',
+  pending: [],
+  batch: 0,
+  error: null,
+  adding: false,
+  created: '',
+  requestId: '',
+};
 
 export const useQuickAddDrafts = create<{ drafts: Record<string, QuickAddDraft> }>(() => ({ drafts: {} }));
 

@@ -30,7 +30,10 @@ export function DependencyPicker({ currentNumber, allTodos, value, onChange }: D
     () => allTodos.filter((t) => t.number !== currentNumber && !value.includes(t.number)),
     [allTodos, currentNumber, value],
   );
-  const selected = allTodos.filter((t) => value.includes(t.number));
+  const selected = value.map((number) => ({
+    number,
+    title: allTodos.find((task) => task.number === number)?.title ?? 'unavailable',
+  }));
 
   return (
     <div className="flex flex-col gap-1.5">

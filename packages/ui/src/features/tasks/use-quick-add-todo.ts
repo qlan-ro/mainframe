@@ -31,7 +31,9 @@ async function addFile(key: string, file: File): Promise<void> {
     patchQuickAddDraft(key, { error: `Attachment not added. ${rejected}` });
     return;
   }
+  const batch = quickAddDraft(key).batch;
   const data = await readBase64(file);
+  if (quickAddDraft(key).batch !== batch) return;
   const added = {
     id: crypto.randomUUID(),
     filename: file.name || 'pasted-image.png',
@@ -69,13 +71,14 @@ async function addTask(key: string, port: number, projectId: string): Promise<vo
 
 export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
   const key = `${port}:${projectId}`;
-  const { title, pending, error, adding, created } = useQuickAddDraft(key);
+  const { title, pending, error, adding, created, batch } = useQuickAddDraft(key);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const onPaste = (event: ClipboardEvent): void => {
     const files = Array.from(event.clipboardData?.files ?? []);
     if (files.length === 0) return;
     event.preventDefault();
+    patchQuickAddDraft(key, { error: null });
     for (const file of files) void addFile(key, file);
   };
 
@@ -92,9 +95,9 @@ export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
       event.preventDefault();
       void submit();
     }
-    if (event.key === 'Escape' && title && !created) {
-      event.preventDefault();
-      setTitle(key, '');
+    if (event.key === 'Escape' && !created && !adding) {
+      if (title || pending.length) event.preventDefault();
+      patchQuickAddDraft(key, { title: '', error: null, requestId: '', pending: [], batch: batch + 1 });
     }
   };
 
@@ -104,7 +107,7 @@ export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
       patchQuickAddDraft(key, { created: '' });
       setTitle(key, '');
     }
-    patchQuickAddDraft(key, { pending: [] });
+    patchQuickAddDraft(key, { pending: [], batch: batch + 1 });
   };
   return {
     draft: title,

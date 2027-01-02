@@ -14,7 +14,8 @@ use mainframe_types::time::now_iso8601;
 
 use crate::PluginError;
 use crate::context::PluginContext;
-use crate::github_port::{GitHubPortError, RepoRef};
+use crate::github_port::{GitHubPortError, IssuePatch, RepoRef};
+use crate::todos::repo as todos;
 use crate::todos_github::labels::accepted_labels;
 use crate::todos_github::reconcile::Reconciliation;
 use crate::todos_github::store::{self, PairState};
@@ -162,32 +163,47 @@ async fn reconcile_pair(
     run: &store::Run,
     pair: &store::Pair,
 ) -> Result<bool, StopReason> {
-    let RunScope {
-        ctx,
-        repo,
-        credential_label,
-        instance_id,
-    } = scope;
-    let Some((local, mut plan)) = plan_pair(ctx, repo, credential_label, pair).await? else {
-        return Ok(false);
+    let ctx = scope.ctx;
+    let mut progress = apply::PairProgress {
+        baseline: fetch::baseline_of(pair),
+        overwritten: false,
     };
+    for _ in 0..3 {
+        let Some((local, mut plan)) = plan_pair(
+            ctx,
+            &scope.repo,
+            &scope.credential_label,
+            pair,
+            &progress.baseline,
+        )
+        .await?
+        else {
+            return Ok(false);
+        };
+        if let Some(patch) = apply::build_issue_patch(&plan.remote_writes) {
+            if todos::fetch(ctx, &pair.todo_id).await?.as_ref() != Some(&local) {
+                continue;
+            }
+            if let Err(err) = send_remote_writes(scope, pair, patch, &mut plan).await {
+                return handle_port_error(ctx, pair, err).await;
+            }
+        }
 
-    if let Err(err) = send_remote_writes(scope, pair, &mut plan).await {
-        return handle_port_error(ctx, pair, err).await;
+        match apply::persist_pair(scope, run, pair, local, plan, progress).await? {
+            apply::Outcome::Saved => return Ok(true),
+            apply::Outcome::Changed(next) => progress = next,
+            apply::Outcome::Unlinked => {
+                return Err(StopReason::new(
+                    "unlinked",
+                    "The repository was unlinked during the sync.",
+                ));
+            }
+        }
     }
-
-    let progress = store::Run {
-        pairs_reconciled: run.pairs_reconciled + 1,
-        finished_at: now_iso8601(),
-        ..run.clone()
-    };
-    if !apply::persist_pair(ctx, instance_id, progress, pair, &local, plan).await? {
-        return Err(StopReason::new(
-            "unlinked",
-            "The repository was unlinked during the sync.",
-        ));
-    }
-    Ok(true)
+    Err(StopReason::new(
+        "changed",
+        "The task kept changing. Sync again.",
+    ))
 }
 
 /// Sends the plan's GitHub half, and leaves in its next baseline only the
@@ -195,11 +211,9 @@ async fn reconcile_pair(
 async fn send_remote_writes(
     scope: &RunScope<'_>,
     pair: &store::Pair,
+    patch: IssuePatch,
     plan: &mut Reconciliation,
 ) -> Result<(), GitHubPortError> {
-    let Some(patch) = apply::build_issue_patch(&plan.remote_writes) else {
-        return Ok(());
-    };
     let number = pair.issue_number.unsigned_abs();
     let github = &scope.ctx.github;
     let issue = github

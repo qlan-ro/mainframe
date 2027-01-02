@@ -92,11 +92,10 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
   /** Refetch this store only — for mutations that write no task. */
   const reload = (): Promise<void> => get().load();
 
+  const current = (port: number, projectId: string) => get().port === port && get().projectId === projectId;
   /** Refetch this store and the todos board — for mutations that create or change a task. */
-  const reloadWithTasks = async (): Promise<void> => {
-    const { port, projectId } = get();
-    await reload();
-    if (port !== null && projectId !== null) await useTodosStore.getState().load(port, projectId);
+  const reloadWithTasks = async (port: number, projectId: string): Promise<void> => {
+    await Promise.all([current(port, projectId) && reload(), useTodosStore.getState().load(port, projectId)]);
   };
 
   return {
@@ -115,7 +114,11 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
     dialog: null,
     bannerDismissed: false,
 
-    init: (port, projectId) => set({ port, projectId }),
+    init: (port, projectId) => {
+      if (current(port, projectId)) return;
+      ++_loadSeq;
+      set({ port, projectId, running: false, lastRun: null, report: null, link: null, pairs: {} });
+    },
 
     load: async () => {
       const { port, projectId } = get();
@@ -190,7 +193,7 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
       const { port, projectId } = get();
       if (port === null || projectId === null) return { imported: [], skipped: [] };
       const result = await apiImportIssues(port, projectId, issueNumbers);
-      await reloadWithTasks();
+      await reloadWithTasks(port, projectId);
       return result;
     },
 
@@ -198,14 +201,14 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
       const { port, projectId } = get();
       if (port === null || projectId === null) return;
       await publishTask(port, projectId, todoId);
-      await reloadWithTasks();
+      await reloadWithTasks(port, projectId);
     },
 
     unlinkPair: async (todoId) => {
-      const { port } = get();
-      if (port === null) return;
+      const { port, projectId } = get();
+      if (port === null || projectId === null) return;
       await deletePair(port, todoId);
-      await reloadWithTasks();
+      await reloadWithTasks(port, projectId);
     },
 
     sync: async () => {
@@ -216,10 +219,10 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
         const run = await runSync(port, projectId);
         // The previous run's report is stale the moment a new run finishes;
         // the report dialog refetches on open.
-        set({ lastRun: run, report: null, bannerDismissed: false });
-        await reloadWithTasks();
+        if (current(port, projectId)) set({ lastRun: run, report: null, bannerDismissed: false });
+        await reloadWithTasks(port, projectId);
       } finally {
-        set({ running: false });
+        if (current(port, projectId)) set({ running: false });
       }
     },
 
@@ -229,7 +232,7 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
       if (port === null || projectId === null) return;
       try {
         const { running } = await getLink(port, projectId);
-        if (!running) await reloadWithTasks();
+        if (!running) await reloadWithTasks(port, projectId);
       } catch {
         /* expected — the control asks again while it still shows a run */
       }

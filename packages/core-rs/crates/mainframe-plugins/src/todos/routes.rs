@@ -75,8 +75,12 @@ pub(crate) async fn patch_todo(
         return bad_request(NOT_DONE);
     }
     let now = now_iso8601();
-    if let Err(err) = repo::update(&ctx, &existing, &patch, &now).await {
-        return server_error(err);
+    match repo::update(&ctx, &existing, &patch, &now).await {
+        Ok(true) => {}
+        Ok(false) => {
+            return json_response(StatusCode::CONFLICT, json!({"error": "The task changed."}));
+        }
+        Err(err) => return server_error(err),
     }
     let updated = match repo::fetch(&ctx, &id).await {
         Ok(Some(todo)) => todo,

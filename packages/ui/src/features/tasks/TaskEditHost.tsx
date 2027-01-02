@@ -1,3 +1,4 @@
+import type { Todo } from '@/lib/api/todos';
 import { useState } from 'react';
 import { useProjects } from '@/features/sessions/use-projects';
 import { TaskEditModal } from './sidebar/TaskEditModal';
@@ -19,17 +20,16 @@ export function TaskEditHost({ port, edit, onClose }: { port: number; edit: Task
   const { projects: allProjects } = useProjects();
   const scopeProjectIds = useTasksProjects();
   const startSession = useStartTodoSession(port);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<Todo | null>(null);
   const todo = edit.todoId == null ? null : (todos.find((t) => t.id === edit.todoId) ?? null);
-  // A todo deleted out from under an open edit has nothing left to edit.
-  if (edit.todoId != null && todo == null) return null;
+  if (edit.todoId != null && !todo && !editing) return null;
   if (todo && !editing)
     return (
       <TaskPage
         port={port}
         todo={todo}
         close={onClose}
-        edit={() => setEditing(true)}
+        edit={() => setEditing(todo)}
         start={() => {
           onClose();
           void startSession(todo.id, todo.project_id);
@@ -41,7 +41,8 @@ export function TaskEditHost({ port, edit, onClose }: { port: number; edit: Task
     <TaskEditModal
       port={port}
       projectId={edit.projectId}
-      todo={todo}
+      todo={todo ?? editing}
+      deleted={!!editing && !todo}
       allTodos={todos}
       allLabels={extractAllLabels(todos)}
       projects={scopedProjects}

@@ -1,5 +1,5 @@
 import { openView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
-import { escape, parkPointer, reload, seedWorkbench, stubUsage } from '../../seed.mts';
+import { escape, fail, parkPointer, reload, seedWorkbench, stubUsage } from '../../seed.mts';
 import { TYPE_NAMES } from '../../../../../packages/ui/src/features/tasks/task-names.js';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 type Page = CaptureContext['page'];
@@ -105,6 +105,48 @@ export function addTasks(area: CaptureArea) {
     { id: 'cards-window', caption: 'Task cards' },
     shot('cards-window-hover', 'Card actions', (p) => p.getByTestId('tasks-card-1').hover()),
     shot('read-task', 'Read a task', (p) => click(p, 'card-1')),
+  ]);
+  group('Errors', populated, [
+    shot('task-conflict', 'Another edit changed the description. Choose which version to save.', async (p) => {
+      await click(p, 'card-1');
+      await fail(p, /\/plugins\/todos\/todos\/[^/?]+\/attachments$/, 'Images unavailable.');
+      await click(p, 'read-edit');
+      await p.getByTestId('tasks-edit-body').fill('Check the callback on desktop and mobile.');
+      await p.route(
+        /\/plugins\/todos\/todos\/[^/?]+$/,
+        (route) => route.fulfill({ status: 409, json: { error: 'The task changed.' } }),
+        { times: 1 },
+      );
+      await p.route(
+        /\/plugins\/todos\/todos\?/,
+        async (route) => {
+          const response = await route.fetch();
+          const { todos } = await response.json();
+          for (const task of todos) if (task.number === 1) task.body = 'Use a private window.';
+          await route.fulfill({ response, json: { todos } });
+        },
+        { times: 1 },
+      );
+      await click(p, 'edit-save');
+      await p.getByTestId('confirm-dialog-cancel').waitFor();
+      await parkPointer(p);
+    }),
+    shot('task-deleted', 'Keep the draft when the task was deleted elsewhere.', async (p) => {
+      await p.getByTestId('confirm-dialog-cancel').click();
+      await p.route(
+        /\/plugins\/todos\/todos\/[^/?]+$/,
+        (route) => route.fulfill({ status: 404, json: { error: 'Not found' } }),
+        { times: 1 },
+      );
+      await click(p, 'edit-save');
+      await p.getByRole('button', { name: 'Save as new task' }).waitFor();
+      await parkPointer(p);
+    }),
+    shot('task-missing-images', 'Confirm before saving a copy without unavailable images.', async (p) => {
+      await click(p, 'edit-save');
+      await p.getByTestId('confirm-dialog-confirm').waitFor();
+      await parkPointer(p);
+    }),
   ]);
   group('Details', open, [{ id: 'empty-columns', caption: 'Before the first task' }]);
   group('Details', populated, [

@@ -141,6 +141,20 @@ describe('TasksSection — adding a task', () => {
     });
   });
 
+  it.each(['', 'Draft'])('Escape discards the pictures with the title "%s"', async (title) => {
+    mount();
+    fireEvent.change(input(), { target: { value: title } });
+    paste('old.png');
+    await waitFor(() => expect(chip()).toHaveTextContent('1 attachment'));
+    fireEvent.keyDown(input(), { key: 'Escape' });
+    expect(input()).toHaveValue('');
+    expect(chip()).toBeNull();
+    fake.api.createTodo.mockResolvedValue(todo(22, 'Next'));
+    enter('Next');
+    await waitFor(() => expect(input()).toHaveValue(''));
+    expect(fake.api.uploadAttachment).not.toHaveBeenCalled();
+  });
+
   it('keeps the title and the images of each project while the panel is away', async () => {
     const view = mount();
     fireEvent.change(input(), { target: { value: 'Check the limits' } });
@@ -193,6 +207,19 @@ describe('TasksSection — adding a task', () => {
       ['todo-21', 'second.png'],
       ['todo-21', 'second.png'],
     ]);
+  });
+
+  it('keeps the warning for a rejected image until the next paste', async () => {
+    mount();
+    const large = new File(['x'], 'large.png', { type: 'image/png' });
+    Object.defineProperty(large, 'size', { value: 11 * 1024 * 1024 });
+    const files = [large, new File(['x'], 'small.png', { type: 'image/png' })];
+    fireEvent.paste(input(), { clipboardData: { files } });
+    await waitFor(() => expect(chip()).toHaveTextContent('1 attachment'));
+    expect(screen.getByRole('alert')).toHaveTextContent('10 MB');
+    paste('another.png');
+    await waitFor(() => expect(chip()).toHaveTextContent('2 attachments'));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('uploads the images pasted into it, which can be discarded before', async () => {

@@ -18,7 +18,7 @@ vi.mock('@/lib/api/todos', () => ({
   createTodo: vi.fn(async (_port: number, input: object) => ({ id: 'new-task', ...input })),
   updateTodo: vi.fn(async (_port: number, id: string, input: object) => ({ id, ...input })),
   listAttachments: vi.fn().mockResolvedValue([]),
-  uploadAttachment: vi.fn().mockResolvedValue(undefined),
+  uploadAttachment: vi.fn(async (_port: number, _id: string, file: object) => ({ id: 'shot', ...file })),
 }));
 
 const PROJECTS: Project[] = [
@@ -120,10 +120,12 @@ describe('TaskEditModal — sizing', () => {
 });
 
 describe('TaskEditModal — long description', () => {
-  const input = expect.objectContaining({ title: 'Long task', body: `${longDescription} revised` });
+  const bodyInput = { body: `${longDescription} revised` };
+  const input = expect.objectContaining({ title: 'Long task', ...bodyInput });
+  const edit = { ...bodyInput, expected: { body: longDescription } };
   it.each([
     ['create', null, () => expect(todosApi.createTodo).toHaveBeenCalledWith(31415, input)],
-    ['edit', TODO, () => expect(todosApi.updateTodo).toHaveBeenCalledWith(31415, 'task-1', input)],
+    ['edit', TODO, () => expect(todosApi.updateTodo).toHaveBeenCalledWith(31415, 'task-1', edit)],
   ] as const)('preserves all 100 description lines on %s', async (_mode, todo, assertSaved) => {
     const onClose = vi.fn();
     renderModal({ todo, onClose });
@@ -288,9 +290,9 @@ it('closes a bug as a duplicate without changing its type', async () => {
   await userEvent.click(screen.getByRole('option', { name: 'Duplicate' }));
   expect(screen.getByTestId('tasks-edit-type')).toHaveTextContent('Bug');
   await userEvent.click(screen.getByTestId('tasks-edit-save'));
-  expect(vi.mocked(todosApi.updateTodo).mock.calls[0]?.[2]).toMatchObject({
+  expect(vi.mocked(todosApi.updateTodo).mock.calls[0]?.[2]).toEqual({
     status: 'done',
     resolution: 'duplicate',
-    type: 'bug',
+    expected: { status: 'open', resolution: null },
   });
 });

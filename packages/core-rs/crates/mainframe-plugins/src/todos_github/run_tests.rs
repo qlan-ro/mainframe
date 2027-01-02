@@ -260,3 +260,5 @@ async fn the_ten_newest_runs_keep_their_report() {
     }
     assert_eq!(h.get("/github/report").await["report"]["runId"], runs[10]);
 }
+
+mod races;

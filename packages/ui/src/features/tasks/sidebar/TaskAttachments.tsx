@@ -8,7 +8,7 @@ import { FileIcon, UploadIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { AttachmentLightbox } from './AttachmentLightbox';
-import { IMAGE_ACCEPT, useTaskAttachments, type AttachmentItem, type PendingAttachment } from './use-task-attachments';
+import { IMAGE_ACCEPT, useSavedImages, type useTaskAttachments, type AttachmentItem } from './use-task-attachments';
 
 interface TileProps {
   item: AttachmentItem;
@@ -61,25 +61,10 @@ function AttachmentTile({ item, onZoom, onRemove }: TileProps) {
   );
 }
 
-interface TaskAttachmentsProps {
-  port: number;
-  todoId?: string;
-  pending: PendingAttachment[];
-  onPendingChange: (pending: PendingAttachment[]) => void;
-  /** Surfaces the rejection reason next to the description field. */
-  onRejectFile?: (reason: string) => void;
-}
+type TaskAttachmentsProps = Pick<ReturnType<typeof useTaskAttachments>, 'items' | 'uploading' | 'add' | 'remove'>;
 
-export function TaskAttachments({ port, todoId, pending, onPendingChange, onRejectFile }: TaskAttachmentsProps) {
+export function TaskAttachments({ items, uploading, add, remove }: TaskAttachmentsProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const { items, uploading, add, remove } = useTaskAttachments({
-    port,
-    todoId,
-    pending,
-    onPendingChange,
-    onReject: onRejectFile,
-  });
-
   return (
     <AttachmentGrid items={items} remove={remove}>
       <input
@@ -110,7 +95,7 @@ export function TaskAttachments({ port, todoId, pending, onPendingChange, onReje
 }
 
 export function SavedAttachments({ port, todoId }: { port: number; todoId: string }) {
-  const { items } = useTaskAttachments({ port, todoId, pending: [], onPendingChange: () => {} });
+  const { saved: items } = useSavedImages(port, todoId);
   return items.length ? <AttachmentGrid items={items} /> : null;
 }
 
