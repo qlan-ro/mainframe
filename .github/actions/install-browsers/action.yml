@@ -1,0 +1,31 @@
+name: Install browsers
+description: Playwright's browsers and the system packages they need, after setup-workspace.
+
+inputs:
+  browsers:
+    description: Browser names for `playwright install`, separated by spaces.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: playwright
+      shell: bash
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+      run: |
+        version=$(pnpm --silent --filter @qlan-ro/mainframe-e2e exec playwright --version)
+        echo "key=playwright-${{ runner.os }}-${ImageOS}-${version##* }-${BROWSERS// /-}" >> "$GITHUB_OUTPUT"
+
+    # WebKit needs 139 MB of Ubuntu packages, and the mirror has taken 16 minutes to send them.
+    - uses: actions/cache@v5
+      with:
+        key: ${{ steps.playwright.outputs.key }}
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-apt/*.deb
+
+    - shell: bash
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+      run: .github/actions/install-browsers/install.sh

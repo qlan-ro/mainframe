@@ -10,7 +10,13 @@ name: e2e-mock
 # four runners each take a quarter of the spec files. suites.yml calls this for main and for a release.
 on:
   workflow_dispatch:
+    inputs: &inputs
+      history-speed:
+        description: Measure the speed of long histories, and run nothing else.
+        type: boolean
+        default: false
   workflow_call:
+    inputs: *inputs
 
 # A called workflow shares github.workflow with its caller, so a manual run never cancels the check of main.
 concurrency:
@@ -55,13 +61,13 @@ jobs:
           retention-days: 7
 
   specs:
-    name: 'specs (${{ matrix.shard }}/4)'
+    name: ${{ inputs.history-speed && 'history speed' || format('specs ({0}/4)', matrix.shard) }}
     needs: build
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(inputs.history-speed && '[1]' || '[1, 2, 3, 4]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-workspace
@@ -74,7 +80,9 @@ jobs:
           path: ${{ runner.temp }}
       - run: tar -xf "$RUNNER_TEMP/mock-app.tar"
 
-      - run: pnpm --filter @qlan-ro/mainframe-e2e exec playwright install --with-deps chromium
+      - uses: ./.github/actions/install-browsers
+        with:
+          browsers: chromium
 
       # The harness and daemon run git operations (worktrees, status); the runner has no identity.
       - name: Configure git identity for the runner
@@ -83,7 +91,14 @@ jobs:
           git config --global user.name "Mainframe E2E"
           git config --global init.defaultBranch main
 
-      - run: E2E_MODE=mock MF_E2E_SKIP_BUILD=1 MF_E2E_GLOBAL_TIMEOUT=5400000 pnpm --filter @qlan-ro/mainframe-e2e exec playwright test --project=tauri --shard=${{ matrix.shard }}/4
+      - name: Test
+        env:
+          E2E_MODE: mock
+          MF_E2E_SKIP_BUILD: '1'
+          MF_E2E_GLOBAL_TIMEOUT: '5400000'
+          MF_E2E_HISTORY_PERF: ${{ inputs.history-speed && '1' || '' }}
+          SELECTION: ${{ inputs.history-speed && 'windowed-history-performance' || format('--shard={0}/4', matrix.shard) }}
+        run: pnpm --filter @qlan-ro/mainframe-e2e exec playwright test --project=tauri "$SELECTION"
 
       - name: Upload Playwright report on failure
         if: failure()

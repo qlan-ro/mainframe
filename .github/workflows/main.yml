@@ -21,7 +21,8 @@ jobs:
       contents: read
       statuses: read
     outputs:
-      run: ${{ steps.scope.outputs.result }}
+      run: ${{ steps.scope.outputs.run }}
+      computer-helper: ${{ steps.helper.outputs.run }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,13 +32,35 @@ jobs:
         id: scope
         with:
           script: |
-            const { wasChecked } = await import(process.env.GITHUB_WORKSPACE + '/.github/scripts/main-check.mjs');
-            return context.eventName !== 'schedule' || !(await wasChecked(github, context.repo, context.sha));
+            const { lastGreen, wasChecked } = await import(process.env.GITHUB_WORKSPACE + '/.github/scripts/main-check.mjs');
+            const run = context.eventName !== 'schedule' || !(await wasChecked(github, context.repo, context.sha));
+            core.setOutput('run', run);
+            if (run) core.setOutput('green', (await lastGreen(github, context.repo)) ?? '');
+      # Mac runners are scarce. Any doubt about what changed runs the tests.
+      - name: Is the Computer Use helper new
+        id: helper
+        if: steps.scope.outputs.run == 'true'
+        env:
+          GREEN: ${{ steps.scope.outputs.green }}
+        run: |
+          paths=(packages/computer-use-helper .github/workflows/computer-helper.yml)
+          if [[ -n "$GREEN" ]] && git fetch --quiet --depth=1 --filter=blob:none origin "$GREEN" && git diff --quiet "$GREEN" HEAD -- "${paths[@]}"; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+            {
+              echo '### Computer Use helper: not run'
+              echo
+              echo "This run says nothing about the helper. Neither it nor its workflow changed since the last green check, ${GREEN:0:9}. The nightly check always tests it."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
 
   suites:
     needs: scope
     if: needs.scope.outputs.run == 'true'
     uses: ./.github/workflows/suites.yml
+    with:
+      computer-helper: ${{ needs.scope.outputs.computer-helper == 'true' }}
 
   report:
     name: Report

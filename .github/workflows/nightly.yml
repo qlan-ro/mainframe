@@ -1,0 +1,76 @@
+# The speed tests, and the Mac helper whether it changed or not. main.yml has all other checks.
+name: Nightly
+
+on:
+  schedule:
+    - cron: '53 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  computer-helper:
+    uses: ./.github/workflows/computer-helper.yml
+
+  history-speed:
+    uses: ./.github/workflows/e2e-mock.yml
+    with:
+      history-speed: true
+
+  benchmark:
+    name: 'Rust streaming benchmark'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/core-rs
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Read pinned Rust toolchain
+        id: rust-toolchain
+        run: sed -n 's/^channel = "\(.*\)"/channel=\1/p' rust-toolchain.toml >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
+      # A filter that matches nothing passes, so the count is checked too.
+      - shell: bash
+        run: |
+          cargo test --locked --release -p mainframe-server --test integration long_turn_streaming::time_per_delta -- --ignored --nocapture | tee benchmark.log
+          grep -q 'test result: ok. 1 passed' benchmark.log
+
+  report:
+    name: Report
+    needs: [computer-helper, history-speed, benchmark]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/github-script@v9
+        env:
+          # A job that found no runner counts as a failure: nothing else would say that it did not run.
+          RESULT: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')) && 'failure' || 'success' }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        with:
+          script: |
+            const { NIGHTLY, report } = await import(process.env.GITHUB_WORKSPACE + '/.github/scripts/main-check.mjs');
+            await report(github, {
+              ...context.repo,
+              sha: context.sha,
+              result: process.env.RESULT,
+              run_id: context.runId,
+              attempt_number: Number(process.env.RUN_ATTEMPT),
+              serverUrl: process.env.GITHUB_SERVER_URL,
+            }, NIGHTLY);

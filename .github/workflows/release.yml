@@ -348,11 +348,15 @@ jobs:
               gh api -X PATCH "repos/$REPO/releases/assets/$id" -f name="$new" >/dev/null
             done
 
-  # Every check, on the released commit and beside the builds. It never holds up the draft: it decides
+  # Every suite, on the released commit and beside the builds. It never holds up the draft: it decides
   # whether `publish-release` may publish it. After a flaky failure, rerun the failed jobs of this run.
   checks:
     needs: cloud-release-guard
     uses: ./.github/workflows/suites.yml
+    with:
+      computer-helper: true
+      # prepare-release.yml checked this before it made the tag. A tag pushed by hand skips that.
+      fresh-boards: true
 
   release:
     needs: [create-release, build-daemon, build-app-tauri]

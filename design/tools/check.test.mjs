@@ -5,7 +5,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { areaForBoard, areaForPath, checkCanvas, checkLocalPaths, loadAreas, localPaths, REPO, uncoveredAreas } from './check.mjs';
+import { areaForBoard, areaForPath, checkCanvas, checkLocalPaths, loadAreas, localPaths, REPO } from './check.mjs';
 
 const cfg = loadAreas();
 
@@ -17,16 +17,12 @@ test('the most specific code path wins', () => {
   assert.equal(areaForPath(cfg, 'packages/ui/src/layout/TitleBar.tsx').id, 'shell');
 });
 
-test('shared primitives, styles and shared pieces are Foundations, and DESIGN.md is its design file', () => {
+test('shared primitives, styles and shared pieces are Foundations', () => {
   assert.equal(areaForPath(cfg, 'packages/ui/src/components/ui/button.tsx').id, 'foundations');
   assert.equal(areaForPath(cfg, 'packages/ui/src/components/ui/sidebar/menu.tsx').id, 'foundations');
   assert.equal(areaForPath(cfg, 'packages/ui/src/styles/globals.css').id, 'foundations');
   assert.equal(areaForPath(cfg, 'packages/ui/src/features/shared/ErrorState.tsx').id, 'foundations');
   assert.equal(areaForBoard(cfg, 'Foundations-Tokens').id, 'foundations');
-  const code = 'packages/ui/src/styles/globals.css';
-  assert.deepEqual(uncoveredAreas(cfg, [code]).map((m) => m.area.id), ['foundations']);
-  assert.deepEqual(uncoveredAreas(cfg, [code, 'DESIGN.md']), []);
-  assert.deepEqual(uncoveredAreas(cfg, [code, 'design/canvas/project/Foundations-Tokens.dc.html']), []);
 });
 
 test('only visual files count: logic, docs and tests belong to no area', () => {
@@ -48,22 +44,6 @@ test('the most specific board prefix wins', () => {
   assert.equal(areaForBoard(cfg, 'Shell-SidebarRows').id, 'sidebar');
   assert.equal(areaForBoard(cfg, 'Shell-TitleBar').id, 'shell');
   assert.equal(areaForBoard(cfg, 'Proposal-Redesign-Composer').id, 'proposals');
-});
-
-test('a UI change needs its own area board or brief, not a proposal', () => {
-  const code = 'packages/ui/src/features/chat/composer/Composer.tsx';
-  assert.deepEqual(uncoveredAreas(cfg, [code]).map((m) => m.area.id), ['composer']);
-  assert.deepEqual(uncoveredAreas(cfg, [code, 'design/canvas/project/Chat-ComposerMenus.dc.html']), []);
-  assert.deepEqual(uncoveredAreas(cfg, [code, 'packages/ui/.impeccable/surfaces/src-features-chat-composer.md']), []);
-  assert.deepEqual(uncoveredAreas(cfg, [code, 'design/canvas/project/Proposal-Redesign-Composer.dc.html']).map((m) => m.area.id), ['composer']);
-  assert.deepEqual(uncoveredAreas(cfg, [code, 'design/canvas/project/Chat-Thread.dc.html']).map((m) => m.area.id), ['composer']);
-});
-
-test('moving or deleting still counts as a code change, but deleting a board is not a design update', () => {
-  const code = { status: 'D', path: 'packages/ui/src/features/sessions/SessionRow.tsx' };
-  assert.deepEqual(uncoveredAreas(cfg, [code]).map((m) => m.area.id), ['sidebar']);
-  assert.deepEqual(uncoveredAreas(cfg, [code, { status: 'D', path: 'design/canvas/project/Shell-SidebarRows.dc.html' }]).map((m) => m.area.id), ['sidebar']);
-  assert.deepEqual(uncoveredAreas(cfg, [code, { status: 'A', path: 'design/canvas/project/Shell-SidebarRows.dc.html' }]), []);
 });
 
 test('the committed canvas passes', () => {

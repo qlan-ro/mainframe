@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 // Design artifact checks. See design/README.md.
 //
-//   node design/tools/check.mjs                 canvas checks only
-//   node design/tools/check.mjs --base <ref>    also: every UI area whose code changed since <ref>
-//                                               updates its canvas boards or its surface brief
+//   node design/tools/check.mjs                  stale desktop boards only give a warning
+//   node design/tools/check.mjs --fresh-boards   they fail, as before a release
 import { ADVICE, checkInstances } from './instances.mjs';
-import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -136,87 +134,29 @@ export function checkLocalPaths(repo = REPO) {
   return problems;
 }
 
-/**
- * Areas whose code changed without any of their design files changing.
- * `changed` is a list of { status, path } (git --name-status, renames off): any status counts for code, but a
- * deleted board or brief does not count as updating the design.
- */
-export function uncoveredAreas(cfg, entries) {
-  const norm = entries.map((e) => (typeof e === 'string' ? { status: 'M', path: e } : e));
-  const changed = norm.map((e) => e.path);
-  const kept = norm.filter((e) => e.status !== 'D').map((e) => e.path);
-  const touched = new Map();
-  for (const f of changed) {
-    const a = areaForPath(cfg, f);
-    if (a) touched.set(a.id, [...(touched.get(a.id) || []), f]);
-  }
-  const designed = new Set();
-  for (const f of kept) {
-    if (f.startsWith(`${CANVAS}/`) && f.endsWith('.dc.html')) {
-      const stem = f.slice(CANVAS.length + 1).replace(/\.dc\.html$/, '');
-      const a = areaForBoard(cfg, stem);
-      if (a && a.id !== 'proposals') designed.add(a.id);
-    }
-    for (const a of cfg.areas) if (a.brief && f === a.brief) designed.add(a.id);
-  }
-  return [...touched].filter(([id]) => !designed.has(id)).map(([id, files]) => ({ area: cfg.areas.find((a) => a.id === id), files }));
-}
-
-function changedSince(base) {
-  // --no-renames: a moved file shows as a delete plus an add, so moving UI out of an area still counts for it.
-  const out = execFileSync('git', ['diff', '--name-status', '--no-renames', `${base}...HEAD`], { cwd: REPO, encoding: 'utf8' });
-  return out
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
-      const [status, path] = line.split('\t');
-      return { status: status[0], path };
-    });
-}
-
 function summary(lines) {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
 }
 
 function main() {
-  const cfg = loadAreas();
-  let failed = false;
-
   const { stale, problems: broken } = checkInstances(REPO);
-  const outdated = stale.length ? [...stale, ADVICE] : [];
-  const problems = [...checkCanvas(cfg), ...checkLocalPaths(), ...broken, ...outdated];
+  const problems = [...checkCanvas(loadAreas()), ...checkLocalPaths(), ...broken];
+  const mustBeFresh = process.argv.includes('--fresh-boards');
+  if (stale.length && mustBeFresh) problems.push(...stale, ADVICE);
+  else if (stale.length) {
+    const headline = 'Boards need a refresh before the release';
+    console.warn([headline, ...stale.map((line) => `  - ${line}`), ADVICE].join('\n'));
+    if (process.env.GITHUB_ACTIONS) process.stdout.write(`::warning::${headline}. ${ADVICE}\n`);
+    summary([`### ${headline}`, ...stale.map((line) => `- ${line}`), '', ADVICE]);
+  }
   if (problems.length) {
-    failed = true;
     console.error(`Design canvas: ${problems.length} problem(s)`);
     for (const p of problems) console.error(`  - ${p}`);
     summary(['### Design canvas', ...problems.map((p) => `- ${p}`)]);
-  } else {
-    process.stdout.write('Design canvas: index, files and pages agree, desktop fingerprints match, and no local paths were found.\n');
+    process.exit(1);
   }
-
-  const i = process.argv.indexOf('--base');
-  if (i !== -1 && !process.argv[i + 1]) {
-    console.error('--base needs a git ref, e.g. --base origin/main');
-    process.exit(2);
-  }
-  if (i !== -1) {
-    const missing = uncoveredAreas(cfg, changedSince(process.argv[i + 1]));
-    if (missing.length) {
-      failed = true;
-      const lines = ['### Design coverage', 'UI code changed in these areas without their design files:', ''];
-      for (const { area, files } of missing) {
-        const want = [`a board on the "${area.name}" page (${area.boards.map((b) => `\`${b}*\``).join(', ')})`];
-        if (area.brief) want.push(`or \`${area.brief}\``);
-        lines.push(`- **${area.name}**: update ${want.join(' ')}. Changed: ${files.slice(0, 5).map((f) => `\`${f}\``).join(', ')}${files.length > 5 ? ', …' : ''}`);
-      }
-      lines.push('', 'No visible change? Say so in the PR.');
-      console.error(lines.join('\n'));
-      summary(lines);
-    } else {
-      process.stdout.write('Design coverage: every UI area that changed updates its design files.\n');
-    }
-  }
-  process.exit(failed ? 1 : 0);
+  const fresh = stale.length ? '' : ', the boards are fresh';
+  process.stdout.write(`Design canvas: index, files and pages agree${fresh}, and no local paths were found.\n`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

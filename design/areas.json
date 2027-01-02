@@ -1,5 +1,5 @@
 {
-  "$comment": "One entry per UI area. Each area owns code paths (repo-relative prefixes; the longest matching prefix wins), one canvas page, the boards on it (file-name prefixes; the longest matching prefix wins) and, when it has one, an Impeccable surface brief. Only `visual` file types count as a UI change. design/tools/check.mjs reads this file; see design/README.md.",
+  "$comment": "One entry per UI area. Each area owns code paths (repo-relative prefixes; the longest matching prefix wins), one canvas page, the boards on it (file-name prefixes; the longest matching prefix wins) and, when it has one, an Impeccable surface brief. Only `visual` file types count as a UI change. design/tools/check.mjs and drift.mjs read this file; see design/README.md.",
   "proposalsPage": "proposals",
   "proposalBoardPrefix": "Proposal-",
   "visual": [".tsx", ".css"],
