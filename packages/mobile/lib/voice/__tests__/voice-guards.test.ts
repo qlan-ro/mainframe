@@ -65,19 +65,89 @@ it('mutes when a headset is lost, but not when one is connected', async () => {
   expect(held).toEqual(['headset']);
 });
 
-it('throws a recording away when a call comes in, and sends nothing', async () => {
+type Phone = ReturnType<typeof phone>;
+const interruptions: [string, (on: Phone) => void][] = [
+  ['a call comes in', ({ interruption }) => interruption.emit(true)],
+  ['the headset is lost', ({ route }) => route.emit(true)],
+  ['the person leaves the app', ({ away }) => away.emit(true)],
+  ['a call takes the person out of the app', ({ interruption, away }) => (interruption.emit(true), away.emit(true))],
+];
+
+it.each(interruptions)('keeps a recording as a draft when %s, and sends nothing', async (_, interrupt) => {
   const exact = createHarness();
   await exact.engine.start('exact', exact.target);
-  const { interruption } = phone(exact);
+  const on = phone(exact);
   await exact.engine.record();
+  const written = Promise.withResolvers<{ text: string }>();
+  exact.api.transcribe = () => written.promise;
 
-  interruption.emit(true);
+  interrupt(on);
   await settle();
   await settle();
+  expect(exact.log).toContain('microphone released');
+  expect(on.said).not.toContain('release');
 
-  expect(exact.media.recordings).toEqual([{ cancelled: true }]);
+  written.resolve({ text: 'run the tests' });
+  await settle();
+  expect(exact.drafts.map(({ text }) => text)).toEqual(['run the tests']);
   expect(exact.target.sent).toEqual([]);
   expect(exact.engine.getSnapshot().phase).toBe('ready');
+  expect(on.said.at(-1)).toBe('release');
+});
+
+it('keeps asking for time in the background until the words are written down, also after a short return', async () => {
+  const exact = createHarness();
+  await exact.engine.start('exact', exact.target);
+  const { away, said } = phone(exact);
+  await exact.engine.record();
+  const written = Promise.withResolvers<{ text: string }>();
+  exact.api.transcribe = () => written.promise;
+  away.emit(true);
+  await settle();
+  away.emit(false);
+  away.emit(true);
+  await settle();
+  expect(said).toEqual(['hold']);
+  written.resolve({ text: 'run the tests' });
+  await settle();
+  expect(said).toEqual(['hold', 'release']);
+});
+
+it.each(interruptions.slice(0, 2))('records nothing when %s while the microphone opens', async (_, interrupt) => {
+  const exact = createHarness();
+  await exact.engine.start('exact', exact.target);
+  const on = phone(exact);
+  const opened = Promise.withResolvers<void>();
+  const { record } = exact.media;
+  exact.media.record = async (lost) => {
+    await opened.promise;
+    return record(lost);
+  };
+  const recording = exact.engine.record();
+  interrupt(on);
+  opened.resolve();
+  await recording;
+  expect(exact.media.recordings).toEqual([{ cancelled: true }]);
+  expect(exact.engine.getSnapshot()).toMatchObject({ phase: 'ready', microphoneOn: false });
+
+  await exact.engine.record();
+  expect(exact.engine.getSnapshot().phase).toBe('listening');
+});
+
+it('keeps a recording that could not be written down in time, and still only drafts it on the next try', async () => {
+  const exact = createHarness();
+  await exact.engine.start('exact', exact.target);
+  const { away } = phone(exact);
+  await exact.engine.record();
+  exact.api.transcripts.push(new Error('suspended'), 'run the tests');
+  away.emit(true);
+  await settle();
+  await settle();
+  away.emit(false);
+  expect(exact.engine.getSnapshot().canRetryRecording).toBe(true);
+  await exact.engine.retryRecording();
+  expect(exact.drafts.map(({ text }) => text)).toEqual(['run the tests']);
+  expect(exact.target.sent).toEqual([]);
 });
 
 it('mutes at once in the background and ends the paid session if the person stays away', async () => {

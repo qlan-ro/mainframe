@@ -94,9 +94,9 @@ const HELD: Record<'live' | 'exact', Record<VoiceHold, string>> = {
     background: 'You left Mainframe. Unmute to go on.',
   },
   exact: {
-    call: 'A call or another app needed the microphone. Nothing was sent.',
-    headset: 'Your headset disconnected. Tap Talk to go on with this phone.',
-    background: 'You left Mainframe, so the recording was thrown away.',
+    call: 'A call or another app needed the microphone. Anything you had said is in the message box.',
+    headset: 'Your headset disconnected. Anything you had said is in the message box.',
+    background: 'You left Mainframe. Anything you had said is in the message box.',
   },
 };
 

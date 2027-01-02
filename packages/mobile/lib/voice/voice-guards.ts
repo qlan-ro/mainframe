@@ -11,7 +11,7 @@ const GOODBYE_MS = 5_000;
 
 type Engine = Pick<
   VoiceEngine,
-  'getSnapshot' | 'subscribe' | 'setMuted' | 'pause' | 'unpause' | 'cancelRecording' | 'end' | 'usage'
+  'getSnapshot' | 'subscribe' | 'setMuted' | 'pause' | 'unpause' | 'finishRecording' | 'end' | 'usage'
 >;
 
 export interface PhoneSignals {
@@ -38,15 +38,23 @@ export function guardVoice(engine: Engine, host: GuardHost): () => void {
   const { signals, clock } = host;
   let awaySince: number | null = null;
   let cancelEnd = () => {};
+  let finishing = 0;
 
   const isLive = () => engine.getSnapshot().mode === 'live';
   /** Exact has no microphone to unmute, so nothing else would end these. Live stays quiet until the person unmutes. */
   const passed = () => {
     if (!isLive()) engine.unpause();
   };
+  /** Answering a call takes the person out of the app, so the system is asked to let the words be written down. */
+  const keepRecording = async () => {
+    finishing++;
+    signals.holdBackground();
+    await engine.finishRecording('draft');
+    if (--finishing === 0) signals.releaseBackground();
+  };
   const quiet = (reason: VoiceHold) => {
     if (isLive()) engine.setMuted(true);
-    else void engine.cancelRecording();
+    else void keepRecording();
     engine.pause(reason);
     host.held(reason);
   };
@@ -70,7 +78,7 @@ export function guardVoice(engine: Engine, host: GuardHost): () => void {
     cancelEnd();
     engine.unpause('background');
     passed();
-    signals.releaseBackground();
+    if (finishing === 0) signals.releaseBackground();
     // Timers stand still while the system suspends the app.
     const late = since !== null && clock.now() - since >= BACKGROUND_LIMIT_MS;
     if (late && isLive()) leave();

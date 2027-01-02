@@ -27,8 +27,9 @@ export async function startRecording(): Promise<ActiveRecording> {
   const end = async () => {
     try {
       await recorder.stop();
+      // During a call the system refuses this, and the recording is still good.
+      await microphoneMode(false).catch((error: unknown) => console.warn('[voice] the microphone mode stayed', error));
     } finally {
-      await microphoneMode(false);
       releaseAudio();
     }
     return recorder.uri ? new File(recorder.uri) : null;
