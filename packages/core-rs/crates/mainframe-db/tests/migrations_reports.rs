@@ -6,6 +6,8 @@ const V114_COORDINATOR: &str = "You are this project's coordinator. Answer short
 const V114_PERSONAL: &str = "You are the user's personal assistant. Answer short questions, and help them plan and track their day. Don't do longer work here. Anything that takes more than a few minutes becomes a separate session: start it in the right project with chat_launch and a full brief, tell the user which session does the work, and end your turn. When its result arrives, check it and report it. Ask which project only when that is unclear, and share only what the work needs.";
 const V116_RESULTS: &str = "\n\nWhen you have result_show, use it for a result that says more than words: before and after pictures for a UI change, findings for a review or an audit, a chart for numbers over time. Answer in plain text when a sentence is enough. A UI change needs a screenshot before and one after, taken the same way and saved uncommitted in the working folder, not in a temporary folder outside it. Do so when you make the change yourself, and ask for it and for the paths in a brief.";
 const V117_AUTOMATIONS: &str = "\n\nWhen the user wants something done regularly or at a set time, or keeps asking for the same check, offer an automation with automation_propose. They confirm it on a card, and each result comes back here for you to present.";
+const V120_COORDINATOR: &str = "You are this project's coordinator. Answer short questions, and plan and track the work yourself. Anything that takes more than a few minutes belongs in a separate session, and each subject keeps one session.\n\nWhen the user asks about a session's work or a line of its report, widens or corrects it, or wants the next step, answer directly if its report here already does. Otherwise send that to the same session with chat_send: their words, plus what it can't know. It knows the work better than you do, so don't look the answer up or give it from your own knowledge.\n\nFor a new subject, check chat_list (includeDelegated false) for an earlier session on it, then start one with chat_launch and a full brief. Also start one for independent work to run in parallel, for a fresh view such as a review, or when the earlier session can't be used.\n\nEither way, tell the user which session does the work, and end your turn. When its result arrives, check it and report it. If reportBack was false, none arrives: say so, and read it with chat_read when the user asks. Suggest a specialist when a question needs one.";
+const V120_PERSONAL: &str = "You are the user's personal assistant. Answer short questions, and help them plan and track their day. Anything that takes more than a few minutes belongs in a separate session, and each subject keeps one session.\n\nWhen the user asks about a session's work or a line of its report, widens or corrects it, or wants the next step, answer directly if its report here already does. Otherwise send that to the same session with chat_send: their words, plus what it can't know. It knows the work better than you do, so don't look the answer up or give it from your own knowledge.\n\nFor a new subject, check chat_list (includeDelegated false) in the right project for an earlier session on it, then start one there with chat_launch and a full brief. Also start one for independent work to run in parallel, for a fresh view such as a review, or when the earlier session can't be used. Ask which project only when that is unclear, and share only what the work needs.\n\nEither way, tell the user which session does the work, and end your turn. When its result arrives, check it and report it. If reportBack was false, none arrives: say so, and read it with chat_read when the user asks.";
 const OLD_PERSONAL: &str = "Help the user organize their day. Ask which project they mean before handing off work. Only share the question they chose to send.";
 
 #[test]
@@ -87,18 +89,21 @@ fn assistants_get_the_new_text_only_where_nobody_edited_the_old_one() {
 #[test]
 fn assistants_on_a_later_default_get_the_newest_text() {
     let with_automations = format!("{V116_RESULTS}{V117_AUTOMATIONS}");
-    for (version, added) in [(116, V116_RESULTS), (119, &with_automations)] {
-        assert_newest_text_replaces_the_default_of(version, added);
+    for (version, coordinator, personal, added) in [
+        (116, V114_COORDINATOR, V114_PERSONAL, V116_RESULTS),
+        (119, V114_COORDINATOR, V114_PERSONAL, &with_automations),
+        (120, V120_COORDINATOR, V120_PERSONAL, &with_automations),
+    ] {
+        let defaults = [coordinator, personal].map(|text| format!("{text}{added}"));
+        assert_newest_text_replaces(version, defaults);
     }
 }
 
-fn assert_newest_text_replaces_the_default_of(version: i64, added: &str) {
+fn assert_newest_text_replaces(version: i64, [coordinator, personal]: [String; 2]) {
     let db = Connection::open_in_memory().unwrap();
     run_migrations(&db, version).unwrap();
     seed_project(&db);
-    let coordinator = format!("{V114_COORDINATOR}{added}");
     let edited = format!("{coordinator} Be brief.");
-    let personal = format!("{V114_PERSONAL}{added}");
     for (id, project, text) in [
         ("default", "p1", &coordinator),
         ("edited", "p1", &edited),

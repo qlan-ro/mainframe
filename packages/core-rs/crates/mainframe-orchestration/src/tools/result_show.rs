@@ -26,8 +26,8 @@ pub(super) fn definition() -> ToolDef {
             its working folder, not in a temporary folder outside it. They are copied, so they \
             stay when the folder is deleted. Once this call succeeds, delete the ones you made for \
             it, unless something else still needs them, such as a pull request. Never delete a \
-            picture that was already there. \
-            Say what the result means in your reply without repeating it. Answer in plain text \
+            picture that was already there. When you hand off a visible change, ask in the brief \
+            for both pictures and their paths. Say what the result means in your reply without repeating it. Answer in plain text \
             when a sentence is enough.",
         input_schema: object_schema(properties(), &["kind"]),
         read_only: false,
