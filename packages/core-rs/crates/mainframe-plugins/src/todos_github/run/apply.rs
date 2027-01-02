@@ -12,7 +12,8 @@ use crate::github_port::{IssuePatch, IssueState};
 use crate::todos::repo;
 use crate::todos::types::{DROP_OLD_REASON, Todo};
 use crate::todos_github::reconcile::{
-    Baseline, LocalWrites, Reconciliation, RemoteWrites, ReportRowDraft,
+    Baseline, LocalWrites, Reconciliation, RemoteWrites, ReportRowDraft, close_reason,
+    project_status,
 };
 use crate::todos_github::store::{self, PairState};
 
@@ -96,26 +97,36 @@ impl PairProgress {
         }
     }
 
-    fn record_sent(&mut self, local: &Todo, plan: &Reconciliation) {
+    fn record_update(&mut self, local: &Todo, current: &Todo, plan: &Reconciliation) {
         let writes = &plan.remote_writes;
-        if let Some(title) = &writes.title {
-            self.baseline.title.clone_from(title);
+        let next = &plan.next_baseline;
+        // Our PATCH bumps the issue timestamp even for fields we only read.
+        if writes.title.is_some() || current.title != local.title {
+            self.baseline.title.clone_from(&next.title);
+            self.baseline.superseded.title = plan.local_writes.title.is_some();
         }
-        if let Some(body) = &writes.body {
-            self.baseline.body.clone_from(body);
+        if writes.body.is_some() || current.body != local.body {
+            self.baseline.body.clone_from(&next.body);
+            self.baseline.superseded.body = plan.local_writes.body.is_some();
         }
-        if let Some(state) = &writes.state {
-            self.baseline.state.clone_from(state);
-            self.baseline.reason = plan.next_baseline.reason;
+        let state = |todo: &Todo| {
+            let status = project_status(todo.status.as_str());
+            (
+                status,
+                (status == "closed").then(|| close_reason(todo.resolution.as_ref())),
+            )
+        };
+        if writes.state.is_some() || state(current) != state(local) {
+            self.baseline.state.clone_from(&next.state);
+            self.baseline.reason = next.reason;
+            self.baseline.superseded.state = plan.local_writes.status.is_some();
         }
         if writes.labels.is_some() {
             // Remote additions and removals still need to reach the task on retry.
             self.baseline.labels = local
                 .labels
                 .iter()
-                .filter(|l| {
-                    self.baseline.labels.contains(l) || plan.next_baseline.labels.contains(l)
-                })
+                .filter(|l| self.baseline.labels.contains(l) || next.labels.contains(l))
                 .cloned()
                 .collect();
         }
@@ -148,12 +159,13 @@ pub(super) async fn persist_pair(
             if !store::is_linked_in(&tx, &run.project_id, &instance_id)? {
                 return Ok(Outcome::Unlinked);
             }
-            let changed = repo::fetch_in(&tx, &todo_id)?.as_ref() != Some(&local);
+            let current = repo::fetch_in(&tx, &todo_id)?;
+            let changed = current.as_ref() != Some(&local);
             if changed {
                 if plan.remote_writes == RemoteWrites::default() {
                     return Ok(Outcome::Changed(progress));
                 }
-                progress.record_sent(&local, &plan);
+                progress.record_update(&local, current.as_ref().unwrap_or(&local), &plan);
                 rows.retain(|row| row.winner == "local");
             } else {
                 run.pairs_reconciled += 1;

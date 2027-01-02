@@ -108,6 +108,7 @@ pub(super) fn baseline_of(pair: &store::Pair) -> Baseline {
         state: pair.base_state.clone(),
         reason: pair.base_reason,
         labels: pair.base_labels.clone(),
+        superseded: Default::default(),
     }
 }
 

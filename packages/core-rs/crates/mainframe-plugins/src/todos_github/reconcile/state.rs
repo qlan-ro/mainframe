@@ -86,14 +86,14 @@ pub(super) fn reconcile_state(
 
     match (ours != base, theirs != base) {
         (false, false) => settled(base),
+        (true, false) if baseline.superseded.state => {
+            resolve_dispute(local, (ours, theirs), remote, touch, true)
+        }
         (true, false) => StateOutcome {
             remote: Some(ours),
             ..settled(ours)
         },
-        // Only remote moved. Ordinarily that's a silent one-sided propagation
-        // (AC10) — but a close landing on an `in_progress` task discards
-        // information GitHub never modeled, so it's always reported even
-        // though neither clock resolves it (rule `in-progress-close`).
+        // Closing an in-progress task discards a status GitHub cannot represent.
         (false, true) => StateOutcome {
             local: Some(theirs.on_board(local.resolution.as_ref())),
             report_row: (local.status == "in_progress" && theirs.state == "closed").then(|| {
@@ -114,7 +114,7 @@ pub(super) fn reconcile_state(
         // there's no dispute to resolve, and picking a "winner" would fabricate
         // a report row and fire a redundant write at the "loser".
         (true, true) if ours == theirs => settled(theirs),
-        (true, true) => resolve_dispute(local, (ours, theirs), remote, touch),
+        (true, true) => resolve_dispute(local, (ours, theirs), remote, touch, false),
     }
 }
 
@@ -123,10 +123,15 @@ fn resolve_dispute(
     (ours, theirs): (Projected, Projected),
     remote: &RemoteIssueView,
     touch: &TouchTimes,
+    superseded: bool,
 ) -> StateOutcome {
     let local_at = touch.state_at.as_deref();
-    let remote_at = remote.state_at.as_deref();
-    let (local_wins, rule) = decide_winner(local_at, remote_at);
+    let remote_at = if superseded {
+        None
+    } else {
+        remote.state_at.as_deref()
+    };
+    let (local_wins, rule) = decide_winner(local_at, remote_at, superseded);
     let held = match &local.resolution {
         Some(reason) => format!("{} ({})", local.status, reason.as_str()),
         None => local.status.clone(),

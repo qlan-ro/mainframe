@@ -6,6 +6,7 @@ use super::ReportRowDraft;
 
 pub(super) struct ScalarInput<'a> {
     pub field: &'static str,
+    pub superseded: bool,
     pub local_value: &'a str,
     pub remote_value: &'a str,
     pub baseline_value: &'a str,
@@ -36,6 +37,7 @@ pub(super) fn reconcile_scalar(input: ScalarInput<'_>) -> ScalarOutcome {
             remote_write: None,
             report_row: None,
         },
+        (true, false) if input.superseded => resolve_dispute(input, true),
         (true, false) => ScalarOutcome {
             next_value: input.local_value.to_string(),
             local_write: None,
@@ -58,12 +60,13 @@ pub(super) fn reconcile_scalar(input: ScalarInput<'_>) -> ScalarOutcome {
             remote_write: None,
             report_row: None,
         },
-        (true, true) => resolve_dispute(input),
+        (true, true) => resolve_dispute(input, false),
     }
 }
 
-fn resolve_dispute(input: ScalarInput<'_>) -> ScalarOutcome {
-    let (local_wins, rule) = decide_winner(input.local_at, input.remote_at);
+fn resolve_dispute(input: ScalarInput<'_>, superseded: bool) -> ScalarOutcome {
+    let remote_at = if superseded { None } else { input.remote_at };
+    let (local_wins, rule) = decide_winner(input.local_at, remote_at, superseded);
 
     let (winning_value, replaced_value, local_write, remote_write) = if local_wins {
         (
@@ -90,7 +93,7 @@ fn resolve_dispute(input: ScalarInput<'_>) -> ScalarOutcome {
             winner: if local_wins { "local" } else { "github" },
             rule,
             local_at: input.local_at.map(str::to_string),
-            remote_at: input.remote_at.map(str::to_string),
+            remote_at: remote_at.map(str::to_string),
             remote_coarse: input.remote_coarse,
             winning_value,
             replaced_value,
@@ -105,7 +108,11 @@ fn resolve_dispute(input: ScalarInput<'_>) -> ScalarOutcome {
 pub(super) fn decide_winner(
     local_at: Option<&str>,
     remote_at: Option<&str>,
+    superseded: bool,
 ) -> (bool, &'static str) {
+    if superseded {
+        return (true, "recency");
+    }
     match (local_at, remote_at) {
         (Some(l), Some(r)) => {
             let l = truncate_to_seconds(l);

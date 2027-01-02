@@ -41,11 +41,18 @@ pub struct RemoteIssueView {
     pub state_at: Option<String>,
 }
 
-/// The values both sides agreed on as of the last reconciliation (or pair
-/// creation). `state` and `labels` are already projected/filtered — see
-/// `store::Pair::base_state`/`base_labels`.
+/// Inbound changes superseded during an upload still need an overwrite report on retry.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Superseded {
+    pub title: bool,
+    pub body: bool,
+    pub state: bool,
+}
+
+/// A retry also uses the last observed GitHub values for fields edited during upload.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Baseline {
+    pub superseded: Superseded,
     pub title: String,
     pub body: String,
     pub state: String,
@@ -158,6 +165,7 @@ pub fn reconcile(
         remote_writes,
         report_rows,
         next_baseline: Baseline {
+            superseded: Superseded::default(),
             title: title.next_value,
             body: body.next_value,
             state: state_outcome.next.state.to_owned(),
@@ -175,6 +183,7 @@ fn reconcile_body(
 ) -> fields::ScalarOutcome {
     fields::reconcile_scalar(fields::ScalarInput {
         field: "body",
+        superseded: baseline.superseded.body,
         local_value: &local.body,
         remote_value: &remote.body,
         baseline_value: &baseline.body,
@@ -192,6 +201,7 @@ fn reconcile_title(
 ) -> fields::ScalarOutcome {
     fields::reconcile_scalar(fields::ScalarInput {
         field: "title",
+        superseded: baseline.superseded.title,
         local_value: &local.title,
         remote_value: &remote.title,
         baseline_value: &baseline.title,
