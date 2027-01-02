@@ -82,9 +82,18 @@ export class CloudSession {
     return this.renewing;
   }
 
+  private grant() {
+    const auth = anonymousAuth(this.origin);
+    return auth.refresh(this.refreshToken).catch((error: unknown) => {
+      if (this.signal.aborted) throw error;
+      if (error instanceof CloudError && (error.status >= 300 || error.code !== 'invalid_response')) throw error;
+      return auth.refresh(this.refreshToken);
+    });
+  }
+
   private async renew() {
     try {
-      const grant = await anonymousAuth(this.origin).refresh(this.refreshToken);
+      const grant = await this.grant();
       this.access = accessFrom(grant);
       this.refreshToken = grant.refreshToken;
       if (!this.signal.aborted) await this.hooks.rotated(grant.refreshToken);

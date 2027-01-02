@@ -16,6 +16,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
     setItem: async (key: string, value: string) => void disk.set(key, value),
   },
 }));
+vi.mock('expo-router', () => ({ router: {} }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => crypto.randomUUID() }));
 vi.mock('expo/fetch', () => ({ fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args) }));
 
@@ -27,17 +28,18 @@ const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(300
 async function launch() {
   vi.resetModules();
   const drafts = await import('./drafts');
-  const { restoreCloudAccount, signOutOfCloud, useCloudAccount } = await import('../cloud/account');
+  const { restoreCloudAccount, signOutOfCloud, signOutEverywhere, useCloudAccount } = await import('../cloud/account');
   const { startCloudSignIn } = await import('../cloud/sign-in');
   const { refreshSharedDirectory } = await import('./directory');
   const id = 'james';
-  const text = (botId = 'atlas') =>
-    renderHook(() => drafts.useDraft(drafts.draftKey(id, 'garden', 'm-james', botId))).result.current;
+  const text = (profile = id) =>
+    renderHook(() => drafts.useDraft(drafts.draftKey(profile, 'garden', 'm-james', 'atlas'))).result.current;
   return {
     ...drafts,
     signIn: startCloudSignIn,
     restore: restoreCloudAccount,
     signOut: signOutOfCloud,
+    signOutEverywhere,
     refresh: refreshSharedDirectory,
     profile: () => useCloudAccount.getState().account?.profile.id,
     text,
@@ -122,12 +124,100 @@ it('leaves nothing on the phone after a sign-out', async () => {
   expect(app.text()).toBe('');
 });
 
-it('leaves nothing on the phone when the saved session ended while the app was closed', async () => {
+function loseNextReply() {
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    await cloud.fetch(url, init);
+    vi.stubGlobal('fetch', cloud.fetch);
+    throw new TypeError('Network request failed');
+  });
+}
+
+it('clears drafts when retrying a sign-out everywhere whose answer was lost', async () => {
+  const app = await writing();
+  loseNextReply();
+  await expect(app.signOutEverywhere()).rejects.toThrow();
+  expect(app.text()).toBe('Water the basil');
+  await act(async () => void (await app.signOutEverywhere().catch(() => {})));
+  expect(app.profile()).toBeUndefined();
+  expect((await relaunch()).text()).toBe('');
+});
+
+it('stays signed in after losing the first renewal reply', async () => {
+  const app = await writing();
+  await vi.advanceTimersByTimeAsync(16 * 60_000);
+  loseNextReply();
+  await act(() => app.refresh());
+  await vi.advanceTimersByTimeAsync(61_000);
+  await act(() => app.refresh());
+  expect(app.profile()).toBe('james');
+  expect(app.text()).toBe('Water the basil');
+});
+
+it.each([
+  ['sign-out', ''],
+  ['session expiry', 'Water the basil\n\nAnd the mint'],
+])('handles a voice draft arriving after %s', async (reason, expected) => {
+  const app = await writing();
+  await act(() => app.refresh());
+  const { useSharedDirectory } = await import('./directory');
+  const { sharedBotSubject } = await import('../voice/shared-bot-subject');
+  const { account, projects } = useSharedDirectory.getState();
+  const entry = projects[0]!;
+  const voice = sharedBotSubject(account!, entry, entry.bots[0]!, app.key);
+  if (reason === 'sign-out') await app.signOut();
+  else {
+    cloud.state.auth.access = '';
+    cloud.state.auth.refresh = '';
+    await act(() => app.refresh());
+  }
+  expect(app.profile()).toBeUndefined();
+  act(() => voice.keepDraft('And the mint'));
+  expect((await relaunch()).text()).toBe(expected);
+});
+
+it('restores a draft only to its author after a lost refresh reply and a late retry', async () => {
+  const app = await writing();
+  await vi.advanceTimersByTimeAsync(16 * 60_000);
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (online) await cloud.fetch(url, init);
+    online = false;
+    throw new TypeError('Network request failed');
+  });
+  await act(() => app.refresh());
+  expect(cloud.state.auth.refreshes).toBe(1);
+  expect(app.profile()).toBe('james');
+  expect(app.text()).toBe('Water the basil');
+
+  vi.stubGlobal('fetch', cloud.fetch);
+  await vi.advanceTimersByTimeAsync(61_000);
+  await act(() => app.refresh());
+  expect(app.profile()).toBeUndefined();
+  expect(disk.get('shared-bot-drafts')).toContain('basil');
+
+  const next = await relaunch();
+  cloud.state.auth.profile = { id: 'olivia', name: 'Olivia' };
+  void next.signIn();
+  await settle();
+  expect(next.profile()).toBe('olivia');
+  await act(() => next.refresh());
+  expect(next.text(next.profile())).toBe('');
+  await next.signOut();
+
+  cloud.state.auth.profile = { id: 'james', name: 'James' };
+  void next.signIn();
+  await settle();
+  await act(() => next.refresh());
+  expect(next.text()).toBe('Water the basil');
+});
+
+it('keeps drafts for the same person when the saved session ended while the app was closed', async () => {
   await writing();
   secure.clear();
   const app = await relaunch();
   expect(app.profile()).toBeUndefined();
-  expect(disk.get('shared-bot-drafts')).not.toContain('basil');
+  void app.signIn();
+  await settle();
+  expect(app.text()).toBe('Water the basil');
 });
 
 it('does not bring drafts back when the sign-out came before they were read', async () => {

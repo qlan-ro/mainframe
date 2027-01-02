@@ -91,8 +91,9 @@ export async function refreshSharedDirectory() {
 
 function settle(account: Account, status: 'ready' | 'failed', projects: SharedProject[]) {
   keepDrafts(([profileId, projectId, membershipId, botId]) => {
+    if (profileId !== account.profile.id) return true;
     const found = findSharedBot(projects, projectId!, membershipId!, botId!);
-    return profileId === account.profile.id && found !== undefined && !found.bot.removedAt;
+    return found !== undefined && !found.bot.removedAt;
   });
   useSharedDirectory.setState({ status, projects });
 }
