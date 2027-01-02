@@ -45,7 +45,7 @@ function Previews() {
       />
       <ToggleRow
         label="Show files in the chat"
-        description="Preview images and HTML pages below replies."
+        description="Preview HTML pages below replies."
         checked={files}
         onChange={prefs.setShowMentionedFiles}
         testId="settings-chat-show-mentioned-files"
