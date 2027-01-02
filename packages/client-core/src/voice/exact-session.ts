@@ -12,6 +12,8 @@ export class ExactSession implements VoiceDriver {
   private recording: ActiveRecording | null = null;
   /** From the tap until the microphone is released: nothing is read meanwhile. */
   private microphoneBusy = false;
+  /** The device needed the microphone while it was still opening. */
+  private interrupted = false;
   private transcribing = 0;
   private reading = false;
   private queue: string[] = [];
@@ -44,6 +46,7 @@ export class ExactSession implements VoiceDriver {
   async record(): Promise<void> {
     if (this.microphoneBusy || this.closed || this.host.conversation.waiting) return;
     this.microphoneBusy = true;
+    this.interrupted = false;
     this.unpause();
     this.host.conversation.forgetAnswer();
     this.failed = null;
@@ -52,8 +55,8 @@ export class ExactSession implements VoiceDriver {
     this.host.deps.speech.stop();
     try {
       const recording = await this.host.deps.media.record(() => void this.finish('cut-off'));
-      // Closed, or the agent began to wait, while the microphone opened.
-      if (this.closed || this.host.conversation.waiting) {
+      // Closed, interrupted, or the agent began to wait, while the microphone opened.
+      if (this.closed || this.interrupted || this.host.conversation.waiting) {
         await recording.cancel();
         this.release();
         return;
@@ -70,6 +73,7 @@ export class ExactSession implements VoiceDriver {
 
   /** Stops recording and writes down what was said. */
   async finish(ending: Ending = 'send'): Promise<void> {
+    this.interrupted = ending === 'draft';
     const waits = this.waits;
     const audio = await this.takeAudio(ending);
     if (audio) await this.transcribe(audio, waits, ending);

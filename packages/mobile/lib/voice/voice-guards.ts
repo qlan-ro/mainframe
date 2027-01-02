@@ -47,7 +47,6 @@ export function guardVoice(engine: Engine, host: GuardHost): () => void {
   };
   /** Answering a call takes the person out of the app, so the system is asked to let the words be written down. */
   const keepRecording = async () => {
-    if (!engine.getSnapshot().microphoneOn) return;
     finishing++;
     signals.holdBackground();
     await engine.finishRecording('draft');
@@ -79,7 +78,7 @@ export function guardVoice(engine: Engine, host: GuardHost): () => void {
     cancelEnd();
     engine.unpause('background');
     passed();
-    signals.releaseBackground();
+    if (finishing === 0) signals.releaseBackground();
     // Timers stand still while the system suspends the app.
     const late = since !== null && clock.now() - since >= BACKGROUND_LIMIT_MS;
     if (late && isLive()) leave();
