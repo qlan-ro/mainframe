@@ -27,7 +27,7 @@ const STORAGE: ReadonlySet<string | undefined> = new Set<CredentialStorageErrorC
 export const isStorageProblem = (error: unknown) => STORAGE.has(problemCode(error));
 
 /** A request that never got an answer: `fetch` rejects with a `TypeError`. */
-const isOffline = (error: unknown) => error instanceof TypeError || error instanceof WorkerUnavailable;
+export const isOffline = (error: unknown) => error instanceof TypeError || error instanceof WorkerUnavailable;
 
 const TEXT: Record<string, (worker: string) => string> = {
   unreachable: (worker) => `${worker} didn’t answer. Check that Mainframe runs there, then try again.`,
