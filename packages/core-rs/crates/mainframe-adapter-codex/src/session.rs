@@ -135,6 +135,8 @@ pub struct CodexSession {
     queued_write_guards: Mutex<QueuedWriteGuards>,
     config: Arc<Mutex<PendingConfig>>,
     accepted: Mutex<AcceptedConfig>,
+    /// `CodexSessionState::turn_mode`, readable while that state is locked.
+    turn_mode: Arc<Mutex<Option<crate::session_state::TurnMode>>>,
     pid: AtomicI64,
     last_activity_ms: Arc<AtomicI64>,
     idle_intake: Mutex<Arc<idle_intake::Intake>>,
@@ -176,6 +178,7 @@ impl CodexSession {
             client: Arc::new(Mutex::new(None)),
             approval_handler: Arc::new(Mutex::new(None)),
             sink: Arc::new(Mutex::new(null_sink())),
+            turn_mode: state.turn_mode.clone(),
             state: Arc::new(Mutex::new(state)),
             queued_write_guards: Default::default(),
             config: Arc::new(Mutex::new(PendingConfig::default())),

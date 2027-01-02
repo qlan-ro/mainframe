@@ -19,7 +19,6 @@ export interface StaleConflictState {
 
 interface StaleConflictBannerProps {
   conflict: StaleConflictState;
-  activePath: string | null;
   unsavedEdits: Record<string, string>;
   saving: boolean;
   onRetryReload: () => void;
@@ -29,28 +28,31 @@ interface StaleConflictBannerProps {
 
 function ConflictDiff({
   latestDraft,
-  activePath,
-  unsavedEdits,
+  diffPath,
+  localText,
+  single,
 }: {
   latestDraft: ArtifactDraft;
-  activePath: string | null;
-  unsavedEdits: Record<string, string>;
+  diffPath: string;
+  localText: string;
+  single: boolean;
 }) {
-  const editedPaths = Object.keys(unsavedEdits);
-  const diffPath = activePath && activePath in unsavedEdits ? activePath : editedPaths[0];
-  if (!diffPath) return null;
-
   const latestFile = latestDraft.files.find((f) => f.path === diffPath);
   const baseText = latestFile ? (decodeDraftFile(latestFile.path, latestFile.contentBase64).text ?? '') : '';
-  const localText = unsavedEdits[diffPath] ?? '';
   const rows = computeLineDiff(baseText, localText);
 
   return (
-    <CodeBlock size="sm" className="max-h-48" data-testid="artifact-library-stale-diff">
+    <CodeBlock
+      size="sm"
+      className="max-h-48"
+      data-testid={single ? 'artifact-library-stale-diff' : `artifact-library-stale-diff-${diffPath}`}
+    >
       <CodeBlockHeader>
         <CodeBlockTitle>
           <FadeLabel>
-            {diffPath} (rev {latestDraft.revision} vs your unsaved edits)
+            {latestFile
+              ? `${diffPath} (rev ${latestDraft.revision} vs your unsaved edits)`
+              : `${diffPath} was deleted. Copy your edits before saving.`}
           </FadeLabel>
         </CodeBlockTitle>
       </CodeBlockHeader>
@@ -70,14 +72,17 @@ function ConflictDiff({
 
 export function StaleConflictBanner({
   conflict,
-  activePath,
   unsavedEdits,
   saving,
   onRetryReload,
   onSaveOverLatest,
   onDiscardAndLoadLatest,
 }: StaleConflictBannerProps) {
-  const latestRev = conflict.latestDraft?.revision;
+  const latest = conflict.latestDraft;
+  const latestRev = latest?.revision;
+  const edits = Object.entries(unsavedEdits);
+  const remaining = edits.filter(([path]) => latest?.files.some((file) => file.path === path));
+  const removed = remaining.length < edits.length;
 
   return (
     <div
@@ -98,22 +103,29 @@ export function StaleConflictBanner({
         </div>
       </div>
 
-      {conflict.latestDraft && (
-        <ConflictDiff latestDraft={conflict.latestDraft} activePath={activePath} unsavedEdits={unsavedEdits} />
-      )}
+      {latest &&
+        edits.map(([path, text]) => (
+          <ConflictDiff key={path} latestDraft={latest} diffPath={path} localText={text} single={edits.length === 1} />
+        ))}
 
       <div className="flex flex-wrap items-center gap-2">
         {conflict.latestDraft ? (
           <>
-            <Button
-              size="sm"
-              data-testid="artifact-library-stale-save-anyway"
-              disabled={saving}
-              onClick={onSaveOverLatest}
-            >
-              <SaveIcon className="size-3.5" />
-              Save my edits as rev {conflict.latestDraft.revision + 1}
-            </Button>
+            {remaining.length > 0 && (
+              <Button
+                size="sm"
+                className="h-auto min-h-8 whitespace-normal"
+                variant={removed ? 'destructive' : 'default'}
+                data-testid="artifact-library-stale-save-anyway"
+                disabled={saving}
+                onClick={onSaveOverLatest}
+              >
+                <SaveIcon className="size-3.5" />
+                {removed
+                  ? 'Save remaining files and discard edits to deleted files'
+                  : `Save my edits as rev ${conflict.latestDraft.revision + 1}`}
+              </Button>
+            )}
             <Button
               size="sm"
               variant="outline"

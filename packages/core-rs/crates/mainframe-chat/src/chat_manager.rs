@@ -96,6 +96,7 @@ mod maintenance_queue_quiescence;
 mod maintenance_queue_recovery;
 mod maintenance_queue_stop;
 pub use maintenance_queue_stop::PendingStop;
+mod end_session;
 mod maintenance_queue_write;
 mod move_requests;
 pub(crate) mod notifications;
@@ -112,6 +113,7 @@ mod read_state;
 mod reads;
 mod restart;
 mod resume_history;
+mod retire_fork;
 mod small_model;
 mod task_links;
 mod task_result_retry;
@@ -171,6 +173,7 @@ pub(crate) use state::{ChatShared, PendingChatUpdate};
 // own `use super::*`, so removing this line would break the glob for them.
 use shared::{apply_tuning_impl, enrich_chat, holds_turn_queue, now_ms, remap_history};
 pub use side_chat::is_side_chat;
+pub use source_move::MoveGuard;
 pub use stopped::ContinueWithError;
 pub(crate) use stopped::pause_of;
 
@@ -224,5 +227,7 @@ mod idle_compaction_rejections;
 mod idle_compaction_turn_race_tests;
 #[cfg(test)]
 mod idle_stop_tests;
+#[cfg(test)]
+mod plan_answer_tests;
 #[cfg(test)]
 mod session_lock_tests;

@@ -42,7 +42,8 @@ async fn a_command_from_before_a_restart_does_not_refuse_a_clear_context_approva
         recovered: Some(true),
         ..running_agent()
     }];
-    let mgr = ChatManager::new(deps);
+    let mgr = Arc::new(ChatManager::new(deps));
+    mgr.attach_self();
     let session = RecSession::new("s1", false, true);
     seed_active(&mgr, "c1", test_chat("c1"), session);
 
@@ -59,6 +60,8 @@ async fn a_command_from_before_a_restart_does_not_refuse_a_clear_context_approva
 async fn a_clear_context_approval_clears_it_without_a_live_session_too() {
     let handler = RecordingHandler::arc();
     let (deps, mgr) = no_session_chat("c1");
+    let mgr = Arc::new(mgr);
+    mgr.attach_self();
     *deps.adapters.plan_handler.lock().unwrap() =
         Some(handler.clone() as Arc<dyn PlanModeActionHandler>);
 

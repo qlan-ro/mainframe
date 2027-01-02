@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_adapter_api::idle_compaction::{CompactionMetadata, NativeCompactionRequest};
 use mainframe_adapter_api::{HistoryPageFuture, WindowRequest, adapter::QueuedWriteCheck};
 use tracing::Instrument as _;
 impl AdapterSession for CodexSession {
@@ -20,19 +21,22 @@ impl AdapterSession for CodexSession {
     fn work_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         self.state.lock_recover().work_quiescence()
     }
+    fn works_beside_turn(&self) -> bool {
+        self.state.lock_recover().works_beside_turn()
+    }
     fn native_compact(
         &self,
-        request: mainframe_adapter_api::idle_compaction::NativeCompactionRequest,
-    ) -> BoxFuture<
-        '_,
-        Result<mainframe_adapter_api::idle_compaction::CompactionMetadata, AdapterError>,
-    > {
+        request: NativeCompactionRequest,
+    ) -> BoxFuture<'_, Result<CompactionMetadata, AdapterError>> {
         Box::pin(async move {
             self.touch_activity();
             let result = self.compact_idle(request).await;
             self.touch_activity();
             result
         })
+    }
+    fn effective_permission_mode(&self) -> Option<mainframe_types::settings::PermissionMode> {
+        self.running_mode()
     }
     fn id(&self) -> &str {
         &self.id
@@ -279,14 +283,8 @@ impl AdapterSession for CodexSession {
         &'a self,
         _canonical: Option<&'a [ChatMessage]>,
     ) -> BoxFuture<'a, Result<std::borrow::Cow<'a, [ChatMessage]>, AdapterError>> {
-        Box::pin(
-            async {
-                self.load_scan_records_inner()
-                    .await
-                    .map(std::borrow::Cow::Owned)
-            }
-            .instrument(self.span.clone()),
-        )
+        let records = async { self.load_scan_records_inner().await.map(Into::into) };
+        Box::pin(records.instrument(self.span.clone()))
     }
 
     fn extract_plan_files(&self) -> BoxFuture<'_, Result<Vec<String>, AdapterError>> {

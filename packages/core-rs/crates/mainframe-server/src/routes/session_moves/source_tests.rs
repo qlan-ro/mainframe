@@ -275,17 +275,25 @@ async fn a_review_names_the_scheduled_work_that_ends() {
     let pair = Pair::start().await;
     let manager = &pair.source.ctx.chat.chat_manager;
     let (adapter, check) = live_source(&pair).await;
-    let sink = adapter.live.as_ref().unwrap().sink(&pair.id);
-    let call = json!([{"type":"tool_use","id":"t","name":"CronCreate",
-        "input":{"cron":"*/5 * * * *","prompt":"Watch the queue"}}]);
-    let answer =
-        json!([{"type":"tool_result","toolUseId":"t","content":"Job aa11","isError":false}]);
-    sink.on_message(serde_json::from_value(call).unwrap(), None);
-    sink.on_tool_result(serde_json::from_value(answer).unwrap(), None);
-    adapter.live.as_ref().unwrap().end_turn(&pair.id, "success");
-    assert!(!manager.is_chat_working(&pair.id));
+    let live = adapter.live.as_ref().unwrap();
+    let side_chat = manager.open_side_chat(&pair.id).await.unwrap().id;
+    manager.start_chat(&side_chat).await;
+    for (chat, prompt) in [(&pair.id, "Watch the queue"), (&side_chat, "Ask again")] {
+        let sink = live.sink(chat);
+        let call = json!([{"type":"tool_use","id":prompt,"name":"CronCreate",
+            "input":{"cron":"*/5 * * * *","prompt":prompt}}]);
+        let answer =
+            json!([{"type":"tool_result","toolUseId":prompt,"content":"Job","isError":false}]);
+        sink.on_message(serde_json::from_value(call).unwrap(), None);
+        sink.on_tool_result(serde_json::from_value(answer).unwrap(), None);
+        live.end_turn(chat, "success");
+        assert!(!manager.is_chat_working(chat));
+    }
 
     let review = format!("POST {}/review", pair.origin);
     let reviewed = pair.source.data(&review, &check["advert"]).await;
-    assert_eq!(reviewed["scheduled"], json!(["Watch the queue"]));
+    assert_eq!(
+        reviewed["scheduled"],
+        json!(["Watch the queue", "Ask again"])
+    );
 }

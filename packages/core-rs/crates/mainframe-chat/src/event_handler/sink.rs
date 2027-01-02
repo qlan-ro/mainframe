@@ -147,7 +147,11 @@ impl SessionSink for SessionSinkImpl {
     }
     fn on_result(&self, data: SessionResult) {
         self.forget_live_compaction();
-        self.handle_result(data);
+        self.handle_result(data, None);
+    }
+    fn on_result_with_plan(&self, data: SessionResult, plan: ControlRequest) {
+        self.forget_live_compaction();
+        self.handle_result(data, Some(plan));
     }
     fn on_queued_processed(&self, uuid: &str) {
         self.handle_queued_processed(uuid);

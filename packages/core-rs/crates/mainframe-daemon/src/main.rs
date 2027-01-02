@@ -12,11 +12,14 @@ mod cli;
 use std::process::ExitCode;
 
 use mainframe_runtime::config::{BootPaths, MainframeConfig};
+use mainframe_server::bootstrap::BootError;
 use tokio::signal;
 use tracing::info;
 
 const DAEMON_VERSION: &str = env!("CARGO_PKG_VERSION");
 const SIDECAR_PARENT_ARG: &str = "--sidecar-parent-pid=";
+/// The exit code the desktop shell takes for "another copy works in the data folder".
+const DATA_FOLDER_IN_USE: i32 = 3;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -41,6 +44,7 @@ async fn run_daemon(args: &[String]) {
             .map(String::as_str)
             .find(|arg| arg.starts_with(SIDECAR_PARENT_ARG)),
     );
+    let in_app = args.iter().any(|arg| arg.starts_with(SIDECAR_PARENT_ARG));
     let (config, paths) = load_config();
     let quiet_stdout = args
         .iter()
@@ -76,11 +80,9 @@ async fn run_daemon(args: &[String]) {
             &mainframe_runtime::config::development_origins(),
         ),
     )
-    .gateway(gateway);
-    let bound = boot
-        .bind()
-        .await
-        .unwrap_or_else(|err| fatal("daemon boot failed", &err));
+    .gateway(gateway)
+    .in_app(in_app);
+    let bound = boot.bind().await.unwrap_or_else(|err| boot_failed(&err));
     let daemon = bound
         .build()
         .await
@@ -110,6 +112,14 @@ fn load_config() -> (MainframeConfig, BootPaths) {
         mainframe_runtime::logging::boot_error("failed to load config", &err);
         std::process::exit(1);
     })
+}
+
+fn boot_failed(err: &BootError) -> ! {
+    if let BootError::DataFolderInUse { .. } = err {
+        tracing::error!(error = %err, "daemon boot failed");
+        flush_and_exit(DATA_FOLDER_IN_USE);
+    }
+    fatal("daemon boot failed", err)
 }
 
 /// Logs a fatal boot error and exits. Boot failures have no supervisor to hand

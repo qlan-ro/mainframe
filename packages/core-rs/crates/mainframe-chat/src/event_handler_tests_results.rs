@@ -177,6 +177,13 @@ fn an_exit_reports_a_failed_turn_only_when_nobody_asked_for_it() {
             vec![(None, Some(Waiting))],
         ),
         (
+            "archived",
+            Some("old"),
+            Some(("old".to_string(), false)),
+            Some(None),
+            vec![(Some(ChatUpdatedReason::Interrupted), Some(Idle))],
+        ),
+        (
             "plan restart",
             Some("plan"),
             Some(("plan".to_string(), true)),

@@ -13,8 +13,8 @@ import { SharedBotChatProvider, useSharedBotChat, type SharedBotChat } from './s
 
 /** Instead of the message box, in a chat the reader can't write in. */
 function ReadAlong() {
-  const { bot, session, mine, starter, stop, ask } = useSharedBotChat();
-  const run = useBotStop(mine && Boolean(session?.running), stop);
+  const { bot, session, mine, canStop, starter, stop, ask } = useSharedBotChat();
+  const run = useBotStop(canStop && Boolean(session?.running), stop);
   const asked = mine
     ? `You asked ${bot.name} this from a session.`
     : `${starter}’s chat with ${bot.name}. You can read along.`;

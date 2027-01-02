@@ -67,12 +67,9 @@ impl ChatLifecycleManager {
                     .await;
             }
         }
-        let project_path = chat
-            .as_ref()
-            .and_then(|c| self.shared.deps.chat_project_path(c));
-        let effective_path = worktree_path.or_else(|| project_path.clone());
-        self.release_launch_scope(chat_id, chat, &project_path, &effective_path)
-            .await;
+        if let Some(chat) = chat {
+            self.release_folder_of(chat).await;
+        }
         shared
     }
 
@@ -106,11 +103,7 @@ impl ChatLifecycleManager {
     /// frees what an archive frees, but removes no worktree.
     pub(crate) async fn finish_delete_chat(&self, chat_id: &str, chat: &Chat) {
         self.shared.orchestration.revoke(chat_id);
-        let project_path = self.shared.deps.chat_project_path(chat);
-        let effective_path = chat.worktree_path.clone().or_else(|| project_path.clone());
-        let chat = Some(chat.clone());
-        self.release_launch_scope(chat_id, &chat, &project_path, &effective_path)
-            .await;
+        self.release_folder_of(chat).await;
         info!(chat_id, "chat deleted");
         self.shared.emit(DaemonEvent::ChatEnded {
             chat_id: chat_id.to_string(),
@@ -206,16 +199,20 @@ impl ChatLifecycleManager {
 
     /// Stops the launch processes and tunnels in the directory of a chat that moved away.
     pub(crate) async fn release_moved_scope(&self, chat_id: &str) {
-        let chat = self.chat_or_db(chat_id);
-        let project_path = chat
-            .as_ref()
-            .and_then(|c| self.shared.deps.chat_project_path(c));
-        let effective_path = chat
-            .as_ref()
-            .and_then(|c| c.worktree_path.clone())
-            .or_else(|| project_path.clone());
-        self.release_launch_scope(chat_id, &chat, &project_path, &effective_path)
-            .await;
+        if let Some(chat) = self.chat_or_db(chat_id) {
+            self.release_folder_of(&chat).await;
+        }
+    }
+
+    /// Stops the launch processes and tunnels of the folder `chat` runs in and
+    /// tells clients to close its tabs, unless another chat runs there too.
+    pub(crate) async fn release_folder_of(&self, chat: &Chat) {
+        if let Some(effective_path) = self.leave_folder_of(chat).await {
+            self.shared.emit(DaemonEvent::LaunchScopeReleased {
+                project_id: chat.project_id.clone(),
+                effective_path,
+            });
+        }
     }
 
     /// Whether a session not sent yet runs a server there. Once a newer chat
@@ -237,43 +234,31 @@ impl ChatLifecycleManager {
             .unsent_session_launched(&chat.project_id, effective_path, newest_chat)
     }
 
-    async fn release_launch_scope(
-        &self,
-        chat_id: &str,
-        chat: &Option<Chat>,
-        project_path: &Option<String>,
-        effective_path: &Option<String>,
-    ) {
-        if let (Some(chat), Some(project_path), Some(effective_path)) =
-            (chat, project_path, effective_path)
+    /// [`Self::release_folder_of`] for a chat that goes on in another folder:
+    /// the person's terminals stay open. Returns the folder whose processes it
+    /// stopped; `None` when another chat uses it.
+    pub(crate) async fn leave_folder_of(&self, chat: &Chat) -> Option<String> {
+        let project_path = self.shared.deps.chat_project_path(chat)?;
+        let effective_path = crate::chat_cwd::chat_cwd(chat, Some(project_path.clone()))?;
+        let chat_id = chat.id.as_str();
+        let mut chats = storage_event!(
+            self.shared, Some(chat_id);
+            self.shared.deps.chats_list(&chat.project_id), None
+        );
+        // A side chat goes wherever its parent goes.
+        chats.retain(|other| chat.side_chat_id.as_ref() != Some(&other.id));
+        if !is_last_active_chat_for_scope(&chats, &project_path, &effective_path, chat_id)
+            || self.unsent_session_uses(chat, &chats, &project_path, &effective_path)
         {
-            let chats = storage_event!(
-                self.shared, Some(chat_id);
-                self.shared.deps.chats_list(&chat.project_id)
-            );
-            let last_user =
-                is_last_active_chat_for_scope(&chats, project_path, effective_path, chat_id)
-                    && !self.unsent_session_uses(chat, &chats, project_path, effective_path);
-            if last_user {
-                if let Some(fut) = self
-                    .shared
-                    .deps
-                    .stop_launch_processes(&chat.project_id, effective_path)
-                {
-                    fut.await;
-                }
-                if let Some(fut) = self
-                    .shared
-                    .deps
-                    .stop_scope_tunnels(&chat.project_id, effective_path)
-                {
-                    fut.await;
-                }
-                self.shared.emit(DaemonEvent::LaunchScopeReleased {
-                    project_id: chat.project_id.clone(),
-                    effective_path: effective_path.clone(),
-                });
-            }
+            return None;
         }
+        let deps = &self.shared.deps;
+        if let Some(stop) = deps.stop_launch_processes(&chat.project_id, &effective_path) {
+            stop.await;
+        }
+        if let Some(stop) = deps.stop_scope_tunnels(&chat.project_id, &effective_path) {
+            stop.await;
+        }
+        Some(effective_path)
     }
 }

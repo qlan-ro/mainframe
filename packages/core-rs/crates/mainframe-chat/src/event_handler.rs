@@ -153,6 +153,7 @@ impl EventHandler {
             pending_subagent_ids: Mutex::new(HashSet::new()),
             pending_worktree_triggers: Mutex::new(HashSet::new()),
             pending_transcript_moves: Mutex::new(HashSet::new()),
+            pending_plan_entries: Mutex::new(HashSet::new()),
             attention_dedupe: self.attention_dedupe.clone(),
             display: self.display.clone(),
         }
@@ -199,6 +200,7 @@ struct SessionSinkImpl {
     pending_subagent_ids: Mutex<HashSet<String>>,
     pending_worktree_triggers: Mutex<HashSet<String>>,
     pending_transcript_moves: Mutex<HashSet<String>>,
+    pending_plan_entries: Mutex<HashSet<String>>,
     attention_dedupe: Arc<Mutex<AttentionDedupe>>,
     display: Arc<DisplayFeed>,
 }

@@ -10,6 +10,15 @@ fn dying_daemon(deaths: u32, daemon_port: u16) -> DaemonHandle {
 }
 
 fn dying_daemon_in(
+    shell_env: HashMap<String, String>,
+    deaths: u32,
+    daemon_port: u16,
+) -> DaemonHandle {
+    daemon_exiting(7, shell_env, deaths, daemon_port)
+}
+
+fn daemon_exiting(
+    code: i32,
     mut shell_env: HashMap<String, String>,
     deaths: u32,
     daemon_port: u16,
@@ -24,7 +33,7 @@ fn dying_daemon_in(
         .or_insert_with(|| dir.to_string_lossy().into_owned());
     let script = format!(
         "#!/bin/sh\ncd \"$(dirname \"$0\")\"\necho run >> runs\n\
-         [ $(wc -l < runs) -gt {deaths} ] && exec sleep 100\nexit 7\n"
+         [ $(wc -l < runs) -gt {deaths} ] && exec sleep 100\nexit {code}\n"
     );
     std::fs::write(&daemon_bin, script).unwrap();
     std::fs::set_permissions(&daemon_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -172,4 +181,25 @@ fn a_secret_the_daemon_made_holds_when_the_file_is_edited_before_anyone_asks() {
         "the edited one"
     );
     handle.stop();
+}
+
+#[test]
+fn a_data_folder_in_use_is_reported_with_its_holder() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let home = Home::with_config(r#"{"dataDir":"{data}"}"#);
+    let holder = "mainframe-daemon (process 7, port 31500)";
+    std::fs::write(home.data_dir.join("daemon.lock"), holder).unwrap();
+    let handle = daemon_exiting(3, login_shell_env(&home), 98, port);
+    handle.supervise(Duration::from_secs(1));
+
+    wait_until("the exit went unnoticed", || handle.failure().is_some());
+    handle.stop();
+    assert_eq!(
+        handle.failure().as_deref(),
+        Some(
+            "mainframe-daemon (process 7, port 31500) already works with this data. Mainframe starts once that copy is closed."
+        )
+    );
 }

@@ -95,6 +95,7 @@ fn returning_on_another_model_names_that_model_in_the_divider() {
             adapter_id: adapter.into(),
             model: Some(model.into()),
             tuning: None,
+            end_scheduled: false,
         };
         let commit = plan(&db, &chat_id, &request, id);
         db.segments.commit_switch(&commit).unwrap()

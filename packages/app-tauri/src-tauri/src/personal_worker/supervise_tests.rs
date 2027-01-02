@@ -7,6 +7,7 @@ use super::*;
 const ID: &str = "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a";
 
 /// `$LINGER` and `$SYSTEMD` decide what this login may do.
+/// Only a worker listens, not the shell that is about to become one.
 const FAKES: &str = r#"
 has_systemd() { [ "$SYSTEMD" = yes ]; }
 lingers() { [ "$LINGER" = yes ]; }
@@ -23,7 +24,7 @@ user_systemctl() {
     show) unit_pid "$2" ;;
   esac
 }
-owns_port() { kill -0 "$1"; }
+owns_port() { case "$(readlink "/proc/$1/exe")" in "$ROOT"/releases/*/bin/*) ;; *) return 1 ;; esac; }
 listening_inode() { return 1; }
 "#;
 
@@ -89,7 +90,7 @@ impl Server {
         )
     }
 
-    /// A start file writes its own pid once more, so the file can be empty for a moment.
+    /// After a reboot the start file can still be writing its pid.
     fn pid(&self, name: &str) -> String {
         let file = self.root.join(format!("run/{name}.pid"));
         eventually(|| {
@@ -98,7 +99,7 @@ impl Server {
         })
     }
 
-    /// A start without systemd replies before its shell has become the worker.
+    /// After a reboot the unit's shell may not have become the worker yet.
     fn release_of(&self, name: &str) -> String {
         let releases = self.root.join("releases");
         let exe = PathBuf::from(format!("/proc/{}/exe", self.pid(name)));

@@ -1,4 +1,6 @@
+mod definition;
 pub(crate) mod edit;
+pub(crate) mod standing;
 pub(crate) mod tickets;
 
 use rusqlite::{OptionalExtension, Row, Transaction, params};

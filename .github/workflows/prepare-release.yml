@@ -23,6 +23,23 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GH_PAT }}
 
+      # On the commit that gets the tag. A rerun checks out the newest main, so it goes on after a merged refresh.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm --filter mainframe install --frozen-lockfile --ignore-scripts
+      - name: Design boards are fresh
+        run: node design/tools/check.mjs --fresh-boards
+      - name: Say how to go on
+        if: failure()
+        run: |
+          echo '::error::The release stopped before its tag, because the design check did not pass on main. If the boards are stale, run pnpm design:refresh on a new branch from main and merge it. Then rerun this job.'
+      # The consolidation below commits everything it finds.
+      - name: The install left nothing to commit
+        run: test -z "$(git status --porcelain)"
+
       - name: Extract version
         id: version
         run: |

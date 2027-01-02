@@ -181,10 +181,9 @@ async fn enabling_a_worktree_on_a_live_chat_binds_it_and_restarts_it() {
     );
     assert_eq!(session.kills(), 1);
     assert_eq!(manager.starts(), 1);
-    assert!(
-        manager.deps.workspace.stop_calls.lock().unwrap().is_empty(),
-        "an unbound chat has no worktree launch processes to stop"
-    );
+    let stopped = manager.deps.workspace.stop_calls.lock().unwrap().clone();
+    let left = repo.path().to_string_lossy().to_string();
+    assert_eq!(stopped, [("p1".to_string(), left)]);
     assert_eq!(manager.bindings().as_slice(), &[Some(worktree)]);
 }
 

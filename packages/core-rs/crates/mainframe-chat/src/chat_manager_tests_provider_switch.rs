@@ -88,6 +88,7 @@ async fn switching_kills_the_cli_spawns_nothing_and_appends_the_divider() {
         adapter_id: "codex".into(),
         model: Some("codex-pro".into()),
         tuning: None,
+        end_scheduled: false,
     };
     mgr.switch_provider("c1", &req).await.unwrap();
 
@@ -285,6 +286,7 @@ async fn a_switch_before_the_first_message_clears_plan_mode_the_target_cannot_su
         adapter_id: "noplan".into(),
         model: Some("default".into()),
         tuning: None,
+        end_scheduled: false,
     };
     let chat = mgr.switch_provider("c1", &req).await.unwrap();
 

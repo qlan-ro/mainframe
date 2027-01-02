@@ -18,11 +18,11 @@ No check runs on a PR, so a mistake you leave in reaches `main`.
 
 - Run the tests for what you changed, and typecheck and lint for the packages you touched. In Rust that is `cargo test -p <crate>` and `cargo clippy -p <crate> --all-targets -- -D warnings`.
 - A bug fix needs a test that failed before the fix.
-- After a change to desktop UI, run `pnpm design:refresh` and the [design check](../../design/README.md#a-pr-that-changes-ui). Do not capture boards locally.
+- Do not refresh the generated design boards in a PR. They are [refreshed before a release](../../design/README.md#refreshing-the-desktop-boards). After a change under `design/`, run `node design/tools/check.mjs`.
 - Never open or update a PR with a known failure. A test that passes on a second try is still a failure. If `main` fails the same way, report it.
 - The owner merges. Agents never merge a PR or turn on auto-merge.
 
-[`main.yml`](../../.github/workflows/main.yml) checks `main` in full every three hours and keeps one GitHub issue open while it fails. The [development reference](development.md#the-check-of-main) describes it.
+[`main.yml`](../../.github/workflows/main.yml) checks `main` every three hours and keeps one GitHub issue open while it fails. `nightly.yml` adds the speed tests. The [development reference](development.md#the-check-of-main) describes it.
 
 ## End-to-end tests run on GitHub
 

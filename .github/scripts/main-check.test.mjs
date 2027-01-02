@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { report, wasChecked } from './main-check.mjs';
+import { lastGreen, NIGHTLY, report, wasChecked } from './main-check.mjs';
 
 const bot = { login: 'github-actions[bot]' };
 const repo = { owner: 'org', repo: 'repo' };
@@ -10,6 +10,7 @@ const sha = (letter) => letter.repeat(40);
 /** A repository whose main holds `commits`, newest first, as { letter, message, state }. */
 function repository(commits, issues = []) {
   const states = new Map(commits.map(({ letter, state }) => [sha(letter), state]));
+  const nightly = new Map();
   const comments = [];
   const jobs = [
     { name: 'UI: unit tests (1/10)', run_attempt: 1, conclusion: 'failure', html_url: 'https://example.test/job/1' },
@@ -26,9 +27,15 @@ function repository(commits, issues = []) {
         getCombinedStatusForRef: async ({ ref }) => {
           const state = states.get(ref);
           const other = { context: 'Another check', state: 'success' };
-          return { data: { statuses: state ? [other, { context: 'Main check', state }] : [other] } };
+          const statuses = [
+            other,
+            { context: 'Nightly check', state: nightly.get(ref) },
+            { context: 'Main check', state },
+          ];
+          return { data: { statuses: statuses.filter((status) => status.state) } };
         },
-        createCommitStatus: async ({ sha: commit, state }) => states.set(commit, state),
+        createCommitStatus: async ({ sha: commit, state, context }) =>
+          (context === 'Nightly check' ? nightly : states).set(commit, state),
       },
       issues: {
         listForRepo: async ({ state }) => issues.filter((issue) => issue.state === state && issue.user === bot),
@@ -42,15 +49,10 @@ function repository(commits, issues = []) {
       },
     },
   };
-  const run = (letter, result) =>
-    report(github, {
-      ...repo,
-      sha: sha(letter),
-      result,
-      run_id: 42,
-      attempt_number: 1,
-      serverUrl: 'https://example.test',
-    });
+  const run = (letter, result, check) => {
+    const details = { run_id: 42, attempt_number: 1, serverUrl: 'https://example.test' };
+    return report(github, { ...repo, sha: sha(letter), result, ...details }, check);
+  };
   return { github, issues, comments, states, jobs, run };
 }
 
@@ -150,4 +152,46 @@ test('a commit whose issue could not be updated is checked again', async () => {
     await assert.rejects(main.run('d', 'failure'), /GitHub is down/);
     assert.equal(await wasChecked(main.github, repo, sha('d')), false);
   }
+});
+
+test('the nightly check keeps an issue of its own and leaves the full check alone', async () => {
+  const main = repository(history());
+  await main.run('d', 'failure');
+  await main.run('d', 'failure', NIGHTLY);
+  assert.deepEqual(
+    main.issues.map(({ title }) => title),
+    ['The full check of main fails', 'The nightly check of main fails'],
+  );
+  await main.run('d', 'success', NIGHTLY);
+  assert.deepEqual(
+    main.issues.map(({ state }) => state),
+    ['open', 'closed'],
+  );
+  assert.equal(main.states.get(sha('d')), 'failure');
+});
+
+test('a failure names the failed suite of a shared job, and a job that found no runner', async () => {
+  const main = repository(history());
+  const steps = [
+    { name: 'Mobile unit tests', conclusion: 'success' },
+    { name: 'E2E tooling unit tests', conclusion: 'failure' },
+  ];
+  main.jobs.push(
+    { name: 'Small suites', run_attempt: 1, conclusion: 'failure', html_url: 'https://example.test/job/6', steps },
+    { name: 'Mac helper', run_attempt: 1, conclusion: 'cancelled', html_url: 'https://example.test/job/7' },
+  );
+  await main.run('d', 'failure');
+  assert.match(main.issues[0].body, /\[Small suites\]\(\S+\): E2E tooling unit tests$/m);
+  assert.match(main.issues[0].body, /\[Mac helper\]\(\S+\): did not finish$/m);
+});
+
+test('the last green commit is the newest one whose full check passed', async () => {
+  const main = repository(history());
+  assert.equal(await lastGreen(main.github, repo), sha('b'));
+  await main.run('d', 'success', NIGHTLY);
+  await main.run('c', 'failure');
+  assert.equal(await lastGreen(main.github, repo), sha('b'));
+  await main.run('d', 'success');
+  assert.equal(await lastGreen(main.github, repo), sha('d'));
+  assert.equal(await lastGreen(repository([{ letter: 'a', message: 'Start' }]).github, repo), undefined);
 });

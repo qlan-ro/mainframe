@@ -82,7 +82,7 @@ pub fn build_app_with(
         .merge(routes::bundle_previews::document_router())
         // Authorized per call by Cloud, never by the daemon token or loopback.
         .merge(
-            crate::shared_bot::router(shared_bot)
+            crate::shared_bot::router(&ctx, shared_bot)
                 .layer(from_fn(require_json_body))
                 .layer(compression_layer()),
         )
@@ -222,7 +222,7 @@ fn http_routes(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
         .merge(routes::session_moves::router())
         .merge(routes::tags::router())
         .merge(routes::turn_bookmarks::router())
-        .merge(routes::settings::router())
+        .merge(routes::settings::router().merge(routes::older_stores::router()))
         .merge(crate::external_mcp::clients::router(ctx))
         .merge(routes::commands::router())
         .merge(routes::artifact_drafts::router())

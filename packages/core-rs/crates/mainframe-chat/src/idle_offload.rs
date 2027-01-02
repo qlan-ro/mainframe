@@ -156,7 +156,7 @@ impl ChatOffload {
             || codex_busy
             || session
                 .as_ref()
-                .is_some_and(|session| session.is_spawned() && session.blocks_idle_offload())
+                .is_some_and(|session| session.is_spawned() && self.ends_work(chat_id, &**session))
         {
             return None;
         }
@@ -179,6 +179,13 @@ impl ChatOffload {
             return None;
         }
         Some(session)
+    }
+
+    /// Whether stopping the session now would end work that runs or is scheduled.
+    fn ends_work(&self, chat_id: &str, session: &dyn AdapterSession) -> bool {
+        session.blocks_idle_offload()
+            || self.shared.has_own_tasks(chat_id)
+            || self.shared.has_timers(chat_id)
     }
 
     /// An unreadable store is no proof: the chat then waits out the threshold.

@@ -6,9 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use super::fake_session_helpers::{err, ok};
 use crate::{AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput, SessionSink};
-use mainframe_types::adapter::{
-    AdapterProcess, AdapterProcessStatus, ControlResponse, SessionSpawnOptions,
-};
+use mainframe_types::adapter::{AdapterProcess, ControlResponse, SessionSpawnOptions};
 use mainframe_types::chat::ChatMessage;
 use mainframe_types::context::SkillFileEntry;
 use mainframe_types::settings::{ExecutionMode, PermissionMode};
@@ -26,6 +24,8 @@ pub struct FakeSession {
     /// construction (AC4's activity-injected-after-selection race).
     pub activity_override: Mutex<Option<i64>>,
     pub kill_count: AtomicUsize,
+    /// Work only the provider knows about, such as a Codex terminal.
+    pub works: AtomicBool,
     pub fail_kill: AtomicBool,
     pub closing: AtomicBool,
     /// When set, each `kill` waits for a permit first.
@@ -101,6 +101,9 @@ impl AdapterSession for FakeSession {
     fn is_spawned(&self) -> bool {
         self.spawned || self.spawned_after_spawn.load(Ordering::SeqCst)
     }
+    fn work_quiescence(&self) -> crate::adapter::InputQuiescence {
+        self.quiescence()
+    }
     fn is_closing(&self) -> bool {
         self.closing.load(Ordering::SeqCst)
     }
@@ -129,17 +132,8 @@ impl AdapterSession for FakeSession {
             return err("unused");
         }
         self.spawned_after_spawn.store(true, Ordering::SeqCst);
-        Box::pin(async {
-            Ok(AdapterProcess {
-                id: self.id().to_string(),
-                adapter_id: self.adapter_id().to_string(),
-                chat_id: "c1".to_string(),
-                pid: 1,
-                status: AdapterProcessStatus::Running,
-                project_path: "/tmp".to_string(),
-                model: None,
-            })
-        })
+        let process = self.process();
+        Box::pin(async { Ok(process) })
     }
     fn kill(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.kill_count.fetch_add(1, Ordering::SeqCst);

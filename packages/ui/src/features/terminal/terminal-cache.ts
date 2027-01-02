@@ -1,5 +1,6 @@
 import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
 import '@xterm/xterm/css/xterm.css';
 import { chordList, matchesChord, resolveChord } from '@/features/shortcuts/chord';
 import { dispatchableShortcuts } from '@/features/shortcuts/effective-bindings';
@@ -111,6 +112,8 @@ export function getOrCreate(id: string): CachedTerminal {
 
   const term = new Terminal({
     cursorBlink: true,
+    // `term.unicode` is a proposed API.
+    allowProposedApi: true,
     // The lane FitAddon leaves for the overlay thumb and its inset.
     overviewRuler: { width: 10 },
     fontSize: FONT_SIZE,
@@ -122,6 +125,9 @@ export function getOrCreate(id: string): CachedTerminal {
 
   const fitAddon = new FitAddon();
   term.loadAddon(fitAddon);
+  // Shells count an emoji as two columns; xterm's built-in table counts one.
+  term.loadAddon(new Unicode11Addon());
+  term.unicode.activeVersion = '11';
   term.open(wrapper);
   term.attachCustomKeyEventHandler((event) => !leavesToApp(event));
   writeCellStylesThroughCssom(term);

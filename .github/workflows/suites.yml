@@ -1,27 +1,42 @@
-# Every check there is. main.yml runs it on a schedule and release.yml on the release commit.
+# Every check but the speed tests, which nightly.yml runs. main.yml runs it on a schedule and release.yml on the
+# release commit. GitHub runs 20 jobs of this repository at once, so short suites share a job. In those, every suite
+# runs even when one before it failed.
 name: Every check
 
 on:
   workflow_call:
+    inputs:
+      computer-helper:
+        description: Run the Mac helper's tests. There are few Mac runners.
+        type: boolean
+        required: true
+      fresh-boards:
+        description: Fail when the desktop design boards are stale, instead of only saying so.
+        type: boolean
+        default: false
 
 jobs:
-  changelog:
-    name: 'Changelog watch: helper tests and citations'
+  scripts:
+    name: 'Scripts, design and ACP harness'
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v7
 
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          package-manager-cache: false
+          cache: pnpm
+
+      - name: Workflow and tooling scripts
+        run: node --run test:workflows
 
       # `node --test <dir>` treats a directory argument as a module path and
       # doesn't recurse (Node 22/24, verified), and a glob that matches nothing
       # exits 0 — so the files are expanded and counted before running, or a
       # moved test file would silently disable this gate.
-      - name: Skill helper tests and consumed-surface citations
+      - name: Changelog watch helper tests and citations
+        if: ${{ !cancelled() }}
         run: |
           tests=(.claude/skills/changelog-watch/scripts/*.test.mjs)
           if [ ! -e "${tests[0]}" ]; then
@@ -30,6 +45,25 @@ jobs:
           fi
           node --test "${tests[@]}"
           node .claude/skills/changelog-watch/scripts/check-surface.mjs
+
+      # The drift tests read boards with the UI package's jsdom.
+      - name: Install for the design tests
+        if: ${{ !cancelled() }}
+        run: pnpm --filter mainframe --filter @qlan-ro/mainframe-ui install --frozen-lockfile --ignore-scripts
+
+      - name: Design tests
+        if: ${{ !cancelled() }}
+        run: node --run test:design
+
+      - name: Design canvas consistency
+        if: ${{ !cancelled() }}
+        run: node design/tools/check.mjs ${{ inputs.fresh-boards && '--fresh-boards' || '' }}
+
+      - name: ACP harness self-tests
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        working-directory: tools/acp-conformance
+        run: node --test --test-concurrency=1 --test-timeout=240000 test/*.test.mjs
 
   javascript:
     uses: ./.github/workflows/js-suites.yml
@@ -166,105 +200,8 @@ jobs:
         run: cargo test --locked --no-fail-fast
 
   computer-helper:
-    name: 'Computer Use helper: build and tests'
-    # The release job builds the helper on the same runner.
-    runs-on: macos-15
-    defaults:
-      run:
-        working-directory: packages/computer-use-helper
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Test
-        run: swift test
-
-      - name: Build the release app
-        run: scripts/build-app.sh --release
-
-      - name: Read pinned Rust toolchain
-        id: rust-toolchain
-        run: sed -n 's/^channel = "\(.*\)"/channel=\1/p' ../core-rs/rust-toolchain.toml >> "$GITHUB_OUTPUT"
-
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: packages/core-rs
-          key: computer-helper
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Test with the daemon's client
-        run: scripts/test-with-daemon.sh
-
-  workflows:
-    name: 'Workflow and tooling scripts'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - run: node --run test:workflows
-
-  design:
-    name: 'Design: canvas consistency'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      # The drift tests read boards with the UI package's jsdom.
-      - run: pnpm --filter mainframe --filter @qlan-ro/mainframe-ui install --frozen-lockfile --ignore-scripts
-
-      - run: node --run test:design
-      - run: node design/tools/check.mjs
+    if: inputs.computer-helper
+    uses: ./.github/workflows/computer-helper.yml
 
   e2e-mock:
     uses: ./.github/workflows/e2e-mock.yml
-
-  row-and-tab:
-    name: 'UI: full row and tab matrix'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
-      - run: pnpm install --frozen-lockfile
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-      - run: pnpm build:types
-      - run: pnpm --filter @qlan-ro/mainframe-ui exec vitest run --maxWorkers=4 src/features/workspace-chat/__tests__/row-and-tab.test.tsx
-        env:
-          MF_FULL_ROW_AND_TAB_MATRIX: '1'
-
-  benchmark:
-    name: 'Rust streaming benchmark'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: packages/core-rs
-    steps:
-      - uses: actions/checkout@v7
-      - run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
-      - name: Read pinned Rust toolchain
-        id: rust-toolchain
-        run: sed -n 's/^channel = "\(.*\)"/channel=\1/p' rust-toolchain.toml >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
-      # A filter that matches nothing passes, so the count is checked too.
-      - shell: bash
-        run: |
-          cargo test --locked --release -p mainframe-server --test integration long_turn_streaming::time_per_delta -- --ignored --nocapture | tee benchmark.log
-          grep -q 'test result: ok. 1 passed' benchmark.log

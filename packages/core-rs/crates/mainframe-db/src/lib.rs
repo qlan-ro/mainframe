@@ -52,6 +52,7 @@ mod external_mcp_tests;
 pub mod html_previews;
 pub mod migrate;
 pub mod migrations;
+pub mod older_stores;
 pub mod orchestration;
 pub mod person_handoffs;
 mod project_bot_consults;

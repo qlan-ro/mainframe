@@ -162,3 +162,23 @@ async fn checkpoint_serde_matches_the_node_wire_shape() {
         })
     );
 }
+
+#[tokio::test]
+async fn a_save_of_another_connection_does_not_fail_the_run() {
+    let h = harness().await;
+    let a = seed_automation(&h, "busy").await;
+    let run = h
+        .runs
+        .create_run(&a.id, a.definition.clone(), schedule_trigger(), None)
+        .await
+        .unwrap();
+    let other = rusqlite::Connection::open(h._dir.path().join("automations.db")).unwrap();
+    other.busy_timeout(std::time::Duration::ZERO).unwrap();
+
+    let saved = h.runs.patch_checkpoint(&run.id, move |checkpoint| {
+        let _ = other.execute("UPDATE automations SET name = 'renamed'", []); /* may be busy */
+        checkpoint.wake_at = Some(7);
+    });
+
+    assert_eq!(saved.await.unwrap().checkpoint.wake_at, Some(7));
+}

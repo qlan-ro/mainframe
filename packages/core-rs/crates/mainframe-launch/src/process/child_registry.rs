@@ -44,6 +44,9 @@ pub struct ManagedChildEntry {
     /// Human-facing label/scope for logs (tunnel label, or `${projectId}:${name}`).
     pub label: String,
     pub spawned_at: i64,
+    /// The folder a launch runs in, which tells its group from one that reuses the id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
 }
 
 /// Persistent registry of live daemon-spawned children.

@@ -48,11 +48,17 @@ impl SessionSinkImpl {
         {
             effects.transcript_moved = true;
         }
+        if self.pending_plan_entries.lock_recover().remove(tool_use_id) {
+            effects.entered_plan = true;
+        }
     }
     fn emit_tool_effects(&self, effects: ToolEffects) {
         // Once per batch: two `git worktree add`s in one turn need one rescan.
         if effects.worktree_trigger {
             self.worktree_offers.on_trigger(&self.chat_id);
+        }
+        if effects.entered_plan {
+            self.enter_plan_mode();
         }
         if effects.transcript_moved {
             self.shared.spawn_transcript_refresh(&self.chat_id);
@@ -78,4 +84,5 @@ struct ToolEffects {
     subagent_completed: bool,
     worktree_trigger: bool,
     transcript_moved: bool,
+    entered_plan: bool,
 }

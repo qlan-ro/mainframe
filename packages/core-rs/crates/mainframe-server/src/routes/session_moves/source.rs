@@ -7,6 +7,7 @@ use axum::{
     extract::{Path, State},
     response::Response,
 };
+use mainframe_chat::chat_manager::MoveGuard;
 use mainframe_db::session_moves::{self, SourceMove};
 use mainframe_db::{DatabaseManager, DbError};
 use mainframe_git::{
@@ -133,8 +134,6 @@ pub(super) async fn review(
         "scheduled": scheduled,
     })))
 }
-
-type MoveGuard = tokio::sync::OwnedMutexGuard<()>;
 
 /// Holds the chat still. Fails while its agent works.
 pub(super) async fn lock(ctx: &AppCtx, id: &str) -> Result<MoveGuard, ApiError> {

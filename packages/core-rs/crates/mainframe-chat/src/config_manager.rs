@@ -41,6 +41,11 @@ pub enum ConfigError {
         "Finish or stop the current response and answer any open request before switching worktrees"
     )]
     ChatBusy,
+    /// The restart would also end what the session runs in the background.
+    #[error(
+        "This session still runs background agents or commands, and switching worktrees would end them. Wait for them to finish or stop them, then switch"
+    )]
+    BackgroundWork,
     /// `git worktree add` failed (a taken branch name, a bad base).
     #[error(transparent)]
     Worktree(#[from] WorktreeError),
@@ -66,7 +71,7 @@ impl HttpStatus for ConfigError {
             Self::Store(_) => StatusKind::Internal,
             Self::NotFound(_) => StatusKind::NotFound,
             Self::Refused(_) | Self::Worktree(WorktreeError::Git(_)) => StatusKind::BadRequest,
-            Self::ChatBusy => StatusKind::Conflict,
+            Self::ChatBusy | Self::BackgroundWork => StatusKind::Conflict,
             Self::Worktree(WorktreeError::Io(_))
             | Self::TranscriptMoveFailed(_)
             | Self::WorktreeCreated { .. }
@@ -88,11 +93,8 @@ struct LiveChanges {
 
 /// A live chat's move onto a worktree, for `rebind_live_session`.
 struct LiveRebind<'a> {
-    project_id: &'a str,
     /// The directory the chat's transcripts are keyed by now.
     old_dir: &'a str,
-    /// The worktree the chat is bound to now, whose launch processes stop.
-    old_worktree: Option<&'a str>,
     active: ActiveSession<'a>,
     worktree_path: String,
     branch_name: Option<String>,

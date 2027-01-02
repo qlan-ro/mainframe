@@ -1,6 +1,7 @@
 //! The timers a chat's agent set. They live in its provider session and end
 //! with it.
 
+use crate::segments::divider::is_divider;
 use mainframe_types::chat::{ChatMessage, MessageContent, MessageContentNode};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -17,7 +18,10 @@ struct Timer {
 }
 
 /// What still waits for its time at `now_ms`, as far as the conversation tells.
+/// A timer set before the last divider ended with that provider session.
 pub fn pending(messages: &[ChatMessage], now_ms: i64) -> Vec<String> {
+    let divider = messages.iter().rposition(is_divider);
+    let messages = &messages[divider.map_or(0, |at| at + 1)..];
     let answers = answers(messages);
     let mut timers: Vec<Timer> = Vec::new();
     for message in messages {
@@ -228,6 +232,10 @@ mod tests {
         );
         let later = NOON + 11 * MINUTE;
         assert_eq!(pending(&messages, later), ["Watch the queue", "Tonight"]);
+        let mut divider = messages[0].clone();
+        divider.id = "segdiv-codex".into();
+        let switched = [&messages[..], &[divider], &messages[4..6]].concat();
+        assert_eq!(pending(&switched, NOON), ["Watch the queue"]);
         let stop = call(-1, "ScheduleWakeup", json!({"stop":true}), "ok", false);
         let stopped = [&messages[2..4], &stop].concat();
         assert!(pending(&stopped, NOON).is_empty());

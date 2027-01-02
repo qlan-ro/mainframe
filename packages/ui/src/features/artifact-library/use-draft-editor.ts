@@ -46,15 +46,19 @@ function useEdits(initial: PendingEdits, onChange: DraftEditorInput['onEditsChan
   return { edits: edits.files, base: edits.revision, latest, record };
 }
 
-export function useDraftEditor({ source, draft, initialEdits, onEditsChange, onSaved }: DraftEditorInput) {
-  const { file, decoded, setPath } = useFile(draft);
-  const { edits, base, latest, record } = useEdits(
-    initialEdits ?? { revision: draft.revision, files: {} },
-    onEditsChange,
-  );
+function missingFile(edits: Texts, draft: ArtifactDraft) {
+  return Object.keys(edits).some((path) => !draft.files.some((file) => file.path === path));
+}
+
+function useSave(
+  { source, draft, onSaved }: DraftEditorInput,
+  { edits, base, latest, record }: ReturnType<typeof useEdits>,
+) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [conflict, setConflict] = useState<StaleConflictState | null>(null);
+  const [conflict, setConflict] = useState<StaleConflictState | null>(() =>
+    missingFile(edits, draft) ? { baseRevision: base, latestDraft: draft, reloadError: null } : null,
+  );
   const dirty = Object.keys(edits).length > 0;
 
   async function loadLatest(baseRevision: number) {
@@ -69,12 +73,17 @@ export function useDraftEditor({ source, draft, initialEdits, onEditsChange, onS
     if (!dirty) return;
     setSaving(true);
     setSaveError('');
-    const files = Object.entries(edits).map(([path, text]) => ({ path, contentBase64: encodeTextToBase64(text) }));
+    const remaining = Object.entries(edits).filter(
+      ([path]) => !conflict?.latestDraft || conflict.latestDraft.files.some((file) => file.path === path),
+    );
+    const files = remaining.map(([path, text]) => ({ path, contentBase64: encodeTextToBase64(text) }));
     try {
       const saved = await source.edit(draft.id, { expectedRevision, files });
       // What was typed since the request went out is not in it.
-      record({ revision: saved.revision, files: changedFrom(latest.current.files, edits) });
-      setConflict(null);
+      const pending = changedFrom(latest.current.files, edits);
+      record({ revision: saved.revision, files: pending });
+      const missing = missingFile(pending, saved);
+      setConflict(missing ? { baseRevision: expectedRevision, latestDraft: saved, reloadError: null } : null);
       onSaved(saved);
     } catch (e) {
       record({ ...latest.current, files: changedFrom(latest.current.files, savedTexts(draft)) });
@@ -84,6 +93,16 @@ export function useDraftEditor({ source, draft, initialEdits, onEditsChange, onS
       setSaving(false);
     }
   }
+
+  return { dirty, saving, saveError, setSaveError, conflict, setConflict, loadLatest, save };
+}
+
+export function useDraftEditor(input: DraftEditorInput) {
+  const { draft, initialEdits, onEditsChange, onSaved } = input;
+  const { file, decoded, setPath } = useFile(draft);
+  const state = useEdits(initialEdits ?? { revision: draft.revision, files: {} }, onEditsChange);
+  const { edits, base, latest, record } = state;
+  const { dirty, saving, saveError, setSaveError, conflict, setConflict, loadLatest, save } = useSave(input, state);
 
   function change(text: string) {
     if (!file || decoded?.text == null) return;

@@ -65,9 +65,11 @@ async fn a_grantee_gets_only_the_bot_snapshot_and_project_knowledge() {
         t.olivia.list(WORKERS).await[0]["workspaceId"].clone(),
     ];
     assert!(!workspaces.contains(&sandbox));
+    let receipt = reply.str("receipt");
     assert_eq!(
         reply.body,
         json!({"data":{"active":true, "membershipId":olivia,
+            "projectOwner":false, "receipt":receipt,
             "bot":{"id":bot, "projectId":"northwind", "workerId":s.worker, "sandboxId":sandbox, "audienceRevision":2,
                 "name":"Shared Designer", "instructions":"Review contrast.",
                 "adapterId":"claude", "model":"sonnet", "skills":["accessibility"], "removed":false},

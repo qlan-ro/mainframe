@@ -143,3 +143,31 @@ async fn automation_records_the_creation_base_and_omits_it_on_reuse() {
         assert_eq!(chat.base_branch.as_deref(), expected_base);
     }
 }
+
+#[tokio::test]
+async fn runs_that_start_together_share_a_new_branch() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "runs_that_start_together_share_a_new_branch",
+    ) {
+        return;
+    }
+    let (ctx, project_id, _repo) = project().await;
+    let port = ChatManagerPort::new(
+        ctx.chat.chat_manager.clone(),
+        ctx.core.adapter_registry.clone(),
+    );
+    let start = async |run_id: &str| {
+        let branch = Some("auto/review");
+        let created = port.create_chat(&project_id, "claude", None, None, branch, run_id);
+        let id = created.await.unwrap();
+        let enabled = port.enable_or_reuse_worktree(&id, "release", "auto/review");
+        enabled.await.unwrap();
+        stored_chat(&ctx, &id).await.worktree_path.unwrap()
+    };
+
+    let (first, second) = tokio::join!(start("run-1"), start("run-2"));
+
+    let canonical = |path| std::fs::canonicalize(path).unwrap();
+    assert_eq!(canonical(first), canonical(second));
+}

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { CloudArtifact, CloudArtifactSnapshot } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
-import { getArtifactDraft, listArtifactDrafts, markArtifactPublished } from '@/lib/api/artifacts';
+import { importArtifactDraft, getArtifactDraft, listArtifactDrafts, markArtifactPublished } from '@/lib/api/artifacts';
 import { useCloudAccount, type Account } from '../../cloud/account';
 import { CloudSync, bindLocalProject, refreshCloud } from '../../cloud/workspace';
 import {
@@ -56,7 +56,8 @@ const transport: Account['transport'] = async ({ method, path, body }) => {
   if (path.endsWith('artifact-folders')) return { status: 200, body: { data: [{ id: 'launch', name: 'Launch' }] } };
   if (path.includes('review')) return { status: 200, body: { data: reviews } };
   if (path.endsWith('/versions')) return { status: 200, body: { data: [snapshot(2).version, snapshot(1).version] } };
-  if (id || /\/versions\/\d+$/.test(path)) return { status: 200, body: { data: read(id ? 2 : 1) } };
+  if (id || /\/versions\/\d+$/.test(path))
+    return { status: 200, body: { data: read(id ? 2 : Number(path.split('/').pop())) } };
   return { status: 200, body: { data: artifacts } };
 };
 
@@ -165,14 +166,11 @@ it('shows the published version once a draft is published', async () => {
   expect(screen.queryByTestId('draft-publish')).toBeNull();
 });
 
+const { id: cloudProjectId, membershipId } = ownerProject;
+const base = { cloudProjectId, membershipId, artifactId: 'faq', version: 1 };
+const own = { ...draft, projectId: 'local', title: 'Support FAQ', locallyCreated: true, base };
+
 it('leads from the one row of a published artifact to its changed draft, and keeps other drafts of it', async () => {
-  const base = {
-    cloudProjectId: ownerProject.id,
-    membershipId: ownerProject.membershipId,
-    artifactId: 'faq',
-    version: 1,
-  };
-  const own = { ...draft, projectId: 'local', title: 'Support FAQ', locallyCreated: true, base };
   const changed = { ...own, id: 'changed', revision: 2, publishedRevision: 1, updatedAt: '2026-12-20T10:00:00Z' };
   vi.mocked(listArtifactDrafts).mockResolvedValue([{ ...own, id: 'older', publishedRevision: 1 }, changed]);
   vi.mocked(getArtifactDraft).mockResolvedValue(changed);
@@ -280,4 +278,22 @@ it('asks before an unsent comment is lost, and not for one that was cleared', as
   await user.click(screen.getAllByTestId('artifact-library-close').pop()!);
   expect(guard()).toBeNull();
   expect(close).toHaveBeenCalledOnce();
+});
+
+it.each(['changed', 'clean', 'both'])('edits the latest version with %s drafts', async (kind) => {
+  const existing = kind === 'both';
+  const previous = { ...own, updatedAt: '2026-12-22', publishedRevision: 1, revision: kind === 'clean' ? 1 : 2 };
+  const latest = { ...own, ...snapshot(2).bundle, id: 'latest', base: { ...base, version: 2 } };
+  const first = { ...latest, id: 'first', updatedAt: '2026-12-18' };
+  vi.mocked(listArtifactDrafts).mockResolvedValue(existing ? [previous, first, latest] : [previous]);
+  vi.mocked(importArtifactDraft).mockClear();
+  vi.mocked(importArtifactDraft).mockResolvedValue(latest);
+  vi.mocked(getArtifactDraft).mockImplementation(async (_, id) => (id === 'latest' ? latest : previous));
+  const { user } = open();
+  await user.click(await screen.findByTestId('published-item-faq'));
+  const edit = await screen.findByTestId('artifact-view-edit');
+  if (kind !== 'clean') expect(screen.getByRole('button', { name: 'Open v1 draft' })).toBeVisible();
+  await user.click(edit);
+  expect(await screen.findByLabelText('Edit main.txt')).toHaveValue('Published v2');
+  if (existing) expect(importArtifactDraft).not.toHaveBeenCalled();
 });

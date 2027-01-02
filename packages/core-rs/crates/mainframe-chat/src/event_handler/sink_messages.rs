@@ -41,7 +41,6 @@ impl SessionSinkImpl {
         }
 
         self.track_tools(&content);
-        self.enter_plan_mode(&content);
         let cleaned = self.clean_content(content);
         let (mut meta, vendor_id) = self.message_metadata(metadata);
         if let Some(context) = presentation.filter(|p| p.is_valid())
@@ -127,6 +126,9 @@ impl SessionSinkImpl {
                         .lock_recover()
                         .insert(id.clone());
                 }
+                if name == "EnterPlanMode" {
+                    self.pending_plan_entries.lock_recover().insert(id.clone());
+                }
                 if moves_transcript(name) {
                     self.pending_transcript_moves
                         .lock_recover()
@@ -135,11 +137,8 @@ impl SessionSinkImpl {
             }
         }
     }
-    fn enter_plan_mode(&self, content: &[MessageContent]) {
-        let has_enter_plan_mode = content.iter().any(|b| {
-            matches!(b, MessageContent::Node(MessageContentNode::ToolUse { name, .. }) if name == "EnterPlanMode")
-        });
-        if has_enter_plan_mode && let Some(cell) = self.shared.active(&self.chat_id) {
+    pub(super) fn enter_plan_mode(&self) {
+        if let Some(cell) = self.shared.active(&self.chat_id) {
             let updated = {
                 let mut guard = cell.lock_recover();
                 if guard.chat.plan_mode != Some(true) {

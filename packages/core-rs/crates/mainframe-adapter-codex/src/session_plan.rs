@@ -14,7 +14,9 @@ impl CodexSession {
             .lock_recover()
             .finished_plan
             .take_if(|id| *id == response.request_id);
-        if open.is_none() {
+        // Only a finished plan is asked about under this name, so without an open one it is
+        // the answer to a plan from before this process.
+        if open.is_none() && response.tool_name.as_deref() != Some("ExitPlanMode") {
             return Ok(false);
         }
         if response.behavior == ControlBehavior::Allow {

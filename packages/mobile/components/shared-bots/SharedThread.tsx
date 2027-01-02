@@ -8,7 +8,7 @@ import type { Account } from '../../lib/cloud/account';
 import { personName, refreshSharedDirectory, type SharedProject } from '../../lib/shared-bots/directory';
 import { draftKey, forgetDraft, quoteInDraft } from '../../lib/shared-bots/drafts';
 import { audienceText } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
-import type { BotSession } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
+import { mayStop, type BotSession } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import { BackButton, HeaderFrame } from '../chat/HeaderFrame';
 import { BotFace } from '../ui/bot-face';
 import { Btn } from '../ui/btn';
@@ -40,10 +40,17 @@ function Notice({ state }: { state: Exclude<SessionState, { status: 'ready' }> }
   );
 }
 
-/** Why this conversation takes no message. `starter` is set when someone else started it. */
-function readOnlyNote({ name, removedAt }: SharedBot, session: BotSession | undefined, starter?: string) {
+type Other = { starter: string; canStop: boolean };
+
+/** Why this conversation takes no message. `other` is set when someone else started it. */
+function readOnlyNote({ name, removedAt }: SharedBot, session: BotSession | undefined, other?: Other) {
   if (removedAt) return `The project owner removed ${name}. You can still read this chat.`;
-  if (starter) return `Started by ${starter} · Read only. You can’t send messages, approve or stop this run.`;
+  if (other) {
+    const limits = other.canStop
+      ? 'You can’t send messages or approve, but you can stop this run.'
+      : 'You can’t send messages, approve or stop this run.';
+    return `Started by ${other.starter} · Read only. ${limits}`;
+  }
   return session?.kind === 'consult' ? `You asked ${name} this from a session.` : undefined;
 }
 
@@ -67,7 +74,8 @@ export function SharedThread({ account, entry, bot, sessionId }: Props) {
   const owner = session?.membershipId ?? mine;
   const initiator = owner === mine;
   const starter = personName(entry, owner);
-  const readOnly = readOnlyNote(bot, session, initiator ? undefined : starter);
+  const canStop = mayStop(session, initiator);
+  const readOnly = readOnlyNote(bot, session, initiator ? undefined : { starter, canStop });
   const writable = !bot.removedAt && state.status === 'ready' && (!session || (session.kind === 'direct' && initiator));
   const { request, onAnswer, error } = useBotRequest(session, actions, { initiator, starter });
   const stop = useStopRun(actions.stop);
@@ -118,7 +126,7 @@ export function SharedThread({ account, entry, bot, sessionId }: Props) {
           {failure}
         </Text>
       ) : null}
-      {session?.running && initiator && !writable && (
+      {session?.running && canStop && !writable && (
         <View className="px-4 pb-6">
           <Btn small kind="danger" testID="shared-bot-stop" disabled={stop.stopping} onPress={stop.run}>
             Stop

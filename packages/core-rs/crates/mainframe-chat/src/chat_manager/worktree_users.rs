@@ -26,7 +26,8 @@ impl ChatManager {
         for user in users {
             let chat = self.try_get_chat(&user.chat_id)?;
             if let Some(chat) = chat
-                && self.shared.open_work(&chat)?.is_some()
+                && (self.shared.open_work(&chat)?.is_some()
+                    || !self.shared.deps.tracker_list_live(&chat.id).is_empty())
             {
                 return Ok(true);
             }

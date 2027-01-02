@@ -12,11 +12,12 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post};
 
+use mainframe_chat::segments::switch_rules::SwitchError;
 use mainframe_types::segment::SwitchProviderRequest;
 
 use crate::ctx::AppCtx;
 use crate::respond::status_of;
-use crate::respond::{fail, ok};
+use crate::respond::{fail, fail_code, ok};
 use crate::routes::body::parse_body;
 
 async fn switch_provider(
@@ -36,6 +37,10 @@ async fn switch_provider(
     let cm = &ctx.chat.chat_manager;
     match cm.switch_provider(&id, &req).await {
         Ok(chat) => ok(chat),
+        // The client asks the person, then sends it again with `endScheduled`.
+        Err(err @ SwitchError::Scheduled { .. }) => {
+            fail_code(StatusCode::CONFLICT, "scheduled_work", err)
+        }
         Err(err) => {
             let status = status_of(&err);
             if status == StatusCode::INTERNAL_SERVER_ERROR {

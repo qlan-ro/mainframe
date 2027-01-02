@@ -86,7 +86,6 @@ Run typecheck after any series of code changes, and prefer a single test file ov
 - One logical change per commit; PR descriptions explain *why*, not just *what*
 - Run `pnpm changeset` before committing and pick the affected packages and bump type. For changes that don't need a changelog entry (CI, docs typos), run `pnpm changeset --empty`.
 - No check runs on a PR. Run the tests for what you changed, and typecheck and lint for the packages you touched. A bug fix needs a test that failed before the fix.
-- If you can't capture desktop boards from a fork, ask for a capture in the PR.
 
 ## Environment Variables
 

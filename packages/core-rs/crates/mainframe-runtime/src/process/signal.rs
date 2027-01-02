@@ -78,6 +78,16 @@ pub fn is_group_alive(pgid: u32) -> bool {
     })
 }
 
+/// How long ago the computer started, time asleep included.
+pub fn uptime_ms() -> i64 {
+    #[cfg(target_os = "linux")]
+    const CLOCK: rustix::time::ClockId = rustix::time::ClockId::Boottime;
+    #[cfg(not(target_os = "linux"))]
+    const CLOCK: rustix::time::ClockId = rustix::time::ClockId::Monotonic;
+    let up = rustix::time::clock_gettime(CLOCK);
+    up.tv_sec * 1000 + up.tv_nsec / 1_000_000
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Terminated {
     Exited,

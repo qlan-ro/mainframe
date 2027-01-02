@@ -41,6 +41,8 @@ impl ChatConfigManager {
             .deps
             .chat_project_path(&chat)
             .ok_or_else(|| NotFound::unnamed("Project"))?;
+        let branch = format!("{project}\n{branch_name}");
+        let _creating = self.changes.acquire(&branch).await;
         if let Some(worktree_path) = find_branch_worktree(&project, branch_name).await {
             self.attach_worktree(chat_id, &worktree_path, Some(branch_name))
                 .await?;
@@ -72,7 +74,6 @@ impl ChatConfigManager {
             .chat_project_path(&chat)
             .ok_or_else(|| NotFound::unnamed("Project"))?;
 
-        let project_id = chat.project_id;
         let adapter = chat.adapter_id;
         if let Some(session_id) = chat.vendor_session_id {
             // Mid-session path. The worktree is created while the chat still runs,
@@ -84,7 +85,6 @@ impl ChatConfigManager {
             self.enable_live_worktree(
                 &cell,
                 chat_id,
-                &project_id,
                 &project,
                 ActiveSession {
                     adapter_id: &adapter,
@@ -120,7 +120,6 @@ impl ChatConfigManager {
         &self,
         cell: &Arc<Mutex<ActiveChat>>,
         chat_id: &str,
-        project_id: &str,
         project: &str,
         active: ActiveSession<'_>,
         info: (
@@ -133,9 +132,7 @@ impl ChatConfigManager {
             cell,
             chat_id,
             LiveRebind {
-                project_id,
                 old_dir: project,
-                old_worktree: None,
                 active,
                 worktree_path: info.worktree_path.clone(),
                 branch_name: Some(info.branch_name),

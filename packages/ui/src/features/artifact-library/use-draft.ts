@@ -43,7 +43,7 @@ export function useDraft(source: DraftSource, draftId: string) {
     };
   }, [guarded, draftId, attempt]);
   const reload = () => {
-    setState({});
+    if (!state.draft) setState({});
     again();
   };
   /** Reads the latest revision while the open one stays on screen. */

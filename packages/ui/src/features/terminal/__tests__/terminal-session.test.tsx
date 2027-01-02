@@ -21,6 +21,7 @@ vi.mock('@xterm/xterm', () => ({
     });
     dispose = vi.fn();
     loadAddon = vi.fn();
+    unicode = { activeVersion: '6' };
     attachCustomKeyEventHandler = vi.fn();
     buffer = { active: { viewportY: 0, baseY: 0 } };
     getSelection = () => '';

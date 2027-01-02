@@ -136,6 +136,27 @@ it('shows the initiator what the tool would run with, sends the answer given in 
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull());
 });
 
+it('lets the project owner stop a teammate’s run, and answer nothing in it', async () => {
+  world.cloud.state.sessions.push({
+    id: 'consult-2',
+    membershipId: 'm-olivia',
+    kind: 'consult',
+    updatedAt: '2026-12-19T09:00:00Z',
+    running: true,
+    waiting: true,
+    canStop: true,
+    rows: [{ role: 'user', text: 'Ship it', complete: true }],
+  });
+  const view = await signIn();
+  await openRow(/Consult · Started by Olivia/);
+  view.rerender(<Stack />);
+  expect(await screen.findByText('Waiting for Olivia to answer a request from the bot.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  expect(screen.getByTestId('shared-bot-readonly')).toHaveTextContent('but you can stop this run');
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull());
+});
+
 it('closes the conversation and drops its draft when access to the bot ends', async () => {
   const view = await signIn();
   await openRow(/^Garden, Atlas, Shared bot/);

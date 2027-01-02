@@ -211,8 +211,19 @@ impl ChatManager {
         &self,
         chat_id: &str,
     ) -> Result<(), DegradedRecoveryError> {
+        let _input = self
+            .handoff_locks
+            .acquire(&format!("maintenance:{chat_id}"))
+            .await;
         let claimed = self.config.claim_side_chat(chat_id).await;
         let _side_chat = claimed.map_err(|_busy| DegradedRecoveryError::SideChatBusy)?;
+        if self.works_in_background(chat_id) {
+            return Err(DegradedRecoveryError::BackgroundWork);
+        }
+        let degraded = self.shared.chat_or_db(chat_id);
+        if let Some(chat) = degraded.filter(|chat| chat.worktree_path.is_some()) {
+            self.lifecycle.leave_folder_of(&chat).await;
+        }
         crate::degraded_recovery::continue_in_project_root(&self.shared, chat_id).await?;
         self.config.move_side_chat(chat_id).await;
         Ok(())

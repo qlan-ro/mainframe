@@ -16,14 +16,16 @@ use crate::ctx::AppCtx;
 use crate::respond::fail;
 
 mod access;
+mod config;
 mod control;
+mod ended;
 mod messages;
 mod model;
 mod rows;
 mod sessions;
 
-pub use access::{ConfigError, SharedBotConfig};
 use access::{Denied, Gate};
+pub use config::{ConfigError, SharedBotConfig};
 
 const BODY_LIMIT: usize = 128 * 1024;
 
@@ -74,11 +76,12 @@ pub(crate) async fn confine(request: Request, next: Next) -> Response {
 }
 
 /// The routes, or nothing when this daemon does not run a shared bot.
-pub fn router(config: Option<SharedBotConfig>) -> Router<Arc<AppCtx>> {
+pub fn router(ctx: &Arc<AppCtx>, config: Option<SharedBotConfig>) -> Router<Arc<AppCtx>> {
     let Some(config) = config else {
         return Router::new();
     };
     let gate = Arc::new(Gate::new(config));
+    ended::watch(ctx, Arc::clone(&gate));
     Router::new()
         .route("/shared-bot/sessions", get(sessions::list))
         .route("/shared-bot/sessions/{id}", get(sessions::read))

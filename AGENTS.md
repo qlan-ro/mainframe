@@ -14,7 +14,7 @@ AI development environment for orchestrating coding agents. Use pnpm for TypeScr
 - Start from current code, for a question as much as for a change. Run `git fetch` first. The root checkout can be hundreds of commits behind, so when `HEAD` is behind `origin/main`, answer from `git grep <pattern> origin/main` and `git show origin/main:<path>`, and branch from `origin/main`.
 - Reuse the assigned branch/worktree. Never commit to `main`; check the current branch before committing or running reset, rebase, or force-push.
 - Preserve other sessions' changes. Stage only your own files by name; never restore, discard, or stash changes you did not create.
-- No check runs on a PR. Before you open or update one, run the [tests for your change](docs/guides/agent-rules.md#before-a-pr). `main` is checked in full every three hours.
+- No check runs on a PR. Before you open or update one, run the [tests for your change](docs/guides/agent-rules.md#before-a-pr). `main` is checked every three hours.
 - Run every Cargo, Vitest, `tsc` and build command as `pnpm heavy <command>`, so one heavy job runs at a time on the machine.
 - Every PR needs an appropriate changeset, including an empty one for changes without a changelog entry.
 - Fill [the PR template](.github/pull_request_template.md) for every PR, including CLI-created ones; keep its headings, order, and checklist, and put pipeline context in comments.

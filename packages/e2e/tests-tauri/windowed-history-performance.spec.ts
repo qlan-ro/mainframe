@@ -11,11 +11,7 @@ test.describe.configure({ mode: 'serial' });
 let windowed: HistoryMeasurement[] = [];
 
 test.beforeEach(() => {
-  const manualCi = process.env['CI'] === 'true' && process.env['GITHUB_EVENT_NAME'] === 'workflow_dispatch';
-  test.skip(
-    process.env['MF_E2E_HISTORY_PERF'] !== '1' && !manualCi,
-    'Run manually on CI or with MF_E2E_HISTORY_PERF=1',
-  );
+  test.skip(process.env['MF_E2E_HISTORY_PERF'] !== '1', 'Takes ten minutes: nightly.yml sets MF_E2E_HISTORY_PERF=1');
 });
 
 test('windowed history meets the reference transcript performance gates', async ({}, info) => {

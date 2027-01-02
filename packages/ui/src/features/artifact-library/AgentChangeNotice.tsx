@@ -69,10 +69,10 @@ function useDecision({ source, draft, onDecided, onStale }: Props) {
     void requestConfirm({
       anchor,
       worker: questionWorker(source),
-      title: 'Undo the agent’s change and your edit?',
-      body: 'The draft goes back to how it was before the agent changed it. The edit you saved after that is lost too.',
+      title: 'Undo all changes, including your edits?',
+      body: `The draft will return to rev ${draft.agentChange?.previousRevision}. Your later edits will be lost.`,
       action: () => attempt('undo'),
-      confirmLabel: 'Undo both',
+      confirmLabel: 'Undo all',
       pendingLabel: 'Undoing…',
       destructive: true,
       testid: 'artifact-agent-undo-both',
@@ -103,7 +103,7 @@ function Decisions({ change, ...props }: Props & { change: ArtifactDraftAgentCha
         disabledReason={props.dirty ? 'Save or discard your edits first' : undefined}
         onClick={(event) => (editedSince ? askBoth(event.currentTarget) : decide('undo'))}
       >
-        {editedSince ? 'Undo both…' : 'Undo'}
+        {editedSince ? 'Undo all…' : 'Undo'}
       </Button>
       <Button
         size="xs"
@@ -119,6 +119,7 @@ function Decisions({ change, ...props }: Props & { change: ArtifactDraftAgentCha
 }
 
 function Notice({ change, ...props }: Props & { change: ArtifactDraftAgentChange }) {
+  const count = props.draft.revision - change.previousRevision;
   const { who, when } = useWho(props.source, change);
   if (props.newer)
     return (
@@ -132,7 +133,9 @@ function Notice({ change, ...props }: Props & { change: ArtifactDraftAgentChange
       testId="artifact-agent-change"
       actions={<Decisions key={change.changedAt} {...props} change={change} />}
     >
-      {who} changed this draft {when}.{change.editedSince && ' You edited it after that, so Undo also drops your edit.'}
+      {who} changed this draft {when}.{' '}
+      {count > 1 && `Undo removes ${count} changes and restores rev ${change.previousRevision}.`}
+      {change.editedSince && ' Undo also drops your edits.'}
       {props.dirty && ' Save or discard your unsaved text before you undo.'}
     </ArtifactBanner>
   );
