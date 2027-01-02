@@ -17,6 +17,7 @@ import { EDITOR_COMMENT, EditorFind, Unsaved } from './EditorFind';
 import { textFacts } from '@/features/viewers/viewer-status';
 
 interface MarkdownEditorTabProps {
+  base?: string;
   value: string;
   path: string;
   onChange: (value: string) => void;
@@ -27,6 +28,7 @@ interface MarkdownEditorTabProps {
 }
 
 export function MarkdownEditorTab({
+  base,
   value,
   path,
   onChange,
@@ -63,6 +65,7 @@ export function MarkdownEditorTab({
         <div ref={document} className="min-h-0 flex-1">
           {source ? (
             <CmEditorWithComments
+              base={base}
               value={value}
               language="markdown"
               readOnly={readOnly}

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { historyField, redoDepth, undoDepth } from '@codemirror/commands';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
@@ -37,6 +37,7 @@ export interface EditorHistory {
 export interface CmEditorProps {
   historyRef?: RefObject<EditorHistory | null>;
   documentKey?: string;
+  base?: string;
   value: string;
   language: LangPackId;
   readOnly: boolean;
@@ -69,12 +70,26 @@ export interface CmEditorProps {
 
 type Compartments = ReturnType<typeof createEditorCompartments>;
 
-function fileText(state: EditorState, source: string): string {
-  const separator = source.match(/\r\n?|\n/)?.[0];
-  return state.doc.sliceString(0, state.doc.length, separator);
+function lineSeparator(text: string) {
+  return text.match(/\r?\n/)?.[0] ?? (text.includes('\r') ? '\r' : undefined);
 }
 
-function editorExtensions(props: RefObject<CmEditorProps>, compartments: Compartments) {
+function useFileText({ base, value }: CmEditorProps, documentKey: string) {
+  const separator = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    separator.current = undefined;
+  }, [documentKey]);
+  useLayoutEffect(() => {
+    separator.current = lineSeparator(base ?? '') ?? lineSeparator(value) ?? separator.current;
+  }, [base, value, documentKey]);
+  return useCallback((state: EditorState) => state.doc.sliceString(0, state.doc.length, separator.current), []);
+}
+
+function editorExtensions(
+  props: RefObject<CmEditorProps>,
+  compartments: Compartments,
+  fileText: ReturnType<typeof useFileText>,
+) {
   const { language, readOnly, extraExtensions } = props.current;
   return [
     ...buildBaseExtensions(),
@@ -83,7 +98,7 @@ function editorExtensions(props: RefObject<CmEditorProps>, compartments: Compart
     compartments.readOnly.of(EditorState.readOnly.of(readOnly)),
     EditorView.updateListener.of((update) => {
       const external = update.transactions.some((tr) => tr.annotation(externalValueUpdate));
-      if (update.docChanged && !external) props.current.onChange(fileText(update.state, props.current.value));
+      if (update.docChanged && !external) props.current.onChange(fileText(update.state));
       if (update.selectionSet || update.docChanged) {
         const pos = update.state.selection.main.head;
         const line = update.state.doc.lineAt(pos);
@@ -95,7 +110,7 @@ function editorExtensions(props: RefObject<CmEditorProps>, compartments: Compart
         key: 'Mod-s',
         run(view) {
           if (!props.current.onSave) return false;
-          props.current.onSave(fileText(view.state, props.current.value));
+          props.current.onSave(fileText(view.state));
           return true;
         },
       },
@@ -123,6 +138,7 @@ function restorePosition(view: EditorView, key: string, documentKey: string) {
 
 function useEditorView(props: CmEditorProps, key: string, compartments: Compartments) {
   const { historyRef, documentKey = key } = props;
+  const fileText = useFileText(props, documentKey);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const latest = useRef(props);
@@ -132,7 +148,7 @@ function useEditorView(props: CmEditorProps, key: string, compartments: Compartm
   useEffect(() => {
     if (!hostRef.current) return;
     const doc = latest.current.value;
-    const extensions = editorExtensions(latest, compartments);
+    const extensions = editorExtensions(latest, compartments, fileText);
     const saved = historyRef?.current;
     if (saved?.key === documentKey && saved.value === doc) {
       extensions.push(historyField.init(() => saved.history));
@@ -148,7 +164,7 @@ function useEditorView(props: CmEditorProps, key: string, compartments: Compartm
       if (historyRef && (undoDepth(view.state) || redoDepth(view.state))) {
         historyRef.current = {
           key: documentKey,
-          value: fileText(view.state, latest.current.value),
+          value: fileText(view.state),
           history: view.state.field(historyField),
         };
       }
@@ -160,7 +176,7 @@ function useEditorView(props: CmEditorProps, key: string, compartments: Compartm
       view.destroy();
       viewRef.current = null;
     };
-  }, [key, documentKey, historyRef, compartments]);
+  }, [key, documentKey, historyRef, compartments, fileText]);
   return { hostRef, viewRef };
 }
 

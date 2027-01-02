@@ -211,7 +211,7 @@ function SourceEditor({ path, value, outsideProject, editor, view, start, onStar
     return (
       <>
         {readOnlyBanner}
-        <MarkdownEditorTab value={buffer?.value ?? value} path={path} dirty={dirty} {...edits} />
+        <MarkdownEditorTab base={buffer?.base} value={buffer?.value ?? value} path={path} dirty={dirty} {...edits} />
       </>
     );
   }
@@ -237,6 +237,7 @@ function SourceEditor({ path, value, outsideProject, editor, view, start, onStar
       >
         <CmEditorWithComments
           value={value}
+          base={buffer?.base}
           liveText={buffer?.value ?? value}
           historyRef={editor.historyRef}
           documentKey={editor.documentKey}
