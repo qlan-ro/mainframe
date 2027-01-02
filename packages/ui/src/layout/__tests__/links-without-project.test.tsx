@@ -150,7 +150,7 @@ it.each<[link: string, where: string, target: string, place: Place]>([
   expect(tabs()).toEqual([`${FOLDER}/notes.txt`]);
 });
 
-it('draws the page and the picture in the reply from the same full path', async () => {
+it('draws the page and the picture in the reply by their full paths', async () => {
   vi.stubGlobal(
     'IntersectionObserver',
     class {
@@ -163,9 +163,9 @@ it('draws the page and the picture in the reply from the same full path', async 
     },
   );
   useUiPrefs.setState({ showMentionedFiles: true });
-  show('The page is theo-10-20261231.html, the chart charts/spend.png.');
+  show(`The page is theo-10-20261231.html, the chart ![Spend](${FOLDER}/charts/spend.png)`);
   expect(await screen.findByTestId('chat-file-theo-10-20261231.html')).toBeVisible();
-  expect(await screen.findByTestId('chat-file-spend.png')).toBeVisible();
+  expect(await screen.findByAltText('Spend')).toBeVisible();
   expect(asked.sort()).toEqual([`${FOLDER}/charts/spend.png`, `${FOLDER}/theo-10-20261231.html`]);
 });
 

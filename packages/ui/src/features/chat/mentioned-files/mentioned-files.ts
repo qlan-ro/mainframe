@@ -1,20 +1,19 @@
 import { parseFileHref } from '@/lib/files/file-href';
-import { isHtmlFile } from '@/lib/files/file-ref';
-import { imageMimeForPath } from '@/lib/files/local-image';
 
-const MAX_FILES = 3;
+const MAX_PAGES = 3;
 const FENCE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1`*$/gm;
 const DRAWN_IMAGE = /!\[[^\]]*\]\([^)]*\)/g;
-const FILE = /[^\s"'“”‘’<>()[\]`*|]+\.(?:html?|png|jpe?g|gif|webp)(?![\w-]|\.\w)/gi;
-
-/** A file the chat can show: an HTML page or an image. */
-export const isShownFile = (path: string) => isHtmlFile(path) || imageMimeForPath(path) !== null;
+const LINK_LABEL = /\[[^[\]]*\]\(/g;
+/** A target in angle brackets may hold spaces. */
+const PAGE = /\(<([^<>\n]+\.html?)(?::\d+(?::\d+)?|#[^<>\n]*)?>|[^\s"'“”‘’<>()[\]`*|]+\.html?(?![\w-]|\.\w)/gi;
 
 export const fileName = (path: string) => path.split('/').pop() || path;
 
-/** The last few files a reply names, in its order. Whether they exist is known once they are read. */
-export function mentionedFiles(markdown: string): string[] {
-  const text = markdown.replace(FENCE, '').replace(DRAWN_IMAGE, '');
-  const paths = [...text.matchAll(FILE)].flatMap(([token]) => parseFileHref(token, 'bare')?.path ?? []);
-  return [...new Set(paths)].slice(-MAX_FILES);
+/** The last few HTML pages a reply names, in its order. Whether they exist is known once they are read. */
+export function mentionedPages(markdown: string): string[] {
+  const text = markdown.replace(FENCE, '').replace(DRAWN_IMAGE, '').replace(LINK_LABEL, '(');
+  const paths = [...text.matchAll(PAGE)].flatMap(
+    ([token, target]) => parseFileHref(target ?? token, 'bare')?.path ?? [],
+  );
+  return [...new Set(paths)].slice(-MAX_PAGES);
 }

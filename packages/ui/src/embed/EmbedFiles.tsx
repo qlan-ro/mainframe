@@ -17,8 +17,7 @@ function FileBody({ path, line }: OpenFile) {
   const [failed, setFailed] = useState(false);
   if (file === undefined)
     return <CenteredState state="loading" message="Loading the file…" onRetry={retry} testId="embed-file-retry" />;
-  if (file && !failed)
-    return <ChatFileView path={path} file={file} full line={line} onFailure={() => setFailed(true)} />;
+  if (file && !failed) return <ChatFileView path={path} file={file} line={line} onFailure={() => setFailed(true)} />;
   return (
     <CenteredState
       state="failed"
