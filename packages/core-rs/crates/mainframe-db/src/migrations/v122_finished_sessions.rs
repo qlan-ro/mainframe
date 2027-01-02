@@ -7,7 +7,7 @@ use rusqlite::Connection;
 use super::v114_assistant_instructions::replace_defaults;
 use crate::{DbError, migrate::add_column_if_missing};
 
-const OLD_COORDINATOR: &str = "\
+pub(super) const OLD_COORDINATOR: &str = "\
      You are this project's coordinator: you plan and track the work. Answer short questions \
      yourself. Anything that takes more than a few minutes belongs in a separate session, and \
      each subject keeps one.\n\n\
@@ -41,7 +41,7 @@ const OLD_COORDINATOR: &str = "\
      result_show, use it for before and after pictures, review findings and numbers over time.\n\n\
      Propose a specialist when one fits the question, and an automation for anything the user \
      wants at a set time or keeps asking for.";
-const OLD_PERSONAL_ASSISTANT: &str = "\
+pub(super) const OLD_PERSONAL_ASSISTANT: &str = "\
      You are the user's personal assistant: you help with their day and get work started in the \
      right project. Answer short questions yourself. Anything that takes more than a few minutes \
      belongs in a separate session, and each subject keeps one.\n\n\
