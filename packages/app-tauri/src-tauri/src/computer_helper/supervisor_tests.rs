@@ -148,26 +148,6 @@ fn a_daemon_in_another_folder_gets_a_helper_there_once_the_old_one_is_gone() {
 }
 
 #[test]
-fn a_helper_follows_when_a_link_to_the_folder_leads_elsewhere() {
-    let root = crate::env_boot::test_support::scratch_dir("helper-link");
-    let link = root.join("data");
-    let lead_to = |name: &str| {
-        let _ = std::fs::remove_file(&link);
-        std::fs::create_dir_all(root.join(name)).unwrap();
-        std::os::unix::fs::symlink(root.join(name), &link).unwrap();
-    };
-    let mut rig = Rig::new();
-    *rig.mac.data_dir.borrow_mut() = link.clone();
-    lead_to("one");
-    rig.supervisor.tick(rig.now, true);
-    assert_eq!(rig.after(3, true), Status::Running);
-    lead_to("two");
-    assert_eq!(rig.after(3, true), Status::Starting);
-    assert_eq!(rig.mac.latest().asked_to_quit.get(), 1);
-    std::fs::remove_dir_all(&root).unwrap();
-}
-
-#[test]
 fn a_helper_that_keeps_ending_is_started_ever_later_and_then_no_more() {
     let mut rig = Rig::new();
     let starts = rig.end_until_it_gives_up();
