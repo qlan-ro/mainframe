@@ -25,11 +25,8 @@ pub enum BotRemoval {
 }
 
 pub enum CoordinatorReplace {
-    Replaced {
-        coordinator: ProjectBot,
-        /// The old coordinator's conversation while it is still open.
-        old_chat: Option<String>,
-    },
+    Replaced(ProjectBot),
+    NeedsArchive(String),
     /// Another replacement came first.
     Stale(ProjectBot),
 }
@@ -139,10 +136,10 @@ impl ProjectBotsRepository {
             let applied = self.cloud_revision(project_id)?;
             if next.cloud_revision == Some(applied) {
                 tx.commit()?;
-                return Ok(CoordinatorReplace::Replaced {
-                    coordinator: current,
-                    old_chat: None,
-                });
+                return Ok(CoordinatorReplace::Replaced(current));
+            }
+            if let Some(chat) = self.open_chat(&current.id)? {
+                return Ok(CoordinatorReplace::NeedsArchive(chat));
             }
             self.swap_coordinator(project_id, &current, next)?;
         } else {
@@ -155,10 +152,7 @@ impl ProjectBotsRepository {
             self.settings_store()
                 .set(CLOUD_REVISION, project_id, &revision.to_string())?;
         }
-        let replaced = CoordinatorReplace::Replaced {
-            coordinator: self.coordinator(project_id)?,
-            old_chat: self.open_chat(&next.previous_id)?,
-        };
+        let replaced = CoordinatorReplace::Replaced(self.coordinator(project_id)?);
         tx.commit()?;
         Ok(replaced)
     }

@@ -152,3 +152,29 @@ it.each(['Ada', 'Nova'])('resumes with %s after only the remote replacement succ
   expect(net.bots.studio.bots[0]?.name).toBe(name);
   expect(replacements().filter((r) => r.worker === 'studio')).toHaveLength(name === 'Ada' ? 1 : 2);
 });
+
+it('applies the latest Cloud revision before opening a chat when a retry returns to the first name', async () => {
+  setCoordinatorWorker(origin, 'studio');
+  await signIn('owner');
+  net.answer = ({ worker, path, body }) => {
+    if (!path.endsWith('/coordinator')) return;
+    const { name, cloudRevision } = body as { name: string; cloudRevision: number };
+    if (worker === 'local' && cloudRevision === 5) return refuse(500, 'Local failed.');
+    if (worker === 'studio' && cloudRevision === 6) return refuse(500, 'Studio failed.');
+    const bot = { ...coordinator, name, id: name + cloudRevision, chatId: 'chat' + cloudRevision };
+    net.bots[worker] = { ...listing(bot), coordinatorRevision: cloudRevision };
+    return Response.json({ success: true, data: bot });
+  };
+  await replace();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Local failed.');
+  await act(async () => submit('Nova'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Studio failed.');
+  await act(async () => submit('Ada'));
+  await waitFor(() => expect(net.bots.local.coordinatorRevision).toBe(7));
+  expect(net.bots.studio.coordinatorRevision).toBe(7);
+  expect(
+    replacements()
+      .slice(-2)
+      .map((r) => r.worker),
+  ).toEqual(['studio', 'local']);
+});

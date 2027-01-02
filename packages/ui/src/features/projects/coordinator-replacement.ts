@@ -48,18 +48,19 @@ export async function prepareReplacement(
   const targets = await Promise.all(
     places.map(async (place) => {
       const api = await workerApi(place.workerId);
-      const { bots } = await api.directory(place.projectId);
+      const { bots, coordinatorRevision } = await api.directory(place.projectId);
       const bot = bots.find((item) => item.coordinator && !item.removedAt);
       if (!bot) throw new Error('This project has no coordinator.');
       if (await coordinatorBusy(api, bot.chatId)) throw new Error('Wait for the coordinator to finish first.');
       const key = originKey(place);
       const last = progress.get(key) ?? { previousId: place === origin ? previousId : bot.id };
-      return { key, api, projectId: place.projectId, last, bot };
+      return { key, api, projectId: place.projectId, last, bot, coordinatorRevision };
     }),
   );
   return async (input: Omit<CoordinatorReplacement, 'previousId'>) => {
-    for (const { key, api, projectId, last, bot } of targets) {
-      if (last.appliedName === input.name && last.previousId === bot.id) continue;
+    for (const { key, api, projectId, last, bot, coordinatorRevision } of targets) {
+      const applied = input.cloudRevision === undefined || input.cloudRevision === coordinatorRevision;
+      if (applied && last.appliedName === input.name && last.previousId === bot.id) continue;
       // A lost response must retry the same previousId until the worker confirms its replacement.
       progress.set(key, last);
       const saved = await api.changes.replaceCoordinator(projectId, { ...input, previousId: last.previousId });

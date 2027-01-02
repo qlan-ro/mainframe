@@ -125,13 +125,8 @@ async fn a_new_coordinator_starts_afresh_under_the_same_project_instructions() {
     let delegation = format!("PUT {}/delegation", bots.base);
     let manual = json!({ "previous": "ask", "next": "manual" });
     bots.client.data(&delegation, manual).await;
-    let manager = &bots.client.ctx.chat.chat_manager;
-    manager
-        .send_message(&home, "Old plan", None, None)
-        .await
-        .unwrap();
-
     let body = json!({ "previousId": coordinator, "name": " Scout ", "cloudRevision": 1 });
+    refuse_during_turn(&bots, &coordinator, &home, &body).await;
     let (status, replaced) = bots.replace(body.clone()).await;
     assert_eq!(status, StatusCode::OK, "{replaced}");
     let scout = &replaced["data"];
@@ -149,6 +144,7 @@ async fn a_new_coordinator_starts_afresh_under_the_same_project_instructions() {
         .await;
     assert_eq!(old["status"], "archived");
     bots.refuses(&home, "Coordinator").await;
+    let manager = &bots.client.ctx.chat.chat_manager;
     manager
         .send_message(&next, "New plan", None, None)
         .await
@@ -209,4 +205,44 @@ async fn a_bot_without_a_provider_answers_on_the_first_installed_one() {
     registry.refresh_all().await;
     let chat = format!("GET /api/chats/{}", bots.home().await);
     assert_eq!(bots.client.data(&chat, "").await["adapterId"], "codex");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn replacing_a_coordinator_leaves_a_pending_permission_answerable() {
+    let bots = Bots::start("bot-replace-waiting").await;
+    let (coordinator, home) = (bots.coordinator().await, bots.home().await);
+    let manager = &bots.client.ctx.chat.chat_manager;
+    manager
+        .send_message(&home, "Plan", None, None)
+        .await
+        .unwrap();
+    bots.live.end_turn(&home, "success");
+    bots.live
+        .sink(&home)
+        .on_permission(beside::wants_to_run("perm-1"));
+    let body = json!({ "previousId": coordinator, "name": "Scout" });
+    assert_eq!(bots.replace(body).await.0, StatusCode::CONFLICT);
+    assert_eq!(bots.home().await, home);
+    let answer = serde_json::from_value(json!({
+        "requestId": "perm-1", "toolUseId": "", "behavior": "allow"
+    }));
+    manager
+        .respond_to_permission(&home, answer.unwrap())
+        .await
+        .unwrap();
+}
+
+async fn refuse_during_turn(bots: &Bots, coordinator: &str, home: &str, body: &Value) {
+    let manager = &bots.client.ctx.chat.chat_manager;
+    manager
+        .send_message(home, "Old plan", None, None)
+        .await
+        .unwrap();
+
+    assert_eq!(bots.replace(body.clone()).await.0, StatusCode::CONFLICT);
+    assert!(bots.live.turn_running(home));
+    assert_eq!(bots.directory().await["coordinatorRevision"], 0);
+    assert_eq!(bots.coordinator().await, coordinator);
+    assert_eq!(bots.home().await, home);
+    bots.live.end_turn(home, "success");
 }
