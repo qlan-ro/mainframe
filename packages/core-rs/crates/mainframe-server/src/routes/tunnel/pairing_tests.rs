@@ -8,7 +8,7 @@ use super::super::tests::{FakeStore, body_of, ctx_running, ctx_with_stub};
 use super::super::{start_with, stop_with};
 use super::*;
 
-const QUICK: &str = "#!/bin/sh\necho https://made-up-words.trycloudflare.com\necho 'Registered tunnel connection'\nsleep 100\n";
+const QUICK: &str = "#!/bin/sh\necho https://made-up-words.trycloudflare.com\necho 'Registered tunnel connection'\nexec sleep 100\n";
 const URL: &str = "https://made-up-words.trycloudflare.com";
 
 async fn pair(ctx: &Arc<AppCtx>, store: &FakeStore) -> StatusCode {
@@ -95,7 +95,7 @@ async fn the_address_stays_once_a_device_paired_or_the_tunnel_was_turned_on() {
 async fn cancelling_while_the_address_still_opens_leaves_none_behind() {
     let dir = tempfile::tempdir().unwrap();
     let opening = dir.path().join("opening");
-    let script = format!("#!/bin/sh\ntouch '{}'\nsleep 100\n", opening.display());
+    let script = format!("#!/bin/sh\ntouch '{}'\nexec sleep 100\n", opening.display());
     let ctx = ctx_running(dir.path(), &script);
     let store = FakeStore::default();
     let (status, ()) = tokio::join!(pair(&ctx, &store), async {

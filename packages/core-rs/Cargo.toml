@@ -124,6 +124,11 @@ allow_attributes_without_reason = "warn"
 # tables keep backtraces readable for a fraction of the disk.
 [profile.dev]
 debug = "line-tables-only"
+incremental = false
+
+# The only crate where an edit takes minutes; for all crates the files take twice the disk.
+[profile.dev.package.mainframe-server]
+incremental = true
 
 [profile.dev.package."*"]
 debug = false

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -70,17 +70,18 @@ test('waiting costs almost no CPU, and the job starts soon after the lock is fre
   assert.ok(delay < 4000, `started after ${delay} ms`);
 });
 
-test('a process left behind keeps the lock under the name of its job', async (t) => {
-  const { dir, heavy } = locked(t);
-  const go = join(dir, 'go');
-  const first = heavy('sh', '-c', `until [ -e '${go}' ]; do sleep 0.05; done >/dev/null 2>&1 &`);
-  await first.closed;
-  const second = heavy('echo', 'mine');
-  await once(second.child.stderr, 'data');
-  writeFileSync(go, '');
-  await second.closed;
-  assert.match(second.output.text, /^Waiting for sh on /);
-});
+for (const [name, start] of [
+  ['in its process group', 'sleep 20 >/dev/null 2>&1 &'],
+  ['in a process group of its own', 'set -m; sleep 5 >/dev/null 2>&1 &'],
+]) {
+  test(`a process left behind ${name} doesn't keep the slot`, async (t) => {
+    const { heavy } = locked(t);
+    await heavy('sh', '-c', start).closed;
+    const second = heavy('echo', 'free');
+    await second.closed;
+    assert.equal(second.output.text, 'free\n');
+  });
+}
 
 /** Starts `command` while a job in the Rust slot, one in the UI slot, or both run, and says for which ones it waits. */
 async function waitsFor(t, command, files = {}) {
@@ -171,6 +172,16 @@ for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     assert.equal(second.output.text, 'free\n');
   });
 }
+
+test("a job skips Apple's git launcher and keeps any other git", async (t) => {
+  const { heavy } = locked(t);
+  const ask = (command) => spawnSync('sh', ['-c', command], { encoding: 'utf8' }).stdout.trim();
+  const first = ask('command -v git');
+  const job = heavy('sh', '-c', 'command -v git');
+  await job.closed;
+  const apple = process.platform === 'darwin' && first === '/usr/bin/git';
+  assert.equal(job.output.text.trim(), apple ? `${ask('git --exec-path')}/git` : first);
+});
 
 test('a tool that kills the whole command leaves no job behind', async (t) => {
   const { heavy } = locked(t);

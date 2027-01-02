@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, delimiter, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -34,13 +34,19 @@ const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
 const LIMITS = {
   CARGO_BUILD_JOBS: '4',
-  CARGO_INCREMENTAL: '0',
   RUST_TEST_THREADS: '4',
   VITEST_MAX_WORKERS: '3',
 };
 
 const MAC = process.platform === 'darwin';
 const SLOW = MAC ? ['taskpolicy', '-c', 'utility', 'nice', '-n', '10'] : ['nice', '-n', '10'];
+
+/** The PATH of a job. Apple's /usr/bin/git starts the real one on each call, which more than doubles its time. */
+function jobPath(path = '') {
+  const ask = (tool, ...args) => spawnSync(tool, args, { encoding: 'utf8' }).stdout?.trim();
+  const folder = MAC && ask('sh', '-c', 'command -v git') === '/usr/bin/git' && ask('git', '--exec-path');
+  return folder ? `${folder}${delimiter}${path}` : path;
+}
 
 /** `text` with the text of every shell script it names, and of those they name. Undefined when one can't be read. */
 function withScripts(text, cwd, seen = new Set()) {
@@ -112,28 +118,34 @@ async function takeSlots(command, cwd) {
       }
     }
     const since = new Date().toTimeString().slice(0, 5);
-    // The file keeps the name, since a process left behind still holds the lock.
     writeFileSync(lock, JSON.stringify({ branch: branch || 'no branch', tool: basename(command[0]), since }));
   }
   return { fds };
 }
 
 /**
- * Runs `command` at low priority in the slots from `takeSlots`, which it also holds, and returns its exit status.
- * A signal ends the command with all it started, and then this process.
+ * Runs `command` at low priority in the slots from `takeSlots` and returns its exit status. What it leaves running
+ * ends with it. A signal ends the command with all it started, and then this process.
  */
 async function run(command, fds, cwd) {
   const dataDir = mkdtempSync(join(tmpdir(), 'mainframe-heavy-'));
   const child = spawn(SLOW[0], [...SLOW.slice(1), ...command], {
     cwd,
     detached: true,
-    env: { ...LIMITS, MAINFRAME_DATA_DIR: dataDir, ...process.env, MAINFRAME_HEAVY: '1' },
-    stdio: ['inherit', 'inherit', 'inherit', ...fds],
+    env: {
+      ...LIMITS,
+      MAINFRAME_DATA_DIR: dataDir,
+      ...process.env,
+      PATH: jobPath(process.env.PATH),
+      MAINFRAME_HEAVY: '1',
+    },
+    stdio: 'inherit',
   });
   // A tool that kills this whole process group can't reach the job. This one sees its input close, and ends it.
+  // It holds the slots until then. The job doesn't, or a stray process of a test would keep them.
   const guard = spawn('sh', ['-c', 'read _; kill -KILL "-$1"', 'sh', String(child.pid)], {
     detached: true,
-    stdio: ['pipe', 'ignore', 'ignore'],
+    stdio: ['pipe', 'ignore', 'ignore', ...fds],
   });
   const end = (signal) => {
     try {
@@ -149,9 +161,9 @@ async function run(command, fds, cwd) {
     const [code] = await once(child, 'close');
     return code ?? 1;
   } finally {
+    end('SIGKILL');
     guard.kill('SIGKILL');
-    // A process that was starting while the signal went out has missed it.
-    if (stopped) end('SIGKILL');
+    await once(guard, 'close');
     for (const signal of SIGNALS) process.off(signal, forward);
     rmSync(dataDir, { recursive: true, force: true });
     if (stopped) process.kill(process.pid, stopped);
