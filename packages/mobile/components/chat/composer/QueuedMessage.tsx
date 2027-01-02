@@ -2,7 +2,7 @@ import { useState, type ComponentProps } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '../../ui/text';
 import { TRAY_END, TRAY_TEXT_INSET, useTrayTheme } from '../activity/ComposerTray';
-import type { useFirstTap } from '../../../hooks/useFirstTap';
+import type { FirstTap } from '../../../hooks/useFirstTap';
 import type { HeldRow } from './HeldSend';
 import { SEND_NOW_DETAIL, type QueueRow } from './QueueHeadAction';
 
@@ -40,7 +40,7 @@ interface QueuedMessageProps {
   onCopy: (row: TrayRow) => void;
   onRemove: (row: TrayRow) => void;
   /** The list's: the next message moves up when one is removed. */
-  firstTap: ReturnType<typeof useFirstTap>;
+  firstTap: FirstTap;
 }
 
 /** Two lines of a waiting message, all of them after a tap, with what can be done to it in words below. */

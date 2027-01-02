@@ -5,7 +5,7 @@ import { FadingName } from '../../ui/fading-name';
 import { useTrayTheme } from '../activity/ComposerTray';
 import { useDraftPictureUpload } from '../../../store/picture-uploads';
 import type { SelectedImage } from '../Composer';
-import { useFirstTap } from '../../../hooks/useFirstTap';
+import { useFirstTap, type FirstTap } from '../../../hooks/useFirstTap';
 import { BOX_INSET } from './BoxLine';
 
 interface AttachmentThumbsProps {
@@ -45,7 +45,7 @@ export function AttachmentThumbs({
 type RowProps = Required<Omit<AttachmentThumbsProps, 'images'>> & {
   img: SelectedImage;
   idx: number;
-  firstTap: ReturnType<typeof useFirstTap>;
+  firstTap: FirstTap;
 };
 
 function PictureRow({ img, idx, draftKey, testID, onPreview, onRemove, firstTap }: RowProps) {

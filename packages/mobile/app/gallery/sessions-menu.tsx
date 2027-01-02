@@ -8,12 +8,14 @@ import { NavBar } from '../../components/ui/nav-bar';
 import { Menu } from '../../components/ui/menu';
 import { SessionListRow } from '../../components/sessions/SessionListRow';
 import { MV_SESSIONS_VM } from '../../gallery/fixtures';
+import { useFirstTap } from '../../hooks/useFirstTap';
 import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 
 export default function GallerySessionsMenu() {
   useForceColorScheme('light');
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  const firstTap = useFirstTap();
   const active = MV_SESSIONS_VM.slice(0, 2);
   const pinnedRef = useRef<ViewInstance>(null);
   const [anchorPageY, setAnchorPageY] = useState(0);
@@ -39,6 +41,7 @@ export default function GallerySessionsMenu() {
                 onPress={() => {}}
                 onLongPress={() => {}}
                 onArchive={(_id, close) => close()}
+                firstTap={firstTap}
               />
             </View>
           );

@@ -13,6 +13,7 @@ import { FilterPills } from '../FilterPills';
 import { DaemonSelectorCard } from '../daemon/DaemonSelectorCard';
 import { SessionResults, SessionSearchBar, type ResultsList } from './SessionSearch';
 import type { FoundGroup } from '../../lib/session-search';
+import { useFirstTap } from '../../hooks/useFirstTap';
 import { useTabPage } from '../../store/tab-scroll';
 import { SessionsEmpty } from './SessionsEmpty';
 import { SessionRowMenu } from './SessionRowMenu';
@@ -118,6 +119,7 @@ export function SessionsHome({
     [groups, activeSessions, recentSessions],
   );
 
+  const firstTap = useFirstTap();
   const heldResult = found?.groups.flatMap((group) => group.rows).find(({ id }) => id === held);
 
   const renderRow = useCallback(
@@ -131,9 +133,10 @@ export function SessionsHome({
         onLongPress={setHeld}
         onAnswer={setAnswer}
         onArchive={onArchive}
+        firstTap={firstTap}
       />
     ),
-    [testID, onSessionPress, onArchive],
+    [testID, onSessionPress, onArchive, firstTap],
   );
 
   return (
