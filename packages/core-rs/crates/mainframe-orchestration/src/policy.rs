@@ -189,22 +189,26 @@ pub struct Privileges {
 
 /// Whether a chat on `target_adapter_id` takes a caller out of its sandbox. Every Codex mode but
 /// `yolo` has one, and no other provider runs inside it.
-#[must_use]
 pub(crate) fn leaves_sandbox(caller: &Privileges, target_adapter_id: &str) -> bool {
     let sandboxed = caller.adapter_id == "codex" && caller.mode != ExecutionMode::Yolo;
     sandboxed && target_adapter_id != "codex"
+}
+
+pub(crate) fn check_sandbox(caller: &Privileges, target_adapter_id: &str) -> Result<(), ToolError> {
+    if leaves_sandbox(caller, target_adapter_id) {
+        return Err(ToolError::new(
+            ErrorCode::PermissionModeEscalationDenied,
+            "Only Codex chats run in this chat's sandbox. Use one, or ask the user to do it.",
+        ));
+    }
+    Ok(())
 }
 
 /// A target (a new chat, or a chat the caller drives) may never hold more
 /// privilege than the caller: no higher [`effective_mode_rank`], no way out of
 /// its sandbox, and only plan-mode chats for a plan-mode caller.
 pub fn check_ceiling(caller: &Privileges, target: &Privileges) -> Result<(), ToolError> {
-    if leaves_sandbox(caller, &target.adapter_id) {
-        return Err(ToolError::new(
-            ErrorCode::PermissionModeEscalationDenied,
-            "Only Codex chats run in this chat's sandbox. Use one, or ask the user to do it.",
-        ));
-    }
+    check_sandbox(caller, &target.adapter_id)?;
     let caller_rank = effective_mode_rank(&caller.adapter_id, caller.mode);
     let target_rank = effective_mode_rank(&target.adapter_id, target.mode);
     if target_rank > caller_rank {
