@@ -241,7 +241,7 @@ export async function loadSubagentPage(
     existing && (side !== 'open' || preserve) ? { ...existing, loading: true, side, error: false } : emptyEntry();
   save(key, loading);
   for (;;) {
-    const next = await fetchPage(loading, side, request, preserve);
+    const next = await fetchPage(key, loading, side, request, preserve);
     if (current(key) !== loading) return;
     const refreshRequest = loading.refreshRequested;
     if (!refreshRequest) {
@@ -256,9 +256,21 @@ export async function loadSubagentPage(
   }
 }
 
-async function fetchPage(loading: Entry, side: LoadSide, request: RequestPage, preserve: boolean): Promise<Entry> {
+async function fetchPage(
+  key: string,
+  loading: Entry,
+  side: LoadSide,
+  request: RequestPage,
+  preserve: boolean,
+): Promise<Entry> {
+  // The accumulator is shared with the entry that replaced this one, so a late answer must not reach it.
+  const whileCurrent: RequestPage = async (...cursor) => {
+    const page = await request(...cursor);
+    if (current(key) !== loading) throw new Error('Superseded sub-agent page');
+    return page;
+  };
   try {
-    return await step(loading, side, request, preserve);
+    return await step(loading, side, whileCurrent, preserve);
   } catch {
     return { ...loading, loading: false, error: true };
   }
