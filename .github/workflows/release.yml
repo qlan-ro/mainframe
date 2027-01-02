@@ -46,7 +46,13 @@ jobs:
             exit 1
           fi
 
-          # Re-runs reuse the release rather than adding a second one.
+          # Its files are public already, and this run has not checked anything yet.
+          if [ "$(jq '.[0].draft' <<<"$existing")" = false ]; then
+            echo "::error::$TAG is published already. Release a new version instead." >&2
+            exit 1
+          fi
+
+          # Re-runs reuse the draft rather than adding a second one.
           if [ "$count" -eq 1 ]; then
             id=$(jq -r '.[0].id' <<<"$existing")
             echo "Reusing release $id for $TAG."
@@ -403,7 +409,7 @@ jobs:
     # that job uploads the installers AND the updater's latest.json straight to this
     # tag, so publishing without it yields a release whose only assets are the daemon
     # tarballs — and `releases/latest/download/latest.json`, which every installed app
-    # polls, 404s. A failed app build now leaves the draft for a manual publish, the
+    # polls, 404s. A failed app build now leaves the draft unpublished, the
     # same way a failed check does.
     if: >-
       ${{ always() && needs.release.result == 'success' && needs.checks.result == 'success'

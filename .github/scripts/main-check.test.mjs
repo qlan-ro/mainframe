@@ -12,13 +12,13 @@ function repository(commits, issues = []) {
   const states = new Map(commits.map(({ letter, state }) => [sha(letter), state]));
   const comments = [];
   const jobs = [
-    { name: 'UI: unit tests (1/10)', conclusion: 'failure', html_url: 'https://example.test/job/1' },
-    { name: 'Daemon: tests (server)', conclusion: 'success', html_url: 'https://example.test/job/2' },
+    { name: 'UI: unit tests (1/10)', run_attempt: 1, conclusion: 'failure', html_url: 'https://example.test/job/1' },
+    { name: 'Daemon: tests (server)', run_attempt: 1, conclusion: 'success', html_url: 'https://example.test/job/2' },
   ];
   const github = {
     paginate: async (list, options) => list(options),
     rest: {
-      actions: { listJobsForWorkflowRunAttempt: async () => jobs },
+      actions: { listJobsForWorkflowRun: async () => jobs },
       repos: {
         listCommits: async () => ({
           data: commits.map(({ letter, message }) => ({ sha: sha(letter), commit: { message } })),
@@ -51,7 +51,7 @@ function repository(commits, issues = []) {
       attempt_number: 1,
       serverUrl: 'https://example.test',
     });
-  return { github, issues, comments, states, run };
+  return { github, issues, comments, states, jobs, run };
 }
 
 const history = () => [
@@ -124,4 +124,27 @@ test('says so when no green run is known', async () => {
   const main = repository(history().map((commit) => ({ ...commit, state: undefined })));
   await main.run('d', 'failure');
   assert.match(main.issues[0].body, /None of the last 100 commits/);
+});
+
+test('a rerun counts each job with its latest attempt', async () => {
+  const main = repository(history());
+  main.jobs.unshift(
+    { name: 'Daemon: tests (server)', run_attempt: 2, conclusion: 'failure', html_url: 'https://example.test/job/4' },
+    { name: 'Mobile: unit tests (1/2)', run_attempt: 2, conclusion: 'success', html_url: 'https://example.test/job/5' },
+    { name: 'Mobile: unit tests (1/2)', run_attempt: 1, conclusion: 'failure', html_url: 'https://example.test/job/3' },
+  );
+  await main.run('d', 'failure');
+  const { body } = main.issues[0];
+  assert.match(body, /UI: unit tests \(1\/10\)/);
+  assert.match(body, /Daemon: tests \(server\)/);
+  assert.doesNotMatch(body, /Mobile: unit tests/);
+});
+
+test('a commit whose issue could not be updated is checked again', async () => {
+  const main = repository(history());
+  main.github.rest.issues.create = async () => {
+    throw new Error('GitHub is down');
+  };
+  await assert.rejects(main.run('d', 'failure'), /GitHub is down/);
+  assert.equal(await wasChecked(main.github, repo, sha('d')), false);
 });
