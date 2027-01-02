@@ -72,6 +72,9 @@ pub trait WorkspacePort: Send + Sync {
     /// started at or after `since`, a chat's `created_at`.
     fn unsent_session_launched(&self, project_id: &str, effective_path: &str, since: &str) -> bool;
 
+    /// Whether a launch process runs in the folder or `chat_id` holds a tunnel.
+    fn serves(&self, project_id: &str, effective_path: &str, chat_id: &str) -> bool;
+
     fn stop_scope_tunnels<'a>(
         &'a self,
         project_id: &'a str,

@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use mainframe_types::chat::ChatStatus;
 use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
 use mainframe_types::orchestration::{AgentOutboxEntry, OutboxDelivery, TaskDelivery};
 use tokio::sync::broadcast::error::RecvError;
@@ -51,9 +52,12 @@ impl OrchestrationService {
             }
             // Offload already revoked before broadcast. A resumed chat may have a new session.
             DaemonEvent::ChatEnded { chat_id } => {
-                self.revoke(chat_id);
-                if let Some(computer) = self.computer() {
-                    computer.forget(chat_id);
+                // A message can have restored an archived chat before its end is heard here.
+                if !self.is_open(chat_id).await {
+                    self.revoke(chat_id);
+                    if let Some(computer) = self.computer() {
+                        computer.forget(chat_id);
+                    }
                 }
             }
             // A turn cancelled in the provider itself, without our Stop.
@@ -82,6 +86,11 @@ impl OrchestrationService {
         // After advancing, which reads the stopping flag.
         self.settle_turn(chat_id).await;
         self.try_flush(chat_id).await;
+    }
+
+    async fn is_open(&self, chat_id: &str) -> bool {
+        let chat = self.port.chat(chat_id).await;
+        matches!(chat, Ok(Some(chat)) if !chat.closing && chat.status == ChatStatus::Active)
     }
 
     async fn on_lagged(&self) {

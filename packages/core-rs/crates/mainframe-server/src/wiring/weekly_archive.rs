@@ -25,7 +25,10 @@ pub(crate) fn spawn(ctx: &Arc<AppCtx>) {
         tokio::time::sleep(FIRST_PASS).await;
         loop {
             let Some(ctx) = ctx.upgrade() else { return };
-            archive_untouched(&ctx, Utc::now(), BETWEEN_SESSIONS).await;
+            let chats = Arc::clone(&ctx.chat.chat_manager);
+            let (db, path) = (ctx.core.db.clone(), ctx.core.resolved_path.clone());
+            let sessions = FinishedSessions::new(chats, db, path);
+            archive_untouched(&ctx, &sessions, Utc::now(), BETWEEN_SESSIONS).await;
             drop(ctx);
             tokio::time::sleep(BETWEEN_PASSES).await;
         }
@@ -33,14 +36,16 @@ pub(crate) fn spawn(ctx: &Arc<AppCtx>) {
 }
 
 /// Archives what was left alone for the week before `now`, pausing for `pause` after each.
-pub(crate) async fn archive_untouched(ctx: &AppCtx, now: DateTime<Utc>, pause: Duration) {
+pub(crate) async fn archive_untouched(
+    ctx: &AppCtx,
+    sessions: &FinishedSessions,
+    now: DateTime<Utc>,
+    pause: Duration,
+) {
     let cutoff = to_iso8601(now - TimeDelta::days(7));
-    let path = ctx.core.resolved_path.clone();
-    let chats = Arc::clone(&ctx.chat.chat_manager);
-    let sessions = FinishedSessions::new(chats, ctx.core.db.clone(), path);
     let (mut looked_at, mut archived) = (HashSet::new(), 0_usize);
     while let Some(chat_id) = next_untouched(ctx, &cutoff, &looked_at).await {
-        if archive(ctx, &sessions, &chat_id).await {
+        if archive(ctx, sessions, &chat_id).await {
             archived += 1;
         }
         looked_at.insert(chat_id);

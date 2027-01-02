@@ -86,6 +86,11 @@ pub(super) async fn run(
         svc.archive.restore(&target.id).await?;
         target = sendable_target(svc, &target.id, &caller).await?;
         check_ceiling(&caller.privileges(), &target.privileges())?;
+        if target.status == ChatStatus::Archived {
+            return Err(ToolError::internal(
+                "a restored chat still reads as archived",
+            ));
+        }
     }
     // A stopped turn can be over before its event came: this message starts the next one.
     svc.settle_turn(&target.id).await;
@@ -123,11 +128,12 @@ pub(super) async fn run(
 
 /// The target must exist in scope of the caller (its own project, or its
 /// own lineage — `OrchestrationService::in_scope`), be agent-addressable,
-/// and not ended; an archived one is restored by the send. Side, temporary, and automation chats exist but are
-/// not sendable (`chat_not_sendable`, not `chat_not_found`: the spec's send
-/// table names these explicitly), and neither is a bot's conversation, which
-/// only its people and approved handoffs may drive. An out-of-scope chat, like an unknown id,
-/// reads as not found, so a caller cannot learn it exists.
+/// and not ended; an archived one is restored by the send. Side, temporary,
+/// and automation chats exist but are not sendable (`chat_not_sendable`, not
+/// `chat_not_found`: the spec's send table names these explicitly), and
+/// neither is a bot's conversation, which only its people and approved
+/// handoffs may drive. An out-of-scope chat, like an unknown id, reads as not
+/// found, so a caller cannot learn it exists.
 async fn sendable_target(
     svc: &OrchestrationService,
     chat_id: &str,

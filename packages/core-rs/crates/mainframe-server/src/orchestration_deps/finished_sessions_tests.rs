@@ -67,16 +67,19 @@ async fn idle_session(h: &Handoff, used: DateTime<Utc>, with_pr: bool) -> String
     id
 }
 
-/// Archives through a `gh` that runs `script`.
-async fn archive_with_gh(h: &Handoff, chat_id: &str, script: &str) -> Result<(), PortError> {
-    let bin = tempfile::tempdir().unwrap();
+/// An archive whose `gh`, kept in `bin`, runs `script`.
+fn with_gh(h: &Handoff, bin: &tempfile::TempDir, script: &str) -> FinishedSessions {
     let gh = bin.path().join("gh");
     std::fs::write(&gh, format!("#!/bin/sh\n{script}\n")).unwrap();
     std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
     let path = ResolvedPath::from_value(format!("{}:/usr/bin:/bin", bin.path().display()));
     let chats = Arc::clone(&h.ctx.chat.chat_manager);
-    let sessions = FinishedSessions::new(chats, h.ctx.core.db.clone(), path);
-    sessions.archive_finished(chat_id).await
+    FinishedSessions::new(chats, h.ctx.core.db.clone(), path)
+}
+
+async fn archive_with_gh(h: &Handoff, chat_id: &str, script: &str) -> Result<(), PortError> {
+    let bin = tempfile::tempdir().unwrap();
+    with_gh(h, &bin, script).archive_finished(chat_id).await
 }
 
 async fn call_archive(h: &Handoff, chat_id: &str) -> Value {
@@ -107,6 +110,8 @@ async fn a_bot_archives_what_it_started_and_a_follow_up_brings_it_back_and_repor
     assert_eq!(done["archived"], json!([started]), "{done}");
     assert_eq!(status(&h, &started), ChatStatus::Archived);
 
+    // The user reads it, which loads it as archived.
+    h.ctx.chat.chat_manager.load_chat(&started).await;
     let more = json!({ "chatId": started, "message": "One more thing" });
     let sent = h.call(&h.parent, "chat_send", more).await;
     assert_eq!(
@@ -146,6 +151,33 @@ async fn an_open_or_unreadable_pull_request_keeps_its_session() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_session_stays_while_its_app_runs() {
+    let h = Handoff::parent(false, None).await;
+    let tree = tempfile::tempdir().unwrap();
+    let folder = tree.path().to_string_lossy().into_owned();
+    let session = idle_session(&h, Utc::now(), false).await;
+    let sql = "UPDATE chats SET worktree_path = ?1 WHERE id = ?2";
+    execute(&h, sql, vec![folder.clone(), session.clone()]).await;
+    let project = h
+        .ctx
+        .chat
+        .chat_manager
+        .get_chat(&session)
+        .unwrap()
+        .project_id;
+    let app = h.ctx.infra.launch_registry.get_or_create(&project, &folder);
+    let config = serde_json::from_value(json!({
+        "name": "app", "runtimeExecutable": "sleep", "runtimeArgs": ["60"], "port": null, "url": null
+    }));
+    app.start(&config.unwrap()).await.unwrap();
+
+    let refused = archive_with_gh(&h, &session, "exit 1").await.unwrap_err();
+    assert!(refused.to_string().contains("still runs"), "{refused}");
+    app.stop("app").await;
+    archive_with_gh(&h, &session, "exit 1").await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_bots_own_conversation_is_never_archived() {
     let h = coordinator().await;
     h.end_turn(&h.parent);
@@ -173,13 +205,29 @@ async fn a_session_whose_folder_is_gone_is_not_restored() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_session_that_moved_away_is_not_restored() {
+    let h = coordinator().await;
+    let session = idle_session(&h, Utc::now(), false).await;
+    let sql = "INSERT INTO session_moves \
+               (chat_id, move_id, worker_id, project_id, fingerprint, committed_at, left_out) \
+               VALUES (?1, 'm', 'w', 'p', 'f', '', '[]')";
+    execute(&h, sql, vec![session.clone()]).await;
+    let sql = "UPDATE chats SET status = 'archived' WHERE id = ?1";
+    execute(&h, sql, vec![session.clone()]).await;
+    let args = json!({ "chatId": session, "message": "Go on" });
+    let refused = h.reply(&h.parent, "chat_send", args).await;
+    let text = refused["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("moved to another worker"), "{text}");
+    assert_eq!(status(&h, &session), ChatStatus::Archived);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_week_alone_archives_a_session_unless_something_is_open() {
     let h = Handoff::parent(false, None).await;
     let now = Utc::now();
     let week = TimeDelta::days(7);
     let due = idle_session(&h, now - week, false).await;
     let recent = idle_session(&h, now - week + TimeDelta::seconds(1), false).await;
-    // `gh` can't answer for it in a test.
     let unmerged = idle_session(&h, now - week, true).await;
     let pinned = idle_session(&h, now - week, false).await;
     let sql = "UPDATE chats SET pinned = 1 WHERE id = ?1";
@@ -193,7 +241,9 @@ async fn a_week_alone_archives_a_session_unless_something_is_open() {
     let sql = "UPDATE chats SET created_by_chat_id = NULL WHERE id = ?1";
     execute(&h, sql, vec![users.clone()]).await;
 
-    archive_untouched(&h.ctx, now, Duration::ZERO).await;
+    let bin = tempfile::tempdir().unwrap();
+    let sessions = with_gh(&h, &bin, r#"echo '{"state":"OPEN"}'"#);
+    archive_untouched(&h.ctx, &sessions, now, Duration::ZERO).await;
 
     assert_eq!(status(&h, &due), ChatStatus::Archived);
     for (name, chat) in [

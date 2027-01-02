@@ -145,6 +145,48 @@ async fn a_session_stays_while_the_person_holds_it_or_something_is_open() {
     }
 }
 
+/// None of these show in the chat itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_stays_for_what_only_others_know_of() {
+    type Case = (&'static str, fn(&ChatManager, &FakeDeps));
+    let cases: [Case; 3] = [
+        ("The app it works on still runs", |_, deps| {
+            *deps.workspace.has_launches.lock_recover() = true;
+        }),
+        ("It waits for the user’s answer", |manager, deps| {
+            // As after a restart, before anyone opened it.
+            manager.shared.active_chats.remove("c1");
+            deps.set_asked_calls("c1", &["toolu_1".into()]).unwrap();
+        }),
+        ("one of its sub-agents", |_, deps| {
+            let mut helper = test_chat("helper");
+            helper.parent_chat_id = Some(Some("c1".into()));
+            helper.orchestration.asked_by_chat_id = Some("c1".into());
+            let mut side = test_chat("side");
+            side.temporary = true;
+            side.parent_chat_id = Some(Some("helper".into()));
+            deps.store.insert(helper);
+            deps.store.insert(side);
+        }),
+    ];
+    for (expected, and) in cases {
+        let (manager, deps) = world(started());
+        and(&manager, &deps);
+        let why = manager.finished_session("c1").unwrap_err().to_string();
+        assert!(why.contains(expected), "{expected}: {why}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_running_app_keeps_no_session_when_another_one_shares_its_folder() {
+    let (manager, deps) = world(started());
+    *deps.workspace.has_launches.lock_recover() = true;
+    let mut neighbour = started();
+    neighbour.id = "c2".into();
+    deps.store.insert(neighbour);
+    assert!(manager.finished_session("c1").is_ok());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_that_changed_since_the_check_stays() {
     let (manager, deps) = world(started());

@@ -130,6 +130,10 @@ impl WorkspacePort for DaemonChatDeps {
         self.launch
             .unsent_session_launched(project_id, effective_path, since)
     }
+    fn serves(&self, project_id: &str, effective_path: &str, chat_id: &str) -> bool {
+        self.launch.runs(project_id, effective_path)
+            || self.scope_tunnels.holds(project_id, chat_id)
+    }
     fn stop_scope_tunnels<'a>(
         &'a self,
         project_id: &'a str,

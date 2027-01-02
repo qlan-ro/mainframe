@@ -243,10 +243,10 @@ impl Tool {
     }
 }
 
-/// The catalogue a caller sees: `handoff_propose` and the automation tools only in a Home,
-/// `result_show` only for an assistant, `chat_archive` only for a bot, `chat_move_propose` anywhere but a
-/// bot's conversation, of the computer tools those of `computer`, and in a
-/// shared bot's only what [`Tool::open_to_shared_bots`] allows.
+/// The catalogue a caller sees: `handoff_propose` and the automation tools only
+/// in a Home, `result_show` only for an assistant, `chat_archive` only for a
+/// bot, `chat_move_propose` anywhere but a bot's conversation, of the computer
+/// tools those of `computer`, and in a shared bot's only what [`Tool::open_to_shared_bots`] allows.
 #[must_use]
 pub(crate) fn list(home: bool, bot: Option<BotKind>, computer: ComputerTools) -> Vec<Value> {
     Tool::ALL

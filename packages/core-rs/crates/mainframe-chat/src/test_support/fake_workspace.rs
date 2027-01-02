@@ -231,6 +231,9 @@ impl WorkspacePort for FakeDeps {
     fn unsent_session_launched(&self, _: &str, _: &str, _: &str) -> bool {
         false
     }
+    fn serves(&self, _: &str, _: &str, _: &str) -> bool {
+        *self.workspace.has_launches.lock_recover()
+    }
     fn stop_scope_tunnels<'a>(
         &'a self,
         project_id: &'a str,

@@ -2,6 +2,7 @@
 use super::archive::{OnlyIf, as_seen};
 use super::*;
 use mainframe_types::git::IdleArchiveRequest;
+use mainframe_types::seam_error::SeamError;
 
 /// Why only the person may archive `chat`.
 fn the_persons(chat: &Chat) -> Option<&'static str> {
@@ -38,7 +39,8 @@ impl ChatManager {
         if let Some(work) = self.unfinished(&chat).map_err(ArchiveError::Unchecked)? {
             return Err(ArchiveError::Busy(work));
         }
-        if let Some(why) = self.still_to_come(&stored) {
+        let to_come = self.still_to_come(&stored);
+        if let Some(why) = to_come.map_err(ArchiveError::Unchecked)? {
             return Err(ArchiveError::Kept(why));
         }
         as_seen(&chat).ok_or(ArchiveError::Changed)
@@ -58,17 +60,48 @@ impl ChatManager {
         Ok(())
     }
 
-    fn still_to_come(&self, chat: &Chat) -> Option<&'static str> {
+    fn still_to_come(&self, chat: &Chat) -> Result<Option<&'static str>, SeamError> {
         let limit = chat.stopped_by.as_ref();
-        if chat.orchestration.owes_result {
+        Ok(if chat.orchestration.owes_result {
             Some("Its result hasn’t reached the session that waits for it.")
         } else if self.shared.has_timers(&chat.id) {
             Some("It set itself a timer.")
         } else if limit.is_some_and(|limit| limit.continues_at().is_some()) {
             Some("It goes on when its usage limit resets.")
+        } else if self.asked_before_restart(&chat.id)? {
+            Some("It waits for the user’s answer.")
+        } else if self.helper_is_open(&chat.id)? {
+            Some("Something is still open in one of its sub-agents.")
+        } else if self.lifecycle.archive_stops_services(chat)? {
+            Some("The app it works on still runs.")
         } else {
             None
+        })
+    }
+
+    /// A request is asked again only once the chat is loaded.
+    fn asked_before_restart(&self, chat_id: &str) -> Result<bool, SeamError> {
+        Ok(
+            self.get_active(chat_id).is_none()
+                && !self.shared.deps.asked_calls(chat_id)?.is_empty(),
+        )
+    }
+
+    /// An archive takes the finished sub-agents along, with their side chats.
+    fn helper_is_open(&self, chat_id: &str) -> Result<bool, SeamError> {
+        for id in self.shared.finished_helpers(chat_id)? {
+            let Some(helper) = self.shared.deps.chats_get(&id)? else {
+                continue;
+            };
+            if helper.side_chat_id.is_some()
+                || self.shared.has_timers(&id)
+                || self.asked_before_restart(&id)?
+                || self.unfinished(&helper)?.is_some()
+            {
+                return Ok(true);
+            }
         }
+        Ok(false)
     }
 
     /// Whether a client shows the chat now.

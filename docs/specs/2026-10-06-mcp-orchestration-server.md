@@ -158,12 +158,16 @@ notified. Nothing is deleted: the conversation and the worktree stay.
   archives any project's. Another bot archives what it started, directly or through those sessions.
 - A session stays while it works, waits for the user, a task or a started chat, holds queued messages, has a timer
   or continues after a usage limit, or while its report hasn't reached the chat that waits for it.
+- The last session in a folder stays while a launch process runs there or it holds a tunnel, because archiving it
+  stops both. A session also stays for a side chat or anything open in its finished sub-agents, which an archive
+  takes along.
 - It also stays while a pull request it or its tasks created is open. Mainframe asks `gh` for the state at that
   moment. When `gh` can't tell, for example for GitLab or without a login, the session stays.
 - The week counts from the last activity, the user's last message and the last restore. The daemon also skips a
   session that a client shows.
 - `chat_send` to an archived session restores it, then sends. The answer is reported as for any started chat. A
-  session whose folder is gone stays archived and the call says so.
+  session whose folder is gone, or that moved away, stays archived and the call says so. Only chats that may write
+  to a session can restore it, so the personal assistant can archive sessions it can't bring back.
 
 ### Automations of an assistant
 

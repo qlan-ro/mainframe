@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use mainframe_chat::chat_manager::{ArchiveError, ChatManager};
+use mainframe_chat::chat_manager::{ArchiveError, ChatManager, SendError};
 use mainframe_db::started_sessions;
 use mainframe_orchestration::errors::{PortError, ToolError};
 use mainframe_orchestration::ports::{BoxFuture, SessionArchive};
@@ -131,6 +131,12 @@ impl SessionArchive for FinishedSessions {
                      new session.",
                 ));
             }
+            self.chats
+                .refuse_if_read_only(chat_id)
+                .map_err(|error| match error {
+                    SendError::Adapter(refusal) => stays(refusal.to_string()),
+                    other => internal(other),
+                })?;
             let restored = self.chats.unarchive_chat(chat_id);
             restored
                 .map(drop)

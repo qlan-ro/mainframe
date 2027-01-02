@@ -181,6 +181,10 @@ impl ChatManager {
             ),
             None
         );
+        // Reading an archived chat loaded it as archived.
+        if let Some(cell) = self.get_active(chat_id) {
+            cell.lock_recover().chat.status = mainframe_types::chat::ChatStatus::Active;
+        }
         let chat =
             storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id), None)?;
         update.emit(chat.clone(), None);

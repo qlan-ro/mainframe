@@ -25,6 +25,7 @@ use crate::worktree_offer::WorktreeOfferRegistry;
 
 mod adapter_change;
 mod close;
+mod close_services;
 mod create;
 mod history;
 mod interrupt;

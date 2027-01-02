@@ -20,6 +20,10 @@ impl LaunchManager {
         })
     }
 
+    pub fn has_processes(&self) -> bool {
+        !self.inner.processes.is_empty()
+    }
+
     /// Stop `name`'s process group. A task, so a caller that stops waiting
     /// (a dropped HTTP request) cannot cut the SIGKILL escalation short.
     pub async fn stop(&self, name: &str) {

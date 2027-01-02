@@ -22,12 +22,12 @@ pub(super) fn definition() -> ToolDef {
         description: "Take sessions out of the user's list once nothing is left to do in them: \
             the pull request is merged or closed, the app is installed, the report was used. \
             Check for such sessions when you finish a piece of work, and don't ask first. Nothing \
-            is deleted: the conversation and the worktree stay, and chat_send brings the session \
-            back. Only sessions an agent started can go: a coordinator's are its project's, the \
-            personal assistant's are everyone's, another bot's are the ones it started. A session \
-            stays, with the reason in kept, while it works, waits for an answer, still owes a \
-            result or has an open pull request, and when the user started or pinned it. Leave \
-            those and don't retry. After a week without activity they are archived by themselves.",
+            is deleted: the conversation and the worktree stay, and chat_send brings a session of \
+            your project, or one you started, back. Only sessions an agent started can go: a \
+            coordinator's are its project's, the personal assistant's are everyone's, another \
+            bot's are the ones it started. A session stays, with the reason in kept, while it or \
+            its app runs, it waits for an answer, still owes a result or has an open pull \
+            request, and when the user started or pinned it. Leave those and don't retry. After a week without activity they are archived by themselves.",
         input_schema: object_schema(
             json!({
                 "chatIds": {
