@@ -4,7 +4,7 @@
  * Tauri composites a native child WKWebView over the DOM. mount() takes the DOM
  * container, generates a stable tabId, creates the child webview at the
  * container's current rect, and returns a PreviewHandle whose methods delegate to
- * the existing Rust commands (lib/tauri/preview). refit() re-reads the anchor
+ * the existing Rust commands (./tauri/preview). refit() re-reads the anchor
  * rect and re-issues preview_set_bounds.
  *
  * Every native op is serialized behind the create call (and each other). The
@@ -23,8 +23,8 @@ import type {
   InspectResult,
   Unsubscribe,
 } from '@qlan-ro/mainframe-types';
-import * as preview from '@/lib/tauri/preview';
-import { getUiZoom } from '@/lib/tauri/bridge';
+import * as preview from './tauri/preview';
+import { getUiZoom } from './tauri/bridge';
 
 let tabSeq = 0;
 

@@ -2,8 +2,7 @@
  * FakeHostBridge — an in-memory HostBridge used by renderer tests AND the
  * browser/dev third mode (when not running inside a Tauri webview).
  *
- * Default return values reproduce the current lib/tauri/bridge.ts browser-mode
- * stubs 1:1. Pass `overrides` to substitute return values per method in tests.
+ * Default return values are what a plain browser can do. Pass `overrides` to substitute return values per method in tests.
  * Terminal/preview throw — there is no real PTY/webview backend in a browser.
  */
 import type {
@@ -130,6 +129,16 @@ export class FakeHostBridge implements HostBridge {
     take: () => Promise.resolve(null),
     onArrived: () => Promise.resolve(() => {}),
   };
+
+  menu: HostBridge['menu'] = {
+    onCloseTab: () => Promise.resolve(() => {}),
+    onWorkspaceTab: () => Promise.resolve(() => {}),
+  };
+
+  isInFront = (): Promise<boolean> => Promise.resolve(false);
+  keepAwake = (_enabled?: boolean): Promise<boolean | null> => Promise.resolve(null);
+
+  readonly zoomsPage: boolean = false;
 
   setZoom(_factor: number): void {
     /* no-op in browser/dev — page zoom is a native-shell capability */

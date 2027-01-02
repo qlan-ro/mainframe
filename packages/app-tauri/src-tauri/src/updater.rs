@@ -43,7 +43,7 @@ async fn resolve_updater(app: &AppHandle) -> Result<Updater, String> {
 
 /// Contract-shaped status (serde tagged on `state`) — mirrors
 /// `UpdateStatusSchema` in `@qlan-ro/mainframe-types`. Plan 3, decision 1.
-/// The JS bridge (`lib/tauri/bridge.ts`) listens on the `update:status` event
+/// The JS bridge (`lib/host/tauri/bridge.ts`) listens on the `update:status` event
 /// and `invoke`s the three commands below; tag/variant names MUST stay in sync.
 #[derive(Serialize, Clone, Debug)]
 #[serde(tag = "state", rename_all = "kebab-case")]
@@ -66,7 +66,7 @@ fn emit_status(app: &AppHandle, status: UpdateStatus) {
 /// the `update:status` event channel. Transient network errors are suppressed
 /// (returns `NotAvailable`) to match `auto-updater.ts` behavior.
 ///
-/// Bridge: `invoke('updater_check')` in `lib/tauri/bridge.ts`.
+/// Bridge: `invoke('updater_check')` in `lib/host/tauri/bridge.ts`.
 #[tauri::command]
 pub async fn updater_check(app: AppHandle) -> Result<UpdateStatus, String> {
     let staged = STAGED.lock().await;

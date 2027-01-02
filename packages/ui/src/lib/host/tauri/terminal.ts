@@ -1,6 +1,4 @@
 /**
- * lib/tauri/terminal.ts
- *
  * Tauri bridge for the local PTY backend (src-tauri/src/terminal/mod.rs).
  * Sibling to bridge.ts so bridge.ts stays under 300 lines.
  *

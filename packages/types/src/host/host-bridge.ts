@@ -273,6 +273,15 @@ export interface HostBridge {
     take<K extends keyof Arrivals>(kind: K): Promise<Arrivals[K] | null>;
     onArrived(callback: (kind: keyof Arrivals) => void): Promise<Unsubscribe>;
   };
+  /** Menu items the system handles before the page sees the key. */
+  menu: {
+    onCloseTab(callback: () => void): Promise<Unsubscribe>;
+    onWorkspaceTab(callback: (to: 'previous' | 'next') => void): Promise<Unsubscribe>;
+  };
+  /** True while the app is in front, also when a web page inside it has the keyboard. */
+  isInFront(): Promise<boolean>;
+  /** Whether this Mac stays awake while the tunnel runs. Saves `enabled` when given. Null where the shell can't do it. */
+  keepAwake(enabled?: boolean): Promise<boolean | null>;
   terminal: {
     create(opts: TerminalOpts, handlers: TerminalHandlers): Promise<TerminalHandle>;
   };
@@ -316,6 +325,10 @@ export interface HostBridge {
    * never overflows (unlike the CSS `zoom` property).
    */
   setZoom(factor: number): void;
+  /** False where `setZoom` does nothing. */
+  readonly zoomsPage: boolean;
+  /** Puts the system's sidebar material behind the window's first `width` pixels, or removes it with 0. Absent where there is none. */
+  setSidebarMaterial?(width: number, dark: boolean): Promise<void>;
   /**
    * Sync the native window appearance with the app's rendered theme, or follow
    * the OS (`null`). macOS draws inactive title-bar controls (traffic lights)

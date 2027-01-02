@@ -47,6 +47,26 @@ const platformImports = {
   },
 };
 
+const shellImports = {
+  regex: '^@tauri-apps/|(^|/)host/(tauri|detect)|(^|/)lib/tauri(/|$)',
+  message: 'Ask the shell through `@/lib/host`. Add the ability to HostBridge when it is missing.',
+};
+const approvalImports = {
+  regex: '(^|/)host/approval-window$',
+  message: 'Only the approval window may ask for this.',
+};
+const mainWindowImports = {
+  regex: '(^|/)lib/host(?!/approval-window$)',
+  message: 'The approval window never sees the main bridge. Use `@/lib/host/approval-window`.',
+};
+const shellGlobals = [
+  {
+    selector: 'ImportExpression > Literal[value=/^@tauri-apps|host.(tauri|detect)|lib.tauri/]',
+    message: shellImports.message,
+  },
+  { selector: ':matches(Identifier[name=/^__TAURI/], Literal[value=/__TAURI/])', message: shellImports.message },
+];
+
 export default defineConfig(
   tseslint.configs.recommended,
   {
@@ -80,6 +100,19 @@ export default defineConfig(
       'react-hooks/preserve-manual-memoization': 'warn',
       'react-hooks/static-components': 'warn',
     },
+  },
+  {
+    files: ['packages/ui/src/**/*.{ts,tsx}'],
+    ignores: ['packages/ui/src/lib/host/**', '**/__tests__/**'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [shellImports, approvalImports] }],
+      'no-restricted-syntax': ['error', ...shellGlobals],
+    },
+  },
+  {
+    files: ['packages/ui/src/approval/**/*.{ts,tsx}'],
+    ignores: ['**/__tests__/**'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [shellImports, mainWindowImports] }] },
   },
   {
     // `purity` stays an error everywhere else: the build compiler does not

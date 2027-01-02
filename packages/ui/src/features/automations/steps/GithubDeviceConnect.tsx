@@ -18,7 +18,7 @@ import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, LogIn, Plug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { openExternal } from '@/lib/tauri/bridge';
+import { getHost } from '@/lib/host';
 import { isStorageProblem } from '@/features/credentials/problems';
 import { useSaveValue } from '@/features/credentials/use-save-value';
 import type { GithubDeviceStart } from '@/lib/api/automations';
@@ -60,12 +60,11 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
     [],
   );
 
-  // Copy-then-open: `openExternal` reaches the system browser via Tauri's
-  // opener, where a bare anchor would open inside the webview — a bad place
-  // to type GitHub credentials.
+  // Copy-then-open: `openExternal` reaches the system browser, where a bare anchor
+  // would open inside the app — a bad place to type GitHub credentials.
   async function openVerification(userCode: string, verificationUri: string) {
     await copyCode(userCode);
-    await openExternal(verificationUri);
+    await getHost().shell.openExternal(verificationUri);
   }
 
   function schedulePoll(started: GithubDeviceStart, intervalSeconds: number) {

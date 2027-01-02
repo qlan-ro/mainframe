@@ -172,7 +172,7 @@ pub fn start_presence_reporter(daemon_port: u16, followed: Arc<Followed>) {
 
 // ── Tauri command ─────────────────────────────────────────────────────────────
 
-/// Renderer-driven presence report (called from lib/tauri/bridge.ts reportActivity).
+/// Renderer-driven presence report (called from lib/host/tauri/bridge.ts reportActivity).
 /// Satisfies the HostBridge `presence.reportActivity` contract (Plan 3, decision 4).
 #[tauri::command]
 pub fn report_activity(state: String, port: tauri::State<'_, DaemonPort>) -> Result<(), String> {

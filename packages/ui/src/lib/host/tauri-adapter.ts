@@ -1,9 +1,4 @@
-/**
- * TauriAdapter — will become the only renderer module that imports @/lib/tauri/*
- * (the remaining direct callers are migrated in Tasks 6–12). It implements
- * HostBridge by delegating to the proven lib/tauri free functions; init()
- * installs the window-drag listener that previously ran at bridge.ts module scope.
- */
+/** TauriAdapter: HostBridge over the Tauri commands in ./tauri. */
 import type {
   HostBridge,
   AppInfo,
@@ -22,12 +17,12 @@ import type {
   PresenceState,
 } from '@qlan-ro/mainframe-types';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import * as bridge from '@/lib/tauri/bridge';
-import { cloudSession, links } from '@/lib/tauri/cloud';
-import { computerHelper } from '@/lib/tauri/computer-helper';
-import { credentialApproval } from '@/lib/tauri/credentials';
-import { personalWorkers } from '@/lib/tauri/personal-workers';
-import { createTerminal } from '@/lib/tauri/terminal';
+import * as bridge from './tauri/bridge';
+import { cloudSession, links } from './tauri/cloud';
+import { computerHelper } from './tauri/computer-helper';
+import { credentialApproval } from './tauri/credentials';
+import { personalWorkers } from './tauri/personal-workers';
+import { createTerminal } from './tauri/terminal';
 import { mountTauriPreview } from './tauri-preview';
 
 /**
@@ -71,6 +66,16 @@ export class TauriAdapter implements HostBridge {
 
   arrivals: HostBridge['arrivals'] = bridge.arrivals;
   quit: HostBridge['quit'] = bridge.quit;
+
+  menu: HostBridge['menu'] = {
+    onCloseTab: bridge.onCloseTabMenu,
+    onWorkspaceTab: bridge.onWorkspaceTabMenu,
+  };
+
+  isInFront = bridge.isAppWindowFocused;
+  keepAwake = bridge.tunnelKeepAwake;
+  setSidebarMaterial = bridge.setSidebarMaterial;
+  readonly zoomsPage = true;
 
   terminal = {
     create: (opts: TerminalOpts, handlers: TerminalHandlers): Promise<TerminalHandle> => createTerminal(opts, handlers),
@@ -133,7 +138,7 @@ export class TauriAdapter implements HostBridge {
   }
 
   /**
-   * Install the window-drag listener (relocated from bridge.ts module scope).
+   * Install the window-drag listener.
    * Tauri 2 does not auto-wire mousedown → startDragging for [data-drag-region].
    * Call once at startup.
    */

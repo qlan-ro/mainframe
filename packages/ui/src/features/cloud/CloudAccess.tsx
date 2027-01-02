@@ -9,10 +9,11 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { openExternal } from '@/lib/tauri/bridge';
+import { useHost } from '@/lib/host';
 import { beginCloudSignIn } from './account';
 
 export function CloudSignIn({ close }: { close: () => void }) {
+  const { shell } = useHost();
   const [prompt, setPrompt] = useState<{ code: string; url: string }>();
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
@@ -88,7 +89,8 @@ export function CloudSignIn({ close }: { close: () => void }) {
             <Button
               disabled={!prompt}
               onClick={() => {
-                if (prompt) void openExternal(prompt.url).catch(() => setError('Couldn’t open the sign-in page.'));
+                if (prompt)
+                  void shell.openExternal(prompt.url).catch(() => setError('Couldn’t open the sign-in page.'));
               }}
             >
               Open browser

@@ -1,15 +1,13 @@
 import { useSidebar } from '@/components/ui/sidebar';
 import { TitleBarActions } from './TitleBarActions';
 import { UpdateButton } from './UpdateButton';
-import { UI_SCALE_FACTORS, useTheme } from '@/store/theme';
-import { isTauriRuntime } from '@/lib/host/detect';
+import { pageZoom, useTheme } from '@/store/theme';
 import { TitleBarButton } from './TitleBarButton';
 import { SidebarLeftGlyph } from './surface-icons';
 
 /** Clears the window's traffic lights, which don't grow with the page zoom. */
 function useTrafficLightInset() {
-  const scale = useTheme((s) => s.uiScale);
-  return 80 / (isTauriRuntime() ? UI_SCALE_FACTORS[scale] : 1);
+  return 80 / useTheme((s) => pageZoom(s.uiScale));
 }
 
 export function TitleBar() {

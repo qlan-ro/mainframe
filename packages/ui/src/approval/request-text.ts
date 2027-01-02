@@ -1,5 +1,5 @@
 import type { CredentialAccess, CredentialGrantDuration } from '@qlan-ro/mainframe-types';
-import type { ApprovalView } from '@/lib/tauri/approval-window';
+import type { ApprovalView } from '@/lib/host/approval-window';
 
 export const ACCESS: Record<CredentialAccess, { name: string; text: string }> = {
   read: { name: 'Read only', text: 'GET and HEAD requests to' },

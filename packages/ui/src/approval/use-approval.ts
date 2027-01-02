@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react';
-import { approvalFailure, approvalWindow, type ApprovalView } from '@/lib/tauri/approval-window';
+import { approvalFailure, approvalWindow, type ApprovalView } from '@/lib/host/approval-window';
 
 /** Longer than the app's own minimum, so a click it would refuse is never possible. */
 const READ_FIRST_MS = 1500;

@@ -3,13 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { GithubDevicePollResult } from '@/lib/api/automations';
 import { ApiRequestError } from '@/lib/api/http';
-import { openExternal } from '@/lib/tauri/bridge';
+import { getHost } from '@/lib/host';
 import type { AutomationsGateway } from '../../data/gateway';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { GithubDeviceConnect } from '../GithubDeviceConnect';
 
-vi.mock('@/lib/tauri/bridge', () => ({ openExternal: vi.fn(async () => {}) }));
+const openExternal = vi.spyOn(getHost().shell, 'openExternal').mockResolvedValue();
 
 const START = {
   deviceCode: 'dc-1',

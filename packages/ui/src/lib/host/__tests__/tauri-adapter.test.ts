@@ -87,6 +87,14 @@ it.each<[string, () => unknown, unknown, unknown[]]>([
     undefined,
     ['computer_helper_open_permission', { permission: 'accessibility' }],
   ],
+  ['keepAwake', () => host.keepAwake(), true, ['tunnel_keep_awake', { enabled: undefined }]],
+  ['keepAwake with a choice', () => host.keepAwake(false), false, ['tunnel_keep_awake', { enabled: false }]],
+  [
+    'setSidebarMaterial',
+    () => host.setSidebarMaterial(316, true),
+    undefined,
+    ['set_sidebar_material', { width: 316, dark: true }],
+  ],
   [
     'a banner',
     () => host.notify('Studio is offline', '2 agents were working there'),

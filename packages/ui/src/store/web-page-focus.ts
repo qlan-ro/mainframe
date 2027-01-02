@@ -1,5 +1,5 @@
 /** Which pane's web page has the keyboard. The page is a native view above the DOM, so the document only sees the window blur. */
-import { isAppWindowFocused } from '@/lib/tauri/bridge';
+import { getHost } from '@/lib/host';
 import { useActiveBasesStore } from './active-bases-store';
 import { useLayoutStore } from './layout';
 import { filterRunByScope } from './run-scope-filter';
@@ -23,7 +23,7 @@ export function watchPageFocus(): () => void {
   };
   const onFocus = () => (focused = null);
   const onBlur = async () => {
-    const page = (await isAppWindowFocused()) && !document.hasFocus();
+    const page = (await getHost().isInFront()) && !document.hasFocus();
     focused = page ? paneWithPage(pointed) : null;
   };
   window.addEventListener('pointerover', onPointer, true);

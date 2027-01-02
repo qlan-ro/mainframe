@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApprovalView } from '@/lib/tauri/approval-window';
+import type { ApprovalView } from '@/lib/host/approval-window';
 import { ApprovalPage } from '../ApprovalPage';
 
 const invoke = vi.hoisted(() => vi.fn());

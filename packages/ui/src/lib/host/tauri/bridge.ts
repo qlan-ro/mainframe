@@ -1,9 +1,5 @@
 /**
- * lib/tauri/bridge.ts
- *
- * The ONLY module that imports from @tauri-apps/*. All other modules
- * in the renderer import from here, never directly from Tauri packages.
- * This is the Tauri equivalent of packages/app-electron/src/preload/index.ts.
+ * The Tauri commands and events behind `TauriAdapter`. Only lib/host imports this folder.
  *
  * Dev/browser mode (Path A empirical render): when NOT running inside the
  * Tauri webview, every Tauri command falls back to a browser-safe value so the
@@ -296,6 +292,10 @@ export async function getPlatform(): Promise<'macos' | 'windows' | 'linux' | 'br
   const os = await invoke<string>('get_platform');
   if (os === 'macos' || os === 'windows' || os === 'linux') return os;
   return 'browser';
+}
+
+export async function setSidebarMaterial(width: number, dark: boolean): Promise<void> {
+  await invoke('set_sidebar_material', { width, dark });
 }
 
 export async function tunnelKeepAwake(enabled?: boolean): Promise<boolean | null> {
