@@ -127,6 +127,8 @@ describe('PublishDraft link recovery', () => {
     await user.click(screen.getByTestId('published-submit'));
 
     await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ ...edited, base: landed }));
+    expect(toast.success).toHaveBeenCalledOnce();
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Your newer edits stay in the draft'));
     expect(markArtifactPublishedMock).toHaveBeenLastCalledWith(fixture.projectId, fixture.id, {
       expectedRevision: 2,
       publishedRevision: 1,
@@ -147,6 +149,8 @@ describe('PublishDraft link recovery', () => {
     await user.click(screen.getByTestId('draft-publish'));
 
     await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ ...edited, base: landed }));
+    expect(toast.success).toHaveBeenCalledOnce();
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Your newer edits stay in the draft'));
     expect(markArtifactPublishedMock).toHaveBeenLastCalledWith(fixture.projectId, fixture.id, {
       expectedRevision: 2,
       publishedRevision: 1,
@@ -260,6 +264,7 @@ describe('PublishDraft after an answer that never came', () => {
     await user.click(screen.getByTestId('published-submit'));
     await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ ...edited, base: landed }));
     expect(shared.published()).toEqual([fixture.files]);
+    expect(toast.info).not.toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledWith(
       expect.stringContaining('v1'),
       expect.objectContaining({ description: expect.stringContaining('Your newer edits stay in the draft') }),

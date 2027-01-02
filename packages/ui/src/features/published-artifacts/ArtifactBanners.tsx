@@ -98,7 +98,7 @@ function OlderDraft({ draft, snapshot, busy, findingDraft, onOpenDraft }: Props)
         </Button>
       }
     >
-      Your draft has changes based on v{draft.base.version}. Edit starts a new draft from v{latest}.
+      Your draft has changes based on v{draft.base.version}. Edit opens a draft based on v{latest}.
     </ArtifactBanner>
   );
 }

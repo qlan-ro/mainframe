@@ -166,12 +166,8 @@ it('shows the published version once a draft is published', async () => {
   expect(screen.queryByTestId('draft-publish')).toBeNull();
 });
 
-const base = {
-  cloudProjectId: ownerProject.id,
-  membershipId: ownerProject.membershipId,
-  artifactId: 'faq',
-  version: 1,
-};
+const { id: cloudProjectId, membershipId } = ownerProject;
+const base = { cloudProjectId, membershipId, artifactId: 'faq', version: 1 };
 const own = { ...draft, projectId: 'local', title: 'Support FAQ', locallyCreated: true, base };
 
 it('leads from the one row of a published artifact to its changed draft, and keeps other drafts of it', async () => {
@@ -284,16 +280,20 @@ it('asks before an unsent comment is lost, and not for one that was cleared', as
   expect(close).toHaveBeenCalledOnce();
 });
 
-it.each([true, false])('edits the latest version when an older draft exists (changed %s)', async (changed) => {
-  const previous = { ...own, publishedRevision: 1, revision: changed ? 2 : 1 };
+it.each(['changed', 'clean', 'both'])('edits the latest version with %s drafts', async (kind) => {
+  const existing = kind === 'both';
+  const previous = { ...own, updatedAt: '2026-12-22', publishedRevision: 1, revision: kind === 'clean' ? 1 : 2 };
   const latest = { ...own, ...snapshot(2).bundle, id: 'latest', base: { ...base, version: 2 } };
-  vi.mocked(listArtifactDrafts).mockResolvedValue([previous]);
+  const first = { ...latest, id: 'first', updatedAt: '2026-12-18' };
+  vi.mocked(listArtifactDrafts).mockResolvedValue(existing ? [previous, first, latest] : [previous]);
+  vi.mocked(importArtifactDraft).mockClear();
   vi.mocked(importArtifactDraft).mockResolvedValue(latest);
   vi.mocked(getArtifactDraft).mockImplementation(async (_, id) => (id === 'latest' ? latest : previous));
   const { user } = open();
   await user.click(await screen.findByTestId('published-item-faq'));
   const edit = await screen.findByTestId('artifact-view-edit');
-  if (changed) expect(screen.getByRole('button', { name: 'Open v1 draft' })).toBeVisible();
+  if (kind !== 'clean') expect(screen.getByRole('button', { name: 'Open v1 draft' })).toBeVisible();
   await user.click(edit);
   expect(await screen.findByLabelText('Edit main.txt')).toHaveValue('Published v2');
+  if (existing) expect(importArtifactDraft).not.toHaveBeenCalled();
 });

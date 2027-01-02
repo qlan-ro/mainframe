@@ -170,8 +170,13 @@ function SharedPage({
       </>
     );
   async function edit(artifact: CloudArtifact, from: number) {
-    if (mine && mine.draft.base?.version === from && from === artifact.latestVersion)
-      return library.openDraft(mine, 'edit');
+    if (from === artifact.latestVersion) {
+      const current = draftOf(
+        artifactId,
+        drafts.drafts.filter(({ draft }) => draft.base?.version === from),
+      );
+      if (current) return library.openDraft(current, 'edit');
+    }
     library.openNew(await startDraft(access!, projectId, artifact, from), 'edit');
   }
   return (
