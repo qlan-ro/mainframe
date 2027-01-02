@@ -196,13 +196,13 @@ it('forgets deleted sessions and keeps unsent messages for archived sessions', a
   expect(disclosureStore.autoOpened('row-c2')).toBe(false);
 });
 
-it('leaves a chat archived under it for the latest one in a project the sidebar shows, once no New is pending', () => {
+it('leaves a draft it was bumped onto for the latest chat in a project the sidebar shows, once no New is pending', () => {
   useSidebarPrefs.setState({ hiddenProjects: ['p2'] });
   const archived = item('chat-A', 9, { status: 'archived' });
   const elsewhere = item('chat-D', 8, { custom: { projectId: 'p2', updatedAt: 8 } });
   const view = open('chat-A', [item('chat-A', 9)]);
   switchPending(1);
-  view.show({ threadItems: [archived, item('chat-B', 1), item('chat-C', 2), elsewhere] });
+  view.show({ mainThreadId: DRAFT, threadItems: [archived, item('chat-B', 1), item('chat-C', 2), elsewhere] });
   expect(opened()).toEqual([]);
   switchPending(0);
   expect(opened()).toEqual(['chat-C']);

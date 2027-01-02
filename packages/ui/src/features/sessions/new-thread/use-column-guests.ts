@@ -15,14 +15,13 @@ function arrive(): void {
   if (sidebarView !== 'chats') setSidebarView('chats');
 }
 
-/** Runs once in the shell: keeps the main column to one guest, and ends its visit when another session or worker opens. */
+/** Keeps the main column to one guest. Session picks leave through takeTurn. */
 export function useColumnGuests(): void {
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
   const behind = useRef(mainThreadId);
   useEffect(() => {
     if (behind.current === mainThreadId) return;
     behind.current = mainThreadId;
-    leaveColumnGuest();
     // A session opened here while one on another worker was still on its way: this one is the last pick.
     const { session } = useOpening.getState();
     if (session && session.workerId !== getActiveDaemon().id) endTurn();

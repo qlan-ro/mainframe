@@ -23,7 +23,17 @@ const readClaudeChats = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/disk', () => ({ readClaudeChats }));
 vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideChatScope: () => app.sideChat }));
 vi.mock('@/features/side-chat/discard-side-chat', () => ({ discardSideChat: app.discardSideChat }));
-vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threadListItem: { delete: app.deleteItem } }) }));
+const threads = vi.hoisted(() => ({
+  getState: () => ({
+    mainThreadId: 'chat-9',
+    threadItems: ['chat-9', 'next'].map((id) => ({ id, remoteId: id, status: 'regular', custom: { updatedAt: 1 } })),
+  }),
+  switchToThread: vi.fn(),
+}));
+vi.mock('@assistant-ui/react', async (original) => ({
+  ...(await original<typeof import('@assistant-ui/react')>()),
+  useAui: () => ({ threadListItem: { delete: app.deleteItem }, threads }),
+}));
 vi.mock('@/features/sessions/runtime/archive-confirm-bridge', () => ({
   stageDiscard: app.stageDiscard,
   takeDiscard: app.takeDiscard,
@@ -102,6 +112,12 @@ it.each([
   show(chat);
   await press(action);
   expect(api[call]).toHaveBeenCalledExactlyOnceWith(...args);
+});
+
+it('opens the next session after it archives this one', async () => {
+  show({ transcriptMissing: true });
+  await press('delete');
+  expect(threads.switchToThread).toHaveBeenCalledExactlyOnceWith('next');
 });
 
 it.each([

@@ -11,6 +11,10 @@
  * chat's own `chat.created`, which lands before the create workflow settles;
  * switching then reads as abandoning the draft and destroys the new chat.
  *
+ * The same goes for a draft the person writes in. One that was only put back,
+ * from an earlier run or a visit to another worker, does not hold the app: its
+ * row in the sidebar leads to it.
+ *
  * Arriving on a worker for one session, a new one or a guest means the same: what
  * was open there last is not what the person picked.
  *
@@ -19,7 +23,7 @@
  * and so is the boot hold (`boot-restore`), which keeps the shell's session
  * surfaces unpainted until the chosen chat's history is in.
  */
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { useAui } from '@assistant-ui/react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useLastSessionStore } from '../../../store/last-session';
@@ -27,6 +31,8 @@ import { settleBootPrewarm } from '../runtime/boot-chat-prewarm';
 import { decideBootRestore } from '../runtime/boot-restore';
 import { useSessionListLoadState } from '../runtime/list-load-state';
 import { isCreateInFlight } from '../runtime/new-thread-coordinator';
+import { listedNow } from '../../projects/consults/consult-chats';
+import { draftHasContent } from '../new-thread/draft-has-content';
 import { isReopenedDraft } from '../new-thread/draft-carry';
 import { isDraftArriving } from '../new-thread/arriving-draft';
 import { hasColumnGuest } from '../new-thread/column-guest';
@@ -42,6 +48,19 @@ function listedChatIds(items: readonly SessionItem[]): Set<string> {
   return ids;
 }
 
+const WRITES = ['input', 'paste', 'drop', 'change'] as const;
+
+/** Whether the person put something in the draft. Text the app puts back sends none of these events. */
+function useIsWriting(threads: Threads): (draft: string) => boolean {
+  const wrote = useRef(false);
+  useEffect(() => {
+    const note = () => void (wrote.current = true);
+    WRITES.forEach((name) => document.addEventListener(name, note, true));
+    return () => WRITES.forEach((name) => document.removeEventListener(name, note, true));
+  }, []);
+  return useCallback((draft) => wrote.current && draftHasContent(threads, draft), [threads]);
+}
+
 const cameForSomething = () =>
   useOpening.getState().session?.workerId === getActiveDaemon().id || isDraftArriving() || hasColumnGuest();
 
@@ -53,6 +72,7 @@ export function useBootAutoSelect(
   listLoading: boolean,
 ): void {
   const didAutoSelectRef = useRef(false);
+  const isWriting = useIsWriting(threads);
   useEffect(() => {
     if (didAutoSelectRef.current || items.length === 0) return;
     didAutoSelectRef.current = true;
@@ -66,21 +86,23 @@ export function useBootAutoSelect(
       newThreadSwitchPending ||
       isReopenedDraft(mainThreadId) ||
       cameForSomething() ||
-      (mainThreadId != null && isCreateInFlight(mainThreadId))
+      (mainThreadId != null && (isCreateInFlight(mainThreadId) || isWriting(mainThreadId)))
     ) {
       settleBootPrewarm(opened(mainThreadId), listedChatIds(items));
       decideBootRestore(opened(mainThreadId));
       return;
     }
 
-    const target = pickInitialSession(items, useLastSessionStore.getState().lastSessionId);
+    const listed = new Set(listedNow(items));
+    // A bot’s answer can still reopen if it was the last session on screen.
+    const target = pickInitialSession(items, useLastSessionStore.getState().lastSessionId, (item) => listed.has(item));
     settleBootPrewarm(opened(target), listedChatIds(items));
     decideBootRestore(opened(target));
     if (target != null && target !== mainThreadId) {
       markReopening(target);
       threads.switchToThread(target);
     }
-  }, [items, mainThreadId, threads, newThreadSwitchPending]);
+  }, [items, mainThreadId, threads, newThreadSwitchPending, isWriting]);
 
   // No chats to open (first run, or the remembered one was the last and is gone), or the
   // list failed: the guess has nothing to hand over to. `loaded` latches inside the adapter,

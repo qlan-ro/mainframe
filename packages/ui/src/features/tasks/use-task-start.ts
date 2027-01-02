@@ -4,7 +4,7 @@ import { useAui } from '@assistant-ui/react';
 import { create } from 'zustand';
 import type { TaskKey } from '@qlan-ro/mainframe-types';
 import { watchPlace } from '../sessions/new-thread/draft-place';
-import { watchTurn } from '../sessions/navigation-turn';
+import { takeTurn, watchTurn } from '../sessions/navigation-turn';
 import { useCloudAccount } from '../cloud/account';
 import { cloudId, watchOwner } from '../chat/outbox/scope';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -74,6 +74,7 @@ export function useTaskStart(port: number) {
         const { chatId, initialMessage, images } = result;
         await aui.threads.reload();
         if (!current()) return;
+        takeTurn();
         await aui.threads.switchToThread(chatId);
         const opened = () =>
           owner() &&
