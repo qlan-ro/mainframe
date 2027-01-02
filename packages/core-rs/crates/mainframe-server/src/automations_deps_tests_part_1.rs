@@ -2,9 +2,8 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use mainframe_automations::ports::{
-    AgentOutcome, AgentPort, AgentRequest, AgentStartError, AutomationEvent,
-    EventSink, Notification, NotificationLinks, Notifier, RunSummary,
-    RunTriggerSummary, WorktreeRequest,
+    AgentOutcome, AgentPort, AgentRequest, AgentStartError, AutomationEvent, EventSink,
+    Notification, NotificationLinks, Notifier, RunSummary, RunTriggerSummary, WorktreeRequest,
 };
 use mainframe_chat::chat_manager::SendError;
 use mainframe_chat::config_manager::ConfigError;

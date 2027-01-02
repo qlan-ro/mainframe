@@ -1,5 +1,6 @@
 //! Which ends of a turn start an automation that waits for a finished session.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -30,7 +31,7 @@ const ROWS: &str = "
 
 fn stored() -> Db {
     Db::spawn(|| {
-        let db = DatabaseManager::in_memory()?;
+        let db = DatabaseManager::open(Path::new(":memory:"))?;
         db.connection().execute_batch(ROWS)?;
         Ok(db)
     })

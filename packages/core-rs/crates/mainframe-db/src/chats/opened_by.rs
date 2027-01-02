@@ -34,12 +34,15 @@ impl ChatsRepository {
 
 #[cfg(test)]
 mod tests {
-    use crate::DatabaseManager;
+    use std::path::Path;
+
     use mainframe_types::orchestration::OpenedBy;
+
+    use crate::DatabaseManager;
 
     #[test]
     fn a_chat_is_traced_back_through_everything_that_opened_it() {
-        let db = DatabaseManager::in_memory().unwrap();
+        let db = DatabaseManager::open(Path::new(":memory:")).unwrap();
         let sql = "INSERT INTO projects (id, name, path, created_at, last_opened_at)
                 VALUES ('p', 'P', '/p', '', '');
             INSERT INTO chats (id, adapter_id, project_id, created_at, updated_at,
