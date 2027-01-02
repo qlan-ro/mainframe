@@ -177,6 +177,9 @@ impl ChatManager {
                 chat_id: chat_id.to_string(),
             },
         );
+        for event in self.shared.end_restored_requests(chat_id) {
+            self.event_handler.notify_chat_surface(event);
+        }
         Ok(())
     }
 

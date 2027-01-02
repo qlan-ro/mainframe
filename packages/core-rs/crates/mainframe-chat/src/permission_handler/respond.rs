@@ -9,6 +9,8 @@ use mainframe_types::settings::ExecutionMode;
 use mainframe_types::sync::LockExt as _;
 use tracing::{info, warn};
 
+use crate::permission_manager::is_restored;
+
 use super::{ChatPermissionHandler, PermissionError, is_exit_plan_mode};
 
 fn clears_context(response: &ControlResponse) -> bool {
@@ -186,14 +188,16 @@ impl ChatPermissionHandler {
         response: &ControlResponse,
         active: Option<&std::sync::Arc<std::sync::Mutex<crate::types::ActiveChat>>>,
     ) -> bool {
-        // Guard: reject stale/duplicate responses (only when a permission is queued).
+        // Guard: reject stale/duplicate responses.
         if let Some(cell) = active {
             let open = self
                 .shared
                 .permissions
                 .lock_recover()
                 .is_raised(chat_id, &response.request_id);
-            if Self::session_spawned(cell) && self.has_pending(chat_id) && !open {
+            // The session never raised a restored request, so it has no use for the answer.
+            let unknown = self.has_pending(chat_id) || is_restored(&response.request_id);
+            if Self::session_spawned(cell) && unknown && !open {
                 warn!(
                     chat_id,
                     request_id = response.request_id,
