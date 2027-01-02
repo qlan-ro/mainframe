@@ -8,7 +8,6 @@ use std::time::Duration;
 use chrono::{DateTime, TimeDelta, Utc};
 use mainframe_db::started_sessions;
 use mainframe_orchestration::errors::PortError;
-use mainframe_orchestration::ports::SessionArchive as _;
 use mainframe_types::time::to_iso8601;
 
 use crate::ctx::AppCtx;
@@ -45,7 +44,7 @@ pub(crate) async fn archive_untouched(
     let cutoff = to_iso8601(now - TimeDelta::days(7));
     let (mut looked_at, mut archived) = (HashSet::new(), 0_usize);
     while let Some(chat_id) = next_untouched(ctx, &cutoff, &looked_at).await {
-        if archive(ctx, sessions, &chat_id).await {
+        if archive(sessions, &chat_id).await {
             archived += 1;
         }
         looked_at.insert(chat_id);
@@ -72,11 +71,8 @@ async fn next_untouched(ctx: &AppCtx, cutoff: &str, looked_at: &HashSet<String>)
     }
 }
 
-async fn archive(ctx: &AppCtx, sessions: &FinishedSessions, chat_id: &str) -> bool {
-    if ctx.chat.chat_manager.is_on_screen(chat_id) {
-        return false;
-    }
-    match sessions.archive_finished(chat_id).await {
+async fn archive(sessions: &FinishedSessions, chat_id: &str) -> bool {
+    match sessions.archive_left_alone(chat_id).await {
         Ok(()) => return true,
         Err(PortError::Public(why)) => {
             tracing::debug!(chat_id, reason = why.message, "session left in the list");

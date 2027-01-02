@@ -157,10 +157,12 @@ notified. Nothing is deleted: the conversation and the worktree stay.
 - A project's coordinator archives its project's sessions and those it started elsewhere. The personal assistant
   archives any project's. Another bot archives what it started, directly or through those sessions.
 - A session stays while it works, waits for the user, a task or a started chat, holds queued messages, has a timer
-  or continues after a usage limit, or while its report hasn't reached the chat that waits for it.
+  or continues after a usage limit, or while its report hasn't reached the chat that waits for it. A report steered
+  into the caller's running turn counts as received only when that turn ends. So `chat_archive` returns a report owed
+  to its caller in `results` and marks it received, as `chat_wait` does.
 - The last session in a folder stays while a launch process runs there or it holds a tunnel, because archiving it
-  stops both. A session also stays for a side chat or anything open in its finished sub-agents, which an archive
-  takes along.
+  stops both. A session also stays while a sub-agent still works, or for a side chat or anything open in a
+  finished one, which an archive takes along.
 - It also stays while a pull request it or its tasks created is open. Mainframe asks `gh` for the state at that
   moment. When `gh` can't tell, for example for GitLab or without a login, the session stays.
 - The week counts from the last activity, the user's last message and the last restore. The daemon also skips a
@@ -531,7 +533,7 @@ so it can differ from the effort asked for. `null` means it is not known, or not
 | `chat_launch` | `projectId: Id` (default caller's; `"no-project"` allowed), `prompt: Text100k`, `title: string ≤200`, `adapterId: Id`, `model: string ≤200`, `effort: string ≤20`, `permissionMode`, `planMode: bool`, `workspace: Workspace` (default `project_root`; `inherit` only within the caller's project), `reportBack: bool` (default true) | `{chatId, projectId, adapterId, model, effort\|null, permissionMode, planMode, worktreePath, branchName, state, promptDelivery:"started"\|"queued"\|"none", reportBack}` |
 | `chat_send` | **`chatId: Id`**, **`message: Text100k`**, `mode: "auto"\|"queue"\|"steer"` (default auto) | `{chatId, delivery:"started"\|"queued"\|"steered", outboxEntryId\|null, state, reportBack}` |
 | `chat_interrupt` | **`chatId: Id`**, `reason: string ≤500` | `{chatId, interrupted:bool, state, cancelledTaskIds:[Id]}` |
-| `chat_archive` | **`chatIds: [Id]`** (1–10) | `{archived:[Id], kept:[{chatId, reason}]}`. One session that stays doesn't fail the others. An archived one counts as archived |
+| `chat_archive` | **`chatIds: [Id]`** (1–10) | `{archived:[Id], kept:[{chatId, reason}], results:[{chatId, status, summary, error}]}`. `results` holds what the sessions still owed the caller, which counts as received. One session that stays doesn't fail the others. An archived one counts as archived |
 | `delegate_task` | **`task: Text100k`**, `title: string ≤200`, `role: "implementation"\|"research"\|"review"\|"design"\|"test"\|"general"` (default general), `adapterId: Id`, `model: string ≤200`, `effort: string ≤20`, `permissionMode`, `planMode: bool`, `workspace: Workspace` (`inherit` (default) or `new_worktree` only), `mode: "async"\|"wait"` (default async), `timeoutMs: TimeoutMs`, `clientRequestId: Id` | `TaskResult` |
 | `task_status` | `taskId: Id` (omitted: list the caller's newest tasks, at most 50 and within the result budget, with `summary` and `error` cut to 200 characters; a list acknowledges nothing), `waitMs: 0–3600000` (default 0; only with `taskId`) | `TaskResult`, or `{tasks:[TaskResult]}` |
 | `task_cancel` | **`taskId: Id`**, `reason: string ≤500` | `TaskResult` plus `cancelledDescendantTaskIds:[Id]` |

@@ -1,6 +1,7 @@
 //! When a session an agent started is over, so it may be archived without asking the person.
 use super::archive::{OnlyIf, as_seen};
 use super::*;
+use mainframe_types::chat::ChatStatus;
 use mainframe_types::git::IdleArchiveRequest;
 use mainframe_types::seam_error::SeamError;
 
@@ -19,6 +20,15 @@ fn the_persons(chat: &Chat) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+fn is_helper_of(chat: &Chat, parents: &[&str]) -> bool {
+    let parent = chat.parent_chat_id.as_ref().and_then(Option::as_ref);
+    let asked =
+        chat.orchestration.delegation.is_some() || chat.orchestration.asked_by_chat_id.is_some();
+    asked
+        && chat.status != ChatStatus::Archived
+        && parent.is_some_and(|id| parents.contains(&id.as_str()))
 }
 
 impl ChatManager {
@@ -87,16 +97,22 @@ impl ChatManager {
         )
     }
 
-    /// An archive takes the finished sub-agents along, with their side chats.
+    /// An archive takes the finished sub-agents along, with their side chats, and leaves one that
+    /// still works behind without the session it belongs to.
     fn helper_is_open(&self, chat_id: &str) -> Result<bool, SeamError> {
-        for id in self.shared.finished_helpers(chat_id)? {
-            let Some(helper) = self.shared.deps.chats_get(&id)? else {
-                continue;
-            };
-            if helper.side_chat_id.is_some()
-                || self.shared.has_timers(&id)
-                || self.asked_before_restart(&id)?
-                || self.unfinished(&helper)?.is_some()
+        let chats = self.shared.deps.chats_list_all()?;
+        let finished = self.shared.finished_helpers(chat_id)?;
+        let parents: Vec<&str> = finished
+            .iter()
+            .map(String::as_str)
+            .chain([chat_id])
+            .collect();
+        for helper in chats.iter().filter(|chat| is_helper_of(chat, &parents)) {
+            if !finished.contains(&helper.id)
+                || helper.side_chat_id.is_some()
+                || self.shared.has_timers(&helper.id)
+                || self.asked_before_restart(&helper.id)?
+                || self.unfinished(helper)?.is_some()
             {
                 return Ok(true);
             }

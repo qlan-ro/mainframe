@@ -64,22 +64,39 @@ impl FinishedSessions {
         chat.ok_or_else(|| stays(format!("No chat {chat_id}.")))
     }
 
-    async fn archive(&self, chat_id: &str) -> Result<(), PortError> {
+    /// The weekly rule's archive: a session the person has open stays.
+    pub(crate) async fn archive_left_alone(&self, chat_id: &str) -> Result<(), PortError> {
+        self.archive(chat_id, true).await
+    }
+
+    async fn created_prs(&self, chat_id: &str) -> Result<Vec<DetectedPr>, PortError> {
+        let id = chat_id.to_owned();
+        let read = self
+            .db
+            .call(move |db| started_sessions::created_prs(db.connection(), &id));
+        read.await.map_err(internal)
+    }
+
+    async fn archive(&self, chat_id: &str, left_alone: bool) -> Result<(), PortError> {
         if self.chat(chat_id)?.status == ChatStatus::Archived {
             return Ok(());
         }
         let id = chat_id.to_owned();
-        let read = self.db.call(move |db| {
-            let bot = eligible::bot_kind(db, &id)?.is_some();
-            Ok((bot, started_sessions::created_prs(db.connection(), &id)?))
-        });
-        let (bot, prs) = read.await.map_err(internal)?;
-        if bot {
+        let bot = self.db.call(move |db| eligible::bot_kind(db, &id));
+        if bot.await.map_err(internal)?.is_some() {
             return Err(stays("This is a bot’s conversation."));
         }
         let seen = self.chats.finished_session(chat_id).map_err(kept)?;
+        let prs = self.created_prs(chat_id).await?;
         for pr in &prs {
             self.check_closed(pr).await?;
+        }
+        // Asking GitHub takes a while. A new pull request doesn't count as activity in the chat.
+        if self.created_prs(chat_id).await? != prs {
+            return Err(stays("It just created a pull request."));
+        }
+        if left_alone && self.chats.is_on_screen(chat_id) {
+            return Err(stays("The user has it open."));
         }
         let archived = self.chats.archive_finished_session(chat_id, &seen).await;
         archived.map_err(kept)
@@ -120,7 +137,7 @@ impl FinishedSessions {
 
 impl SessionArchive for FinishedSessions {
     fn archive_finished<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
-        Box::pin(self.archive(chat_id))
+        Box::pin(self.archive(chat_id, false))
     }
 
     fn restore<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<(), PortError>> {

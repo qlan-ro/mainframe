@@ -13,7 +13,15 @@ use super::super::support::{Handoff, until};
 use super::*;
 use crate::wiring::weekly_archive::archive_untouched;
 
-const PR: &str = "https://github.com/acme/app/pull/7";
+fn created_pr(number: i64) -> DetectedPr {
+    DetectedPr {
+        url: format!("https://github.com/acme/app/pull/{number}"),
+        owner: "acme".into(),
+        repo: "app".into(),
+        number,
+        source: DetectedPrSource::Created,
+    }
+}
 
 async fn execute(h: &Handoff, sql: &'static str, args: Vec<String>) {
     let write = h.ctx.core.db.call(move |db| {
@@ -39,7 +47,7 @@ async fn coordinator() -> Handoff {
     h
 }
 
-/// A session the parent started, last used at `used`, that created [`PR`] when `with_pr`.
+/// A session the parent started, last used at `used`, that created a pull request when `with_pr`.
 async fn idle_session(h: &Handoff, used: DateTime<Utc>, with_pr: bool) -> String {
     let parent = h.ctx.chat.chat_manager.get_chat(&h.parent).unwrap();
     let made = h.ctx.core.db.call(move |db| {
@@ -50,14 +58,7 @@ async fn idle_session(h: &Handoff, used: DateTime<Utc>, with_pr: bool) -> String
         })?;
         db.chats.set_agent_lineage(&chat.id, &parent.id, None)?;
         if with_pr {
-            let pr = DetectedPr {
-                url: PR.into(),
-                owner: "acme".into(),
-                repo: "app".into(),
-                number: 7,
-                source: DetectedPrSource::Created,
-            };
-            db.chats.add_detected_prs(&chat.id, &[pr])?;
+            db.chats.add_detected_prs(&chat.id, &[created_pr(7)])?;
         }
         Ok(chat.id)
     });
@@ -127,27 +128,22 @@ async fn a_bot_archives_what_it_started_and_a_follow_up_brings_it_back_and_repor
     until(|| h.result_sends(&second.id) == 1).await;
 }
 
+/// As when it arrives while the bot works: steered in, it only counts as received at the turn's end.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_open_or_unreadable_pull_request_keeps_its_session() {
-    let h = Handoff::parent(false, None).await;
-    let cases = [
-        (r#"echo '{"state":"OPEN"}'"#, Some("is still open")),
-        (r#"echo '{"state":"MERGED"}'"#, None),
-        (r#"echo '{"state":"CLOSED"}'"#, None),
-        ("echo 'not signed in' >&2; exit 4", Some("couldn’t check")),
-        ("echo surprise", Some("couldn’t check")),
-    ];
-    for (gh, kept) in cases {
-        let session = idle_session(&h, Utc::now(), true).await;
-        let result = archive_with_gh(&h, &session, gh).await;
-        let why = result.err().map(|why| why.to_string());
-        match kept {
-            Some(expected) => assert!(why.unwrap().contains(expected), "{gh}"),
-            None => assert_eq!(why, None, "{gh}"),
-        }
-        let archived = status(&h, &session) == ChatStatus::Archived;
-        assert_eq!(archived, kept.is_none(), "{gh}");
-    }
+async fn a_bot_archives_a_session_whose_result_is_still_on_its_way_and_gets_that_result() {
+    let h = coordinator().await;
+    let session = idle_session(&h, Utc::now(), false).await;
+    let sql = "INSERT INTO delegated_tasks (id, parent_chat_id, child_chat_id, role, status, depth, \
+               summary, delivery, created_at, updated_at) \
+               VALUES ('report_1', ?1, ?2, 'session', 'completed', 0, 'One file', 'owed', '', '')";
+    execute(&h, sql, vec![h.parent.clone(), session.clone()]).await;
+
+    let done = call_archive(&h, &session).await;
+
+    assert_eq!(done["archived"], json!([session]), "{done}");
+    assert_eq!(done["results"][0]["summary"], "One file");
+    let report = h.task("report_1").await;
+    assert_eq!(report.delivery, TaskDelivery::Acknowledged);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -258,3 +254,6 @@ async fn a_week_alone_archives_a_session_unless_something_is_open() {
     let report = h.task("report_1").await;
     assert_eq!(report.delivery, TaskDelivery::Owed);
 }
+
+#[path = "finished_sessions_pr_tests.rs"]
+mod pr;

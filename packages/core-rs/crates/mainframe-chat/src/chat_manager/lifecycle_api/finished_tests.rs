@@ -149,7 +149,7 @@ async fn a_session_stays_while_the_person_holds_it_or_something_is_open() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_stays_for_what_only_others_know_of() {
     type Case = (&'static str, fn(&ChatManager, &FakeDeps));
-    let cases: [Case; 3] = [
+    let cases: [Case; 4] = [
         ("The app it works on still runs", |_, deps| {
             *deps.workspace.has_launches.lock_recover() = true;
         }),
@@ -167,6 +167,13 @@ async fn a_session_stays_for_what_only_others_know_of() {
             side.parent_chat_id = Some(Some("helper".into()));
             deps.store.insert(helper);
             deps.store.insert(side);
+        }),
+        ("one of its sub-agents", |_, deps| {
+            let mut helper = test_chat("helper");
+            helper.parent_chat_id = Some(Some("c1".into()));
+            helper.orchestration.asked_by_chat_id = Some("c1".into());
+            helper.process_state = Some(Some(ProcessState::Working));
+            deps.store.insert(helper);
         }),
     ];
     for (expected, and) in cases {
