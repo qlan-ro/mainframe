@@ -135,7 +135,7 @@ async function takeSlots(command, cwd) {
 async function run(command, fds, cwd) {
   const dataDir = mkdtempSync(join(tmpdir(), 'mainframe-heavy-'));
   // It starts at a line from this process, once the guard is there. Without this process it never starts.
-  const child = spawn('sh', ['-c', 'read -r _ <&3 && exec "$@" 3<&-', 'sh', ...SLOW, ...command], {
+  const child = spawn('sh', ['-c', 'read -r _ <&3 && exec 3<&- && exec "$@"', 'sh', ...SLOW, ...command], {
     cwd,
     detached: true,
     env: {
@@ -164,14 +164,16 @@ async function run(command, fds, cwd) {
   let stopped;
   const forward = (signal) => end((stopped = signal));
   for (const signal of SIGNALS) process.on(signal, forward);
-  child.stdio[3].on('error', () => {}).end('\n');
   try {
-    const [code] = await once(child, 'close');
+    const closed = once(child, 'close');
+    await once(guard, 'spawn');
+    child.stdio[3].on('error', () => {}).end('\n');
+    const [code] = await closed;
     return code ?? 1;
   } finally {
     end('SIGKILL');
     guard.kill('SIGKILL');
-    await guarded;
+    await guarded.catch(() => {});
     for (const signal of SIGNALS) process.off(signal, forward);
     rmSync(dataDir, { recursive: true, force: true });
     if (stopped) process.kill(process.pid, stopped);
