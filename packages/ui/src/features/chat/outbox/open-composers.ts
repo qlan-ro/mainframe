@@ -5,7 +5,6 @@
 import { useEffect, useEffectEvent } from 'react';
 import type { Attachment } from '@assistant-ui/react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { onPageGoing } from '@/lib/page-going';
 import { chatIdOf, flushBox } from '@/features/sessions/new-thread/unsent-in-chat';
 
 export interface Written {
@@ -32,11 +31,12 @@ export function useOpenComposer(threadId: string, read: () => Written | undefine
       reset: () => empty(),
     };
     open.add(composer);
-    const stopSaving = onPageGoing(() => {
+    const flush = () => {
       if (composer.workerId === getActiveDaemon().id) flushBox(chatIdOf(threadId) ?? threadId);
-    });
+    };
+    window.addEventListener('pagehide', flush);
     return () => {
-      stopSaving();
+      window.removeEventListener('pagehide', flush);
       open.delete(composer);
     };
   }, [threadId]);

@@ -128,7 +128,7 @@ pub async fn updater_download(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Asks for the newest version that runs on this Mac. A connection that hangs is an error, so it can't keep `STAGED` locked.
+/// Asks for the newest version, and finds none when it can't run on this Mac. A connection that hangs is an error, so it can't keep `STAGED` locked.
 async fn find(updater: &Updater) -> Result<Option<Update>, String> {
     match tokio::time::timeout(stall::LIMIT, updater.check()).await {
         Ok(found) => found

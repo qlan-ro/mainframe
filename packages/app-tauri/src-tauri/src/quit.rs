@@ -167,15 +167,15 @@ fn supervise(
 ) -> std::io::Result<Result<(), RecvTimeoutError>> {
     let began = Instant::now();
     let (done, finished) = mpsc::channel();
-    std::thread::Builder::new()
+    let result = std::thread::Builder::new()
         .name("quit-cleanup".into())
         .spawn(move || {
             cleanup();
             let _ = done.send(());
-        })?;
-    let result = finished.recv_timeout(deadline);
+        })
+        .map(|_| finished.recv_timeout(deadline));
     std::thread::sleep(LAST_SAVE.saturating_sub(began.elapsed()));
-    Ok(result)
+    result
 }
 
 fn emergency_stop() {
