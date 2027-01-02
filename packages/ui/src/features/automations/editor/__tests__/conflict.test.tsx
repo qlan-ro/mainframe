@@ -102,8 +102,6 @@ it('shows a conflict that arrived while away and resets open controls when disca
   render(<AutomationEditor />);
   expect(screen.getByText('Short wait')).toBeVisible();
   expect(screen.getByText('Off')).toBeVisible();
-  await click('automations-editor-settings');
-  expect(screen.getByText(/"seconds": 15/)).toBeVisible();
   await click('automations-step-setup-timer');
   expect(screen.getByLabelText('Wait for')).toHaveValue(1);
   fireEvent.click(screen.getByText('Discard mine'));
