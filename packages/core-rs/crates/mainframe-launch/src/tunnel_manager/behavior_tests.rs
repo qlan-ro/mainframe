@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::write_script;
 #[test]
 fn cloudflared_command_carries_the_resolved_path() {
     let cmd = build_cloudflared_command(
@@ -149,6 +150,31 @@ async fn start_resolves_with_url_when_dns_never_resolves() {
     // Let the stopped cloudflared stand-in's exit watcher attempt a duplicate event.
     sleep(Duration::from_millis(50)).await;
     assert_eq!(stopped_labels(&events), ["daemon"]);
+}
+#[tokio::test]
+async fn cloudflared_gets_the_token_where_other_users_cannot_read_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let seen = dir.path().join("seen");
+    let script = format!(
+        "#!/bin/sh\necho \"$* | $TUNNEL_TOKEN\" > '{}'\necho 'Registered tunnel connection'\nsleep 100\n",
+        seen.display()
+    );
+    let config = TunnelConfig {
+        cloudflared_bin: write_script(dir.path(), "named-cloudflared.sh", &script),
+        dns_poll: Duration::from_millis(20),
+        dns_timeout: Duration::from_millis(100),
+        ..TunnelConfig::default()
+    };
+    let manager = TunnelManager::with_config(None, config);
+    let options = TunnelStartOptions {
+        token: Some("made-up-token".into()),
+        url: Some("https://studio.example.test".into()),
+        ..TunnelStartOptions::default()
+    };
+    manager.start(3000, "daemon", Some(options)).await.unwrap();
+    let seen = std::fs::read_to_string(seen).unwrap();
+    assert_eq!(seen.trim(), "tunnel run | made-up-token");
+    manager.stop("daemon").await;
 }
 #[tokio::test]
 async fn a_non_utf8_log_line_does_not_stop_the_output_reader() {

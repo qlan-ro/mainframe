@@ -237,6 +237,8 @@ mod routes_voice;
 mod routes_voice_ending;
 #[path = "routes_voice_key.rs"]
 mod routes_voice_key;
+#[path = "routes_voice_pairing.rs"]
+mod routes_voice_pairing;
 #[path = "routes_voice_recordings.rs"]
 mod routes_voice_recordings;
 mod routes_workspace_html;

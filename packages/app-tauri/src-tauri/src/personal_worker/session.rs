@@ -41,6 +41,11 @@ impl Sessions {
         self.lock().get(id).map(|live| live.base_url.clone())
     }
 
+    /// Whether `base_url` leads to a worker right now. Any program can take the port afterwards.
+    pub fn holds(&self, base_url: &str) -> bool {
+        self.lock().values().any(|live| live.base_url == base_url)
+    }
+
     /// Takes ownership of a verified master and watches it until it exits or
     /// [`Sessions::stop`] is called.
     pub fn adopt<M: Master>(

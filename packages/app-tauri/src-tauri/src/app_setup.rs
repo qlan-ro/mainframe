@@ -41,7 +41,10 @@ pub(super) fn setup(
         install_menu(app.handle());
     }
 
-    let followed = Arc::new(presence::remote::Followed::default());
+    let forwards = app.state::<crate::personal_worker::PersonalWorkers>();
+    let followed = Arc::new(presence::remote::Followed::new(Arc::clone(
+        forwards.sessions(),
+    )));
     app.manage(Arc::clone(&followed));
     presence::start_presence_reporter(port, followed);
 

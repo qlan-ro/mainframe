@@ -40,9 +40,7 @@ fn resolved(path: &Path, links: u8) -> Result<PathBuf> {
     };
     // A link to a file that does not exist yet: a write creates its target.
     if let Ok(to) = path.read_link() {
-        let left = links.checked_sub(1);
-        let left = left.ok_or_else(|| Error::other("too many links"))?;
-        return resolved(&parent.join(to), left);
+        return resolved_again(&parent.join(to), links);
     }
     // It is there and yet has no path of its own, like `/.vol/<device>/<inode>` on a Mac.
     if path.symlink_metadata().is_ok() {
@@ -55,7 +53,16 @@ fn resolved(path: &Path, links: u8) -> Result<PathBuf> {
         }
         last => folder.push(last),
     }
+    // `missing/../link` could not be read as a link, but its plain spelling can.
+    if folder != path {
+        return resolved_again(&folder, links);
+    }
     Ok(folder)
+}
+
+fn resolved_again(path: &Path, links: u8) -> Result<PathBuf> {
+    let left = links.checked_sub(1);
+    resolved(path, left.ok_or_else(|| Error::other("too many links"))?)
 }
 
 #[cfg(test)]
@@ -78,11 +85,16 @@ mod tests {
             ("alias/a/b/new.json", "data/a/b/new.json"),
             ("missing/../data/new.json", "data/new.json"),
             ("dangling", "data/new.json"),
+            ("missing/../dangling", "data/new.json"),
+            ("missing/../alias/new.json", "data/new.json"),
+            ("missing/a/../../alias/b/../new.json", "data/new.json"),
         ] {
             let found = resolved(&home.join(raw), MAX_LINKS).unwrap();
             assert_eq!(found, home.join(expected), "{raw}");
         }
-        assert!(resolved(&home.join("loop"), MAX_LINKS).is_err());
+        for endless in ["loop", "missing/../loop"] {
+            assert!(resolved(&home.join(endless), MAX_LINKS).is_err());
+        }
     }
 
     #[cfg(target_os = "macos")]

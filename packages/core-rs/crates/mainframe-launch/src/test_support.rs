@@ -69,7 +69,7 @@ pub(crate) fn recording_signal() -> (SignalFn, SignalLog) {
     (signal, log)
 }
 
-fn write_script(dir: &Path, name: &str, body: &str) -> String {
+pub(crate) fn write_script(dir: &Path, name: &str, body: &str) -> String {
     let script = dir.join(name);
     mainframe_runtime::test_support::write_shell_script(&script, body).unwrap();
     script.to_string_lossy().into_owned()

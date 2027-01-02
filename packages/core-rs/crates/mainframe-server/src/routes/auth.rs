@@ -13,7 +13,9 @@ use axum::http::StatusCode;
 use axum::http::header::AUTHORIZATION;
 use axum::response::Response;
 use axum::routing::{delete, get, post};
-use mainframe_runtime::auth::{TokenPayload, generate_pairing_code, generate_token};
+use mainframe_runtime::auth::local_pairing::{LOCAL_PAIRING_HEADER, verify_local_pairing_key};
+use mainframe_runtime::auth::local_voice::verify_local_voice_token;
+use mainframe_runtime::auth::{TokenPayload, generate_pairing_code, sign_payload};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -33,6 +35,8 @@ const RECENT_PAIRING_TTL_MS: i64 = 60 * 1000;
 struct PendingPairing {
     generation: u64,
     device_name: String,
+    /// The owner's app, `mainframe pair` or a trusted device asked for the code.
+    proven: bool,
     created_at: i64,
     failed_attempts: u32,
 }
@@ -178,10 +182,24 @@ fn client_ip_from(peer: &SocketAddr, headers: &HeaderMap) -> String {
     trust_proxy_client_ip(&peer.ip().to_string(), forwarded)
 }
 
-async fn pair(State(ctx): State<Arc<AppCtx>>, Extension(auth): Extension<Pairings>) -> Response {
-    if ctx.core.auth_secret.is_none() {
+/// Whether the request shows more than that it came from this computer.
+fn is_proven(secret: &str, device: Option<&TokenPayload>, headers: &HeaderMap) -> bool {
+    let header = |name| headers.get(name).and_then(|value| value.to_str().ok());
+    device.is_some_and(|device| !device.unproven)
+        || header(LOCAL_PAIRING_HEADER).is_some_and(|key| verify_local_pairing_key(secret, key))
+        || bearer_token(headers).is_some_and(|token| verify_local_voice_token(secret, &token))
+}
+
+async fn pair(
+    State(ctx): State<Arc<AppCtx>>,
+    Extension(auth): Extension<Pairings>,
+    device: Option<Extension<TokenPayload>>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(secret) = &ctx.core.auth_secret else {
         return fail(StatusCode::BAD_REQUEST, "Auth not configured");
-    }
+    };
+    let proven = is_proven(secret, device.as_deref(), &headers);
     let mut state = auth.lock_recover();
     clean_expired_pairings(&mut state);
     let mut code = generate_pairing_code();
@@ -196,6 +214,7 @@ async fn pair(State(ctx): State<Arc<AppCtx>>, Extension(auth): Extension<Pairing
         PendingPairing {
             generation,
             device_name: "Unknown Device".to_string(),
+            proven,
             created_at: now_ms(),
             failed_attempts: 0,
         },

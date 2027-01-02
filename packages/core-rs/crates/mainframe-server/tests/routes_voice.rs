@@ -16,7 +16,11 @@ use crate::support::{TestServer, spawn_test_server};
 const LIVE: &str = "/v1/live/sessions";
 const TRANSCRIPTIONS: &str = "/v1/audio/transcriptions";
 
-async fn start_as(server: &TestServer, token: Option<&str>, forwarded: Option<&str>) -> u16 {
+pub(crate) async fn start_as(
+    server: &TestServer,
+    token: Option<&str>,
+    forwarded: Option<&str>,
+) -> u16 {
     let mut request = reqwest::Client::new()
         .post(server.http_url("/api/voice/live"))
         .json(&json!({ "sdp": OFFER }));
