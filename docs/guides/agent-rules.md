@@ -54,7 +54,7 @@ Opening a file can take milliseconds on a Mac with endpoint security, so a comma
 
 Other agents build on the same machine, and each worktree's `packages/core-rs/target` takes 0.5 to 11 GB.
 
-- Run every Cargo, Vitest, `tsc`, ESLint and build command as `pnpm heavy <command>`, for example `pnpm heavy pnpm --filter @qlan-ro/mainframe-ui exec vitest run <file>`. One heavy job runs at a time across all worktrees, at low priority. It says which branch it waits for. After nine minutes it stops with exit code 75, and you run it again. Do not use it for a server or a watcher, which would hold the lock.
+- Run every Cargo, Vitest, `tsc`, ESLint and build command as `pnpm heavy <command>`, for example `pnpm heavy pnpm --filter @qlan-ro/mainframe-ui exec vitest run <file>`. At most one Rust and one UI job run at a time across all worktrees, at low priority. The command [decides the slot](development.md#two-slots-for-heavy-jobs). Run Rust and UI steps as separate commands, so that a UI test never waits for a build. It says which branch it waits for. After nine minutes it stops with exit code 75, and you run it again. Do not use it for a server or a watcher, which would hold the lock.
 - Build only what the task needs. A UI-only change builds no Rust.
 - Never set `CARGO_TARGET_DIR`. See [Rust build constraints](rust-builds.md).
 - `pnpm heavy` caps Cargo at four jobs, tests at three or four workers, and builds without incremental files. It also gives the command an empty `MAINFRAME_DATA_DIR`. Values you set yourself win.
