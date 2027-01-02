@@ -112,6 +112,12 @@ async fn save_data(
 ) -> Result<Response, ApiError> {
     let target = path.target()?;
     let data = body.map_err(invalid)?.0.data;
+    if data.values().flatten().map(String::len).sum::<usize>() >= previews::MAX_SAVED_BYTES {
+        return Err(ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "This page can save up to 1 MB.",
+        ));
+    }
     let stored = ctx
         .core
         .db
@@ -234,7 +240,8 @@ pub fn router() -> Router<Arc<AppCtx>> {
         )
         .route(
             &format!("{TARGET}/data"),
-            put(save_data).layer(DefaultBodyLimit::max(previews::MAX_SAVED_BYTES)),
+            // Replacing every entry can include both sets of keys and a null for each deletion.
+            put(save_data).layer(DefaultBodyLimit::max(3 * previews::MAX_SAVED_BYTES)),
         )
         .layer(from_fn(private))
 }

@@ -266,4 +266,10 @@ async fn windows_save_and_remove_individual_keys_within_one_shared_limit() {
     assert_eq!(previews.status(patch(json!({"a":large}))).await, 200);
     assert_eq!(previews.status(patch(json!({"b":large}))).await, 400);
     assert!(!html().await.contains(r#""b":"xxx"#));
+    let key = "k".repeat(600_000);
+    let replace = patch(json!({"a":null, (key.clone()):"v"}));
+    assert_eq!(previews.status(replace).await, 200);
+    let refill = patch(json!({(key):null, "b":large}));
+    assert_eq!(previews.status(refill).await, 200);
+    assert!(html().await.contains(r#""b":"xxx"#));
 }
