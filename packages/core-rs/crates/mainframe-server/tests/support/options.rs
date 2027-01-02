@@ -101,13 +101,13 @@ fn build_port_tunnels(
         TunnelStub::Counting => (
             "counting-cloudflared.sh",
             format!(
-                "#!/bin/sh\necho \"spawn $*\" >> {log}\nn=$(wc -l < {log} | tr -d ' ')\necho \"https://abc-def$n.trycloudflare.com\"\necho 'Registered tunnel connection'\nsleep 100\n",
+                "#!/bin/sh\necho \"spawn $*\" >> {log}\nn=$(wc -l < {log} | tr -d ' ')\necho \"https://abc-def$n.trycloudflare.com\"\necho 'Registered tunnel connection'\nexec sleep 100\n",
                 log = log.to_string_lossy()
             ),
         ),
         TunnelStub::Silent => (
             "silent-cloudflared.sh",
-            "#!/bin/sh\nsleep 100\n".to_string(),
+            "#!/bin/sh\nexec sleep 100\n".to_string(),
         ),
     };
     let script = dir.join(name);

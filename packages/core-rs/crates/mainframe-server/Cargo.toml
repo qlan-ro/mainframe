@@ -87,6 +87,7 @@ grep-regex = { workspace = true }
 grep-matcher = { workspace = true }
 
 [dev-dependencies]
+mainframe-db = { workspace = true, features = ["test-support"] }
 mainframe-computer = { workspace = true, features = ["test-support"] }
 tower = { version = "0.5", features = ["util"] }
 tokio = { workspace = true, features = ["test-util"] }

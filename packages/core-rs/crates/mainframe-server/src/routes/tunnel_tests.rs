@@ -80,7 +80,7 @@ impl TunnelConfigStore for FakeStore {
 pub(super) fn ctx_with_stub(dir: &std::path::Path) -> Arc<AppCtx> {
     ctx_running(
         dir,
-        "#!/bin/sh\necho 'Registered tunnel connection'\nsleep 100\n",
+        "#!/bin/sh\necho 'Registered tunnel connection'\nexec sleep 100\n",
     )
 }
 

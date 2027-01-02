@@ -10,6 +10,11 @@ autotests = false
 name = "integration"
 path = "tests/integration.rs"
 
+[features]
+# A new database is a copy of one that was migrated once per process.
+# Never enable it outside dev-dependencies.
+test-support = ["rusqlite/backup"]
+
 [lints]
 workspace = true
 
@@ -25,5 +30,6 @@ icu_normalizer = { workspace = true }
 mainframe-types = { workspace = true }
 
 [dev-dependencies]
+rusqlite = { workspace = true, features = ["backup"] }
 tempfile = { workspace = true }
 mainframe-runtime = { workspace = true, features = ["test-support"] }

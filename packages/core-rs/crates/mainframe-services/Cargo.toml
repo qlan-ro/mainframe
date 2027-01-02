@@ -33,6 +33,7 @@ tempfile = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+mainframe-db = { workspace = true, features = ["test-support"] }
 # test-util enables tokio's paused-clock helpers (advance / start_paused) used by
 # the push-service staleness-timer tests. It's a feature toggle on the
 # already-allowlisted tokio, not a new dependency.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,6 +15,7 @@ function locked(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const env = { ...process.env, MAINFRAME_HEAVY_LOCK: join(dir, 'lock') };
   delete env.MAINFRAME_HEAVY;
+  delete env.GIT_EXEC_PATH;
   const start = (detached, command, [shell, ...prefix] = ['env']) => {
     const child = spawn(shell, [...prefix, process.execPath, script, ...command], {
       env,
@@ -29,7 +30,7 @@ function locked(t) {
   /** In a process group of its own, as an agent's shell runs it. */
   heavy.apart = (...command) => start(true, command);
   heavy.timed = (...command) => start(false, command, ['sh', '-c', '"$@"; status=$?; times; exit $status', 'sh']);
-  return { dir, heavy };
+  return { dir, env, heavy };
 }
 
 test('a second job waits, says for what without its arguments, and passes on the exit status', async (t) => {
@@ -70,17 +71,20 @@ test('waiting costs almost no CPU, and the job starts soon after the lock is fre
   assert.ok(delay < 4000, `started after ${delay} ms`);
 });
 
-test('a process left behind keeps the lock under the name of its job', async (t) => {
-  const { dir, heavy } = locked(t);
-  const go = join(dir, 'go');
-  const first = heavy('sh', '-c', `until [ -e '${go}' ]; do sleep 0.05; done >/dev/null 2>&1 &`);
-  await first.closed;
-  const second = heavy('echo', 'mine');
-  await once(second.child.stderr, 'data');
-  writeFileSync(go, '');
-  await second.closed;
-  assert.match(second.output.text, /^Waiting for sh on /);
-});
+for (const [name, start] of [
+  ['in its process group', 'sleep 20 >/dev/null 2>&1 &'],
+  ['in a process group of its own', 'set -m; sleep 20 >/dev/null 2>&1 &'],
+]) {
+  test(`a process left behind ${name} doesn't keep the slot`, async (t) => {
+    const { heavy } = locked(t);
+    const begin = Date.now();
+    await heavy('sh', '-c', start).closed;
+    const second = heavy('echo', 'free');
+    await second.closed;
+    assert.equal(second.output.text, 'free\n');
+    assert.ok(Date.now() - begin < 10_000, 'waited for the process');
+  });
+}
 
 /** Starts `command` while a job in the Rust slot, one in the UI slot, or both run, and says for which ones it waits. */
 async function waitsFor(t, command, files = {}) {
@@ -169,6 +173,21 @@ for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     const second = heavy('echo', 'free');
     await second.closed;
     assert.equal(second.output.text, 'free\n');
+  });
+}
+
+for (const chosen of [false, true]) {
+  const name = chosen ? 'keeps the git that GIT_EXEC_PATH chose' : "skips Apple's git launcher and keeps any other git";
+  test(`a job ${name}`, async (t) => {
+    const { env, heavy } = locked(t);
+    const ask = (command) => spawnSync('sh', ['-c', command], { env, encoding: 'utf8' }).stdout.trim();
+    const first = ask('command -v git');
+    const folder = ask('git --exec-path');
+    if (chosen) env.GIT_EXEC_PATH = folder;
+    const job = heavy('sh', '-c', 'command -v git');
+    await job.closed;
+    const apple = process.platform === 'darwin' && first === '/usr/bin/git';
+    assert.equal(job.output.text.trim(), apple && !chosen ? `${folder}/git` : first);
   });
 }
 

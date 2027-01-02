@@ -37,6 +37,7 @@ mainframe-types = { workspace = true }
 mainframe-github = { workspace = true }
 
 [dev-dependencies]
+mainframe-db = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }
 mainframe-automations = { workspace = true, features = ["testkit"] }
 mainframe-runtime = { workspace = true, features = ["test-support"] }

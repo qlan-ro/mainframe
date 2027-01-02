@@ -15,7 +15,7 @@ const LIMIT: Duration = Duration::from_secs(10);
 fn offline_ctx(dir: &Path) -> Arc<AppCtx> {
     let dir_name = dir.display();
     let script = format!(
-        "#!/bin/sh\necho try >> '{dir_name}/tries'\n[ -e '{dir_name}/online' ] || exit 1\necho 'Registered tunnel connection'\nsleep 100\n"
+        "#!/bin/sh\necho try >> '{dir_name}/tries'\n[ -e '{dir_name}/online' ] || exit 1\necho 'Registered tunnel connection'\nexec sleep 100\n"
     );
     ctx_running(dir, &script)
 }

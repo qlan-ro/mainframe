@@ -199,7 +199,7 @@ impl DatabaseManager {
     }
 
     fn open_configured(db_path: &Path, configured: &Path) -> Result<Self, DbError> {
-        let conn = open_sqlite(db_path, OpenOptions::default())?;
+        let mut conn = open_sqlite(db_path, OpenOptions::default())?;
 
         if configured != db_path {
             conn.execute_batch("CREATE TEMP TABLE configured_path(path TEXT)")?;
@@ -210,7 +210,7 @@ impl DatabaseManager {
                     .ok_or_else(|| DbError::Invalid("Invalid database path".into()))?],
             )?;
         }
-        schema::initialize_schema(&conn)?;
+        schema::prepare(&mut conn)?;
 
         let db = Rc::new(conn);
         let projects = ProjectsRepository::new(Rc::clone(&db));

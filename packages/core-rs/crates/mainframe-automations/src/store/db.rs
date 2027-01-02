@@ -55,7 +55,7 @@ impl AutomationDb {
                     busy_timeout: Some(Duration::from_millis(5000)),
                 },
             )?;
-            mainframe_db::schema::initialize_schema(&conn)?;
+            mainframe_db::schema::prepare(&mut conn)?;
             // A transaction that reads before it writes fails at once, without the wait, when another connection wrote in between.
             conn.set_transaction_behavior(TransactionBehavior::Immediate);
             Ok(conn)

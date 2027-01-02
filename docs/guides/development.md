@@ -39,6 +39,8 @@ Run `pnpm test` to test one package at a time with up to four Vitest workers. Th
 
 Typecheck affected TypeScript packages after code changes. Prefer focused test files while iterating; large combined UI runs have encountered cross-file `React.act` failures. The types package has no `typecheck` script. A pnpm test run does not cover the Rust workspaces.
 
+In Rust tests, open a new database through `mainframe_db::schema::prepare`, as `DatabaseManager::open` does. With the `test-support` feature of `mainframe-db` it copies a database that the test program migrated once, instead of running every migration again. A random value or a time that a migration stores must be renewed in `schema_test_copy.rs`, and a test there fails when it isn't.
+
 New routes, database operations, and core behavior need behavior-focused tests. Preserve coverage thresholds. Report which checks ran and any failures; successful compilation does not establish runtime behavior.
 
 For live branch testing, use the project's [test environment script](../../.agents/test-env.sh). Consult [Rust builds](rust-builds.md) when changing Cargo configuration or managing build artifacts.
@@ -57,6 +59,7 @@ For live branch testing, use the project's [test environment script](../../.agen
 - A script that starts a Rust build through another program, such as Node, must name `cargo` itself, for example in a comment.
 - To go back to one queue in all worktrees at once, run `touch /tmp/mainframe-heavy-$(id -u).lock.one-queue`. Delete the file to get the second slot back. A restart of the Mac may delete it too.
 - A worktree from before the second slot uses the Rust slot for every job.
+- A job ends with its command. What it leaves running in its process group is stopped, and nothing it started can keep the slot.
 
 ## The check of main
 

@@ -28,5 +28,6 @@ mainframe-adapter-api = { workspace = true }
 mainframe-git = { workspace = true }
 
 [dev-dependencies]
+mainframe-db = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }
 reqwest = { workspace = true }
