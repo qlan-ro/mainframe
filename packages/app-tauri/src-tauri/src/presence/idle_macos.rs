@@ -1,34 +1,83 @@
-//! macOS idle-seconds reader via CGEventSource::seconds_since_last_event_type.
-//!
-//! API reconciliation note (2026-06-25):
-//!   - In objc2-core-graphics 0.3.2, the free function
-//!     `CGEventSourceSecondsSinceLastEventType` is present but deprecated
-//!     (renamed to `CGEventSource::seconds_since_last_event_type`).
-//!   - The method is *safe* — no unsafe block required. The crate's
-//!     `CGEventTypes` feature gates both the method and the type.
-//!   - `kCGAnyInputEventType` (raw 0xFFFF_FFFF) is NOT a named variant in the
-//!     crate's `CGEventType` enum. We construct it from its raw value.
-//!     This is the documented Apple constant for "any input event" and is the
-//!     exact value passed by every known idle-reporter implementation.
+//! Mouse movement and dragging alone should never hold phone alerts.
 
-use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
+use objc2_core_foundation::{CFBoolean, CFString, CFType};
+use objc2_core_graphics::{
+    CGEventSource, CGEventSourceStateID, CGEventType, CGSessionCopyCurrentDictionary,
+};
 
-/// Seconds since the last HID (combined keyboard + mouse) event for the
-/// current session. Returns 0.0 on any unexpected failure (the CG API always
-/// succeeds; the 0.0 fallback means we report active rather than spurious idle).
 pub fn system_idle_seconds() -> f64 {
-    // kCGAnyInputEventType = 0xFFFF_FFFF — "any input event type" sentinel.
-    // This gives the minimum time since any keyboard or mouse event, matching
-    // the Electron idle-reporter.ts which calls
-    //   powerMonitor.getSystemIdleTime()  (uses the same HID channel).
-    let any_input = CGEventType(0xFFFF_FFFF);
+    idle_seconds(screen_locked(), |event| {
+        CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, event)
+    })
+}
 
-    // SAFETY: CGEventSource::seconds_since_last_event_type is a safe method in
-    // objc2-core-graphics 0.3.2. The CombinedSessionState queries HID state for
-    // the current GUI session, touches no Rust-owned memory, and is documented
-    // as safe to call from any thread. No unsafe block is needed here.
-    CGEventSource::seconds_since_last_event_type(
-        CGEventSourceStateID::CombinedSessionState,
-        any_input,
-    )
+fn screen_locked() -> bool {
+    let Some(session) = CGSessionCopyCurrentDictionary() else {
+        return false;
+    };
+    // SAFETY: Quartz session dictionaries map string keys to Core Foundation objects.
+    let session = unsafe { session.cast_unchecked::<CFString, CFType>() };
+    session
+        .get(&CFString::from_str("CGSSessionScreenIsLocked"))
+        .is_some_and(|value| {
+            value
+                .downcast_ref::<CFBoolean>()
+                .is_some_and(CFBoolean::value)
+        })
+}
+
+fn idle_seconds(locked: bool, age: impl Fn(CGEventType) -> f64) -> f64 {
+    if locked {
+        return f64::INFINITY;
+    }
+    [
+        CGEventType::KeyDown,
+        CGEventType::FlagsChanged,
+        CGEventType::LeftMouseDown,
+        CGEventType::RightMouseDown,
+        CGEventType::OtherMouseDown,
+        CGEventType::ScrollWheel,
+    ]
+    .into_iter()
+    .map(age)
+    .fold(f64::INFINITY, f64::min)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::presence::{classify, Presence};
+
+    #[test]
+    fn mouse_motion_alone_does_not_hold_phone_alerts() {
+        let seconds = idle_seconds(false, |event| match event {
+            CGEventType::MouseMoved
+            | CGEventType::LeftMouseDragged
+            | CGEventType::RightMouseDragged
+            | CGEventType::OtherMouseDragged
+            | CGEventType(u32::MAX) => 1.0,
+            _ => 600.0,
+        });
+        assert_eq!(classify(seconds), Presence::Idle);
+    }
+
+    #[test]
+    fn locking_the_screen_overrides_recent_input() {
+        assert_eq!(classify(idle_seconds(true, |_| 1.0)), Presence::Idle);
+    }
+
+    #[test]
+    fn recent_keys_clicks_and_scrolling_keep_the_desktop_active() {
+        for recent in [
+            CGEventType::KeyDown,
+            CGEventType::FlagsChanged,
+            CGEventType::LeftMouseDown,
+            CGEventType::RightMouseDown,
+            CGEventType::OtherMouseDown,
+            CGEventType::ScrollWheel,
+        ] {
+            let seconds = idle_seconds(false, |event| if event == recent { 1.0 } else { 600.0 });
+            assert_eq!(classify(seconds), Presence::Active, "{recent:?}");
+        }
+    }
 }
