@@ -59,8 +59,11 @@ vi.mock('@/lib/api/files', async (original) => ({
 }));
 
 function respond(url: string, init: RequestInit): Response | Promise<Response> {
-  if (url.includes('/api/projects/p/files?'))
+  if (url.includes('/api/projects/p/files?')) {
+    if (new URL(url).searchParams.get('path') === file)
+      return Response.json({ success: true, data: { content: saved, contained: true } });
     return Response.json({ success: false, error: 'Path outside project' }, { status: 403 });
+  }
   if (url.includes('/api/files/external?')) return Response.json({ success: true, data: { content: other } });
   const request = JSON.parse(String(init.body));
   if (denied.has(request.path)) return Response.json({ success: false, error: 'Access denied' }, { status: 403 });

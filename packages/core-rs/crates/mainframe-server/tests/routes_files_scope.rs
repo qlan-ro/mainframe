@@ -143,3 +143,115 @@ async fn picker_resolution_preserves_literal_names_and_follows_external_links() 
         assert_eq!(body["data"][field], expected);
     }
 }
+
+#[tokio::test]
+async fn editor_disk_refuses_a_stale_save() {
+    let (server, id, dir) = project_server().await;
+    let route = server.http_url(&format!("/api/projects/{id}/files"));
+    let send = |base: &str| {
+        reqwest::Client::new()
+            .put(&route)
+            .json(&json!({"path":"hello.txt","content":"mine","base":base}))
+            .send()
+    };
+    assert_eq!(send("old").await.unwrap().status(), StatusCode::CONFLICT);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("hello.txt")).unwrap(),
+        "hello world\n"
+    );
+    assert_eq!(
+        send("hello world\n").await.unwrap().status(),
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn editor_disk_protects_legacy_text() {
+    let (server, id, dir) = project_server().await;
+    let file = dir.path().join("hello.txt");
+    fs::write(&file, b"caf\xe9").unwrap();
+    let route = format!("/api/projects/{id}/files");
+    let (_, body) = get(&server, &format!("{route}?path=hello.txt")).await;
+    let res = reqwest::Client::new()
+        .put(server.http_url(&route))
+        .json(&json!({"path":"hello.txt","content":"caf�!","base":body["data"]["content"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::CONFLICT);
+    assert_eq!(fs::read(file).unwrap(), b"caf\xe9");
+    assert_eq!(body["data"]["invalidUtf8"], true);
+}
+
+#[tokio::test]
+async fn editor_disk_only_one_writer_can_replace_a_version() {
+    let (server, id, dir) = project_server().await;
+    let route = server.http_url(&format!("/api/projects/{id}/files"));
+    let client = reqwest::Client::new();
+    let save = |text: &str| {
+        client
+            .put(&route)
+            .json(&json!({"path":"hello.txt","content":text,"base":"hello world\n"}))
+            .send()
+    };
+    let (one, two) = tokio::join!(save("one"), save("two"));
+    let statuses = [one.unwrap().status(), two.unwrap().status()];
+    assert!(statuses.contains(&StatusCode::OK));
+    assert!(statuses.contains(&StatusCode::CONFLICT));
+    assert!(matches!(
+        fs::read_to_string(dir.path().join("hello.txt"))
+            .unwrap()
+            .as_str(),
+        "one" | "two"
+    ));
+}
+
+#[tokio::test]
+async fn editor_disk_requires_a_base_only_for_replacements() {
+    let (server, id, dir) = project_server().await;
+    let route = server.http_url(&format!("/api/projects/{id}/files"));
+    let send = |body| reqwest::Client::new().put(&route).json(&body).send();
+    let existing = json!({"path":"hello.txt","content":"mine"});
+    let missing = json!({"path":"new.txt","content":"mine","base":"old"});
+    assert_eq!(send(existing).await.unwrap().status(), StatusCode::CONFLICT);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("hello.txt")).unwrap(),
+        "hello world\n"
+    );
+    assert_eq!(send(missing).await.unwrap().status(), StatusCode::CONFLICT);
+    assert!(!dir.path().join("new.txt").exists());
+    let create = json!({"path":"new.txt","content":"mine"});
+    assert_eq!(send(create).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("new.txt")).unwrap(),
+        "mine"
+    );
+}
+
+#[tokio::test]
+async fn editor_disk_rejects_unreadable_sizes_before_saving() {
+    let (server, id, dir) = project_server().await;
+    let route = server.http_url(&format!("/api/projects/{id}/files"));
+    for (name, mib) in [("note.txt", 2), ("page.HTML", 10)] {
+        let path = dir.path().join(name);
+        fs::write(&path, "old").unwrap();
+        let limit = mib * 1024 * 1024;
+        let send = |content: String| {
+            reqwest::Client::new()
+                .put(&route)
+                .json(&json!({"path":name,"content":content,"base":"old"}))
+                .send()
+        };
+        let oversized = "é".repeat(limit / 2) + "!";
+        let rejected = send(oversized).await.unwrap();
+        assert_eq!(rejected.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert!(rejected.text().await.unwrap().contains(&format!(
+            "Shorten the file to {mib} MB or less and try again."
+        )));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "old");
+        assert_eq!(
+            send("a".repeat(limit)).await.unwrap().status(),
+            StatusCode::OK
+        );
+    }
+}

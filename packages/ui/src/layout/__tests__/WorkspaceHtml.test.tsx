@@ -173,7 +173,7 @@ it('keeps unsaved source across reload, follows inline code positions, and reloa
   const draft = await editor();
   expect(draft.state.doc.toString()).toBe('Draft' + markup);
   await saveKey(draft);
-  expect(save).toHaveBeenCalledExactlyOnceWith(4321, 'p', file, 'Draft' + markup, 'c');
+  expect(save).toHaveBeenCalledExactlyOnceWith(4321, 'p', file, 'Draft' + markup, 'c', markup);
   open();
   reload();
   await loaded('Draft' + markup);

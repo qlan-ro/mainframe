@@ -162,7 +162,7 @@ async fn html_reads_return_the_whole_document_through_ten_mib() {
                 let (status, body) = get_url(&route).await;
                 if size > 10_485_760 {
                     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{route} {size}");
-                    assert_eq!(body["error"], "File too large (max 10MB)");
+                    assert_eq!(body["error"], "File too large (max 10 MB)");
                     continue;
                 }
                 assert_eq!(status, StatusCode::OK, "{route} {size}");
@@ -192,7 +192,7 @@ async fn non_html_text_and_base64_keep_their_limits() {
     {
         let (status, body) = get_url(route).await;
         assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{route}");
-        assert_eq!(body["error"], "File too large (max 2MB)");
+        assert_eq!(body["error"], "File too large (max 2 MB)");
     }
     file.set_len(10_485_760).unwrap();
     for route in &routes {
@@ -204,7 +204,7 @@ async fn non_html_text_and_base64_keep_their_limits() {
     for route in &routes {
         let (status, body) = get_url(&format!("{route}&encoding=base64")).await;
         assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{route}");
-        assert_eq!(body["error"], "File too large (max 10MB)");
+        assert_eq!(body["error"], "File too large (max 10 MB)");
     }
 }
 

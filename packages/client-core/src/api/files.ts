@@ -5,7 +5,8 @@
 import type { SearchContentResult } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 import type { CreateQuery } from './http-port';
-import { gitScopeBody, setScope, type GitScope } from './git-types';
+import { fileWrites } from './file-writes';
+import { setScope, type GitScope } from './git-types';
 
 export interface FileResult {
   name: string;
@@ -44,6 +45,7 @@ export interface FileSearchOptions {
 }
 
 export interface ViewFileResult {
+  invalidUtf8?: boolean;
   content: string;
   /** True when the resolved file lies outside the active project or worktree. */
   external: boolean;
@@ -76,6 +78,7 @@ export function createFilesApi(http: Http, createQuery: CreateQuery, getDaemonId
 }
 
 interface FileContentResponse {
+  invalidUtf8?: boolean;
   path: string;
   content: string;
 }
@@ -88,10 +91,6 @@ interface ProjectFileResponse extends FileContentResponse {
 }
 
 const isAbsolutePath = (p: string): boolean => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
-
-interface WriteFileResponse {
-  path: string;
-}
 
 interface BrowseOpts {
   includeFiles?: boolean;
@@ -215,7 +214,9 @@ function fileReads(http: Http, createQuery: CreateQuery, getDaemonId?: () => str
     path: string,
     scope?: string | GitScope,
   ): Promise<string> {
-    return (await readProjectFile(port, projectId, path, scope)).content;
+    const file = await readProjectFile(port, projectId, path, scope);
+    if (file.invalidUtf8) throw new Error('This file isn’t UTF-8.');
+    return file.content;
   }
 
   async function getProjectFileBase64(
@@ -245,8 +246,14 @@ function fileReads(http: Http, createQuery: CreateQuery, getDaemonId?: () => str
     const daemonId = getDaemonId?.();
     const encoding = opts.base64 ? 'base64' : undefined;
     try {
-      const { content, contained, kept, absolutePath } = await readProjectFile(port, projectId, path, scope, encoding);
-      return { content, external: !contained, ...(kept && { keptAt: absolutePath }) };
+      const { content, contained, kept, absolutePath, invalidUtf8 } = await readProjectFile(
+        port,
+        projectId,
+        path,
+        scope,
+        encoding,
+      );
+      return { content, invalidUtf8, external: !contained, ...(kept && { keptAt: absolutePath }) };
     } catch (err) {
       const outside = err instanceof Error && err.message === 'Path outside project';
       if (!outside || !isAbsolutePath(path)) throw err;
@@ -257,29 +264,6 @@ function fileReads(http: Http, createQuery: CreateQuery, getDaemonId?: () => str
   }
 
   return { getProjectFile, getProjectFileBase64, getExternalFile, getFileForView };
-}
-
-function fileWrites(http: Http) {
-  /**
-   * Write a project file's UTF-8 content via the daemon (worktree-aware).
-   * Calls PUT /api/projects/:id/files with a JSON body `{ path, content, chatId? | folder? }`.
-   * The daemon validates and writes the file, returning `{ path }` on success.
-   */
-  async function saveProjectFile(
-    port: number,
-    projectId: string,
-    path: string,
-    content: string,
-    scope?: string | GitScope,
-  ): Promise<void> {
-    await http.request<WriteFileResponse>(
-      'PUT',
-      `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/files`,
-      { path, content, ...gitScopeBody(scope) },
-    );
-  }
-
-  return { saveProjectFile };
 }
 
 function pathResolution(http: Http, createQuery: CreateQuery) {

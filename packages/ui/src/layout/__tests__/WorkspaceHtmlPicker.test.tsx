@@ -123,7 +123,7 @@ it('keeps a literal picker name through preview, native open, source, Files and 
   act(() => emitSurfaceIntent({ type: 'open-file', path: literal, resolved: true, line: 3, character: 2 }));
   expect(view.state.selection.main.head).toBe(markup.indexOf('Worktree'));
   await saveKey(view);
-  expect(save).toHaveBeenCalledExactlyOnceWith(4321, 'p', literal, markup, 'c');
+  expect(save).toHaveBeenCalledExactlyOnceWith(4321, 'p', literal, markup, 'c', markup);
   fireEvent.click(row);
   expect(pane().tabs).toMatchObject([{ kind: 'html', path: literal }]);
 });

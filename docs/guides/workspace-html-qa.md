@@ -31,7 +31,7 @@ PY
 Open `project` in an isolated workspace. Check the project files, then open the absolute paths under `external` as read-only files.
 
 - `two.HtM`, `above-two.hTmL` and `ten.HtMl` should show both "Report" and "End of report" in the preview. The final paragraph follows all the padding, so a truncated file will miss it.
-- `above-ten.hTM` should show "File too large (max 10MB)".
-- `report.html.txt` should show "File too large (max 2MB)".
+- `above-ten.hTM` should show "File too large (max 10 MB)".
+- `report.html.txt` should show "File too large (max 2 MB)".
 
 For the browser tab check, reuse `ten.HtMl` and look for the same final paragraph. Delete the generated folder after testing.

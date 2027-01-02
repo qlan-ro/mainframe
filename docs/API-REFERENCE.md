@@ -259,13 +259,13 @@ guard with a sensitive-path blocklist and a realpath check.
 | `GET /api/html-preview-document/workspace/host` | Load the empty sandbox host | Optional `tunnels` (lowercase SHA-256 hex of space-separated, sorted, unique HTTPS origins) | HTML. Only an exact match to the daemon’s live, DNS-verified development tunnels enables those origins in `connect-src`. Missing or stale values keep connections blocked. Browser CORS still applies. A private message port supplies the report after loading. The host renders it in a second sandbox without file or daemon APIs. |
 | `GET /api/filesystem/browse` | Browse an arbitrary directory (project picker) | `?path=` (default `$HOME`, `~` expanded), `?includeFiles=`, `?includeHidden=` | Directory entries |
 | `GET /api/filesystem/recent-folders` | Folders sessions ran in lately, from this worker's chats and the Claude Code and Codex histories. Paired devices may ask | – | `{ folders: { path, lastUsedAt }[] }`, newest first |
-| `GET /api/files/external` | Read a file by absolute path, outside any registered project. The folders with the daemon's data and `config.json` get `403`, except the files of chats: `scratch`, `attachments` and `codex-home/generated_images` in the data folder | `?path=` (required), `?encoding=base64` (optional) | File content |
+| `GET /api/files/external` | Read a file by absolute path, outside any registered project. The folders with the daemon's data and `config.json` get `403`, except the files of chats: `scratch`, `attachments` and `codex-home/generated_images` in the data folder | `?path=` (required), `?encoding=base64` (optional) | File content. Text reads with decoding errors include `invalidUtf8: true` and are read-only |
 | `GET /api/projects/{id}/paths/resolve` | Resolve a relative path against the project (or its worktree) root | `?path=` (required), `?chatId=` or `?folder=` | Resolved absolute path |
 | `GET /api/projects/{id}/tree` | Directory tree listing | `?path=` (default `.`), `?chatId=` or `?folder=` | `FsEntry[]` |
 | `GET /api/projects/{id}/search/files` | Search file names within the project | `?q=`, `?limit=` (default 50, cap 200), `?path=` (only inside this folder), `?viewable=true` (also pictures and PDFs), `?chatId=` or `?folder=` | `FileHit[]` |
 | `GET /api/projects/{id}/files-list` | Flat file listing | `?limit=` (default/cap 5000), `?chatId=` or `?folder=` | File paths |
-| `GET /api/projects/{id}/files` | Read a file's content | `?path=` (required), `?encoding=base64`, `?chatId=` or `?folder=` | File content. For a file kept from the chat's deleted worktree also `kept: true` and `absolutePath`, where the copy is |
-| `PUT /api/projects/{id}/files` | Write a file's content | JSON body `{ path, content, chatId?, folder? }` (not a query param — this route takes the path in the body) | `ok_empty` |
+| `GET /api/projects/{id}/files` | Read a file's content | `?path=` (required), `?encoding=base64`, `?chatId=` or `?folder=` | File content. Text reads with decoding errors include `invalidUtf8: true` and are read-only. For a file kept from the chat's deleted worktree also `kept: true` and `absolutePath`, where the copy is |
+| `PUT /api/projects/{id}/files` | Save UTF-8 text. Send the original text as `base` for an existing file. Omit it only to create a file. | JSON body `{ path, content, base?, chatId?, folder? }` | `{ path }` or `409` if the original bytes or expected existence changed, or `413` above 2 MiB of UTF-8 text (10 MiB for HTML) |
 | `GET /api/projects/{id}/search/content` | Full-text content search — ripgrep for a directory scope, a direct read for a single-file scope | `?q=` (min 2 chars, required), `?path=` (scope, required), `?chatId=` or `?folder=`, `?includeIgnored=` | Match list |
 
 ### Git — Read
@@ -915,7 +915,7 @@ facade](#acp-chat-facade-acpprofile)'s `session/prompt` and
 |---|---|---|
 | `subscribe` | `chatId` | non-empty |
 | `unsubscribe` | `chatId` | non-empty |
-| `subscribe:file` | `path`, `projectId?`, `chatId?` | `path` non-empty; a relative `path` requires `projectId` |
+| `subscribe:file` | `path`, `projectId?`, `chatId?` | `path` non-empty; a relative `path` requires `projectId`. Valid subscriptions are acknowledged even when the file is missing or temporarily replaced by a directory |
 | `unsubscribe:file` | `path`, `projectId?`, `chatId?` | `path` non-empty |
 
 `subscribe` registers the connection for a chat's side-band events and
@@ -973,7 +973,7 @@ reaches everyone.
 | `chat.trustRequired` | `projectPath` |
 | `tunnel:status` (no `chatId`; legacy colon) | `state`, `label`, `url?`, `dnsVerified?`, `error?`, `scheme?` (a quick tunnel's origin scheme, on its start events). A `dns_verified` event names the tunnel it checked in `url`, and goes out before that tunnel can be stopped or replaced; a client discards one whose `url` differs from the port's current tunnel. A Run preview's label is `preview:` plus the JSON array `[projectId, effectivePath, name]` |
 | `file:changed` (no `chatId`; legacy colon) | `path` |
-| `subscribe:file:ack` (no `chatId`; legacy colon) | `requestedPath`, `resolvedPath` |
+| `subscribe:file:ack` (no `chatId`; legacy colon) | `requestedPath`, `resolvedPath` (absolute watch key preserving the requested spelling, including symlinks) |
 | `subscribe:ack` | — |
 | `background_task.started` | `task: BackgroundTask` |
 | `background_task.updated` | `task: BackgroundTask` |
