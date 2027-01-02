@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS automation_reports (
 ";
 
 /// What 116 added to both texts.
-const RESULTS: &str = "\n\n\
+pub(super) const RESULTS: &str = "\n\n\
      When you have result_show, use it for a result that says more than words: before and after \
      pictures for a UI change, findings for a review or an audit, a chart for numbers over time. \
      Answer in plain text when a sentence is enough. A UI change needs a screenshot before and one \
