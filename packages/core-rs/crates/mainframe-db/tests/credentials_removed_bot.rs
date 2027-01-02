@@ -155,3 +155,32 @@ fn a_chat_handed_over_from_home_stays_with_the_coordinator_it_had() {
     assert_eq!(owner(&earlier), (None, true));
     assert_eq!(owner(&later), (Some(coordinator()), false));
 }
+
+/// Deleting what led to a chat does not make it anybody else's.
+#[test]
+fn a_chat_that_was_cut_off_stays_so_without_the_bots_project_or_chats() {
+    type Deletes = fn(&DatabaseManager, &str, &str);
+    let ways: [(&str, Deletes); 2] = [
+        ("the project", |db, project, _| {
+            db.projects.remove(project).unwrap();
+        }),
+        ("the chat between", |db, _, between| {
+            db.chats.delete(between).unwrap();
+        }),
+    ];
+    for (what, deletes) in ways {
+        let (db, project) = memory_db();
+        let other = db.projects.create("/other", None).unwrap().id;
+        let (bot, direct) = bot(&db, &project, "Finch");
+        let between = chat_on(&db, &project, "claude").id;
+        let [early, late, task] = std::array::from_fn(|_| chat_on(&db, &other, "claude").id);
+        started(&db, &direct, &between, AFTER);
+        started(&db, &between, &late, AFTER);
+        started(&db, &direct, &early, BEFORE);
+        db.project_bots.remove_bot(&project, &bot).unwrap();
+        deletes(&db, &project, &between);
+        delegated(&db, &late, &task, "running");
+        let all = [&early, &late, &task].map(|chat| gone(&db, chat));
+        assert_eq!(all, [false, true, true], "without {what}");
+    }
+}

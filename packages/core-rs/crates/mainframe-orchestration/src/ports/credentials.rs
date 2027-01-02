@@ -101,13 +101,26 @@ pub trait CredentialUse: Send + Sync {
     /// Makes the request if a grant covers it.
     fn send(&self, chat_id: &str, call: CredentialCall) -> BoxFuture<'_, Result<Sent, PortError>>;
 
-    /// Asks the user to approve `call` for this chat, once while it waits. A
+    /// Whether the user declined this same call after it went back to its
+    /// agent. Told once.
+    fn declined(
+        &self,
+        chat_id: &str,
+        call: &CredentialCall,
+    ) -> BoxFuture<'_, Result<bool, PortError>>;
+
+    /// How often the chat's agent was stopped or crashed so far.
+    fn stops(&self, chat_id: &str) -> u64;
+
+    /// Asks the user to approve `call` for this chat, once while it waits.
+    /// Refused when the agent stopped since it had `stops`. A
     /// call that goes on waiting names its request in `waits_for` and hears how
     /// that one ended.
     fn ask(
         &self,
         chat_id: &str,
         call: &CredentialCall,
+        stops: u64,
         waits_for: Option<&str>,
     ) -> BoxFuture<'_, Result<ApprovalRequest, PortError>>;
 
@@ -140,10 +153,19 @@ impl CredentialUse for NoCredentials {
         unavailable()
     }
 
+    fn declined(&self, _: &str, _: &CredentialCall) -> BoxFuture<'_, Result<bool, PortError>> {
+        unavailable()
+    }
+
+    fn stops(&self, _: &str) -> u64 {
+        0
+    }
+
     fn ask(
         &self,
         _: &str,
         _: &CredentialCall,
+        _: u64,
         _: Option<&str>,
     ) -> BoxFuture<'_, Result<ApprovalRequest, PortError>> {
         unavailable()

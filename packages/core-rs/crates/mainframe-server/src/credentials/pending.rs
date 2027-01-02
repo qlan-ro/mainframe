@@ -121,14 +121,21 @@ impl PendingRequests {
         entry.decided.is_none()
     }
 
+    /// `stops` is set for an agent's call: one that outlived its agent adds
+    /// nothing. [`Self::withdraw_chat`] counts first and then looks here.
     pub(super) fn add(
         &self,
         fields: CheckedFields,
         change: Change,
         held: Option<SecretValue>,
+        stops: Option<u64>,
         now_ms: i64,
     ) -> Result<PendingRequest, CredentialFailure> {
         let mut entries = self.current(now_ms);
+        let now_stopped = change.chat_id().map(|chat| self.stops(chat));
+        if stops.is_some() && stops != now_stopped {
+            return Err(CredentialFailure::InvalidGrant("the agent was stopped"));
+        }
         if entries.values().filter(|e| e.waits(now_ms)).count() >= MAX_WAITING {
             return Err(CredentialFailure::TooManyRequests);
         }
@@ -248,7 +255,7 @@ mod tests {
             public_key: "key".into(),
         };
         let held = Some(SecretValue::new("s3cret".into()));
-        requests.add(fields, change, held, now_ms)
+        requests.add(fields, change, held, None, now_ms)
     }
 
     #[test]

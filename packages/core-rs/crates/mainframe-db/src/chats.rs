@@ -131,6 +131,9 @@ impl ChatsRepository {
         let tx = self.db.unchecked_transaction()?;
         let id = self.insert_row(&tx, new_chat, store)?;
         chat_segments::ensure_seeded(&tx, &id)?;
+        if let Some(creator) = &new_chat.created_by_chat_id {
+            self.set_agent_lineage(&id, creator, new_chat.parent_chat_id.as_deref())?;
+        }
         let chat = self.get_inserted(&id)?;
         tx.commit()?;
         Ok(chat)
@@ -215,8 +218,10 @@ impl ChatsRepository {
     /// Hard-delete a chat row (rule 5, discard step 4). `chat_tags` cascade via
     /// `ON DELETE CASCADE` (`PRAGMA foreign_keys = ON`).
     pub fn delete(&self, id: &str) -> Result<(), DbError> {
-        self.db
-            .execute("DELETE FROM chats WHERE id = ?", rusqlite::params![id])?;
+        let tx = self.db.unchecked_transaction()?;
+        crate::credential_grants::keep_cut_off(&tx, "id", id)?;
+        tx.execute("DELETE FROM chats WHERE id = ?", [id])?;
+        tx.commit()?;
         Ok(())
     }
 

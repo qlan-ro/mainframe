@@ -128,3 +128,18 @@ async fn a_decline_leaves_a_call_for_something_else_waiting() {
     assert!(answer.contains("waiting_for_approval"), "{answer}");
     assert_eq!(desk.world.service.requests().len(), 1);
 }
+
+#[tokio::test]
+async fn a_decline_outweighs_a_wider_approval_when_the_call_is_repeated() {
+    let desk = Desk::new().await;
+    let token = desk.works(&desk.world.chat).await;
+    desk.waits_for(&token, "items", 1000).await.unwrap();
+    desk.decide(false).await;
+    desk.agent_asks(&desk.world.coordinator.1).await;
+    let request = desk.world.service.requests().remove(0);
+    let every = desk.world.app.sign_scope(&request, None, true);
+    let approved = desk.world.service.approve(&request.id, every).await;
+    approved.unwrap();
+    let answer = desk.waits_for(&token, "items", 1000).await.unwrap();
+    assert!(answer.contains("The user declined this"), "{answer}");
+}

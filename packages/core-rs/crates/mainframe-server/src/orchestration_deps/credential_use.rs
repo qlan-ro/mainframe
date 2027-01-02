@@ -10,7 +10,9 @@ use mainframe_orchestration::ports::{
 };
 
 use crate::credential_http::{Outbound, Outgoing};
-use crate::credentials::{ChatAttention, CredentialFailure, CredentialService, Refusal, Standing};
+use crate::credentials::{
+    AgentCall, ChatAttention, CredentialFailure, CredentialService, Refusal, Standing,
+};
 
 pub struct DaemonCredentialUse {
     service: Arc<CredentialService>,
@@ -148,10 +150,29 @@ impl CredentialUse for DaemonCredentialUse {
         })
     }
 
+    fn declined(
+        &self,
+        chat_id: &str,
+        call: &CredentialCall,
+    ) -> BoxFuture<'_, Result<bool, PortError>> {
+        let (chat_id, name, access) = (chat_id.to_string(), call.credential.clone(), call.access());
+        let outgoing = Outgoing::new(call.clone());
+        Box::pin(async move {
+            let target = outgoing?.target;
+            let declined = self.service.declined(&chat_id, &name, access, &target);
+            declined.await.map_err(not_asked)
+        })
+    }
+
+    fn stops(&self, chat_id: &str) -> u64 {
+        self.service.stops(chat_id)
+    }
+
     fn ask(
         &self,
         chat_id: &str,
         call: &CredentialCall,
+        stops: u64,
         waits_for: Option<&str>,
     ) -> BoxFuture<'_, Result<ApprovalRequest, PortError>> {
         let waits_for = waits_for.map(str::to_string);
@@ -178,7 +199,11 @@ impl CredentialUse for DaemonCredentialUse {
                     &chat_id,
                     &name,
                     access,
-                    (preview, target),
+                    AgentCall {
+                        preview,
+                        target,
+                        stops,
+                    },
                     waits_for.as_deref(),
                 )
                 .await

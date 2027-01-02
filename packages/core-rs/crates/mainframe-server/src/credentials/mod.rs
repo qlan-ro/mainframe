@@ -36,6 +36,7 @@ mod text;
 mod transport;
 mod voice;
 
+pub(crate) use agents::AgentCall;
 pub(crate) use attention::ChatAttention;
 pub use canonical::approval_bytes;
 pub use change::Change;

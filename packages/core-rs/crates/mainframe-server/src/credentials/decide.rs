@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use super::pending::{Decision, PendingRequest, Taken};
 use super::{
-    Action, Change, CheckedFields, CredentialFailure, CredentialService, LABEL_PREFIX, ValueSender,
-    ValueSource, canonical, rules, text,
+    Action, AgentCall, Change, CheckedFields, CredentialFailure, CredentialService, LABEL_PREFIX,
+    ValueSender, ValueSource, canonical, rules, text,
 };
 
 /// A value sent with a request, and the paired device whose token sent it.
@@ -88,7 +88,7 @@ impl CredentialService {
         &self,
         change: Change,
         sent: Option<SentValue>,
-        send: Option<(String, String)>,
+        call: Option<AgentCall>,
     ) -> Result<PendingRequest, CredentialFailure> {
         let source = match &sent {
             Some(_) if !change.takes_value() => return Err(CredentialFailure::ValueUnexpected),
@@ -117,11 +117,12 @@ impl CredentialService {
         if change.takes_value() {
             fields.storage = Some(self.storage_for_new().await?);
         }
-        if let (Some(grant), Some((preview, target))) = (&mut fields.grant, send) {
-            grant.send = Some(preview);
-            grant.target = Some(target);
+        let stops = call.as_ref().map(|call| call.stops);
+        if let (Some(grant), Some(call)) = (&mut fields.grant, call) {
+            grant.send = Some(call.preview);
+            grant.target = Some(call.target);
         }
-        let request = self.pending.add(fields, change, value, now_ms())?;
+        let request = self.pending.add(fields, change, value, stops, now_ms())?;
         self.follow(&request);
         Ok(request)
     }

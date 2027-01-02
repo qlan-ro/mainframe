@@ -1,6 +1,6 @@
 //! What became of a request an agent waits for.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use mainframe_types::credential::{CredentialGrant, GrantDuration};
 use mainframe_types::sync::LockExt as _;
@@ -37,10 +37,7 @@ impl PendingRequests {
         now_ms: i64,
     ) -> Option<Asked> {
         let mut entries = self.current(now_ms);
-        let mut same: Vec<_> = entries
-            .values_mut()
-            .filter(|entry| entry.asks(change, target) && !entry.spent)
-            .collect();
+        let same = same(&mut entries, change, target);
         let own = same
             .iter()
             .find(|entry| Some(entry.request.id.as_str()) == waits_for);
@@ -48,17 +45,26 @@ impl PendingRequests {
             return Some(own.asked(now_ms));
         }
         let waiting = same.iter().position(|entry| entry.waits(now_ms));
-        let found = waiting.or_else(|| {
-            let ended = same.iter().enumerate().filter(|(_, entry)| entry.left > 0);
-            let newest = ended.max_by_key(|(_, entry)| entry.request.created_at);
-            newest.map(|(at, _)| at)
-        })?;
-        let heard = same.swap_remove(found);
-        heard.left = heard.left.saturating_sub(1);
-        for older in same {
-            older.left = 0;
-        }
-        Some(heard.asked(now_ms))
+        let found = waiting.or_else(|| unheard_end(&same))?;
+        Some(hear(same, found, now_ms))
+    }
+
+    /// Whether a call for exactly `change` left before the person declined it.
+    /// It hears that now.
+    pub(in crate::credentials) fn declined(
+        &self,
+        change: &Change,
+        target: &str,
+        now_ms: i64,
+    ) -> bool {
+        let mut entries = self.current(now_ms);
+        let same = same(&mut entries, change, target);
+        let end = unheard_end(&same).filter(|_| !same.iter().any(|entry| entry.waits(now_ms)));
+        let declined = end.filter(|at| same[*at].decided == Some(Decision::Declined));
+        declined.is_some_and(|at| {
+            hear(same, at, now_ms);
+            true
+        })
     }
 
     /// A call stopped waiting for the request before it heard an end.
@@ -141,6 +147,33 @@ impl PendingRequests {
         }
         chats
     }
+}
+
+/// The requests for exactly `change` whose grant no call used.
+fn same<'a>(
+    entries: &'a mut HashMap<String, Entry>,
+    change: &Change,
+    target: &str,
+) -> Vec<&'a mut Entry> {
+    let asked = |entry: &&mut Entry| entry.asks(change, target) && !entry.spent;
+    entries.values_mut().filter(asked).collect()
+}
+
+/// The newest request that a call left.
+fn unheard_end(same: &[&mut Entry]) -> Option<usize> {
+    let left = same.iter().enumerate().filter(|(_, entry)| entry.left > 0);
+    let newest = left.max_by_key(|(_, entry)| entry.request.created_at);
+    newest.map(|(at, _)| at)
+}
+
+/// One call hears how the request at `at` stands. Older ones are over.
+fn hear(mut same: Vec<&mut Entry>, at: usize, now_ms: i64) -> Asked {
+    let heard = same.swap_remove(at);
+    heard.left = heard.left.saturating_sub(1);
+    for older in same {
+        older.left = 0;
+    }
+    heard.asked(now_ms)
 }
 
 fn covers(grant: &CredentialGrant, asked: &Change) -> bool {

@@ -263,7 +263,7 @@ impl DaemonCredentialUse {
         chat: &str,
         call: &CredentialCall,
     ) -> Result<ports::Approval, PortError> {
-        let asked = self.ask(chat, call, None).await?;
+        let asked = self.ask(chat, call, self.stops(chat), None).await?;
         if asked.approval == ports::Approval::Waiting {
             self.stopped_waiting(&asked.id);
         }

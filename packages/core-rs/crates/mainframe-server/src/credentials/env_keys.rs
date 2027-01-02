@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::sync::Mutex;
 
 use mainframe_chat::chat_cwd::chat_cwd;
-use mainframe_services::workspace::env_file::{EnvFileError, fill_in};
+use mainframe_services::workspace::env_file::{EnvFileError, prepare};
 use mainframe_types::sync::LockExt as _;
 use serde::Serialize;
 
@@ -151,25 +151,30 @@ impl CredentialService {
         id: &str,
         value: Option<&str>,
     ) -> Result<EnvKeyRequest, EnvKeyFailure> {
-        let _turn = self.changes.lock().await;
         let request = self
             .env_keys
             .set_answered(id, true)
             .ok_or(EnvKeyFailure::NotFound)?;
-        if let Some(value) = value {
-            let written = match self.folder_to_fill(&request.chat_id).await {
-                Ok(Some(folder)) => fill_in(&folder, &request.name, value)
-                    .await
-                    .map_err(Into::into),
-                Ok(None) => Err(EnvKeyFailure::NotFound),
-                Err(error) => Err(error.into()),
-            };
-            if let Err(error) = written {
-                self.env_keys.set_answered(id, false);
-                return Err(error);
-            }
+        if let Some(value) = value
+            && let Err(error) = self.fill(&request, value).await
+        {
+            self.env_keys.set_answered(id, false);
+            return Err(error);
         }
         Ok(request)
+    }
+
+    async fn fill(&self, request: &EnvKeyRequest, value: &str) -> Result<(), EnvKeyFailure> {
+        let folder = self.folder_to_fill(&request.chat_id).await?;
+        let folder = folder.ok_or(EnvKeyFailure::NotFound)?;
+        let ready = prepare(&folder, &request.name, value).await?;
+        // Git can take long, so others wait for the write only.
+        let _turn = self.changes.lock().await;
+        match self.folder_to_fill(&request.chat_id).await? {
+            Some(now) if now == folder => Ok(ready.write().await?),
+            Some(_) => Err(EnvFileError::Unwritable.into()),
+            None => Err(EnvKeyFailure::NotFound),
+        }
     }
 
     /// The agent heard of the answer, or can't.

@@ -1,86 +1,15 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use mainframe_types::credential::CredentialAccess;
 use mainframe_types::sync::LockExt as _;
 
 use super::*;
-use crate::errors::PortError;
 use crate::input::golden::{fixture_keys, schema_properties};
-use crate::ports::{ApprovalRequest, BoxFuture, CredentialUse, UsableCredential};
 use crate::test_support::{FakeDrafts, FakePort, FakePreviews, call_ctx, chat_view, service_parts};
 use crate::tools::Tool;
 
-/// A store whose user approves or declines when a test says so.
-#[derive(Clone, Default)]
-struct FakeStore(Arc<Mutex<State>>);
-
-type OnAsk = Box<dyn Fn(&mut State) + Send>;
-
-#[derive(Default)]
-struct State {
-    /// Runs at the ask of this number.
-    on_ask: Option<(usize, OnAsk)>,
-    approved: bool,
-    end: Option<Approval>,
-    env_keys: Vec<(String, String)>,
-    asked: usize,
-    sent: Vec<(String, CredentialCall)>,
-}
-
-impl CredentialUse for FakeStore {
-    fn list(&self, _: &str) -> BoxFuture<'_, Result<Vec<UsableCredential>, PortError>> {
-        Box::pin(async {
-            Ok(vec![UsableCredential {
-                name: "Staging API".into(),
-                hosts: vec!["api.example.com".into()],
-                access: CredentialAccess::ReadWrite,
-                approved: None,
-            }])
-        })
-    }
-
-    fn send(&self, chat: &str, call: CredentialCall) -> BoxFuture<'_, Result<Sent, PortError>> {
-        let mut state = self.0.lock_recover();
-        let sent = if state.approved {
-            state.sent.push((chat.into(), call));
-            Sent::Answer(CredentialAnswer {
-                http_status: 200,
-                body: Some("ok".into()),
-                ..Default::default()
-            })
-        } else {
-            Sent::NeedsApproval
-        };
-        Box::pin(async { Ok(sent) })
-    }
-
-    fn ask(
-        &self,
-        _: &str,
-        _: &CredentialCall,
-        _: Option<&str>,
-    ) -> BoxFuture<'_, Result<ApprovalRequest, PortError>> {
-        let mut state = self.0.lock_recover();
-        let asked = state.asked;
-        state.asked += 1;
-        if let Some((_, run)) = state.on_ask.take_if(|(at, _)| *at == asked + 1) {
-            run(&mut state);
-        }
-        let approval = state.end.unwrap_or(Approval::Waiting);
-        let id = "request".into();
-        Box::pin(async move { Ok(ApprovalRequest { id, approval }) })
-    }
-
-    fn stopped_waiting(&self, _: &str) {}
-
-    fn ask_env_key(&self, chat: &str, name: &str) -> BoxFuture<'_, Result<(), PortError>> {
-        self.0
-            .lock_recover()
-            .env_keys
-            .push((chat.into(), name.into()));
-        Box::pin(async { Ok(()) })
-    }
-}
+#[path = "credential_request_fake.rs"]
+mod fake;
+use fake::{FakeStore, OnAsk};
 
 fn setup() -> (Arc<OrchestrationService>, CallCtx, FakePort, FakeStore) {
     let (port, store) = (FakePort::new(), FakeStore::default());

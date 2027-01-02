@@ -77,6 +77,8 @@ impl DaemonOrchestrationPort {
                     branch_name: None,
                     task_key: None,
                     request_id: None,
+                    created_by_chat_id: Some(request.created_by_chat_id.clone()),
+                    parent_chat_id: request.parent_chat_id.clone(),
                 },
                 placement.worktree_path.as_deref(),
                 placement.branch_name.as_deref(),
@@ -199,7 +201,7 @@ impl DaemonOrchestrationPort {
         Ok(cli_defaults::read_model(&self.db, &self.adapters, adapter_id, place).await)
     }
 
-    /// Effort, plan mode, title, and provenance, then the chat as it now stands.
+    /// Effort, plan mode and title, then the chat as it now stands.
     async fn finish(&self, chat_id: &str, request: &LaunchRequest) -> Result<ChatView, PortError> {
         let tuning = SessionTuning {
             effort: request.effort.map(Some),
@@ -233,24 +235,6 @@ impl DaemonOrchestrationPort {
         {
             tracing::warn!(chat_id, error = %err, "naming the new chat failed");
         }
-        let (id, creator) = (chat_id.to_string(), request.created_by_chat_id.clone());
-        let parent = request.parent_chat_id.clone();
-        if let Err(err) = self
-            .db
-            .call(move |d| d.chats.set_agent_lineage(&id, &creator, parent.as_deref()))
-            .await
-        {
-            // Same reasoning as the worktree and plan-mode failures above:
-            // the caller never learns this chat's id, so an orphan here
-            // would be unreachable and, with no recorded provenance,
-            // misleading if anyone found it by other means.
-            tracing::warn!(chat_id, error = %err, "recording provenance failed; archiving the new chat");
-            self.chats.archive_chat(chat_id, false).await;
-            return Err(PortError::Internal(format!("record provenance: {err}")));
-        }
-        // The live cell was built before the lineage write; pull it in so the
-        // sidebar nests a child (and names its creator) without a reload.
-        self.chats.refresh_agent_lineage(chat_id);
         let chat = self
             .chats
             .get_chat(chat_id)

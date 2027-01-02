@@ -16,6 +16,15 @@ use super::{Change, CredentialFailure, CredentialService, Lookup, Refusal};
 /// So that one session cannot take every place other sessions need.
 const MAX_WAITING_PER_CHAT: usize = 5;
 
+/// What one call of an agent would send.
+pub(crate) struct AgentCall {
+    /// As the person sees it.
+    pub(crate) preview: String,
+    pub(crate) target: String,
+    /// [`CredentialService::stops`] when the call began.
+    pub(crate) stops: u64,
+}
+
 impl CredentialService {
     pub(super) async fn identity(
         &self,
@@ -85,23 +94,13 @@ impl CredentialService {
         .await
     }
 
-    /// Asks a person to let this chat use `credential`, unless it already
-    /// waits for that. A bot's chat asks for the bot. `waits_for` is the
-    /// request this call waited for before.
-    pub(crate) async fn ask_in(
+    /// What an agent of this chat asks for. A bot's chat asks for the bot.
+    async fn use_in(
         &self,
-        chat_id: &str,
+        chat: ChatIdentity,
         credential: &str,
         access: CredentialAccess,
-        send: (String, String),
-        waits_for: Option<&str>,
-    ) -> Result<Asked, CredentialFailure> {
-        let stops = self.pending.stops(chat_id);
-        let chat = self.identity(chat_id).await?;
-        let chat = chat.ok_or(CredentialFailure::InvalidGrant("no such chat"))?;
-        if chat.bot_removed {
-            return Err(CredentialFailure::InvalidGrant(BOT_REMOVED));
-        }
+    ) -> Result<Change, CredentialFailure> {
         let key = credential.to_string();
         let found = self
             .query(move |db| {
@@ -112,27 +111,68 @@ impl CredentialService {
             Some(bot) => (GranteeKind::Bot, bot),
             None => (GranteeKind::Project, chat.project_id),
         };
-        let change = Change::Grant {
+        Ok(Change::Grant {
             credential_id: found.id,
             grantee: Grantee { kind, id },
             access,
             duration: GrantDuration::Once,
             chat_id: Some(chat.chat_id),
+        })
+    }
+
+    /// Whether this same call was declined after it went back to its agent,
+    /// which hears it once, also when a wider approval came since.
+    pub(crate) async fn declined(
+        &self,
+        chat_id: &str,
+        credential: &str,
+        access: CredentialAccess,
+        target: &str,
+    ) -> Result<bool, CredentialFailure> {
+        let Some(chat) = self.identity(chat_id).await? else {
+            return Ok(false);
         };
+        match self.use_in(chat, credential, access).await {
+            Ok(change) => Ok(self.pending.declined(&change, target, now_ms())),
+            Err(CredentialFailure::NotFound) => Ok(false),
+            Err(failure) => Err(failure),
+        }
+    }
+
+    /// How often the chat's agent was stopped or crashed so far.
+    pub(crate) fn stops(&self, chat_id: &str) -> u64 {
+        self.pending.stops(chat_id)
+    }
+
+    /// Asks a person to let this chat use `credential`, unless it already
+    /// waits for that. `waits_for` is the request this call waited for before.
+    pub(crate) async fn ask_in(
+        &self,
+        chat_id: &str,
+        credential: &str,
+        access: CredentialAccess,
+        call: AgentCall,
+        waits_for: Option<&str>,
+    ) -> Result<Asked, CredentialFailure> {
+        let chat = self.identity(chat_id).await?;
+        let chat = chat.ok_or(CredentialFailure::InvalidGrant("no such chat"))?;
+        if chat.bot_removed {
+            return Err(CredentialFailure::InvalidGrant(BOT_REMOVED));
+        }
+        let change = self.use_in(chat, credential, access).await?;
         // An approval uses its request up before it stores the grant, and holds
         // this meanwhile. It also keeps two calls from asking twice.
         let _turn = self.changes.lock().await;
-        if self.pending.stops(chat_id) != stops {
-            return Err(CredentialFailure::InvalidGrant("the agent was stopped"));
-        }
-        let standing = self.pending.standing(&change, &send.1, waits_for, now_ms());
+        let standing = self
+            .pending
+            .standing(&change, &call.target, waits_for, now_ms());
         if let Some(asked) = standing {
             return Ok(asked);
         }
         if self.pending.waiting_in(chat_id, now_ms()) >= MAX_WAITING_PER_CHAT {
             return Err(CredentialFailure::TooManyRequests);
         }
-        let request = self.ask_for(change, None, Some(send)).await?;
+        let request = self.ask_for(change, None, Some(call)).await?;
         Ok(Asked {
             request: request.id,
             standing: Standing::Waiting,
