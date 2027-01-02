@@ -20,7 +20,7 @@ import { scopes } from './history-cleanup';
 export type Context = { port: number; id: string };
 export const notes: Partial<Record<Group, string>> = {
   runs: 'Includes sessions whose run is gone.',
-  todos: 'Tasks linked to issues or other tasks stay.',
+  todos: 'Includes their attached files. Tasks linked to issues or other tasks stay.',
 };
 
 export function Age({

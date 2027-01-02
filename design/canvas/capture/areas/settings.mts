@@ -173,11 +173,13 @@ area.groups.push({
   seed: async ({ page }) => {
     await seedWorkbench(page);
     await page.route('**/api/cleanup/preview', (route) => {
-      const archived = route.request().postDataJSON()?.scope === 'archived' ? 8 : 0;
+      const scope = route.request().postDataJSON()?.scope;
+      const archived = scope === 'archived' ? 8 : 0;
+      const [todos, attachments] = scope === 'todos' ? [3, 4] : [0, 0];
       return route.fulfill({
         json: {
           success: true,
-          data: { preview: 'example', chats: archived, archived, delegated: 0, runs: 0, todos: 0 },
+          data: { preview: 'example', chats: archived, archived, delegated: 0, runs: 0, todos, attachments },
         },
         headers: { 'access-control-allow-origin': '*' },
       });
@@ -208,6 +210,7 @@ area.groups.push({
       caption: 'Review the count across all projects before deleting anything.',
       setup: async ({ page }) => {
         await page.getByTestId('cleanup-archived').click();
+        await page.getByTestId('cleanup-todos').click();
         await page.getByText('This deletes', { exact: false }).waitFor();
         await parkPointer(page);
       },
