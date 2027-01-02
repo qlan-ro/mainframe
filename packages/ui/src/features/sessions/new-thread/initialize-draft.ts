@@ -5,7 +5,7 @@ import { getAdapters, getEffectiveModel } from '@/lib/api/adapters';
 import { supportsCliModel } from '@/lib/cli-model';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { getProviderSettings } from '@/lib/api/settings';
-import { getDraftConfig, setDraftConfig, type DraftCfg } from '../runtime/draft-config';
+import { getDraftConfig, rememberPicks, setDraftConfig, type DraftCfg } from '../runtime/draft-config';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { resolveDefaultAdapterId } from './default-adapter';
 import { resolveDraftDefaults } from './resolve-draft-defaults';
@@ -82,13 +82,18 @@ export async function reinitializeDraftAdapter(
     const adapter = args.adapters.find((candidate) => candidate.id === args.adapterId);
     if (!adapter) throw new Error(`Cannot initialize draft: adapter ${args.adapterId} is unavailable`);
     const provider = providers[args.adapterId];
-    const resolved = await resolveSnapshot(args, adapter, provider, args.choice?.model, folder);
+    const saved = existing.picks?.providers?.[adapter.id];
+    const resolved = await resolveSnapshot(args, adapter, provider, args.choice?.model ?? saved?.model, folder);
     const initialization = useNewThreadReady.getState().getInitialization(args.localId);
     requireOwner(owner);
     const current = getDraftConfig(args.localId);
     if (initialization.attempt !== attempt || !current) return current ?? resolved;
+    const mode = current.picks?.permissionMode;
     const snapshot: DraftCfg = {
       ...resolved,
+      ...saved,
+      ...(mode && { permissionMode: mode === 'auto' && !adapter.capabilities.autoMode ? 'default' : mode }),
+      ...rememberPicks(current.picks, adapter.id, args.choice ?? {}),
       ...(current.worktreePath !== undefined ? { worktreePath: current.worktreePath } : {}),
       ...(current.branchName !== undefined ? { branchName: current.branchName } : {}),
       ...(current.boundProjectPath !== undefined ? { boundProjectPath: current.boundProjectPath } : {}),

@@ -34,13 +34,14 @@ async function placeNotes(
   current: () => boolean,
 ): Promise<void> {
   // It brings the diff editor's code along, which a composer alone should not load.
-  const { locateNote } = await import('./locate-note');
+  const { createNoteLocator } = await import('./locate-note');
+  const locateNote = createNoteLocator(text);
   if (!current()) return;
   for (const item of draftItemsOf(threadId)) {
     if (item.kind !== 'code' || !item.anchor || item.filePath !== filePath) continue;
     const { anchor, startLine, endLine } = item;
     if (text !== null && isGarbled(text, anchor.source)) continue;
-    const place = text === null ? { state: 'gone' as const, startLine, endLine } : locateNote(anchor, text);
+    const place = text === null ? { state: 'gone' as const, startLine, endLine } : locateNote(anchor);
     useDraftContent.getState().locate(threadId, item.id, place);
   }
 }

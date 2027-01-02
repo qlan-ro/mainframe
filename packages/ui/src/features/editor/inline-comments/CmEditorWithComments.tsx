@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { locateNote } from '@/features/review/locate-note';
 import { EditorView } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
 import type { CmEditorProps } from '../CmEditor';
@@ -34,14 +33,7 @@ export function CmEditorWithComments({
 }: CmEditorWithCommentsProps) {
   const thread = useActiveThreadId();
   const source = liveText ?? editorProps.value;
-  useEffect(() => {
-    if (!enableComments || !thread || !filePath) return;
-    for (const item of draftItemsOf(thread)) {
-      if (item.kind === 'code' && item.anchor && item.filePath === filePath)
-        useDraftContent.getState().locate(thread, item.id, locateNote(item.anchor, source));
-    }
-  }, [thread, filePath, source, enableComments]);
-  const { commentExtensions, handleViewReady, portals } = useCommentGutter({
+  const { commentExtensions, handleViewReady, portals, locateNote } = useCommentGutter({
     source,
     enableComments,
     extraExtensions,
@@ -49,6 +41,14 @@ export function CmEditorWithComments({
     filePath,
     model,
   });
+
+  useEffect(() => {
+    if (!enableComments || !thread || !filePath) return;
+    for (const item of draftItemsOf(thread)) {
+      if (item.kind === 'code' && item.anchor && item.filePath === filePath)
+        useDraftContent.getState().locate(thread, item.id, locateNote(item.anchor));
+    }
+  }, [thread, filePath, locateNote, enableComments]);
 
   return (
     <>

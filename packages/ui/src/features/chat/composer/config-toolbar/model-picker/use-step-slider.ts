@@ -31,12 +31,17 @@ function trackPlace(box: DOMRect | undefined, clientX: number, inset: number) {
 export function useStepSlider({ count, index, disabled, edge, resendsSame, commit }: StepSliderInput) {
   const [drag, setDrag] = useState<number | null>(null);
   const [asked, setAsked] = useState<number | null>(null);
+  const [pick, setPick] = useState({ applied: index, sent: index });
+  if (pick.applied !== index) setPick({ applied: index, sent: index });
+  const last = pick.sent;
   const track = useRef<HTMLDivElement>(null);
   const place = (clientX: number) => trackPlace(track.current?.getBoundingClientRect(), clientX, edge + KNOB_INSET);
   const stopAt = (p: number) => Math.round(p * (count - 1));
   const send = (at: number) => {
     setAsked(null);
-    if (at !== index || resendsSame) commit(at);
+    if (at === index && at === last && !resendsSame) return;
+    setPick({ applied: index, sent: at });
+    commit(at);
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -59,11 +64,11 @@ export function useStepSlider({ count, index, disabled, edge, resendsSame, commi
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
-    const here = asked ?? index;
+    const here = asked ?? last;
     const to = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : here + (STEP_KEYS[event.key] ?? NaN);
     if (!Number.isNaN(to)) {
       const next = Math.min(Math.max(to, 0), count - 1);
-      setAsked(next === index && !resendsSame ? null : next);
+      setAsked(next === index && next === last && !resendsSame ? null : next);
     } else if (event.key === 'Enter' && asked != null) send(asked);
     else if (event.key === 'Escape' && asked != null) setAsked(null);
     else return;
@@ -75,5 +80,5 @@ export function useStepSlider({ count, index, disabled, edge, resendsSame, commi
   };
 
   const handlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown, onBlur };
-  return { track, drag, asked, handlers };
+  return { track, drag, asked, handlers, send };
 }

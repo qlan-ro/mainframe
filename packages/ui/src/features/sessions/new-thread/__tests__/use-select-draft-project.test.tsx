@@ -9,7 +9,9 @@ import { seedAdapters } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
-import { getDraftConfig, setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
+import { chooseUnplaced } from '../unplaced-draft';
+import { reinitializeDraftAdapter } from '../initialize-draft';
+import { getDraftConfig, patchDraftConfig, setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
 import { isDraftDiscarded, markDraftDiscarded } from '../discarded-drafts';
 import { useSelectDraftProject } from '../use-select-draft-project';
@@ -101,3 +103,56 @@ it.each([new Error('daemon unreachable'), 'daemon unreachable'])(
     });
   },
 );
+
+const pickSettings = { model: 'm', effort: 'high', permissionMode: 'default' } as const;
+
+it('carries the picked provider, model, effort and Interactive to the next project', async () => {
+  const gemini = { id: 'gemini', installed: true, models: [{ id: 'first' }, { id: 'm' }] };
+  const adapters = [gemini, { ...gemini, id: 'other' }] as unknown as AdapterInfo[];
+  seedAdapters(adapters);
+  vi.mocked(getProviderSettings).mockResolvedValue({ gemini: { defaultMode: 'yolo' } });
+  await pick('a');
+  patchDraftConfig(ID, pickSettings);
+  useSettingsStore.getState().loadGeneral({ defaultAdapterId: 'other' });
+  await pick('b');
+  expect(getDraftConfig(ID)).toMatchObject({ projectId: 'b', adapterId: 'gemini', ...pickSettings });
+});
+
+it('keeps permissions across providers and remembers the model and effort of each', async () => {
+  const gemini = { id: 'gemini', capabilities: {}, installed: true, models: [{ id: 'first' }, { id: 'm' }] };
+  const adapters = [gemini, { ...gemini, id: 'other' }] as unknown as AdapterInfo[];
+  seedAdapters(adapters);
+  vi.mocked(getProviderSettings).mockResolvedValue({ other: { defaultMode: 'yolo' } });
+  await pick('a');
+  patchDraftConfig(ID, pickSettings);
+  const change = (adapterId: string) =>
+    reinitializeDraftAdapter({
+      localId: ID,
+      port: 1,
+      projectId: 'a',
+      defaultAdapterId: null,
+      adapters,
+      adapterId,
+    });
+  const other = await change('other');
+  expect.soft(other.permissionMode).toBe('default');
+  patchDraftConfig(ID, { effort: 'low' });
+  expect(await change('gemini')).toMatchObject(pickSettings);
+  expect(await change('other')).toMatchObject({ effort: 'low', permissionMode: 'default' });
+});
+
+it('leaves a draft in its worktree when the checked project is picked again', async () => {
+  await pick('a');
+  patchDraftConfig(ID, { worktreePath: '/topic', branchName: 'topic', ...pickSettings });
+  const draft = getDraftConfig(ID);
+  await pick('a');
+  expect(getDraftConfig(ID)).toEqual(draft);
+});
+
+it('remembers a provider’s picks made before a project is chosen', async () => {
+  chooseUnplaced(ID, { adapterId: 'gemini', ...pickSettings });
+  chooseUnplaced(ID, { adapterId: 'other', model: 'second', effort: 'low' });
+  chooseUnplaced(ID, { adapterId: 'gemini' });
+  await pick('a');
+  expect(getDraftConfig(ID)).toMatchObject(pickSettings);
+});

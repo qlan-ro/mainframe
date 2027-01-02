@@ -12,8 +12,8 @@
 ///   (c) Navigation tracking — reports `location.href` once on full-page load and
 ///       patches `history.pushState`/`replaceState` + listens to `popstate`/
 ///       `hashchange` for SPA in-page navigation. De-duped against the last
-///       reported URL. Posts `{ tabId, url }` via
-///       `window.__TAURI_INTERNALS__.invoke('plugin:preview-bridge|navigate_event', {...})`.
+///       reported URL. Signals the shell via
+///       `window.__TAURI_INTERNALS__.invoke('plugin:preview-bridge|navigate_event')`.
 ///
 /// Kept minimal and self-removing — the ONLY code injected into the user page.
 pub const BRIDGE_JS: &str = r#"
@@ -152,9 +152,7 @@ pub const BRIDGE_JS: &str = r#"
   function _mfReportNav() {
     if (location.href === _mfLastUrl) return;
     _mfLastUrl = location.href;
-    window.__TAURI_INTERNALS__.invoke('plugin:preview-bridge|navigate_event', {
-      result: { tabId: window.__mfPreviewTabId || '', url: location.href },
-    });
+    window.__TAURI_INTERNALS__.invoke('plugin:preview-bridge|navigate_event');
   }
   window.__mfReportCurrent = function () {
     _mfLastUrl = null;

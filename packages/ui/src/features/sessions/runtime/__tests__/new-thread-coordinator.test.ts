@@ -10,7 +10,7 @@ import { mfToast } from '../../../../lib/toast';
 import { useAdaptersStore } from '../../../../store/adapters';
 import { resetNewThreadDraft } from '../../new-thread/reset-new-thread-draft';
 import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
-import { getDraftConfig, setDraftConfig, type DraftCfg } from '../draft-config';
+import { getDraftConfig, patchDraftConfig, setDraftConfig, type DraftCfg } from '../draft-config';
 import { clearDiscardedChatId, getDiscardedChatIds } from '../ghost-chat-queue';
 import { createForLocal, isCreateInFlight, isCreatePending, subscribeCreateLifecycle } from '../new-thread-coordinator';
 import { useNewThreadReady } from '../new-thread-ready-store';
@@ -276,4 +276,24 @@ describe('an abandoned draft', () => {
       expect(vi.mocked(archiveChat).mock.calls).toEqual([[PORT, 'chat-1', true]]);
     },
   );
+});
+
+it.each(['creating', 'applying'])('applies the last toolbar choices while %s', async (stage) => {
+  const created = deferred<Chat>();
+  const applying = deferred<void>();
+  if (stage === 'creating') vi.mocked(createAcpSession).mockReturnValueOnce(created.promise);
+  else
+    vi.mocked(applySetupConfig).mockImplementationOnce(async () => {
+      applying.resolve();
+      await created.promise;
+    });
+  stash({ permissionMode: 'yolo' });
+  const sending = send();
+  if (stage === 'applying') await applying.promise;
+  patchDraftConfig(ID, { model: 'newer', permissionMode: 'default', effort: 'low' });
+  created.resolve({ id: 'chat-1' } as Chat);
+  await sending;
+  const sent = Object.fromEntries(vi.mocked(applySetupConfig).mock.lastCall![3]);
+  expect(sent).toMatchObject({ model: 'newer', mode: 'default', effort: 'low' });
+  expect(draftState()).toEqual(COMMITTED);
 });

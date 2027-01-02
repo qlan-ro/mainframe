@@ -189,3 +189,16 @@ describe('turning Unattended on', () => {
     },
   );
 });
+
+it.each(['names', 'keys'])('can take Auto-Edits back with %s before the server replies', async (how) => {
+  renderToolbar({ permissionMode: 'default' });
+  await openPermissions();
+  if (how === 'names') {
+    fireEvent.click(option('acceptEdits'));
+    fireEvent.click(option('default'));
+  } else {
+    const track = screen.getByRole('slider', { name: 'Permissions' });
+    for (const key of ['ArrowRight', 'Enter', 'Home', 'Enter']) fireEvent.keyDown(track, { key });
+  }
+  expect(api.setOption.mock.calls.map((call) => call[3])).toEqual(['acceptEdits', 'default']);
+});

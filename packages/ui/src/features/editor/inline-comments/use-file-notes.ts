@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { useAddToDraft } from '@/features/chat/composer/draft-content/use-add-to-draft';
 import { useDraftContent, type DraftCodeNote } from '@/features/chat/composer/draft-content/draft-content-store';
-import { locateNote } from '@/features/review/locate-note';
+import { createNoteLocator } from '@/features/review/locate-note';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { hasQuestions, useLineQuestionsStore } from '../line-questions/line-questions-store';
 import { useMessageComments } from './message-notes';
@@ -29,6 +29,7 @@ interface AddNoteParams {
 }
 
 export interface UseFileNotesResult {
+  locateNote: Locator;
   notes: readonly FileNote[];
   addNote: (params: AddNoteParams) => string;
   setText: (id: string, text: string) => void;
@@ -55,9 +56,17 @@ interface UseFileNotesOptions {
 const CHANGED_NOTICE = 'This code has changed since you wrote the comment.';
 const GONE_NOTICE = 'This code is no longer in the file.';
 
-function placed(note: FileNote, anchor: DraftCodeNote['anchor'], source: string | undefined, sayChanged: boolean) {
+type Locator = ReturnType<typeof createNoteLocator>;
+
+function placed(
+  locateNote: Locator,
+  note: FileNote,
+  anchor: DraftCodeNote['anchor'],
+  source: string | undefined,
+  sayChanged: boolean,
+) {
   if (!anchor || source === undefined) return [note];
-  const { state, startLine, endLine } = locateNote(anchor, source);
+  const { state, startLine, endLine } = locateNote(anchor);
   if (state !== 'gone')
     return [{ ...note, startLine, endLine, notice: state === 'changed' && sayChanged ? CHANGED_NOTICE : undefined }];
   if (!note.unsent || !sayChanged) return [];
@@ -67,6 +76,7 @@ function placed(note: FileNote, anchor: DraftCodeNote['anchor'], source: string 
 }
 
 function fileNotes(
+  locateNote: Locator,
   { filePath, source, sayChanged = true }: UseFileNotesOptions,
   pending: readonly PendingNote[],
   comments: readonly DraftCodeNote[],
@@ -76,11 +86,17 @@ function fileNotes(
   return [
     ...typed.flatMap(({ source: from, ...note }) => {
       const anchor = from === undefined ? undefined : { ...note, source: from };
-      return placed({ ...note, unsent: inMessage.has(note.id) ? 'edit' : 'comment' }, anchor, source, sayChanged);
+      return placed(
+        locateNote,
+        { ...note, unsent: inMessage.has(note.id) ? 'edit' : 'comment' },
+        anchor,
+        source,
+        sayChanged,
+      );
     }),
     ...comments
       .filter((note) => note.filePath === filePath && !typed.some(({ id }) => id === note.id))
-      .flatMap((note) => placed({ ...note, text: note.note }, note.anchor, source, sayChanged)),
+      .flatMap((note) => placed(locateNote, { ...note, text: note.note }, note.anchor, source, sayChanged)),
   ];
 }
 
@@ -111,18 +127,20 @@ function setComment(session: string, id: string, text: string, saved?: DraftCode
 /** The comments on one file: those in the message, and what was typed and is not. */
 export function useFileNotes(options: UseFileNotesOptions): UseFileNotesResult {
   const { filePath, source, sayChanged } = options;
+  const locateNote = useMemo(() => createNoteLocator(source), [source]);
   const { comments, thread } = useMessageComments();
   const session = useNoteSession();
   const pending = usePendingNotes(session);
   const add = useAddToDraft();
   const dropBlank = useDropBlank(filePath, session);
   return useMemo<UseFileNotesResult>(() => {
-    const notes = fileNotes({ filePath, source, sayChanged }, pending, comments);
+    const notes = fileNotes(locateNote, { filePath, source, sayChanged }, pending, comments);
     const inMessage = (id: string) => comments.find((note) => note.id === id);
     const typed = (id: string) => usePendingNotesStore.getState().bySession[session]?.find((note) => note.id === id);
     const putBack = (id: string) => usePendingNotesStore.getState().remove(session, id);
     return {
       notes,
+      locateNote,
       addNote: (params) => {
         const id = `comment-${crypto.randomUUID()}`;
         usePendingNotesStore.getState().put(session, { source, ...params, id, filePath: filePath ?? '', text: '' });
@@ -156,7 +174,7 @@ export function useFileNotes(options: UseFileNotesOptions): UseFileNotesResult {
       dropBlank,
       getNotesForLine: (line) => notes.filter((note) => line >= note.startLine && line <= note.endLine),
     };
-  }, [filePath, source, sayChanged, pending, comments, session, thread, add, dropBlank]);
+  }, [locateNote, filePath, source, sayChanged, pending, comments, session, thread, add, dropBlank]);
 }
 
 export interface UseFileTabNotesResult {

@@ -103,6 +103,15 @@ fn create_window(app: &tauri::App, port: u16) {
         .transparent(true)
         .visible(!crate::window_placement::restoring(&window_config) && window_config.visible);
     let boot_script = format!("window.__MAINFRAME_BOOT_PORT__ = {port};");
+    let dev = app
+        .config()
+        .build
+        .dev_url
+        .clone()
+        .filter(|_| tauri::is_dev());
+    #[cfg(not(target_os = "linux"))]
+    let window_builder = window_builder
+        .on_navigation(move |url| crate::main_window::allow_navigation(dev.as_ref(), url));
     let _window = window_builder
         .initialization_script(&boot_script)
         .on_web_resource_request(move |request, response| {
@@ -116,9 +125,12 @@ fn create_window(app: &tauri::App, port: u16) {
         .expect("failed to create main window");
     #[cfg(target_os = "macos")]
     {
+        crate::main_window::allow_embedded_frames(&_window);
         crate::link_preconnect::turn_off(&_window);
         crate::window_placement::finish(&_window, &window_config);
     }
+    #[cfg(target_os = "linux")]
+    crate::main_window::guard_main_response(&_window, dev);
     tracing::info!("main window created");
 }
 

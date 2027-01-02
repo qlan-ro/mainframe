@@ -82,7 +82,7 @@ function useSliderPosition(props: StepSliderProps, look: SliderLook, locked: boo
 export function StepSlider(props: StepSliderProps) {
   const { stops, look = 'set', disabled = false, edge = HALF_THUMB } = props;
   const locked = look === 'locked';
-  const { track, handlers, drag, asked, count, index, askIndex, shown, applied, progress } = useSliderPosition(
+  const { track, handlers, send, drag, asked, count, index, askIndex, shown, applied, progress } = useSliderPosition(
     props,
     look,
     locked,
@@ -142,6 +142,7 @@ export function StepSlider(props: StepSliderProps) {
       </div>
       <Names
         {...props}
+        send={send}
         count={count}
         shown={pointed >= 0 ? pointed : look === 'unknown' ? -1 : shown}
         tone={pointed >= 0 && pointed !== index ? undefined : tone}
@@ -246,11 +247,10 @@ function Names({
   stopTestIdPrefix,
   disabled,
   look,
-  resendsSame,
   onHover,
-  onCommit,
+  send,
   edge = HALF_THUMB,
-}: StepSliderProps & { count: number; shown: number; tone?: string }) {
+}: StepSliderProps & { count: number; shown: number; tone?: string; send: (index: number) => void }) {
   const inert = disabled || look === 'locked';
   const centred = edge > HALF_THUMB;
   return (
@@ -263,7 +263,7 @@ function Names({
             data-state={stop.id === value ? 'checked' : 'unchecked'}
             style={pos(at(i, count))}
             onPointerEnter={() => onHover?.(stop.id)}
-            onClick={() => !inert && (stop.id !== value || resendsSame || look === 'inherit') && onCommit(stop.id)}
+            onClick={() => !inert && send(i)}
             className={cn(
               'absolute whitespace-nowrap',
               i === 0 && !centred

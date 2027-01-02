@@ -1,6 +1,21 @@
 import { it, expect, vi, afterEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { MessageRenderBoundary } from '../MessageRenderBoundary';
+
+const message = vi.hoisted(() => ({ content: ['broken'], notify: () => {} }));
+vi.mock('../../view-model/message-data', async () => {
+  const { useSyncExternalStore } = await import('react');
+  return {
+    useMessageSelector: (read: (row: object) => unknown) =>
+      useSyncExternalStore(
+        (notify) => {
+          message.notify = notify;
+          return () => {};
+        },
+        () => read(message),
+      ),
+  };
+});
 
 function Boom(): never {
   throw new Error('kaboom');
@@ -8,18 +23,24 @@ function Boom(): never {
 
 afterEach(() => void vi.restoreAllMocks());
 
-it('drops a message that throws, keeps the ones around it, and logs why', () => {
+it('marks a message that throws until its content changes, keeps the ones around it, and logs why', () => {
   vi.spyOn(console, 'error').mockImplementation(() => {}); // React's own report of the caught error
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const { container } = render(
+  const rows = (broken: boolean) => (
     <>
       <MessageRenderBoundary>before </MessageRenderBoundary>
-      <MessageRenderBoundary>
-        <Boom />
-      </MessageRenderBoundary>
+      <MessageRenderBoundary>{broken ? <Boom /> : 'recovered '}</MessageRenderBoundary>
       <MessageRenderBoundary>after</MessageRenderBoundary>
-    </>,
+    </>
   );
-  expect(container.textContent).toBe('before after');
+  const { container, rerender } = render(rows(true));
+  expect(container.textContent).toBe('before Couldn’t display this message.after');
+  rerender(rows(false));
+  expect(container.textContent).toContain('Couldn’t display this message.');
+  act(() => {
+    message.content = ['updated'];
+    message.notify();
+  });
+  expect(container.textContent).toBe('before recovered after');
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('[message-render-boundary]'), 'kaboom');
 });

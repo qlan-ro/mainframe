@@ -24,6 +24,7 @@ Keep one conversation in the chat column. Workspace hosts secondary chats, agent
 - Quote on selected output is the same as Comment. The card names the launch or terminal and the time.
 - A script without a launch file opens on its console. The page takes over the tab when the script prints its local address, with the console below it, and the next run starts on the console again. On another computer’s worker the console stays: its page would need a public tunnel.
 - Removing a project stops its launches.
+- Show the address the webview reports. Enter loads the address even when it matches the tab’s saved address. For a tunnel, save the localhost address with the current path, query and fragment.
 - A new web tab starts in the address field. It lists the servers running in the project and the last addresses, which stay after a restart. Leave out an address that carries a sign-in.
 - A tab that breaks shows its own error with a retry and leaves the other tabs working. It calls the file safe only when every edit is saved.
 
@@ -107,6 +108,7 @@ Open Activity agents with their live transcript steps and status. Use the task t
 - A comment typed but not added keeps its row, marked “Not in your message”, with Add. It survives a change of tab.
 - Check comments against the files again when their code may have changed, so the message says which lines are different.
 - The bottom bar lists comments across files in the current draft. Jump to the code or remove a comment from there.
+- Keep distant edits separate in long files so Next change can visit each one. Reuse comment positions while only the comment text changes.
 - Comments belong to their session. They stay when Review closes, when sending fails and when their file leaves the list. Branch and Session show only marks made since Review opened, since they can’t tell whether a file changed. Restarting the app clears them.
 - A comment follows its code when lines are added or removed around it. If the code itself has changed or is gone, or its file is not listed, the comment also shows above the bar with the reason, Edit and Remove. The message tells the agent too.
 - While a comment is open in a narrow window, the old side of the diff gives it its room.

@@ -26,12 +26,28 @@ const toText = (content: string) => Text.of([...content.split(/\r\n?|\n/), '']);
 /** A chunk ends one past its last line, which can be past the end of the text. */
 const lineAt = (text: Text, pos: number) => (pos > text.length ? text.lines + 1 : text.lineAt(pos).number);
 
-export function locateNote({ source, startLine, endLine }: NoteAnchor, current: string): NoteLocation {
-  if (source === current) return { state: 'here', startLine, endLine };
-  const before = toText(source);
-  const after = toText(current);
+export const diffConfig = { scanLimit: 100_000, timeout: 20 };
+
+export function createNoteLocator(current: string | null | undefined) {
+  const versions = new Map<string, { before: Text; chunks: readonly Chunk[] }>();
+  let after: Text | undefined;
+  return (anchor: NoteAnchor): NoteLocation => {
+    const { source, startLine, endLine } = anchor;
+    if (current == null || source === current) return { state: 'here', startLine, endLine };
+    after ??= toText(current);
+    let version = versions.get(source);
+    if (!version) {
+      const before = toText(source);
+      version = { before, chunks: Chunk.build(before, after, diffConfig) };
+      versions.set(source, version);
+    }
+    return place(anchor, version.before, after, version.chunks);
+  };
+}
+
+function place({ startLine, endLine }: NoteAnchor, before: Text, after: Text, chunks: readonly Chunk[]): NoteLocation {
   let shift = 0;
-  for (const chunk of Chunk.build(before, after)) {
+  for (const chunk of chunks) {
     const [fromA, toA] = [lineAt(before, chunk.fromA), lineAt(before, chunk.toA)];
     const [fromB, toB] = [lineAt(after, chunk.fromB), lineAt(after, chunk.toB)];
     if (fromA > endLine) break;
