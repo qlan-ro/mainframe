@@ -5,6 +5,7 @@ import { ViewerShell } from '@/features/viewers/ViewerShell';
 import { openSearchPanel } from '@codemirror/search';
 import type { EditorView } from '@codemirror/view';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { saveProjectFile } from '@/lib/api/files';
 import { announceTreeChange } from '@/features/review/use-tree-signals';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -17,7 +18,13 @@ import { ViewerRouter } from '@/features/viewers/viewer-router';
 import { getLspLanguage } from '@/lib/lsp';
 import type { EditorHistory } from './CmEditor';
 import { EditorContextMenu } from './context-menu/EditorContextMenu';
-import { DeletedOnDiskBanner, DiskConflictBanner, ReadOnlyBanner, SaveErrorBanner } from './editor-banners';
+import {
+  DeletedOnDiskBanner,
+  DiskConflictBanner,
+  ReadOnlyBanner,
+  ReadErrorBanner,
+  SaveErrorBanner,
+} from './editor-banners';
 import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
 import { MarkdownEditorTab } from './MarkdownEditorTab';
 import { useEditorSource } from './use-editor-source';
@@ -63,7 +70,22 @@ type EditorFileProps = EditorTabProps & {
   identity: ReturnType<typeof useActiveIdentity>;
 };
 
-function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, readOnly: boolean, onSaved: () => void) {
+const saves = new Map<string, Promise<string>>();
+
+function queueSave(key: string, base: string | undefined, write: (expected?: string) => Promise<string>) {
+  const prior = saves.get(key);
+  const current = prior ? prior.then(write) : write(base);
+  saves.set(key, current);
+  return current.finally(() => {
+    if (saves.get(key) === current) saves.delete(key);
+  });
+}
+
+function useFileEdits(
+  { path, tabId, bufferKey, identity }: EditorFileProps,
+  readOnly: boolean,
+  watch: ReturnType<typeof useFileWatchReload>,
+) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const setBuffer = useEditorStore((s) => s.setBuffer);
   const promoteTab = useLayoutStore((s) => s.keepTab);
@@ -80,24 +102,31 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
 
   const onSave = useCallback(
     async (value: string) => {
-      if (readOnly || !projectId) return;
+      if (readOnly || !projectId || watch.readError !== null || watch.diskConflict) return;
       const store = useEditorStore.getState();
-      const saving = store.getBuffer(bufferKey);
+      const base = watch.deletedOnDisk ? undefined : store.getBuffer(bufferKey)?.base;
+      const daemon = getActiveDaemon().id;
       try {
-        await saveProjectFile(port, projectId, path, value, folderScope(chatId, draftFolder));
-        onSaved();
-        announceTreeChange();
-        if (!saving || store.getBuffer(bufferKey) !== saving) {
-          store.rebaseBuffer(bufferKey, value);
-          return;
-        }
-        setBuffer(bufferKey, value, false);
+        await queueSave(bufferKey, base, async (expected) => {
+          if (getActiveDaemon().id !== daemon) throw new Error('The worker changed.');
+          await saveProjectFile(port, projectId, path, value, folderScope(chatId, draftFolder), expected);
+          const current = store.getBuffer(bufferKey);
+          if (current?.value === value) setBuffer(bufferKey, value, false);
+          else if (current?.dirty) store.rebaseBuffer(bufferKey, value);
+          announceTreeChange();
+          return value;
+        });
+        watch.onSaved();
         setSaveError(null);
       } catch (error) {
-        setSaveError(error instanceof Error ? error.message : String(error));
+        const message = error instanceof Error ? error.message : String(error);
+        if (message === 'File changed on disk') {
+          setSaveError(null);
+          watch.retry();
+        } else setSaveError(message);
       }
     },
-    [bufferKey, port, projectId, path, chatId, draftFolder, setBuffer, readOnly, onSaved],
+    [bufferKey, port, projectId, path, chatId, draftFolder, setBuffer, readOnly, watch],
   );
   return { saveError, onChange, onSave, readOnly };
 }
@@ -139,8 +168,8 @@ function useFileEditor(props: EditorFileProps) {
   const lspConfig = scoped && language ? { projectId: scoped, language, lspReady: lsp.lspReady } : undefined;
   const { saveError, ...edits } = useFileEdits(
     { ...props, path: writePath, bufferKey },
-    !!props.readOnly || external,
-    watch.onSaved,
+    !!props.readOnly || external || (state.status === 'ready' && !!state.invalidUtf8),
+    watch,
   );
   const documentKey = isHtmlFile(path) ? bufferKey : undefined;
   const historyRef = edits.readOnly ? undefined : props.historyRef;
@@ -173,6 +202,7 @@ function EditorFile(props: EditorFileProps) {
     <KeptFile value={state.keptAt}>
       <div data-testid="editor-tab" className="flex h-full flex-col overflow-hidden">
         {saveError !== null && <SaveErrorBanner message={saveError} />}
+        {watch.readError !== null && <ReadErrorBanner message={watch.readError} retry={watch.retry} />}
         {watch.deletedOnDisk && <DeletedOnDiskBanner />}
         {watch.diskConflict !== null && <DiskConflictBanner onReload={watch.reload} onKeepMine={watch.keepMine} />}
         <ViewerRouter
@@ -206,7 +236,12 @@ function SourceEditor({ path, value, outsideProject, editor, view, start, onStar
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const language = inferLanguage(path);
   const dirty = !edits.readOnly && (buffer?.dirty ?? false);
-  const readOnlyBanner = edits.readOnly && <ReadOnlyBanner outsideProject={outsideProject} />;
+  const readOnlyBanner = edits.readOnly && (
+    <ReadOnlyBanner
+      outsideProject={outsideProject}
+      invalidUtf8={editor.state.status === 'ready' && editor.state.invalidUtf8}
+    />
+  );
   if (language === 'markdown') {
     return (
       <>

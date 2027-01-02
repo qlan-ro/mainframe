@@ -30,6 +30,7 @@ vi.mock('../context-menu/EditorContextMenu', () => ({
 vi.mock('../use-lsp-document', () => ({ useLspDocument: () => ({ lspReady: false, extraExtensions: [] }) }));
 
 interface EditorProps {
+  readOnly?: boolean;
   value: string;
   onChange?: (value: string) => void;
   onSave?: (value: string) => void;
@@ -60,10 +61,18 @@ vi.mock('@/lib/daemon/ws-client', () => ({
   },
 }));
 
-import { getProjectFile } from '@/lib/api/files';
+import { getProjectFile, getFileForView, saveProjectFile } from '@/lib/api/files';
 import { useTreeSignals } from '@/features/review/use-tree-signals';
 import { useEditorStore } from '@/store/editor';
 import { EditorTab } from '../EditorTab';
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
 
 async function open(path = '/project/a.ts') {
   const tab = render(<EditorTab tabId="t" path={path} />);
@@ -173,4 +182,92 @@ describe('when the file changed while its tab was hidden or closed', () => {
     await agentWrites('v3');
     expect(conflict()).toBeVisible();
   });
+});
+
+it('reads fresh text after a save finished while away', async () => {
+  const tab = await open();
+  type('mine');
+  const pending = deferred<void>();
+  vi.mocked(saveProjectFile).mockReturnValueOnce(pending.promise);
+  const writing = editor.onSave?.('mine');
+  tab.unmount();
+  pending.resolve();
+  await writing;
+  disk.content = 'newer';
+  await open();
+  expect(screen.getByTestId('editor-value')).toHaveTextContent('newer');
+});
+
+it('finishes saves in order even when the first is slow', async () => {
+  await open();
+  const pending = deferred<void>();
+  vi.mocked(saveProjectFile).mockImplementationOnce(async () => {
+    await pending.promise;
+    disk.content = 'first';
+  });
+  type('first');
+  const first = editor.onSave?.('first');
+  type('last');
+  const last = editor.onSave?.('last');
+  await act(async () => {
+    pending.resolve();
+    await Promise.all([first, last]);
+  });
+  expect(disk.content).toBe('last');
+  expect(saveProjectFile).toHaveBeenLastCalledWith(
+    expect.any(Number),
+    'proj-1',
+    '/project/a.ts',
+    'last',
+    'chat-1',
+    'first',
+  );
+});
+
+it('ignores a late response to an earlier change', async () => {
+  await open();
+  const pending = deferred<string>();
+  vi.mocked(getProjectFile).mockReturnValueOnce(pending.promise);
+  await agentWrites('old');
+  await agentWrites('latest');
+  await act(async () => pending.resolve('old'));
+  expect(screen.getByTestId('editor-value')).toHaveTextContent('latest');
+});
+
+it('holds saves until a failed read is retried and the conflict is resolved', async () => {
+  await open();
+  type('mine');
+  vi.mocked(getProjectFile).mockRejectedValueOnce(new Error('File too large'));
+  await agentWrites('new');
+  await save('mine');
+  expect(disk.content).toBe('new');
+  await click('editor-tab-retry-read');
+  expect(conflict()).toBeVisible();
+  await save('mine');
+  expect(disk.content).toBe('new');
+  await click('editor-tab-keep-mine');
+  await save('mine');
+  expect(disk.content).toBe('mine');
+});
+
+it('shows legacy text read only and refuses keyboard saves', async () => {
+  const legacy = { content: 'caf�', external: false, invalidUtf8: true };
+  vi.mocked(getFileForView).mockResolvedValueOnce(legacy);
+  await open();
+  expect(screen.getByTestId('editor-tab-readonly')).toHaveTextContent('UTF-8');
+  expect(editor.readOnly).toBe(true);
+  await save('caf�!');
+  expect(disk.content).toBe('v1');
+});
+
+it('offers the current disk text when a save beats the watch notification', async () => {
+  await open();
+  type('mine');
+  disk.content = 'newer';
+  vi.mocked(saveProjectFile).mockRejectedValueOnce(new Error('File changed on disk'));
+  await save('mine');
+  expect(conflict()).toBeVisible();
+  await click('editor-tab-reload');
+  expect(screen.getByTestId('editor-value')).toHaveTextContent('newer');
+  expect(screen.queryByTestId('editor-tab-save-error')).toBeNull();
 });
