@@ -83,14 +83,19 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
     );
   }
 
-  async function poll(started: GithubDeviceStart, intervalSeconds: number) {
+  async function poll(started: GithubDeviceStart, intervalSeconds: number, approved = false) {
     if (cancelled.current) return;
     let result: GithubDevicePollResult;
     try {
       result = await save(() => gateway.pollGithubDeviceFlow(started.deviceCode));
     } catch (err) {
       if (cancelled.current) return;
-      if (isOffline(err) || (err instanceof ApiRequestError && err.status === 502)) {
+      const dropped = isOffline(err) || (err instanceof ApiRequestError && [502, 503, 504, 530].includes(err.status));
+      if (dropped && !isStorageProblem(err)) {
+        if (approved) {
+          setPhase({ kind: 'unsaved', start: started, message: explain(err) });
+          return;
+        }
         schedulePoll(started, intervalSeconds);
         return;
       }
@@ -123,7 +128,7 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
 
   function saveAgain(started: GithubDeviceStart) {
     setPhase({ kind: 'waiting', start: started });
-    void poll(started, started.interval);
+    void poll(started, started.interval, true);
   }
 
   async function start() {

@@ -85,6 +85,7 @@ it('saves a GitHub sign-in with the same code once the keychain is unlocked', as
   const poll = vi
     .fn<(code: string) => Promise<GithubDevicePollResult>>()
     .mockRejectedValueOnce(refusal('keychain_locked'))
+    .mockRejectedValueOnce(new TypeError('offline'))
     .mockResolvedValue({ status: 'connected' });
   const startGithubDeviceFlow = vi.fn(async () => START);
   useAutomationsStore.setState({
@@ -97,9 +98,13 @@ it('saves a GitHub sign-in with the same code once the keychain is unlocked', as
   await act(() => vi.advanceTimersByTimeAsync(5000));
   expect(screen.getByTestId('gh-status')).toHaveTextContent('Unlock it, then try again.');
 
+  await act(() => vi.advanceTimersByTimeAsync(START.expiresIn * 1000));
+  fireEvent.click(screen.getByTestId('gh-save-again'));
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(screen.getByTestId('gh-status')).toHaveTextContent('didn’t answer');
   fireEvent.click(screen.getByTestId('gh-save-again'));
   await act(() => vi.advanceTimersByTimeAsync(0));
-  expect(poll.mock.calls).toEqual([['dc-1'], ['dc-1']]);
+  expect(poll.mock.calls).toEqual([['dc-1'], ['dc-1'], ['dc-1']]);
   expect(startGithubDeviceFlow).toHaveBeenCalledTimes(1);
   expect(onChange).toHaveBeenCalledWith('github');
 });

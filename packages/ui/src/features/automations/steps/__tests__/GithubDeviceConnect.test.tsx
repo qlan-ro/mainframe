@@ -121,18 +121,18 @@ it('applies approval to the latest automation draft', async () => {
   expect(onChange).not.toHaveBeenCalled();
 });
 
-it.each([new TypeError('offline'), new ApiRequestError('gateway', [], 502)])(
-  'keeps the code and slower interval across a network drop (%s)',
-  async (error) => {
-    const { pollGithubDeviceFlow, onChange } = await startFlow({ status: 'slow_down', interval: 10 });
-    pollGithubDeviceFlow.mockRejectedValueOnce(error).mockResolvedValueOnce({ status: 'connected' });
-    await advance(24.9);
-    expect(screen.getByTestId('gh-code')).toHaveTextContent(START.userCode);
-    expect(onChange).not.toHaveBeenCalled();
-    await advance(0.1);
-    expect(onChange).toHaveBeenCalledExactlyOnceWith('github');
-  },
-);
+it.each([
+  new TypeError('offline'),
+  ...[502, 503, 504, 530].map((status) => new ApiRequestError('gateway', [], status)),
+])('keeps the code and slower interval across a network drop (%s)', async (error) => {
+  const { pollGithubDeviceFlow, onChange } = await startFlow({ status: 'slow_down', interval: 10 });
+  pollGithubDeviceFlow.mockRejectedValueOnce(error).mockResolvedValueOnce({ status: 'connected' });
+  await advance(24.9);
+  expect(screen.getByTestId('gh-code')).toHaveTextContent(START.userCode);
+  expect(onChange).not.toHaveBeenCalled();
+  await advance(0.1);
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('github');
+});
 
 it('expires locally while offline without polling past the deadline', async () => {
   const { pollGithubDeviceFlow } = await startFlow({ status: 'pending' }, async () => ({ ...START, expiresIn: 12 }));
