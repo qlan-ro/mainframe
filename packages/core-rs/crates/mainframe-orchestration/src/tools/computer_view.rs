@@ -42,10 +42,18 @@ pub(super) fn describe(view: &Observation, offset: usize) -> String {
             if has_image { " and in the image" } else { "" }
         );
     }
+    page_hint(&mut text, view, offset, &list, is_cut);
+    text
+}
+
+fn page_hint(text: &mut String, view: &Observation, offset: usize, list: &str, is_cut: bool) {
     if is_cut || view.truncated {
         text.push_str("The window has more elements than this list. ");
-        if is_change {
-            text.push_str("Call computer_observe for a fresh list.\n");
+        if view.since.is_some() {
+            _ = writeln!(
+                text,
+                "Call computer_observe with offset {offset} to read this page in full."
+            );
         } else if is_cut || view.elements.len() == mainframe_computer::protocol::MAX_ELEMENTS {
             let next = offset.saturating_add(list.lines().count());
             _ = writeln!(
@@ -55,8 +63,12 @@ pub(super) fn describe(view: &Observation, offset: usize) -> String {
         } else {
             text.push_str("The window scan stopped early. Scroll to see others.\n");
         }
+    } else if view.since.is_none() && offset > 0 && list.is_empty() {
+        _ = writeln!(
+            text,
+            "No elements at offset {offset}. Call computer_observe without an offset to start over."
+        );
     }
-    text
 }
 
 fn element_lines(view: &Observation) -> Vec<String> {
@@ -169,7 +181,7 @@ pub(super) fn report(acted: &Acted) -> String {
         );
     }
     match &acted.view {
-        Ok(view) => text.push_str(&describe(view, 0)),
+        Ok(view) => text.push_str(&describe(view, acted.offset)),
         Err(reason) => {
             _ = writeln!(
                 text,
@@ -218,7 +230,7 @@ const fn advice(reason: Reason) -> Option<&'static str> {
             "A save panel is open, and only the person can choose where to save. Ask them to."
         }
         Reason::NothingChanged => {
-            "It had no visible effect, but it may still have worked or take effect late. Don't repeat it or do the same thing another way unless the view shows it didn't work. Any actions after it didn't happen. If the view already shows what it was for, such as 0 after Clear, send those now."
+            "It had no visible effect, but it may still have worked or take effect late. Don't repeat it or do the same thing another way unless the view shows it didn't work. Any actions after it didn't happen. If the view already shows what it was for, such as 0 after Clear, send those now. Some menu shortcuts only work when the app is already in front."
         }
         Reason::AppHidden => "The person has to show the app's window first. Ask them to.",
         Reason::PersonTookOver => {

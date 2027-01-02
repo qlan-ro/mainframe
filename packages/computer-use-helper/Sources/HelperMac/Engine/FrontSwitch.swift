@@ -2,9 +2,11 @@ import AppKit
 import HelperCore
 
 enum FrontSwitch {
-    static func menu(front: pid_t?, target: pid_t, press: () throws -> Bool) rethrows -> Bool {
-        guard front == target else { return false }
-        return try press()
+    static func menu<Value>(
+        front: () -> pid_t?, target: pid_t, prepare: () throws -> Value?, press: (Value) throws -> Bool
+    ) rethrows -> Bool {
+        guard front() == target, let prepared = try prepare(), front() == target else { return false }
+        return try press(prepared)
     }
 
     static var frontPID: pid_t? { frontApp()?.processIdentifier }

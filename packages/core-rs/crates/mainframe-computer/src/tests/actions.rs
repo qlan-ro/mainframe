@@ -265,7 +265,7 @@ async fn what_the_person_did_during_a_call_leaves_nothing_to_act_on() {
     let rig = Rig::start().await;
     rig.grant("chat", ComputerMode::SeeAndControl).await;
     let session = rig.computer.session_of("chat").unwrap();
-    let look = || Look::of(&crate::fake::window("o1"));
+    let look = || Look::of(&crate::fake::window("o1"), 0);
 
     // The takeover arrives between the helper's reply and the look's storing.
     let running = session.begin().unwrap();

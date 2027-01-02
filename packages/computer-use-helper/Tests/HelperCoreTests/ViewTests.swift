@@ -33,6 +33,24 @@ import Testing
         #expect(rig.engine.looks.map(\.isAfterAct) == [false, true, true])
     }
 
+    @Test func actingOnALaterPageDoesNotReportItsLastRowsGone() async throws {
+        let rig = Rig(engine: FakeEngine(extraRows: 496))
+        let grant = try await rig.grant()
+        let id = rig.nextId()
+        rig.session.handle(.observe(id: id, grant: grant, image: false, offset: 100))
+        guard case .observed(_, let page) = try await rig.reply(to: id) else { throw Rig.Unexpected() }
+        #expect(page.elements.first?.id == "e101" && page.elements.last?.id == "e400")
+        var previous = page.observationId
+        for _ in 0..<2 {
+            let action = rig.act(grant, on: previous, .key("down", modifiers: []))
+            guard case .acted(_, _, .seen(let next)) = try await rig.reply(to: action) else { throw Rig.Unexpected() }
+            #expect(next.since == previous && next.truncated)
+            #expect(next.elements.isEmpty)
+            #expect(next.removed == [])
+            previous = next.observationId
+        }
+    }
+
     @Test func anActionThatFailedIsFollowedByAViewToo() async throws {
         let grant = try await rig.grant()
         var look = try await rig.look(grant)

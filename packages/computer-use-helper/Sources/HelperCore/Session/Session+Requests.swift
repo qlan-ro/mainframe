@@ -33,7 +33,8 @@ extension Session {
         let work = Work(count: request.actions.count, limit: parts.timing.action, total: parts.timing.batch, permit: permit)
         let engine = parts.engine
         let viewLimit = parts.timing.view
-        let after = LookRequest(observationId: nextObservationId(), wantsImage: request.image, isAfterAct: true)
+        let after = LookRequest(
+            observationId: nextObservationId(), wantsImage: request.image, offset: look.offset, isAfterAct: true)
         running.append(Running(id: request.id, chatId: request.grant.chatId, work: work, isAct: true))
         // A hung app can hold up the engine's thread past every checkpoint.
         let limit = min(parts.timing.action * Double(request.actions.count), parts.timing.batch) + viewLimit + 0.5

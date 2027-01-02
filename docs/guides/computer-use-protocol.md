@@ -208,7 +208,7 @@ Both requests are answered with `alwaysAllowed` and the list as it is then. Revo
 ### observe
 
 ```json
-{ "type": "observe", "id": 3, "chatId": "chat_1", "grantId": "g_81f0", "image": true }
+{ "type": "observe", "id": 3, "chatId": "chat_1", "grantId": "g_81f0", "image": true, "offset": 300 }
 { "type": "observed", "id": 3, "observation": {
   "observationId": "o_5", "truncated": false,
   "image": { "mimeType": "image/png", "width": 1280, "height": 800, "data": "<base64>" },
@@ -230,7 +230,7 @@ Both requests are answered with `alwaysAllowed` and the list as it is then. Revo
 
 - The list of elements comes first, because it is quick to take and to read. An image comes when the request says `"image": true`, and by itself when the list can't carry the window: nothing to operate in it, or a large part that doesn't say what it shows, such as a canvas.
 - The image is PNG or JPEG, one pixel per point, at most 1280 pixels on its longer edge and 2 MiB as base64.
-- At most 300 elements, `truncated: true` when there are more. The optional `offset` skips that many elements in a fresh reading of the window. It defaults to zero. Use the offset from the answer because long labels can fill the tool result before the last element. Only IDs in the latest observation can be used. Label and value are cut to 200 characters. IDs and roles match the pattern of `grantId` and IDs are unique within one observation.
+- At most 300 elements. The helper sets `truncated` when more elements remain or the scan stopped early. The optional `offset` skips that many elements in a fresh reading of the window. It defaults to zero. Use the offset that `computer_observe` suggests because long labels can fill the tool result before the last element. Only IDs in the latest observation can be used. Label and value are cut to 200 characters. IDs and roles match the pattern of `grantId` and IDs are unique within one observation.
 - **An element keeps its ID** from look to look for as long as it is there, and no other element gets it during the grant.
 - `focused` and `selected` are there only when true. Texts that repeat the name of the control beside or around them are left out.
 - Never send the value of a secure text field.
@@ -263,7 +263,7 @@ An observation that breaks a limit is thrown away.
 
 **The view afterwards**
 
-- `acted` carries the window as it is after the last action, also when one was refused or ended as `unknown`. So the agent needs no `observe` between two calls. `image` in the request asks for a picture with it.
+- `acted` carries the window as it is after the last action, also when one was refused or ended as `unknown`. The helper reads from the same `offset` so it compares the same page across actions. `image` in the request asks for a picture with it.
 - The helper takes it once the app has come to rest: nothing heard from it for a moment, and something new to see after a press or a key. It waits at most 3 seconds.
 - **With `since`** the list holds only what is new or different since that observation, always the one the actions referred to, and `removed` what is gone. `after` says which element a new one comes right after, with an empty string for the first of all. It is missing right after another new one. A frame that moved counts as different only next to an image. Without `since` the list is whole, which it is when that is shorter.
 - `noView` with a `reason` stands in its place when the window couldn't be read. After a stop, a takeover or the end of the grant nobody looks, and both are missing. Then the next `act` needs an `observe` first.

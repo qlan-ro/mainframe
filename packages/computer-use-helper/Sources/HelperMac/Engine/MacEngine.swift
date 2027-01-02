@@ -49,16 +49,14 @@ public final class MacEngine: Engine, @unchecked Sendable {
         memory.windows = place.windows.map(\.id)
         memory.content = reading.content
         memory.awaited = nil
-        let offset = Int(clamping: request.offset)
-        let items = ElementReader.fit(reading.items, offset: offset)
-        let truncated = reading.isTruncated || reading.items.count - offset > items.count
+        let (items, truncated) = reading.page(at: request.offset)
         let names = memory.names.name(items)
         place.elements = Dictionary(zip(names, items), uniquingKeysWith: { first, _ in first })
         let shown = zip(names, items).map { $1.shown(as: $0, in: place) }
         let observation = Seen(
             observationId: request.observationId, truncated: truncated, image: image, elements: shown)
         memory.rest(at: place, isLook: true)
-        return Look(observation: observation, place: place)
+        return Look(observation: observation, offset: request.offset, place: place)
     }
 
     /// Reads the window once the app has come to rest, and again when it changed meanwhile.

@@ -50,7 +50,7 @@ impl ComputerUse {
             );
             return Err(ComputerError::NotObserved);
         }
-        running.keep(Look::of(&observation))?;
+        running.keep(Look::of(&observation, offset))?;
         Ok(Seen {
             row: rows::looked(&grant.app.name),
             app: grant.app,
@@ -90,6 +90,7 @@ impl ComputerUse {
         let mut outcomes = outcomes(reply, known);
         leave_out(&mut outcomes, actions.len());
         let row = rows::acted(&grant.app.name, &look, &actions, &outcomes);
+        let offset = look.offset;
         let view = view.and_then(|view| {
             let Some(look) = look.followed_by(&view) else {
                 tracing::warn!(chat_id, "the computer helper sent changes to another look");
@@ -104,6 +105,7 @@ impl ComputerUse {
         Ok(Acted {
             row,
             outcomes,
+            offset,
             view,
         })
     }

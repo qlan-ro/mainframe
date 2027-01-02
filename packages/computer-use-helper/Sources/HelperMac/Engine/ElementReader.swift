@@ -39,7 +39,7 @@ enum ElementReader {
         kAXCloseButtonSubrole: "Close window", kAXMinimizeButtonSubrole: "Minimize window",
         kAXZoomButtonSubrole: "Zoom window", kAXFullScreenButtonSubrole: "Full screen",
     ]
-    /// Dropped first when there are too many.
+    /// Controls take priority over these on the first page.
     private static let passive: Set<String> = ["cell", "heading", "image", "page", "row", "scrollArea", "staticText"]
     static let pressed: Set<String> = [
         "button", "checkBox", "link", "menuButton", "menuItem", "popUpButton", "radioButton", "tab",
@@ -65,6 +65,12 @@ enum ElementReader {
         var blind: [CGRect] = []
         /// A box is there that doesn't say whether it is ticked.
         var hasUntoldState = false
+
+        func page(at offset: UInt) -> (items: [Item], truncated: Bool) {
+            let start = Int(clamping: offset)
+            let shown = ElementReader.fit(items, offset: start)
+            return (shown, isTruncated || items.count - start > shown.count)
+        }
 
         /// Whether somebody who only reads the list misses something. An empty layer over a page hides nothing.
         var needsImage: Bool {

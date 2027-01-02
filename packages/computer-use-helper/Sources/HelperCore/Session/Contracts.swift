@@ -31,12 +31,14 @@ public struct LookRequest: Equatable, Sendable {
 public struct Look: Sendable {
     /// With every element, and without the image once it was sent.
     public internal(set) var observation: Seen
+    let offset: UInt
     var hadImage = false
     /// Whatever the engine needs to find the same window and elements again.
     public let place: any Sendable
 
-    public init(observation: Seen, place: any Sendable) {
+    public init(observation: Seen, offset: UInt, place: any Sendable) {
         self.observation = observation
+        self.offset = offset
         self.place = place
     }
 
