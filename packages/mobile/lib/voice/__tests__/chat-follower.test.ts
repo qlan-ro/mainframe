@@ -231,6 +231,26 @@ describe('a chat that moved while voice is on', () => {
     expect(said).toEqual(['Done.']);
   });
 
+  it('is followed when the phone hears of it while the first line is being opened', async () => {
+    worker.beforeReply = () => {
+      place = codex();
+      changed();
+    };
+    await listen();
+    await pass(2_000);
+    expect(worker.dialled).toHaveLength(2);
+    expect(worker.dialled[1]).toContain('codex');
+  });
+
+  it('is followed when the first words wait for that line', async () => {
+    worker.beforeReply = () => void (place = codex());
+    const target = createChatVoiceTarget(new ChatFollower({ ...followed, onOnline() {} }));
+    const sent = target.send('Go on', 'k1');
+    await pass(50);
+    expect(await sent).toEqual({ kind: 'sent' });
+    expect(worker.dialled.at(-1)).toContain('codex');
+  });
+
   it('is found again after a lost line', async () => {
     const { online } = await listen();
     worker.online = false;

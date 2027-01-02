@@ -123,10 +123,13 @@ export class ChatFollower implements VoiceChatSource {
   }
 
   private async write(text: string, key: string): Promise<PromptSubmission> {
+    const reach = () =>
+      this.attach().catch(() => {
+        throw new NotSentError('The worker could not be reached.');
+      });
+    await reach();
     await this.follow();
-    const client = await this.attach().catch(() => {
-      throw new NotSentError('The worker could not be reached.');
-    });
+    const client = await reach();
     const context = await turnContext(this.followed.server, this.place!.chat);
     const meta = { turnContext: { ...context, spoken: true } };
     return this.submissions.submit({
@@ -137,6 +140,8 @@ export class ChatFollower implements VoiceChatSource {
 
   /** Gives up the line when the chat has moved since it was opened: the old one takes no more words. */
   private async follow(): Promise<void> {
+    // It may have moved while the line was being opened.
+    await this.attached?.catch(() => undefined);
     const { client, place } = this;
     if (!client || !place || !this.live) return;
     const now = await this.followed.locate().catch((error: unknown) => {

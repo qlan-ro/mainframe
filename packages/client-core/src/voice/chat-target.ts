@@ -103,11 +103,13 @@ export function voiceReplies({ messages, running }: VoiceChatState, keys: Readon
   return { replies, steps };
 }
 
-async function resultOf(submission: PromptSubmission): Promise<SendResult & { readonly messageId?: string }> {
+async function resultOf(
+  submission: PromptSubmission,
+): Promise<SendResult & { readonly messageId?: string; readonly refused?: true }> {
   const outcome = await submission.outcome;
   if (outcome.kind === 'inserted') return { kind: 'sent', messageId: outcome.messageId };
   if (outcome.kind === 'uncertain') return { kind: 'uncertain' };
-  if (outcome.kind === 'refused') return { kind: 'returned' };
+  if (outcome.kind === 'refused') return { kind: 'returned', refused: true };
   if (REMOVED.has(outcome.reason)) return { kind: 'dropped' };
   return { kind: 'returned', ...(outcome.draft && { text: outcome.draft.content }) };
 }
@@ -131,8 +133,10 @@ export function createChatVoiceTarget(source: VoiceChatSource): VoiceTarget {
     id: source.chatId,
     async send(text, key) {
       try {
-        const { messageId, ...result } = await resultOf(await source.submit(text, key));
+        const { messageId, refused, ...result } = await resultOf(await source.submit(text, key));
         if (result.kind === 'uncertain') unsure.add(key);
+        // A withdrawal is about the message itself, a refusal only about this try.
+        if (refused && unsure.has(key)) return { kind: 'uncertain' };
         if (messageId !== undefined) {
           keys.set(messageId, key);
           // The reply can be on screen before the send's own answer.
