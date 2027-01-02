@@ -3,6 +3,7 @@ import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-co
 /** Notes in Review, over the real diff editor: on their lines, across files and openings, sent together. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { openSearchPanel } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
 import { ApiRequestError } from '@/lib/api/http';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -252,6 +253,17 @@ it('closes the note, not the review, on Escape in a note', async () => {
   fireEvent.keyDown(byId('editor-comment-widget-input'), { key: 'Escape' });
   expect(screen.queryByTestId('editor-comment-widget-input')).toBeNull();
   expect(byId('review-modal')).toBeInTheDocument();
+});
+
+it.each(['find bar', 'diff'])('closes the find bar, not the review, on Escape in the %s', async (place) => {
+  const diff = document.querySelector<HTMLElement>('.cm-merge-b .cm-content')!;
+  act(() => void openSearchPanel(EditorView.findFromDOM(diff)!));
+  const find = document.querySelector('.cm-search input')!;
+  fireEvent.keyDown(place === 'diff' ? diff : find, { key: 'Escape', keyCode: 27 });
+  expect(document.querySelector('.cm-search')).toBeNull();
+  expect(byId('review-modal')).toBeInTheDocument();
+  fireEvent.keyDown(diff, { key: 'Escape', keyCode: 27 });
+  expect(screen.queryByTestId('review-modal')).toBeNull();
 });
 
 it('folds distant unchanged lines and opens them with Enter', async () => {

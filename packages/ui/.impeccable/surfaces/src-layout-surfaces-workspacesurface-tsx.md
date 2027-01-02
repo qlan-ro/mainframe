@@ -92,6 +92,7 @@ Open Activity agents with their live transcript steps and status. Use the task t
 - List files without a folder first. Then show each folder once, above its files. A long folder fades at its start. Review opens on the first file in that order.
 - Show the commit column only in Uncommitted. A commit takes every uncommitted file, so its button counts them all.
 - Review opens with a commit message written from the session and the changes, in the style of the last commits. “Written from this session” and a button to write it again stand under the box. Typing before it arrives keeps the person's own text. When nothing could be written, the box is empty and says nothing about it.
+- A message the person typed and the files they marked as viewed stay with the session until the commit succeeds, also when Review closes. Then no message is written over it. Branch and Session show only marks made since Review opened, since they can’t tell whether a file changed. Restarting the app clears them. Escape in the find bar closes only the find bar.
 - “Commit and push” is the second button. Review then stays and says “Committed and pushed”, where the commit is now, and offers “Create pull request”, which opens GitHub's page for it: Mainframe creates none itself. The main branch and other hosts have no such button. When only the push failed, it says that the commit stands, why, and offers “Push again”.
 - A finished commit without a push closes Review, and a notice counts the files and repeats the message. A failed one keeps Review open and says why.
 - Keep files that need no reading at the end, one pinned row for moved files and one for generated ones. A file counts as moved only when its content is the same in both places, staged or not, and then once. Neither kind is counted in “viewed”.
@@ -106,7 +107,7 @@ Open Activity agents with their live transcript steps and status. Use the task t
 - A comment typed but not added keeps its row, marked “Not in your message”, with Add. It survives a change of tab.
 - Check comments against the files again when their code may have changed, so the message says which lines are different.
 - The bottom bar lists comments across files in the current draft. Jump to the code or remove a comment from there.
-- Comments belong to their session. They stay when Review closes, when sending fails and when their file leaves the list. Restarting the app clears them.
+- Comments belong to their session. They stay when Review closes, when sending fails and when their file leaves the list. Branch and Session show only marks made since Review opened, since they can’t tell whether a file changed. Restarting the app clears them.
 - A comment follows its code when lines are added or removed around it. If the code itself has changed or is gone, or its file is not listed, the comment also shows above the bar with the reason, Edit and Remove. The message tells the agent too.
 - While a comment is open in a narrow window, the old side of the diff gives it its room.
 

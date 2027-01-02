@@ -67,6 +67,75 @@ it.each([
   expect(byId('commit-input')).toHaveValue(kept ? 'fix: chat one' : '');
 });
 
+it('has the typed message and the viewed files again after Review closes, until they are committed', async () => {
+  git.gitWriteCommitMessage.mockResolvedValue('chore: from the session');
+  const { unmount } = await openReview();
+  await waitFor(() => expect(byId('commit-input')).toHaveValue('chore: from the session'));
+  await click('viewed-toggle');
+  await userEvent.clear(byId('commit-input'));
+  await userEvent.type(byId('commit-input'), 'fix: mine');
+  await userEvent.keyboard('{Escape}');
+  expect(isOpen()).toBe(false);
+  unmount();
+
+  await openReview();
+  expect(byId('commit-input')).toHaveValue('fix: mine');
+  missing('review-commit-source');
+  expect(byId('viewed-counter')).toHaveTextContent('1/2 viewed');
+  expect(git.gitWriteCommitMessage).toHaveBeenCalledOnce();
+
+  git.gitCommit.mockResolvedValue({ commit: 'abc' });
+  await click('commit-submit');
+  expect(isOpen()).toBe(false);
+  setOpen(true);
+  await waitFor(() => expect(byId('commit-input')).toHaveValue('chore: from the session'));
+  expect(byId('viewed-counter')).toHaveTextContent('0/2 viewed');
+});
+
+it('doesn’t offer a message again once its commit lands behind a reopened Review', async () => {
+  let commit!: (done: object) => void;
+  git.gitCommit.mockReturnValueOnce(new Promise((done) => (commit = done)));
+  await openReview();
+  await userEvent.type(byId('commit-input'), 'fix: first');
+  await click('commit-submit');
+  setOpen(false);
+  setOpen(true);
+  expect(byId('commit-input')).toHaveValue('fix: first');
+  await act(async () => commit({ commit: 'abc' }));
+  expect(byId('commit-input')).toHaveValue('');
+});
+
+it('shows a file as viewed in Branch only when it was marked since Review opened', async () => {
+  const files = ['src/a.ts', 'README.md'].map((path) => ({ path, status: 'M' }));
+  git.getBranchDiffs.mockResolvedValue({ branch: 'feat/x', baseBranch: 'main', mergeBase: 'abc', files });
+  await openReview();
+  await click('viewed-toggle');
+  chooseScope('branch');
+  await waitFor(() => expect(git.getBranchDiffs).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(byId('viewed-counter')).toHaveTextContent('1/2 viewed'));
+  setOpen(false);
+  setOpen(true);
+  await waitFor(() => expect(byId('viewed-counter')).toHaveTextContent('1/2 viewed'));
+  chooseScope('branch');
+  await waitFor(() => expect(byId('viewed-counter')).toHaveTextContent('0/2 viewed'));
+});
+
+it('keeps a message typed while an earlier one is being committed', async () => {
+  let commit!: (done: object) => void;
+  git.gitCommit.mockReturnValueOnce(new Promise((done) => (commit = done)));
+  await openReview();
+  await userEvent.type(byId('commit-input'), 'fix: first');
+  await click('commit-submit');
+  setOpen(false);
+  setOpen(true);
+  await userEvent.clear(byId('commit-input'));
+  await userEvent.type(byId('commit-input'), 'fix: second');
+  await act(async () => commit({ commit: 'abc' }));
+  setOpen(false);
+  setOpen(true);
+  expect(byId('commit-input')).toHaveValue('fix: second');
+});
+
 it('cannot submit a list that no commit could name', async () => {
   git.getGitWorkingTree.mockResolvedValue({ files: [{ path: 'src/a.ts', status: 'M' }] });
   await openReview();

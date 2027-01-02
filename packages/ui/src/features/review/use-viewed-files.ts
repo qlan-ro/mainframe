@@ -1,33 +1,34 @@
 /** The files marked as viewed. A mark holds for the version of the file it was made on. */
-import { useCallback, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { keepMarks, useReviewWork, type Marks } from './review-work';
 import type { WorkingChangeFile } from './use-working-changes';
-
-type Marks = ReadonlyMap<string, string | undefined>;
 
 const NO_MARKS: Marks = new Map();
 
-/** A scope that reports no versions takes a mark made on any. */
-const holds = (marks: Marks, { path, version }: WorkingChangeFile) =>
-  marks.has(path) && (version === undefined || marks.get(path) === version);
+/** A scope that reports no versions can't tell whether a file changed since an earlier visit. */
+const holds = (marks: Marks, earlier: Marks, { path, version }: WorkingChangeFile) => {
+  const mark = marks.get(path);
+  return mark !== undefined && (version === undefined ? mark !== earlier.get(path) : mark.version === version);
+};
 
-export function useViewedFiles(files: readonly WorkingChangeFile[]) {
-  const [marks, setMarks] = useState(NO_MARKS);
+export function useViewedFiles(session: string, open: boolean, files: readonly WorkingChangeFile[]) {
+  const marks = useReviewWork((all) => all[session]?.marks) ?? NO_MARKS;
+  const [earlier, setEarlier] = useState(marks);
+  useEffect(() => {
+    if (open) setEarlier(useReviewWork.getState()[session]?.marks ?? NO_MARKS);
+  }, [open, session]);
   const { viewed, viewedCount } = useMemo(() => {
-    const paths = files.filter((file) => holds(marks, file)).map((file) => file.path);
+    const paths = files.filter((file) => holds(marks, earlier, file)).map((file) => file.path);
     // git lists a path twice once it is untracked but still on disk.
     return { viewed: new Set(paths), viewedCount: paths.length };
-  }, [files, marks]);
+  }, [files, marks, earlier]);
 
   function toggleViewed(file: WorkingChangeFile) {
-    setMarks((prev) => {
-      const next = new Map(prev);
-      if (holds(prev, file)) next.delete(file.path);
-      else next.set(file.path, file.version);
-      return next;
-    });
+    const next = new Map(marks);
+    if (holds(marks, earlier, file)) next.delete(file.path);
+    else next.set(file.path, { version: file.version });
+    keepMarks(session, next);
   }
 
-  const clearViewed = useCallback(() => setMarks(NO_MARKS), []);
-
-  return { viewed, viewedCount, toggleViewed, clearViewed };
+  return { viewed, viewedCount, toggleViewed };
 }

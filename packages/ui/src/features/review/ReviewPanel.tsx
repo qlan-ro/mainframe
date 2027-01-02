@@ -13,6 +13,7 @@ import { ReviewDiffPane } from './ReviewDiffPane';
 import { ReviewCommitRail } from './ReviewCommitRail';
 import { ReviewNotesBar } from './ReviewNotesBar';
 import { ReviewPanelHeader } from './ReviewPanelHeader';
+import { closeFindBar } from '@/features/editor/editor-tools';
 import { useNoteSession } from '@/features/editor/inline-comments/use-file-notes';
 import { DEFAULT_SCOPE } from './review-scope-view';
 import { useCommitMessage } from './use-commit-message';
@@ -72,7 +73,7 @@ export function ReviewPanel() {
     review,
     reviewOpen,
   );
-  const { viewed, viewedCount, toggleViewed, clearViewed } = useViewedFiles(listed);
+  const { viewed, viewedCount, toggleViewed } = useViewedFiles(notesSession, reviewOpen, listed);
   const { commit, commitAndPush, push, continueRebase, ...attempt } = useReviewCommit({
     session: notesSession,
     open: reviewOpen,
@@ -89,8 +90,7 @@ export function ReviewPanel() {
     if (!reviewOpen) return;
     setScope(DEFAULT_SCOPE);
     clearSelection();
-    clearViewed();
-  }, [reviewOpen, notesSession, clearSelection, clearViewed]);
+  }, [reviewOpen, notesSession, clearSelection]);
 
   const nothingLeft = attempt.end !== null && files.length === 0;
   useEffect(() => {
@@ -139,9 +139,10 @@ export function ReviewPanel() {
         data-testid="review-modal"
         showCloseButton={false}
         resizeKey="review"
-        // Escape in a note closes the note, not the review.
+        // Escape in a note or the find bar closes that, not the review.
         onEscapeKeyDown={(e) => {
-          if (e.target instanceof Element && e.target.closest('[data-note-editor]')) e.preventDefault();
+          if (!(e.target instanceof Element)) return;
+          if (e.target.closest('[data-note-editor]') || closeFindBar(e.target)) e.preventDefault();
         }}
         className="@container/review flex h-[86vh] max-h-[880px] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[1180px]"
       >

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, vi } from 'vitest';
 import { useOverlaysStore } from '@/store/overlays';
+import { useReviewWork } from '../review-work';
 
 const fakes = vi.hoisted(() => ({
   git: {
@@ -65,6 +66,7 @@ export async function openReview() {
 beforeEach(() => {
   vi.clearAllMocks();
   setOpen(false);
+  useReviewWork.setState({}, true);
   session.thread = 'chat-1';
   session.identity = { projectId: 'proj-1', chatId: 'chat-1', noProject: false };
   const changed = [

@@ -7,6 +7,7 @@ import { gitCommit, gitContinueRebase, gitUndoCommit } from '@/lib/api/git';
 import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
 import { pushCommitted, type CommitEnd } from './review-push';
+import { workCommitted } from './review-work';
 import { announceTreeChange } from './use-tree-signals';
 
 /** The button whose request is running. */
@@ -121,6 +122,7 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
       'submit',
       async () => {
         const { commit, canUndo } = await gitCommit(port, projectId, message, treeState, checkout);
+        workCommitted(session, message);
         const undo = {
           label: 'Undo',
           onClick: () => void undoCommit(() => gitUndoCommit(port, projectId, commit, checkout)),
@@ -147,6 +149,7 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
       'push',
       async () => {
         await gitCommit(port, projectId, message, treeState, checkout);
+        workCommitted(session, message);
         return pushed(filesOf(fileCount));
       },
       `Couldn’t commit “${message.split('\n', 1)[0]}”`,
