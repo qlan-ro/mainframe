@@ -1,6 +1,6 @@
 {
   "sources": {
-    "design/canvas/capture": "1f4e3fc16e6ba60f2ed23a4deb9dcd2a8d76c02c09eb4724e3ff0a0382b32594",
+    "design/canvas/capture": "d80032c66fec9a1e84789d8607b37e4540be97fce13192a7b865555d15e13dff",
     "design/canvas/lib": "50a9303b327b218f3b7bdda275d5dc488871951df1795cb720d0ab560f77807d",
     "packages/client-core/package.json": "7d0e94dcb650c870b082ea711ad7a6716f9a31842d8e3510773517dcf4905e8f",
     "packages/client-core/src": "d51af4d2b076eacd89270296f8951ff3fc632bf33314c43a642ea5d5ce2730c7",
@@ -84,7 +84,7 @@
     "Automations-Editor": "2233192c2e86fc33833cd3d41d4be8b6517243b7fc3b91921b2a1e5bd62247ee",
     "Automations-Empty": "e9734e47977cd5a5b289d40c7b7ff0ed00d79bf947b83ce7d042f9405dd5383b",
     "Automations-Errors": "8655d3d3bed45d8287129fdcb37a1e1141742aba421310cfa00d078985d2bc04",
-    "Automations-Extras": "745468436932a45fd2f17c8e071f5444fd79227588bffffe31b2ba1eaeec770a",
+    "Automations-Extras": "c6acb13a06e3e9f196cf6ae28847c7785f19f41d127741ce0df46f58ebe32fb5",
     "Automations-Flow": "10c005279d879cc3925874b8247d22571aaccff53c4a9a71a73eafd771001db1",
     "Automations-List": "5c9171e8fbca48b1444f9b31bafaff9b25c5c8f913f6551e8ea6eb1c352284df",
     "Automations-Pickers": "92cf96e6d4eb576e34b49152d3bc9d88a4869d382eeff27a6817a4a4f69a4adf",
@@ -116,7 +116,7 @@
     "Projects-Bots": "225404359a69e1802e581c63089d161e7028adc4b70552307ff4c527f9f581e3",
     "Projects-HandOff": "bcd6f5ffb8b925516e1500dbc5f95124583f04a1c1ec2bd1a730557345683cb4",
     "Projects-Home": "0b4fd26f88ae20bc86a7eb402ebe9f8aaf329e07184532badfc207c4f755697f",
-    "Projects-Page": "536da673754ac4ca9382b74f1cd4c2d785868f5eed14ddd6fac24c5f88290de0",
+    "Projects-Page": "9109450a24c0f52492a5ac7008bdfc3bef596ce86cb85e4a8a1d1d0bc27e5626",
     "Projects-Shared": "2e5660153659f14fa71cfde959b6ee3c780e0bd6f63d40c1d00d2130609b8f24",
     "Settings-Chat": "043b3188a593c41f54033fe8de054edec9a1c42a0c9f45b5cf60cae6d6d8135c",
     "Settings-Controls": "e245d3016bbcca1f5da1cbd3e1b157815ae632e45fadcc8e5adbd9d5a236c5c7",
