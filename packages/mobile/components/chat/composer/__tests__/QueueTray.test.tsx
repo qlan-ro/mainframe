@@ -160,6 +160,14 @@ it('says how to send a refused picture again, which the worker does not take as 
   expect(screen.getByText('Copy it to the message box, then remove this one.')).toBeTruthy();
 });
 
+it('does not tell a reader to remove a refused picture, which Copy would not keep there', () => {
+  const refused = [{ messageId: 'm1', content: '', attachmentIds: ['a'], delivery: 'rejected' as const }];
+  render(<QueueTray chatId="chat-1" rows={refused} editingId={null} onCopy={vi.fn()} onRemove={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
+  expect(screen.getByText('The message was not sent. The queue is paused.')).toBeTruthy();
+  expect(screen.queryByText(/then remove this one/)).toBeNull();
+});
+
 function heldTray(heldRows: typeof HELD, rows: Parameters<typeof QueueTray>[0]['rows'] = []) {
   const onSendHeld = vi.fn();
   const tray = (held: typeof HELD) => (

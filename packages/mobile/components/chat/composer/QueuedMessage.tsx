@@ -63,7 +63,7 @@ export function QueuedMessage(props: QueuedMessageProps) {
           {text}
         </Text>
       </Pressable>
-      <Notes row={row} queueHead={queueHead} blocked={blocked} />
+      <Notes row={row} queueHead={queueHead} blocked={blocked} writable={props.onEdit !== undefined} />
       <View className="flex-row items-center gap-5">
         <RowActions {...props} />
         <View className="flex-1" />
@@ -78,10 +78,12 @@ export function QueuedMessage(props: QueuedMessageProps) {
   );
 }
 
-function Notes({ row, queueHead, blocked }: Pick<QueuedMessageProps, 'row' | 'queueHead' | 'blocked'>) {
+type NotesProps = Pick<QueuedMessageProps, 'row' | 'queueHead' | 'blocked'> & { writable: boolean };
+
+function Notes({ row, queueHead, blocked, writable }: NotesProps) {
   const t = useTrayTheme();
   const failed = trouble(row);
-  const unsendable = 'delivery' in row && row.delivery === 'rejected' && !row.content.trim();
+  const unsendable = writable && 'delivery' in row && row.delivery === 'rejected' && !row.content.trim();
   const pause = queueHead && 'pauseReason' in row && row.pauseReason ? row : null;
   const notes = [
     failed && { text: failed.note, color: t.amber },
