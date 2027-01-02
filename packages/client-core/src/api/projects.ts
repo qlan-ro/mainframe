@@ -62,12 +62,8 @@ export function createProjectsApi(
   }
 
   /** Creates a project from a name; `folders` are absolute directories linked in order. */
-  const createNamedProject = (port: number, name: string, folders?: string[]): Promise<Project> =>
-    http.request<Project>(
-      'POST',
-      `${http.apiBase(port)}/api/projects/named`,
-      folders !== undefined ? { name, folders } : { name },
-    );
+  const createNamedProject = (port: number, name: string, folders?: string[], requestId?: string): Promise<Project> =>
+    http.request<Project>('POST', `${http.apiBase(port)}/api/projects/named`, { name, folders, requestId });
 
   const foldersUrl = (port: number, projectId: string) =>
     `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/folders`;
@@ -76,8 +72,12 @@ export function createProjectsApi(
     http.request<string[]>('GET', foldersUrl(port, projectId));
 
   /** Replaces the links and returns them as saved. Linked folders are never modified on disk. */
-  const setProjectFolders = (port: number, projectId: string, folders: string[]): Promise<string[]> =>
-    http.request<string[]>('PUT', foldersUrl(port, projectId), { folders });
+  const setProjectFolders = (
+    port: number,
+    projectId: string,
+    folders: string[],
+    expectedFolders: string[],
+  ): Promise<string[]> => http.request<string[]>('PUT', foldersUrl(port, projectId), { folders, expectedFolders });
 
   const linkUrl = (port: number, projectId: string) =>
     `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/cloud-link`;

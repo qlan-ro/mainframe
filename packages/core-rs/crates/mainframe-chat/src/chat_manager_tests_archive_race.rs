@@ -143,3 +143,16 @@ async fn an_input_during_an_archive_is_refused_and_the_archive_finishes() {
         assert!(!run.restarted.is_spawned(), "{input} started a session");
     }
 }
+
+#[tokio::test]
+async fn a_send_after_archive_is_refused_until_the_bot_replacement_commits() {
+    let (_dir, wt) = fake_worktree();
+    let (parent, side) = with_side_chat(&wt);
+    let deps = FakeDeps::with_chats(vec![parent, side]);
+    let mgr = ChatManager::new(deps.clone());
+    let _closing = mgr.archive_for_replacement("solo").await.unwrap();
+    assert_eq!(status(&deps, "solo"), ChatStatus::Archived);
+    let error = arrive(&mgr, "send").await.unwrap_err();
+    assert!(error.never_delivered());
+    assert!(error.to_string().contains("being archived"), "{error}");
+}

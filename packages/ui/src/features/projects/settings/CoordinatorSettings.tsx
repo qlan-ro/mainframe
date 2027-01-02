@@ -60,6 +60,7 @@ function MyInstructions({ project, directory, coordinator, reload }: Props) {
       <KeptForm open={editing} onOpen={() => edit(true)} onClose={() => edit(false)}>
         {(close) => (
           <TextDialog
+            compareInstructions
             title="My instructions"
             description={`How ${coordinator.name} should work with you. Only you can read this. Project instructions take priority.`}
             value={myInstructions}

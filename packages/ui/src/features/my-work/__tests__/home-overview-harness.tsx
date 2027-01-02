@@ -25,6 +25,7 @@ vi.mock('@/features/cloud/account', async (original) => ({
 
 const fake = vi.hoisted(() => ({
   drafts: vi.fn(),
+  sharesFailed: false,
   todos: [] as { id: string; project_id: string; status: string; title: string }[],
   threads: [] as unknown[],
   projects: [] as unknown[],
@@ -85,6 +86,7 @@ async function share(next?: Parameters<typeof workspaceAnswer>[0], artifacts: Re
     profile: jamesMember,
     signal: new AbortController().signal,
     transport: async ({ path }) => {
+      if (path.endsWith('/shares') && fake.sharesFailed) return { status: 503, body: { error: 'Offline' } };
       if (path.endsWith('/shares')) return { status: 200, body: { data: shares } };
       const id = Object.keys(artifacts).find((project) => path.includes(project));
       return { status: 200, body: { data: path.endsWith('/artifacts') && id ? artifacts[id] : [] } };
@@ -131,6 +133,7 @@ function renderHome() {
 beforeEach(() => {
   shares.splice(0, shares.length, { id: 'share-1', title: 'Pricing copy' });
   fake.drafts.mockResolvedValue([]);
+  fake.sharesFailed = false;
   fake.todos = [];
   fake.threads = [];
   setProjects([{ id: 'desk', name: 'Fieldnotes' }]);

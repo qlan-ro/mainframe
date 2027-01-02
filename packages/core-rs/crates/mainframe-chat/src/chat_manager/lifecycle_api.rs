@@ -2,12 +2,51 @@
 use super::*;
 use crate::chat_teardown::TeardownMode;
 use crate::lifecycle_manager::StopScope;
+use mainframe_types::git::IdleArchiveRequest;
 use mainframe_types::sync::LockExt as _;
 
 mod archive;
 mod finished;
 
 impl ChatManager {
+    /// Archives the chat only while it and its side chat are idle and still `seen`. Its worktree stays.
+    pub async fn archive_idle_chat(
+        &self,
+        chat_id: &str,
+        seen: &IdleArchiveRequest,
+    ) -> Result<(), ArchiveError> {
+        self.archive_and_hold_idle(chat_id, seen).await?;
+        Ok(())
+    }
+
+    /// Keep input closed until the caller has made the old bot read-only.
+    pub async fn archive_for_replacement(
+        &self,
+        chat_id: &str,
+    ) -> Result<impl Send + use<>, ArchiveError> {
+        let chat = self
+            .try_get_chat(chat_id)
+            .map_err(ArchiveError::Unchecked)?;
+        let seen = chat
+            .as_ref()
+            .and_then(archive::as_seen)
+            .ok_or(ArchiveError::Changed)?;
+        self.archive_and_hold_idle(chat_id, &seen).await
+    }
+
+    async fn archive_and_hold_idle(
+        &self,
+        chat_id: &str,
+        seen: &IdleArchiveRequest,
+    ) -> Result<impl Send + use<>, ArchiveError> {
+        let idle = archive::OnlyIf {
+            seen,
+            finished: false,
+        };
+        let (_, closing) = self.archive_checked(chat_id, None, Some(idle)).await?;
+        Ok(closing)
+    }
+
     pub async fn create_chat(&self, new_chat: NewChat) -> Result<Chat, LifecycleError> {
         self.lifecycle.create_chat(new_chat, None, None).await
     }

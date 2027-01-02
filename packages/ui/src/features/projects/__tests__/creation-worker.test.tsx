@@ -129,7 +129,7 @@ it('drops folders on worker change, says which project already links a match and
     expect(getActiveDaemon().id).toBe(local.id);
     await user.click(get('project-create'));
     await waitFor(() => expect(getActiveDaemon().id).toBe('studio'));
-    expect(created).toEqual({ name: 'tools', folders: ['/code/tools'] });
+    expect(created).toEqual({ name: 'tools', folders: ['/code/tools'], requestId: expect.any(String) });
   } finally {
     act(() => setActiveDaemon(local));
   }

@@ -190,6 +190,7 @@ describe('managing people', () => {
     render(<DeleteRow api={api} project={ownerProject} />);
     vi.mocked(api.deleteProject).mockRejectedValue(new CloudError(503, 'unavailable', 'Cloud is busy.'));
     await user.click(await screen.findByTestId('cloud-team-delete-project'));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/lose access to private drafts/i);
     expect(screen.getByTestId('cloud-team-action-dialog')).toHaveTextContent('You can’t share this project again.');
     await user.click(screen.getByTestId('cloud-team-action-confirm'));
     expect(await screen.findByTestId('cloud-team-action-error')).toHaveTextContent('Cloud is busy.');
@@ -199,6 +200,7 @@ describe('managing people', () => {
     const { user, api, props } = setup();
     vi.mocked(api.remove).mockRejectedValueOnce(new Error('Offline'));
     await choose(user, 'cloud-team-self', 'cloud-team-leave');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/lose access to private drafts/i);
     await user.click(screen.getByRole('combobox', { name: 'New owner' }));
     await user.click(await screen.findByRole('option', { name: 'Olivia' }));
     await user.click(screen.getByRole('button', { name: 'Make owner and leave' }));

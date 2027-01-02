@@ -22,10 +22,11 @@ import { resolveDefaultAdapterId } from '../../sessions/new-thread/default-adapt
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { refreshBots, useOpenBot } from '../bot-directory';
 import { useHoldCoordinator } from '../coordinator-sync';
+import { prepareReplacement, type ReplacementProgress } from '../coordinator-replacement';
 import { coordinatorSlot, unpinConversation, type Origin } from '../placement/placement-store';
-import { workerApi } from '../placement/worker-client';
 
 interface Props {
+  projectName: string;
   coordinator: ProjectBot;
   origin: Origin;
   access: ProjectAccess | null;
@@ -47,12 +48,12 @@ function usePublish(access: ProjectAccess | null) {
   };
 }
 
-function useReplacement({ coordinator, origin, access, close }: Props) {
+function useReplacement({ coordinator, origin, access, close, projectName }: Props) {
   const port = useDaemonPort();
   const openBot = useOpenBot();
   const adapters = useAdapters().filter((a) => a.installed);
   const preferred = useSettingsStore((s) => s.general.defaultAdapterId);
-  const [previousId] = useState(coordinator.id);
+  const progress = useRef<ReplacementProgress>(new Map());
   const [name, setName] = useState('');
   const [adapterId, setAdapterId] = useState(
     () => coordinator.adapterId ?? resolveDefaultAdapterId(preferred, adapters),
@@ -67,9 +68,9 @@ function useReplacement({ coordinator, origin, access, close }: Props) {
     setBusy(true);
     setError('');
     try {
+      const apply = await prepareReplacement(origin, projectName, coordinator.id, progress.current);
       const cloudRevision = await publish(next);
-      const { changes } = await workerApi(origin.workerId);
-      await changes.replaceCoordinator(origin.projectId, { previousId, name: next, adapterId, cloudRevision });
+      await apply({ name: next, adapterId, cloudRevision });
       unpinConversation(coordinatorSlot(origin));
       await refreshBots(port, origin.projectId);
       close();

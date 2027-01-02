@@ -151,3 +151,67 @@ it('offers to hand out work only once there is a bot to hand it to', async () =>
   expect(await screen.findByTestId('project-bots-empty')).toHaveTextContent('No other bots yet.');
   expect(screen.queryByTestId('delegation')).toBeNull();
 });
+
+it('asks before overwriting private instructions saved elsewhere', async () => {
+  net.answer = ({ path, body }) => {
+    if (!path.endsWith('/instructions')) return;
+    if (net.bots.local.revision === 1) {
+      net.bots.local = { ...net.bots.local, revision: 2, myInstructions: 'List the risks first.' };
+      return refuse(409, 'Instructions changed.');
+    }
+    net.bots.local = { ...net.bots.local, ...(body as object), revision: 3 };
+    return Response.json({ success: true, data: net.bots.local });
+  };
+  showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-coordinator-open'));
+  fireEvent.click(await screen.findByTestId('my-instructions-edit'));
+  const input = await screen.findByTestId('my-instructions-input');
+  fireEvent.change(input, { target: { value: 'Start with the plan.' } });
+  fireEvent.click(screen.getByTestId('my-instructions-save'));
+  await screen.findByText('List the risks first.', { selector: 'span' });
+  expect(screen.getByRole('dialog')).toHaveTextContent('List the risks first.');
+  expect(input).toHaveValue('Start with the plan.');
+  expect(screen.queryByTestId('my-instructions-save')).toBeNull();
+  fireEvent.click(screen.getByText('Keep editing mine'));
+  fireEvent.click(screen.getByTestId('my-instructions-save'));
+  await waitFor(() => expect(net.bots.local.myInstructions).toBe('Start with the plan.'));
+});
+
+it('does not pin a started chat that the coordinator no longer owns', async () => {
+  net.started = true;
+  net.answer = ({ path }) => {
+    if (path === '/api/chats/home') net.bots.local = listing({ ...coordinator, id: 'ada', chatId: null });
+    return undefined;
+  };
+  showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-coordinator-open'));
+  await waitFor(() => expect(net.sent.some(({ path }) => path === '/api/chats/home')).toBe(true));
+  await act(async () => undefined);
+  expect(screen.getByRole('combobox', { name: 'Runs on' })).toBeEnabled();
+});
+
+it('lets me keep editing after the worker saved my instructions but lost the reply', async () => {
+  net.answer = ({ path, body }) => {
+    if (!path.endsWith('/instructions')) return;
+    const { revision, myInstructions } = body as { revision: number; myInstructions: string };
+    if (revision !== net.bots.local.revision) return refuse(409, 'Instructions changed.');
+    net.bots.local = { ...net.bots.local, revision: revision + 1, myInstructions };
+    if (revision === 1) return refuse(502, 'Lost reply.');
+    return Response.json({ success: true, data: net.bots.local });
+  };
+  showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-coordinator-open'));
+  fireEvent.click(await screen.findByTestId('my-instructions-edit'));
+  const input = await screen.findByTestId('my-instructions-input');
+  fireEvent.change(input, { target: { value: 'Plan first.' } });
+  fireEvent.click(screen.getByTestId('my-instructions-save'));
+  await screen.findByText('Plan first.', { selector: 'span' });
+  await waitFor(() => expect(input).toBeEnabled());
+  const error = screen.queryByText('Lost reply.');
+  fireEvent.change(input, { target: { value: 'Plan first. Then test.' } });
+  expect(screen.queryByText('Keep editing mine')).toBeNull();
+  expect(error).toBeNull();
+  fireEvent.click(screen.getByTestId('my-instructions-save'));
+  await waitFor(() => expect(screen.queryByTestId('my-instructions-input')).toBeNull());
+  expect(net.bots.local.myInstructions).toBe('Plan first. Then test.');
+});

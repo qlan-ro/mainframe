@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 
 /** An unsaved edit and the text it started from. Kept in memory, so leaving the page loses nothing. */
@@ -9,6 +9,12 @@ interface Draft {
 
 const useDrafts = create<Record<string, Draft | undefined>>(() => ({}));
 const put = (key: string, draft?: Draft) => useDrafts.setState({ [key]: draft });
+
+function finishSave(key: string, draft: Draft) {
+  const latest = useDrafts.getState()[key];
+  if (latest?.text === draft.text) put(key);
+  else if (latest?.base === draft.base) put(key, { ...latest, base: draft.text });
+}
 
 export interface InstructionDraft {
   text: string;
@@ -35,14 +41,18 @@ export function useInstructionDraft(
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
-  const stale = !busy && !!draft && draft.base !== current;
+  const matched = !busy && draft?.text === current;
+  useEffect(() => {
+    if (matched && useDrafts.getState()[key] === draft) put(key);
+  }, [key, draft, matched]);
+  const stale = !busy && !!draft && !matched && draft.base !== current;
   async function save() {
     if (!draft || stale || busy) return;
     setBusy(true);
     setError('');
     try {
       await persist(draft.text);
-      put(key);
+      finishSave(key, draft);
       setSaved(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t save the instructions.');
@@ -54,8 +64,8 @@ export function useInstructionDraft(
     dirty: !!draft,
     stale,
     busy,
-    saved: saved && !draft,
-    error,
+    saved: matched || (saved && !draft),
+    error: draft && !matched ? error : '',
     change: (text) => {
       const base = draft?.base ?? current;
       setSaved(false);

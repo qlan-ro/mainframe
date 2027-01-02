@@ -95,6 +95,19 @@ export async function seedProject(name: string, files: Record<string, string> = 
   return id;
 }
 
+export async function seedLinkedProject(page: Page) {
+  const folders = ['checkout', 'checkout-tests'].map((name) => path.join(PROJECTS_DIR, name));
+  for (const dir of folders) mkdirSync(dir, { recursive: true });
+  const expectedFolders = folders.slice(0, 1);
+  const { id } = await api<{ id: string }>('POST', '/api/projects/named', {
+    name: 'Checkout',
+    folders: expectedFolders,
+  });
+  fixture().aliases.set(id, 'checkout-project');
+  await reload(page);
+  return { id, addTests: () => api('PUT', `/api/projects/${id}/folders`, { expectedFolders, folders }) };
+}
+
 /** The app reads its project list once, on mount: call after seeding the projects of a group. */
 export async function reload(page: Page): Promise<void> {
   await page.reload();

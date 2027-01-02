@@ -7,6 +7,7 @@ use axum::Router;
 use axum::extract::{Path, State};
 use axum::response::Response;
 use axum::routing::{post, put};
+use mainframe_chat::chat_manager::ArchiveError;
 use mainframe_db::orchestration::chats_awaiting_decision;
 use mainframe_db::{BotRemoval, BotSettingsSave, CoordinatorReplace};
 use mainframe_types::bot_face::BotFaceUpdate;
@@ -203,28 +204,27 @@ async fn replace_coordinator(
     check_replacement(&ctx, &mut next)?;
     let id = ctx.require_project(&project_id).await?.id;
     let _opening = lock_conversation(&ctx, &next.previous_id).await;
-    let project = id.clone();
-    let replaced = ctx
-        .core
-        .db
-        .call(move |db| db.project_bots.replace_coordinator(&project, &next))
-        .await?;
-    let (mut coordinator, old_chat) = match replaced {
-        CoordinatorReplace::Replaced {
-            coordinator,
-            old_chat,
-        } => (coordinator, old_chat),
-        CoordinatorReplace::Stale(current) => {
-            return Err(already_replaced(&current.name));
-        }
+    let replace = |closing| {
+        let (project, next) = (id.clone(), next.clone());
+        ctx.core.db.call(move |db| {
+            let _closing = closing;
+            db.project_bots.replace_coordinator(&project, &next)
+        })
     };
-    if let Some(chat_id) = old_chat {
-        ctx.chat
+    let mut replaced = replace(None).await?;
+    if let CoordinatorReplace::NeedsArchive(chat_id) = replaced {
+        let closing = ctx
+            .chat
             .chat_manager
-            .try_archive_chat(&chat_id, false)
-            .await
-            .map_err(|error| ApiError::from_domain(&error))?;
+            .archive_for_replacement(&chat_id)
+            .await?;
+        replaced = replace(Some(closing)).await?;
     }
+    let mut coordinator = match replaced {
+        CoordinatorReplace::Replaced(coordinator) => coordinator,
+        CoordinatorReplace::Stale(current) => return Err(already_replaced(&current.name)),
+        CoordinatorReplace::NeedsArchive(_) => return Err(ArchiveError::Changed.into()),
+    };
     if coordinator.chat_id.is_none() {
         let chat = open_conversation(&ctx, &coordinator, None, None).await?;
         coordinator.chat_id = Some(chat.id);

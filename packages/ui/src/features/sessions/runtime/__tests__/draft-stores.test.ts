@@ -11,7 +11,12 @@ it('patches a draft that exists, and neither creates one nor touches another', (
   patchDraftConfig('__LOCALID_x', { model: 'opus', ultracode: true });
   patchDraftConfig('__LOCALID_z', { model: 'opus' });
 
-  expect(getDraftConfig('__LOCALID_x')).toEqual({ ...before, model: 'opus', ultracode: true });
+  expect(getDraftConfig('__LOCALID_x')).toEqual({
+    ...before,
+    model: 'opus',
+    ultracode: true,
+    picks: { providers: { claude: { model: 'opus' } } },
+  });
   expect(getDraftConfig('__LOCALID_x')).not.toBe(before);
   expect(getDraftConfig('__LOCALID_y')).toBe(other);
   expect(getDraftConfig('__LOCALID_z')).toBeUndefined();

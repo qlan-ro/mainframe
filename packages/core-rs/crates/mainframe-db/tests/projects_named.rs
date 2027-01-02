@@ -14,6 +14,7 @@ fn named(db: &DatabaseManager, id: &str, folders: &[&str]) -> String {
     let project = db
         .projects
         .create_named(&NewNamedProject {
+            request_id: None,
             id,
             name: id,
             managed_path: &format!("/managed/{id}"),

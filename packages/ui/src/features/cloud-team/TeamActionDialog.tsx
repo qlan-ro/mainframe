@@ -155,7 +155,7 @@ function describeAction(action: TeamAction, project: string, pendingLinks: numbe
       return {
         title: `Leave ${project}?`,
         description:
-          'You lose access to its shared work right away. Your forks, private sessions and local files stay yours. You need a new invitation to come back.',
+          'You lose access to private drafts made from published artifacts and to shared work. Copy your edits first. Your forks, private sessions and local files stay yours. You need a new invitation to come back.',
         confirm: 'Leave project',
         pending: 'Leaving…',
       };
@@ -163,7 +163,7 @@ function describeAction(action: TeamAction, project: string, pendingLinks: numbe
       return {
         title: `Delete ${project}?`,
         description:
-          'Every member loses access to this shared project and its links. Local files in connected folders stay where they are. You can’t share this project again. To share the work later, you need a new project.',
+          'All members lose access to private drafts made from published artifacts, the shared project and its links. Copy your edits first. Files in connected folders stay where they are. You can’t share this project again. To share the work later, you need a new project.',
         confirm: 'Delete project',
         pending: 'Deleting…',
       };

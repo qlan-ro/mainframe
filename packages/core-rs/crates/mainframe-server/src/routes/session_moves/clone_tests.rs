@@ -100,6 +100,7 @@ async fn a_clone_becomes_the_folder_of_the_project_that_had_none() {
     let dest = reaching(&pair, vec![published, allow]).await;
     let named = pair.dest.ctx.core.db.call(|db| {
         db.projects.create_named(&mainframe_db::NewNamedProject {
+            request_id: None,
             id: "shared",
             name: "App",
             managed_path: "/managed/app",

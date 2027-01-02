@@ -2,6 +2,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { rememberWorkspace } from '../../project-workers/known-workspaces';
 import { mfToast } from '@/lib/toast';
 import { refreshCloud } from '../../cloud/workspace';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
@@ -134,4 +136,46 @@ it('replaces the coordinator first on the worker its conversation went to, and l
   await start();
   await waitFor(() => expect(writes().map((r) => r.worker)).toEqual(['studio', 'local']));
   await waitFor(() => expect(usePlacement.getState().pins).toEqual({}));
+});
+
+it('waits for a permission answer before replacing the coordinator', async () => {
+  net.answer = (request) =>
+    request.path === '/api/chats/home'
+      ? Response.json({
+          success: true,
+          data: { id: 'home', isRunning: false, displayStatus: 'waiting', waitingReason: 'permission' },
+        })
+      : applying(request);
+  await start();
+  await waitFor(() => expect(net.sent.some((r) => r.path === '/api/chats/home')).toBe(true));
+  expect(writes()).toEqual([]);
+  net.answer = applying;
+  await refresh();
+  await waitFor(() => expect(net.bots.local.coordinatorRevision).toBe(REVISION));
+});
+
+it('follows the revision on a project worker where the member opened a copy', async () => {
+  setActiveDaemon({
+    id: 'workspace:desk',
+    kind: 'remote',
+    label: 'Desk',
+    baseUrl: 'https://studio.example',
+    token: 't',
+  });
+  await start();
+  act(() => rememberWorkspace({ id: 'w', workspaceId: 'desk', projectId: 'north', name: 'Desk' }));
+  await waitFor(() => expect(net.bots.studio.coordinatorRevision).toBe(REVISION));
+});
+
+it('follows the revision when the pinned coordinator chat was deleted', async () => {
+  pinConversation(coordinatorSlot(origin), { workerId: 'studio', projectId: 'sp', chatId: 'home' });
+  studioIs(true);
+  net.answer = (request) =>
+    request.worker === 'studio' && request.path === '/api/chats/home'
+      ? refuse(404, 'Chat deleted.')
+      : applying(request);
+  await start();
+  await waitFor(() => expect(net.bots.local.coordinatorRevision).toBe(REVISION));
+  expect(net.bots.studio.coordinatorRevision).toBe(REVISION);
+  expect(usePlacement.getState().pins).toEqual({});
 });
