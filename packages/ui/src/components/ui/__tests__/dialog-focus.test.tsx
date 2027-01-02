@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it } from 'vitest';
+import { toast } from 'sonner';
+import { afterEach, expect, it, vi } from 'vitest';
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogTitle } from '../alert-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../dropdown-menu';
+import { Toaster } from '../sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../tabs';
 
 afterEach(cleanup);
@@ -240,4 +242,21 @@ it('leaves the focus on the field in use, whichever button turns off or on again
   button.disabled = true;
   await Promise.resolve();
   expect(field).toHaveFocus();
+});
+
+it('stays open when the button of a notice over it is clicked', async () => {
+  const user = userEvent.setup({ pointerEventsCheck: 0 });
+  const [onOpenChange, onClick] = [vi.fn(), vi.fn()];
+  render(
+    <>
+      <Plain open onOpenChange={onOpenChange} />
+      <Toaster />
+    </>,
+  );
+  toast('The folder wasn’t created', { action: { label: 'Reopen', onClick } });
+  await user.click(await screen.findByText('Reopen'));
+  expect(onClick).toHaveBeenCalledOnce();
+  expect(onOpenChange).not.toHaveBeenCalled();
+  await user.click(document.body);
+  expect(onOpenChange).toHaveBeenCalledWith(false);
 });

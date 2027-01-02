@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createCloudArtifactsApi } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { CloudRequest } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -9,7 +9,7 @@ import { draft as fixture, snapshot } from '../../published-artifacts/__tests__/
 
 const getArtifactDraftMock = vi.fn();
 const markArtifactPublishedMock = vi.fn();
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), dismissIfActive: vi.fn() }));
 
 vi.mock('@/lib/api/artifacts', () => ({
   getArtifactDraft: (...args: unknown[]) => getArtifactDraftMock(...args),
@@ -49,17 +49,18 @@ const source = activeDraftSource('worker-a', fixture.projectId);
 
 function renderPublish(draft: ArtifactDraft, access = cloud().access) {
   const onUpdate = vi.fn();
-  const view = render(
+  const publish = (disabled = false) => (
     <PublishDraft
       access={access}
       source={source}
       draft={draft}
-      disabled={false}
+      disabled={disabled}
       onUpdate={onUpdate}
       onPublished={vi.fn()}
-    />,
+    />
   );
-  return { onUpdate, ...view };
+  const view = render(publish());
+  return { onUpdate, ...view, edit: () => view.rerender(publish(true)) };
 }
 
 async function publishThenLoseLink(user: ReturnType<typeof userEvent.setup>) {
@@ -75,6 +76,38 @@ async function publishThenLoseLink(user: ReturnType<typeof userEvent.setup>) {
 }
 
 const edited = { ...fixture, revision: 2, files: [{ path: 'main.txt', contentBase64: btoa('Newer edit') }] };
+
+it('keeps a version note through a click beside the dialog, and offers it again after Escape', async () => {
+  const user = userEvent.setup({ pointerEventsCheck: 0 });
+  renderPublish(fixture);
+  await user.click(screen.getByTestId('draft-publish'));
+  await user.type(await screen.findByLabelText('Version note'), 'New prices');
+  await user.click(document.body);
+  expect(screen.getByLabelText('Version note')).toHaveValue('New prices');
+  await user.keyboard('{Escape}');
+  expect(screen.queryByLabelText('Version note')).not.toBeInTheDocument();
+  const [notice, { action }] = toast.info.mock.calls[0]!;
+  expect(notice).toBe(`${fixture.title} wasn’t published`);
+  act(() => action.onClick());
+  expect(screen.getByLabelText('Version note')).toHaveValue('New prices');
+});
+
+it('doesn’t publish from a reopened dialog while the draft has unsaved edits', async () => {
+  const user = userEvent.setup();
+  const { posts, access } = cloud();
+  getArtifactDraftMock.mockResolvedValue(fixture);
+  toast.info.mockClear();
+  const { edit } = renderPublish(fixture, access);
+  await user.click(screen.getByTestId('draft-publish'));
+  await user.type(await screen.findByLabelText('Version note'), 'New prices');
+  await user.keyboard('{Escape}');
+  edit();
+  act(() => toast.info.mock.calls[0]![1].action.onClick());
+  await screen.findByLabelText('Folder');
+  await user.click(screen.getByTestId('published-submit'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Save your edits before publishing');
+  expect(posts).toHaveLength(0);
+});
 
 describe('PublishDraft link recovery', () => {
   beforeEach(() => {

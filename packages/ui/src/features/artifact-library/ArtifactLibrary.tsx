@@ -36,6 +36,12 @@ type Page =
   | { kind: 'shared'; artifactId: string; version?: number; view?: 'comments' | 'history' }
   | { kind: 'new' };
 
+const LOSSES: Record<Page['kind'], string> = {
+  shared: 'Your comment isn’t posted yet. Discard it and continue?',
+  draft: 'You have unsaved edits. Discard them and continue?',
+  new: 'This draft isn’t created yet. Discard it and continue?',
+};
+
 const places = new WeakMap<ArtifactLocation, Page>();
 
 function useTabPage(page: Page | null, dirty: boolean) {
@@ -116,9 +122,9 @@ function useLibrary(props: ArtifactLibraryProps) {
     shelf.reload();
     onChanged();
   };
-  const openNew = (draft: ArtifactDraft, view?: DraftViewName) => {
+  const openNew = (draft: ArtifactDraft, view?: DraftViewName, show = pages.request) => {
     changed();
-    pages.request({ kind: 'draft', source: drafts.sources[0]!, draftId: draft.id, title: draft.title, view });
+    show({ kind: 'draft', source: drafts.sources[0]!, draftId: draft.id, title: draft.title, view });
   };
   const openDraft = ({ source, draft }: DraftEntry, view?: DraftViewName) =>
     pages.request({ kind: 'draft', source, draftId: draft.id, title: draft.title, view });
@@ -191,7 +197,8 @@ function OpenPage({ library, page, ...props }: ArtifactLibraryProps & { library:
       <CaptureDraftView
         projectId={props.projectId}
         chatId={props.chatId}
-        onCaptured={(draft) => library.openNew(draft)}
+        onCaptured={(draft) => library.openNew(draft, undefined, pages.go)}
+        onDirtyChange={pages.setDirty}
         onCancel={() => pages.go(null)}
       />
     );
@@ -233,11 +240,9 @@ export function ArtifactLibrary(props: ArtifactLibraryProps) {
       data-testid="artifact-library"
       className="@container/artifact flex h-full min-h-0 min-w-0 flex-col bg-background text-foreground"
     >
-      {pages.asking && (
+      {pages.asking && page && (
         <DirtyGuardBanner onConfirm={pages.leave} onCancel={pages.stay}>
-          {page?.kind === 'shared'
-            ? 'Your comment isn’t posted yet. Discard it and continue?'
-            : 'You have unsaved edits. Discard them and continue?'}
+          {LOSSES[page.kind]}
         </DirtyGuardBanner>
       )}
       {/* Kept mounted so going back finds the same search and scroll position. */}

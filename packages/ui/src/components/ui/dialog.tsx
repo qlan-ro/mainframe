@@ -43,6 +43,7 @@ function DialogContent({
   overlayClassName,
   resizeKey,
   onCloseAutoFocus,
+  onInteractOutside,
   ref,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
@@ -70,6 +71,11 @@ function DialogContent({
           dragging && 'transition-none',
         )}
         onCloseAutoFocus={returnFocus}
+        onInteractOutside={(event) => {
+          // A notice lies over the dialog, not beside it.
+          if (event.target instanceof Element && event.target.closest('[data-sonner-toast]')) event.preventDefault();
+          else onInteractOutside?.(event);
+        }}
         {...props}
       >
         {children}

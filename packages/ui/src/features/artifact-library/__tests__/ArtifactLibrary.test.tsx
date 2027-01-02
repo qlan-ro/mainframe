@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { createRef } from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiRequestError } from '@/lib/api/http';
 import { encodeTextToBase64 } from '../draft-files';
@@ -99,6 +100,29 @@ describe('ArtifactLibrary', () => {
       chatId: 'chat-42',
     });
     expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks before a filled form for a new draft goes', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const dismiss = createRef<() => void>();
+    listArtifactDraftsMock.mockResolvedValue([]);
+    getFileTreeMock.mockResolvedValue([{ name: 'brief.md', path: 'brief.md', type: 'file' }]);
+    render(<ArtifactLibrary projectId={PROJECT_ID} dismiss={dismiss} onClose={onClose} onChanged={vi.fn()} />);
+    await user.click(await screen.findByTestId('artifact-library-open-capture'));
+    const title = screen.getByTestId('artifact-library-capture-title');
+    await user.type(title, 'Plan');
+    act(() => dismiss.current!());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('This draft isn’t created yet. Discard it and continue?');
+    await user.click(screen.getByTestId('artifact-library-dirty-stay'));
+    expect(title).toHaveValue('Plan');
+
+    await user.clear(title);
+    await user.click(await screen.findByTestId('artifact-library-capture-file-brief.md'));
+    act(() => dismiss.current!());
+    await user.click(screen.getByTestId('artifact-library-dirty-discard'));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it('navigates bundle files, sandboxes HTML preview, and blocks binary text editing', async () => {

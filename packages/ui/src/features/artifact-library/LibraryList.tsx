@@ -8,6 +8,7 @@ import { useNow } from '@/lib/use-now';
 import { ReadState } from '../published-artifacts/Fields';
 import { FolderDialog } from '../published-artifacts/FolderDialog';
 import type { useShelf } from '../published-artifacts/use-shelf';
+import { KeptForm } from '../shared/KeptForm';
 import { type LibraryAccess, useWaitingForCloud } from './library-access';
 import { LibraryHeader } from './LibraryHeader';
 import { draftOf } from './own-draft';
@@ -61,7 +62,11 @@ function ListHeader({ projectId, access, search, setSearch, onNewDraft, onChange
         <Plus />
         New draft
       </Button>
-      {access && folder && <FolderDialog api={access.api} onChanged={onChanged} onClose={() => setFolder(false)} />}
+      {access && (
+        <KeptForm open={folder} onOpen={() => setFolder(true)} onClose={() => setFolder(false)}>
+          {(close) => <FolderDialog api={access.api} onChanged={onChanged} onClose={close} />}
+        </KeptForm>
+      )}
     </LibraryHeader>
   );
 }

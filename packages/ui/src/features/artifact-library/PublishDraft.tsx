@@ -6,6 +6,7 @@ import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { mfToast } from '@/lib/toast';
 import { PublishDialog } from '../published-artifacts/PublishDialog';
 import { readReceipt, saveReceipt, type PublicationReceipt } from '../published-artifacts/publication-receipt';
+import { KeptForm } from '../shared/KeptForm';
 import { available } from './availability';
 import { errorMessage } from './draft-files';
 import type { DraftSource } from './draft-source';
@@ -26,11 +27,13 @@ interface Props {
   onPublished: (version: PublishedVersion) => void;
 }
 
+const UNSAVED = 'Save your edits before publishing';
+
 function sameContent(a: ArtifactDraft, b: ArtifactDraft) {
   return a.revision === b.revision && a.base?.artifactId === b.base?.artifactId && a.base?.version === b.base?.version;
 }
 
-function usePublisher({ access, source, draft, onUpdate, onPublished }: Props) {
+function usePublisher({ access, source, draft, disabled, onUpdate, onPublished }: Props) {
   const [review, setReview] = useState(false);
   const [linking, setLinking] = useState(false);
   const { account, project } = access;
@@ -42,6 +45,7 @@ function usePublisher({ access, source, draft, onUpdate, onPublished }: Props) {
     draftId: draft.id,
   };
   async function check() {
+    if (disabled) throw new Error(UNSAVED);
     const latest = await source.get(draft.id);
     account.signal.throwIfAborted();
     if (!source.reachesWorker() || !sameContent(latest, draft) || !available(latest, access))
@@ -109,20 +113,22 @@ export function PublishDraft(props: Props) {
     <>
       <PublishButton
         disabled={disabled || linking || !!block}
-        hint={block ?? (disabled ? 'Save your edits before publishing' : undefined)}
+        hint={block ?? (disabled ? UNSAVED : undefined)}
         onClick={() => void open()}
       />
-      {review && (
-        <PublishDialog
-          draft={draft}
-          base={draft.base}
-          scope={scope}
-          api={access.api}
-          beforePublish={check}
-          onPublished={published}
-          onClose={() => setReview(false)}
-        />
-      )}
+      <KeptForm open={review} onOpen={() => setReview(true)} onClose={() => setReview(false)}>
+        {(close) => (
+          <PublishDialog
+            draft={draft}
+            base={draft.base}
+            scope={scope}
+            api={access.api}
+            beforePublish={check}
+            onPublished={published}
+            onClose={close}
+          />
+        )}
+      </KeptForm>
     </>
   );
 }

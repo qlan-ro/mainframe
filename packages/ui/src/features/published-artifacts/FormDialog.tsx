@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ActionError } from './Fields';
+import { useUnsavedForm } from '../shared/use-unsaved-form';
 import type { useAction } from './requests';
 
 interface Props {
@@ -17,6 +18,10 @@ interface Props {
   submit: string;
   testId: string;
   ready: boolean;
+  /** Holds something a close would lose. */
+  changed: boolean;
+  /** Said when it closes with that, such as “The folder wasn’t created”. */
+  notice: string;
   action: ReturnType<typeof useAction>;
   onSubmit: () => Promise<void>;
   onClose: () => void;
@@ -24,10 +29,12 @@ interface Props {
 }
 
 /** A short form over the library. It closes once its action succeeds. */
-export function FormDialog({ title, description, submit, testId, ready, action, onSubmit, onClose, children }: Props) {
+export function FormDialog(props: Props) {
+  const { title, description, submit, testId, ready, changed, notice, action, onSubmit, onClose, children } = props;
+  const { leave, keepOpen, shown } = useUnsavedForm({ changed, saving: action.busy, notice, onClose });
   return (
-    <Dialog open onOpenChange={(open) => !open && !action.busy && onClose()}>
-      <DialogContent showCloseButton={false} data-testid={testId}>
+    <Dialog open={shown} onOpenChange={(open) => !open && leave()}>
+      <DialogContent showCloseButton={false} data-testid={testId} onInteractOutside={keepOpen}>
         <form
           className="flex flex-col gap-4"
           onSubmit={(event) => {
@@ -53,7 +60,7 @@ export function FormDialog({ title, description, submit, testId, ready, action, 
               variant="outline"
               data-testid={`${testId}-cancel`}
               disabled={action.busy}
-              onClick={onClose}
+              onClick={() => leave()}
             >
               Cancel
             </Button>
