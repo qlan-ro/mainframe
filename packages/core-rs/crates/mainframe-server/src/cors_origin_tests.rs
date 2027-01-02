@@ -6,7 +6,7 @@ fn only_the_interface_is_trusted_without_a_token() {
     for (origin, local, with_token) in [
         ("tauri://localhost", true, true),
         ("http://127.0.0.1:39827", false, true),
-        ("http://tauri.localhost", cfg!(windows), true),
+        ("http://tauri.localhost", false, true),
         ("https://tauri.localhost", false, false),
         ("http://localhost", false, false),
         ("http://localhost:39827", false, false),
@@ -21,6 +21,13 @@ fn only_the_interface_is_trusted_without_a_token() {
         assert_eq!(origins.allows(origin, false), local, "{origin}");
         assert_eq!(origins.allows(origin, true), with_token, "{origin}");
     }
+}
+
+#[test]
+fn the_phone_serves_its_page_at_the_address_trusted_here() {
+    let phone = include_str!("../../../../mobile/lib/transcript-assets.ts");
+    let (_, port) = super::PHONE_PAGE_ORIGIN.rsplit_once(':').unwrap();
+    assert!(phone.contains(&format!("hostname: '127.0.0.1', port: {port},")));
 }
 
 #[test]

@@ -75,7 +75,7 @@ const hook = () => {
     );
     fs.createReadStream(f).pipe(r);
   });
-  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  await new Promise((r) => s.listen(Number(process.env.BENCH_PORT) + 1000, '127.0.0.1', r));
   const br = await chromium.launch();
   const p = await br.newPage({ viewport: { width: 1280, height: 720 } });
   await p.addInitScript(hook);

@@ -38,6 +38,14 @@ async fn send(
     response.status()
 }
 
+/// The page that a browser lets read the answer.
+async fn reader(server: &TestServer, headers: &[(&str, &str)]) -> Option<String> {
+    let request = Client::new().get(server.http_url("/api/projects"));
+    let response = with_headers(request, headers).send().await.unwrap();
+    let reader = response.headers().get("access-control-allow-origin")?;
+    Some(reader.to_str().unwrap().to_owned())
+}
+
 async fn projects(server: &TestServer) -> Vec<Value> {
     let response = reqwest::get(server.http_url("/api/projects")).await;
     let body: Value = response.unwrap().json().await.unwrap();
@@ -89,6 +97,9 @@ async fn every_client_reads_and_writes() {
     ] {
         let read = send(&server, Method::GET, "/api/projects", &headers, None).await;
         assert_eq!(read, StatusCode::OK, "{client}");
+        let page = headers.iter().find(|(name, _)| *name == "Origin");
+        let page = page.map(|(_, origin)| (*origin).to_owned());
+        assert_eq!(reader(&server, &headers).await, page, "{client}");
         let state = Some(json!({ "state": "active" }));
         let route = "/api/device/activity";
         let write = send(&server, Method::POST, route, &headers, state).await;

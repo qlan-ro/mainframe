@@ -73,7 +73,7 @@ Configuration is read from `~/.mainframe/config.json` and these environment vari
 | `MAINFRAME_DATA_DIR` | Data directory (SQLite DB, attachments, logs) | `~/.mainframe` |
 | `LOG_LEVEL` | Logging verbosity | `info` |
 | `MAINFRAME_STRICT_AUTH` | `1` asks programs on this computer for a device token too | off |
-| `MAINFRAME_DEV_ORIGINS` | Development only: exact addresses of pages that may call the daemon, separated by commas, such as `http://localhost:5174` | none |
+| `MAINFRAME_DEV_ORIGINS` | Development only: exact addresses of pages that may call the daemon, separated by commas, such as `http://localhost:5174`. A development window can use a daemon on another computer only if that daemon names the window's address here | none |
 
 Set `MAINFRAME_STRICT_AUTH=1` on a server whose [credentials](../projects/CREDENTIALS.md) a Mac should control. Without it, only the Mainframe app on the same computer can approve credentials, and a server has none. Pair the Mac as usual: `mainframe pair` keeps working, and devices that are already paired stay paired. Your own scripts on that server then need `Authorization: Bearer <device token>`, like callers from outside. Under systemd, add `Environment=MAINFRAME_STRICT_AUTH=1` to the unit below.
 

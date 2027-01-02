@@ -13,7 +13,7 @@ use axum::response::Response;
 use super::auth::is_webhook_ingress;
 use crate::cors_origin::is_own_origin;
 use crate::ctx::AppCtx;
-use crate::net::has_local_host;
+use crate::net::{has_local_host, is_loopback_request};
 use crate::respond::fail;
 
 /// Files of a saved artifact. Its page runs in a sandbox, so its own requests carry the origin `null`.
@@ -33,12 +33,12 @@ pub(crate) async fn check_source(
     if is_webhook_ingress(path) {
         return next.run(req).await;
     }
-    let needs_token = ctx.core.needs_token(peer, req.headers());
-    if !origin_allowed(&req, &ctx, needs_token) {
+    if !origin_allowed(&req, &ctx, ctx.core.needs_token(peer, req.headers())) {
         return refused(path, "Origin not allowed");
     }
     // A local request also names this machine.
-    if !needs_token && !path.starts_with(SHARED_BOT) && !has_local_host(req.headers()) {
+    let is_local = ctx.core.auth_secret.is_none() || is_loopback_request(peer, req.headers());
+    if is_local && !path.starts_with(SHARED_BOT) && !has_local_host(req.headers()) {
         return refused(path, "Host not allowed");
     }
     next.run(req).await

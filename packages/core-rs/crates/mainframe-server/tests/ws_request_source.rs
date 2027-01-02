@@ -139,14 +139,18 @@ async fn every_client_opens_every_socket() {
     }
 }
 
-const ELSEWHERE: [Headers; 15] = [
+/// Only the phone and a desktop app on Windows send these. Without a token they are let in
+/// by no daemon.
+const TOKEN_PAGES: [Headers; 2] = [
+    &[("Origin", "http://127.0.0.1:39827")],
+    &[("Origin", "http://tauri.localhost")],
+];
+
+const ELSEWHERE: [Headers; 13] = [
     &[("Origin", "https://site.example")],
     &[("Origin", "http://localhost:3000")],
     &[("Origin", "http://127.0.0.1:3000")],
     &[("Origin", "http://localhost")],
-    // Only the phone and a desktop app on Windows send these, from another device.
-    &[("Origin", "http://127.0.0.1:39827")],
-    &[("Origin", "http://tauri.localhost")],
     &[
         ("Host", "studio.example.com"),
         ("X-Forwarded-For", "203.0.113.9"),
@@ -170,7 +174,7 @@ const ELSEWHERE: [Headers; 15] = [
 async fn upgrades_from_elsewhere_are_refused() {
     let server = spawn_test_server(Some(SECRET.into())).await;
     let token = server.register_device_token(SECRET, "phone").await;
-    for headers in ELSEWHERE {
+    for headers in ELSEWHERE.into_iter().chain(TOKEN_PAGES) {
         for path in ["/", OTHER_SOCKETS[0], OTHER_SOCKETS[1]] {
             let target = format!("{path}?token={token}");
             let status = upgrade(&server, &target, headers).await;
@@ -218,6 +222,10 @@ async fn a_strict_worker_checks_the_source_and_the_token() {
     for (client, headers) in LOCAL_CLIENTS.into_iter().chain(REMOTE_CLIENTS) {
         assert_opens(&server, &query, client, headers).await;
         assert_eq!(upgrade(&server, "/", headers).await, 401, "{client}");
+    }
+    for headers in TOKEN_PAGES {
+        assert_opens(&server, &query, "a page over SSH", headers).await;
+        assert_eq!(upgrade(&server, "/", headers).await, 401, "{headers:?}");
     }
     for headers in ELSEWHERE {
         let status = upgrade(&server, &format!("/{query}"), headers).await;

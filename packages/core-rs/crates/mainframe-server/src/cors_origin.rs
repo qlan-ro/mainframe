@@ -8,12 +8,9 @@ use axum::http::{HeaderMap, Uri};
 
 /// The desktop interface. Without this exact address in `Access-Control-Allow-Origin`
 /// the packaged app waits for its daemon forever.
-pub const APP_ORIGIN: &str = if cfg!(windows) {
-    WINDOWS_APP_ORIGIN
-} else {
-    "tauri://localhost"
-};
+pub const APP_ORIGIN: &str = "tauri://localhost";
 
+/// The same interface in a desktop app on Windows, where Tauri can't serve its own scheme.
 const WINDOWS_APP_ORIGIN: &str = "http://tauri.localhost";
 
 /// The transcript page inside the phone app. Equals the port in

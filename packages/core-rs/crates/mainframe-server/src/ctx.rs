@@ -156,10 +156,10 @@ mod builder;
 pub use builder::{AppCtxBuilder, BuildError};
 
 impl CoreCtx {
-    /// False for a caller on this computer, whom the auth layer lets in without a token.
-    /// A strict daemon asks that caller for one too.
+    /// False for a caller on this computer, whom the auth layer lets in without a token
+    /// unless the daemon is strict.
     pub(crate) fn needs_token(&self, peer: SocketAddr, headers: &HeaderMap) -> bool {
-        self.auth_secret.is_some() && !is_loopback_request(peer, headers)
+        self.auth_secret.is_some() && (self.strict_auth || !is_loopback_request(peer, headers))
     }
 
     /// Whether the request comes from a page of ours, or from no page at all.
