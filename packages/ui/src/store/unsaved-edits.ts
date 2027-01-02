@@ -1,3 +1,4 @@
+import { onPageGoing } from '@/lib/page-going';
 import { mfToast } from '@/lib/toast';
 import { CACHE_CAP, useEditorStore, type EditorBufferState } from './editor';
 
@@ -82,10 +83,10 @@ export function keepUnsavedEdits(): () => void {
     }
     if (changed.size > 0) timer ??= setTimeout(flush, WRITE_DELAY_MS);
   });
-  window.addEventListener('pagehide', flush);
+  const stopSaving = onPageGoing(flush);
   return () => {
     clearTimeout(timer);
     unsubscribe();
-    window.removeEventListener('pagehide', flush);
+    stopSaving();
   };
 }

@@ -4,6 +4,7 @@ pub mod channel;
 pub mod error_classifier;
 mod restart_work;
 mod stall;
+mod system_version;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -127,10 +128,12 @@ pub async fn updater_download(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Asks for the newest version. A connection that hangs is an error, so it can't keep `STAGED` locked.
+/// Asks for the newest version that runs on this Mac. A connection that hangs is an error, so it can't keep `STAGED` locked.
 async fn find(updater: &Updater) -> Result<Option<Update>, String> {
     match tokio::time::timeout(stall::LIMIT, updater.check()).await {
-        Ok(found) => found.map_err(|e| e.to_string()),
+        Ok(found) => found
+            .map(|update| update.filter(|update| system_version::runs_here(&update.raw_json)))
+            .map_err(|e| e.to_string()),
         Err(_) => Err(CHECK_TIMED_OUT.into()),
     }
 }
@@ -193,4 +196,53 @@ pub fn schedule_update_checks(app: AppHandle) {
             tokio::time::sleep(std::time::Duration::from_secs(4 * 60 * 60)).await;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    /// What the updater finds when `latest.json` is `manifest`.
+    fn found(manifest: &serde_json::Value) -> Option<String> {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}/latest.json", listener.local_addr().unwrap());
+        let body = manifest.to_string();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 4096]).unwrap();
+            let length = body.len();
+            let head = "HTTP/1.1 200 OK\r\nConnection: close";
+            write!(stream, "{head}\r\nContent-Length: {length}\r\n\r\n{body}").unwrap();
+        });
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .build(crate::context())
+            .unwrap();
+        let updater = app
+            .updater_builder()
+            .no_proxy()
+            .endpoints(vec![endpoint.parse().unwrap()])
+            .unwrap()
+            .build()
+            .unwrap();
+        let update = tauri::async_runtime::block_on(find(&updater)).unwrap();
+        server.join().unwrap();
+        update.map(|update| update.version)
+    }
+
+    #[test]
+    fn a_release_for_a_newer_macos_is_no_update() {
+        let mut manifest = serde_json::json!({
+            "version": "999.0.0",
+            "url": "https://example.com/app.tar.gz",
+            "signature": "",
+        });
+        assert_eq!(found(&manifest).as_deref(), Some("999.0.0"));
+        manifest["minimum_system_version"] = "11.0".into();
+        assert_eq!(found(&manifest).as_deref(), Some("999.0.0"));
+        manifest["minimum_system_version"] = "999.0".into();
+        let expected = (!cfg!(target_os = "macos")).then_some("999.0.0");
+        assert_eq!(found(&manifest).as_deref(), expected);
+    }
 }

@@ -83,6 +83,10 @@ it('erases an existing copy as soon as Temporary is selected, including on page 
   await type('private');
   act(() => void window.dispatchEvent(new Event('pagehide')));
   expect(onDisk()).not.toContain('private');
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  act(() => void document.dispatchEvent(new Event('visibilitychange')));
+  hidden.mockRestore();
+  expect(onDisk()).not.toContain('private');
 });
 
 it('refuses restart while a private draft is being initialized for another project', async () => {
