@@ -60,9 +60,11 @@ export function filterRunByScope(run: RunState | null, activeScopeKey: string | 
  * the last VISIBLE tab is the one whose close collapses the panel (W5).
  */
 export function nothingVisible(run: RunState | null, closed: RunTab | undefined): boolean {
-  const scope =
-    closed == null || isConversationTab(closed) || closed.kind === 'terminal'
-      ? useActiveBasesStore.getState().scopeKey
-      : (closed.scopeKey ?? null);
+  const active = useActiveBasesStore.getState().scopeKey;
+  const own = closed?.scopeKey ?? null;
+  let scope = own;
+  if (closed == null || isConversationTab(closed)) scope = active;
+  // It may come from another folder than the one shown.
+  else if (closed.kind === 'terminal') scope = active ?? own;
   return filterRunByScope(run, scope) == null;
 }
