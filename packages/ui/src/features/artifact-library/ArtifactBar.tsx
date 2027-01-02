@@ -1,5 +1,5 @@
 /** The actions bar over an open artifact, laid out like the browser tab's toolbar. */
-import { ArtifactTabContext, useArtifactLabel } from './tab-context';
+import { ArtifactTabContext, useArtifactLabel, useLeavePage } from './tab-context';
 import { useContext, type ReactNode } from 'react';
 import { ArrowLeft, ChevronDown, Lock, RotateCw, X, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -46,6 +46,7 @@ interface Props<V extends string> extends Partial<FilesProps> {
 }
 
 function FilePicker({ files, path, changed = [], onPath }: FilesProps) {
+  const leave = useLeavePage();
   if (files.length < 2) return <FadeLabel>{path}</FadeLabel>;
   return (
     <DropdownMenu>
@@ -61,7 +62,12 @@ function FilePicker({ files, path, changed = [], onPath }: FilesProps) {
         </InputGroupButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-auto max-w-80">
-        <DropdownMenuRadioGroup value={path} onValueChange={onPath}>
+        <DropdownMenuRadioGroup
+          value={path}
+          onValueChange={(next) => {
+            if (next !== path) leave(() => onPath(next));
+          }}
+        >
           {files.map((file) => (
             <DropdownMenuRadioItem key={file} value={file} data-testid={`artifact-file-${file}`}>
               <FadeLabel>{file}</FadeLabel>

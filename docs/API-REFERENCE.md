@@ -476,7 +476,7 @@ Sources: `routes/artifact_drafts.rs`, `routes/bundle_previews.rs`. Shapes: `pack
 | `POST {draft}/keep` | Accept the agent's change. Safe to repeat. | `{ expectedRevision }` | `ArtifactDraft` |
 | `GET {preview}/permissions` | Read what this version may do | — | `{ network, savedData, actions }`, all false by default |
 | `PUT {preview}/permissions` | Replace what this version may do | `{ network, savedData, actions }` | The same object |
-| `PUT {preview}/data` | Store the page's `localStorage` | `{ data: Record<string, string> }`, up to 1 MiB | Empty success, or 403 without the permission |
+| `PUT {preview}/data` | Patch the page's `localStorage`. Omitted keys stay unchanged. | `{ data: Record<string, string \| null> }`. A string sets a key. `null` deletes it. The request can be up to 3 MiB. | Empty success. The merged JSON must fit in 1 MiB or the entire patch fails. Returns 403 without permission. |
 | `POST {preview}` | Prepare the page | `{ path?, bundle? }`. A published version needs its bundle. A draft must not have one. | `{ ticket, sandbox, permissions }` |
 | `GET /api/html-preview-document/artifact/page?ticket=` | Load the page once, within 60 seconds | — | Sandboxed HTML (not the JSON envelope) |
 

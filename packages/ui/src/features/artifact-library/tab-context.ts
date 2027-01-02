@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { createContext, useLayoutEffect, useContext } from 'react';
-import type { ArtifactLocation } from '@/store/artifact-tab';
+import { afterPageClose, type ArtifactLocation } from '@/store/artifact-tab';
 
+export const PageOwner = createContext<object | null>(null);
 export const ArtifactTabContext = createContext<ArtifactLocation | null>(null);
 
 export const tabComments = new WeakMap<ArtifactLocation, { key: string; body: string }>();
@@ -21,4 +22,9 @@ export function useArtifactLabel(title: string, privateDraft = false) {
     };
   }, [tab, title, privateDraft]);
   return tab;
+}
+
+export function useLeavePage() {
+  const owner = useContext(PageOwner);
+  return (move: () => void) => (owner ? afterPageClose(owner, move) : move());
 }

@@ -9,7 +9,8 @@ import {
 } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import { jamesMember, oliviaMember, sampleIssue } from '../../cloud-team/__tests__/fixtures';
 import { ArtifactPage } from '../ArtifactPage';
-import { previewWorker } from '../../artifact-library/__tests__/preview-fixtures';
+import { PageOwner } from '../../artifact-library/tab-context';
+import { previewWorker, saveOnClose } from '../../artifact-library/__tests__/preview-fixtures';
 import { encodeTextToBase64 } from '../../artifact-library/draft-files';
 import { Toaster } from '@/components/ui/sonner';
 import { getHost } from '@/lib/host';
@@ -61,7 +62,7 @@ function open(
   const onEdit = vi.fn(async () => {});
   const onVersion = vi.fn();
   render(
-    <>
+    <PageOwner value={{}}>
       <ArtifactPage
         api={api}
         previews={previewWorker().api}
@@ -81,7 +82,7 @@ function open(
         {...props}
       />
       {beside}
-    </>,
+    </PageOwner>,
   );
   return { user: userEvent.setup(), writes, onEdit, onVersion };
 }
@@ -196,24 +197,32 @@ it('keeps a review note through a click beside the form, and offers it again aft
   expect(screen.getByLabelText('Note')).toHaveValue('Check the title');
 });
 
-it('keeps an HTML version still until the reader runs it, and shows its source on request', async () => {
+it.each(['Source', 'Reload'])('keeps HTML still until run and saves before switching via %s', async (action) => {
   const v1 = snapshot(1);
-  v1.bundle = {
-    title: 'Page',
-    entrypoint: 'index.html',
-    files: [{ path: 'index.html', contentBase64: btoa('<h1>Hi</h1><script>document.title = 1</script>') }],
-  };
+  const file = { path: 'index.html', contentBase64: btoa('<h1>Hi</h1><script>document.title = 1</script>') };
+  v1.bundle = { title: 'Page', entrypoint: file.path, files: [file] };
   const worker = previewWorker();
-  const { user } = open(v1, { previews: worker.api });
+  const target = { kind: 'published', id: 'shared', version: 1 } as const;
+  await worker.api.setPreviewPermissions(target, { network: false, actions: false, savedData: true });
+  const { user } = open(v1, { previews: worker.api, version: undefined });
   expect(await screen.findByTestId('artifact-library-html-iframe')).toHaveAttribute('sandbox', '');
   await user.click(screen.getByRole('button', { name: 'Interactive' }));
   expect(await screen.findByTestId('html-preview-frame')).toHaveAttribute('sandbox', 'allow-scripts');
   expect(screen.getByTestId('artifact-permissions')).toHaveTextContent('only for v1');
-  const target = { kind: 'published', id: 'shared', version: 1 };
   expect(worker.opened).toEqual([{ target, path: 'index.html', bundled: true }]);
-  await user.click(screen.getByRole('button', { name: 'Source' }));
-  expect(screen.queryByTestId('html-preview-frame')).not.toBeInTheDocument();
-  expect(screen.getByTestId('artifact-library-text-preview')).toHaveTextContent('document.title');
+  saveOnClose(screen.getByTestId('html-preview-frame'), { last: 'notes' });
+  if (action === 'Reload') {
+    v1.artifact.title = 'Updated title';
+    await user.click(screen.getByTestId('artifact-reload'));
+    await screen.findByText('Updated title');
+    expect(worker.saved).toEqual([]);
+    Object.assign(v1, snapshot(2), { bundle: v1.bundle });
+  }
+  await user.click(screen.getByRole('button', { name: action }));
+  await waitFor(() => expect(screen.queryByTestId('html-preview-frame')).toBeNull());
+  expect(worker.saved).toEqual([{ last: 'notes' }]);
+  if (action === 'Source')
+    expect(screen.getByTestId('artifact-library-text-preview')).toHaveTextContent('document.title');
 });
 
 it('saves the page on screen as one file with its pictures, styles and scripts inside', async () => {
@@ -276,11 +285,7 @@ it('counts the comments on earlier versions and opens them there', async () => {
         membershipId={ME}
         findingDraft={false}
         onVersion={setVersion}
-        onEdit={nothing}
-        onChanged={nothing}
-        onDirtyChange={nothing}
-        onBack={nothing}
-        onClose={nothing}
+        {...{ onEdit: nothing, onChanged: nothing, onDirtyChange: nothing, onBack: nothing, onClose: nothing }}
       />
     );
   }
