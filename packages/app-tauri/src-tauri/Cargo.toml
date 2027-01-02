@@ -85,11 +85,13 @@ objc2-user-notifications = "0.3"
 raw-window-handle = "0.6"
 window-vibrancy = "0.8"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["std", "NSArray", "NSError", "NSProcessInfo", "NSString", "NSURL", "NSUserDefaults"] }
+objc2-foundation = { version = "0.3", features = ["std", "NSArray", "NSError", "NSProcessInfo", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
 objc2-app-kit = { version = "0.3", features = ["std", "block2", "NSImage", "NSBitmapImageRep", "NSGraphicsContext", "NSPasteboard", "NSRunningApplication", "NSWorkspace"] }
 objc2-web-kit = { version = "0.3", features = ["std", "WKWebView", "WKSnapshotConfiguration", "block2"] }
 block2 = "0.6"
 objc2-core-foundation = { version = "0.3", features = ["block2"] }
+objc2-core-services = { version = "0.3", default-features = false, features = ["std", "LaunchServices", "LSConstants", "LSInfo", "bitflags"] }
+objc2-uniform-type-identifiers = "0.3"
 objc2-core-graphics = { version = "0.3", features = ["std", "CGGeometry", "CGEventTypes"] }
 png = "0.18"
 
