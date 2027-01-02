@@ -1,4 +1,13 @@
-import { type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { QuestionnaireItemStatus } from '@shadcn/react/questionnaire';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,7 +34,16 @@ import {
 import { buildAskUserQuestionResponse } from './build-control-response';
 import { QuestionClock } from './QuestionClock';
 import { AskQuestionStep } from './AskQuestionStep';
-import { assembleAnswers, hasEntries, questionField, readEntries, readPicks, type AskQuestion } from './answers';
+import { readQuestions } from '@qlan-ro/mainframe-client-core/transcript/tools/markers/question-record';
+import {
+  assembleAnswers,
+  hasEntries,
+  questionField,
+  readEntries,
+  readPicks,
+  typedError,
+  type AskQuestion,
+} from './answers';
 import { questionDrafts } from './gate-drafts';
 import { askerParts, type GateContext, type ReplyFn } from './gate-types';
 import { visibleLine } from './visible-text';
@@ -40,7 +58,6 @@ export interface AskUserQuestionGateProps {
   context?: GateContext;
 }
 
-const EMPTY_QUESTIONS: AskQuestion[] = [];
 const PRIMARY = cn(GATE_BUTTON, GATE_PRIMARY);
 
 function useStatuses() {
@@ -90,12 +107,15 @@ function GateActions({
   last,
   several,
   waiting,
+  unmet,
   onSkipAll,
 }: {
   answered: number;
   last: boolean;
   several: boolean;
   waiting: boolean;
+  /** A question the agent needs is open: the card is answered whole or skipped whole. */
+  unmet: boolean;
   onSkipAll: () => void;
 }) {
   const render = <Button disabledReason={waiting ? 'Answer this question first' : undefined} />;
@@ -109,9 +129,9 @@ function GateActions({
           Skip question
         </QuestionnaireSkip>
       )}
-      {(!several || !last) && (
+      {(!several || !last || unmet) && (
         <Button variant="ghost" className={GATE_WORD} data-testid="chat-question-skip" onClick={onSkipAll}>
-          {!several ? 'Skip' : answered ? 'Skip the rest' : 'Skip all'}
+          {!several ? 'Skip' : answered && !unmet ? 'Skip the rest' : 'Skip all'}
         </Button>
       )}
       <div data-gate-action-spacer className="flex-1" />
@@ -156,11 +176,13 @@ function guardNumber(event: KeyboardEvent<HTMLDivElement>) {
 
 export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
   const { entry, reply, context, chatId } = props;
-  const questions = (entry.request.input.questions as AskQuestion[] | undefined) ?? EMPTY_QUESTIONS;
+  const asked = entry.request.input.questions;
+  const questions = useMemo(() => readQuestions(asked) as AskQuestion[], [asked]);
   const { draft, item, setItem, form } = useKeptEntries(props, questions.length);
   const { statuses, onStatusChange } = useStatuses();
   const waiting = (statuses[Number(item.slice(1))] ?? 'unanswered') === 'unanswered';
   const several = questions.length > 1;
+  const unmet = questions.some(({ required }, index) => required && statuses[index] !== 'answered');
   const [answering, setAnswering] = useState(() => hasEntries(draft?.picks));
   const writing = useHasDraft();
   const card = useRef<HTMLDivElement>(null);
@@ -173,6 +195,13 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
     // Every question skipped one by one is the whole request skipped.
     const none = Object.keys(answers).length === 0;
     void reply(buildAskUserQuestionResponse(entry, none ? undefined : answers, structured));
+  };
+
+  const skipRest = (element: HTMLFormElement) => {
+    const picks = readPicks(element, questions.length);
+    const wrong = questions.findIndex((question, index) => typedError(question, picks[index]!.other));
+    if (wrong < 0) sendAnswers(element);
+    else setItem(questionField(wrong));
   };
 
   return (
@@ -221,11 +250,12 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
           <GateActions
             several={several}
             waiting={waiting}
+            unmet={unmet}
             last={item === questionField(questions.length - 1)}
             answered={Object.values(statuses).filter((s) => s === 'answered').length}
             onSkipAll={() => {
-              if (!several) void reply(buildAskUserQuestionResponse(entry, undefined));
-              else if (form.current) sendAnswers(form.current);
+              if (!several || unmet) void reply(buildAskUserQuestionResponse(entry, undefined));
+              else if (form.current) skipRest(form.current);
             }}
           />
         </Questionnaire>

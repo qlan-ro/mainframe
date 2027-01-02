@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use mainframe_orchestration::ports::{Approval, CredentialUse as _};
+use mainframe_orchestration::ports::Approval;
 use mainframe_types::chat::NewChat;
 use mainframe_types::credential::{CredentialAccess, GrantDuration, Grantee};
 use mainframe_types::events::DaemonEvent;
@@ -18,16 +18,16 @@ use crate::orchestration_deps::DaemonCredentialUse;
 use crate::routes::expo_test_support::Expo;
 use crate::routes::route_test_support::RouteClient;
 
-struct Desk {
-    world: World,
-    ctx: Arc<AppCtx>,
-    client: RouteClient,
+pub(super) struct Desk {
+    pub(super) world: World,
+    pub(super) ctx: Arc<AppCtx>,
+    pub(super) client: RouteClient,
     expo: Expo,
     events: Receiver<DaemonEvent>,
 }
 
 impl Desk {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         let world = World::new().await;
         world.credential("Example").await;
         let expo = Expo::start().await;
@@ -49,24 +49,24 @@ impl Desk {
     }
 
     /// The first call after a decision only tells the agent about it.
-    async fn agent_asks(&self, chat: &str) {
+    pub(super) async fn agent_asks(&self, chat: &str) {
         let tools = DaemonCredentialUse::new(self.world.service.clone());
         let get = call("GET", &format!("https://{HOST}/v1/items"));
         for _ in 0..2 {
-            if tools.ask(chat, &get).await.unwrap() == Approval::Waiting {
+            if tools.ask_once(chat, &get).await.unwrap() == Approval::Waiting {
                 return;
             }
         }
         panic!("no request waits");
     }
 
-    async fn row(&self, chat: &str) -> Value {
+    pub(super) async fn row(&self, chat: &str) -> Value {
         let rows = self.client.data("GET /api/chats?recent=100", "").await;
         let mut rows = rows.as_array().unwrap().iter();
         rows.find(|row| row["id"] == chat).unwrap().clone()
     }
 
-    async fn another_chat(&self) -> String {
+    pub(super) async fn another_chat(&self) -> String {
         let new = NewChat {
             project_id: self.world.project.clone(),
             adapter_id: "claude".into(),
@@ -101,7 +101,7 @@ impl Desk {
             .collect()
     }
 
-    async fn decide(&self, approve: bool) {
+    pub(super) async fn decide(&self, approve: bool) {
         let [request] = &self.world.service.requests()[..] else {
             panic!("one request waits")
         };
@@ -161,9 +161,8 @@ async fn a_stopped_chat_stops_waiting_and_its_next_turn_asks_afresh() {
         if way == "stop" {
             let shown = desk.told("chat.updated", &chat);
             assert_eq!(shown.last().unwrap()["chat"]["displayStatus"], "idle");
-            let tools = DaemonCredentialUse::new(desk.world.service.clone());
-            let get = call("GET", &format!("https://{HOST}/v1/items"));
-            assert_eq!(tools.ask(&chat, &get).await.unwrap(), Approval::Waiting);
+            desk.agent_asks(&chat).await;
+            assert_eq!(desk.row(&chat).await["displayStatus"], "waiting");
         }
     }
 }

@@ -241,6 +241,10 @@ fn check_new(db: &DatabaseManager, new: &CheckedCredential) -> Result<(), Creden
     }
 }
 
+/// Why a chat of a removed bot gets nothing.
+pub(super) const BOT_REMOVED: &str =
+    "the bot of this chat was removed, so it can no longer use credentials";
+
 fn check_grant(
     credential: &CheckedCredential,
     grant: &CheckedGrant,
@@ -266,6 +270,9 @@ fn check_grant(
         return Err(InvalidGrant("a lasting grant names no chat"));
     }
     let chat = chat.ok_or(InvalidGrant("no such chat"))?;
+    if chat.bot_removed {
+        return Err(InvalidGrant(BOT_REMOVED));
+    }
     let belongs = match grant.grantee.kind {
         GranteeKind::EverySession => false,
         GranteeKind::Project => chat.project_id == grant.grantee.id,

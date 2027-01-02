@@ -32,8 +32,8 @@ export type NeedsYouItem =
   /** An agent inside an automation's run asks something. */
   | ({ kind: 'agent'; id: string } & AskingAgent)
   | ({ kind: 'proposal'; id: string } & Proposal)
-  /** A change to a stored credential, or the use of one, that this person has to approve. */
-  | { kind: 'credential'; id: string; request: CredentialRequest }
+  /** A change to a stored credential, or the use of one, that this person has to approve, here or on `approveOn`. */
+  | { kind: 'credential'; id: string; request: CredentialRequest; approveOn?: string | null }
   | { kind: 'review'; id: string; library: SharedLibrary; artifact: CloudArtifact; review: CloudArtifactReview }
   /** A chat a member hands to this person, until it is theirs. */
   | ({ kind: 'offer'; id: string } & WaitingHandOffs['offers'][number])
@@ -61,6 +61,8 @@ export interface NeedsYouSources {
   handOffs?: WaitingHandOffs;
   proposals?: readonly Proposal[];
   credentials?: readonly CredentialRequest[];
+  /** The computer that approves `credentials`, when it isn't this one. */
+  approveOn?: string | null;
   drafts?: readonly OwnDraft[];
 }
 
@@ -149,14 +151,14 @@ function waitsOnlyFor(
 /** Everything waiting for this person. Stopped work comes first, then what teammates wait for, then their own tasks. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
-  const { handOffs, botChats = [], proposals = [], credentials = [], loaded = [] } = sources;
+  const { handOffs, botChats = [], proposals = [], credentials = [], approveOn, loaded = [] } = sources;
   return [
     ...waitingSessions(sessions, sources.stoppedOf).filter(
       ({ session, stopped }) => stopped || !waitsOnlyFor(credentials, session, loaded),
     ),
     ...elsewhere,
     ...botChats.map((chat) => ({ kind: 'bot' as const, id: chat.entry.id, ...chat })),
-    ...credentials.map((request) => ({ kind: 'credential' as const, id: request.id, request })),
+    ...credentials.map((request) => ({ kind: 'credential' as const, id: request.id, request, approveOn })),
     ...proposals.map((proposal) => ({ kind: 'proposal' as const, id: proposal.row.id, ...proposal })),
     ...interactions.map((interaction) => ({ kind: 'automation' as const, id: interaction.id, interaction })),
     ...(sources.agents ?? []).map((agent) => ({ kind: 'agent' as const, id: agent.chatId, ...agent })),

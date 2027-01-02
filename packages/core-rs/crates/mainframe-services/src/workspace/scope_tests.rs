@@ -27,6 +27,8 @@ async fn resolves_stored_scope_then_checks_presence_without_runtime_flag() {
             branch_name: None,
             task_key: None,
             request_id: None,
+            created_by_chat_id: None,
+            parent_chat_id: None,
         })
         .unwrap();
     assert_eq!(

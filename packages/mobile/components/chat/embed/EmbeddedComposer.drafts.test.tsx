@@ -1,9 +1,9 @@
-import { gate, voice, attachPhoto, click, deferBridge, draftField, editRow, request } from './composer-fixture';
+import { answer, gate, voice, attachPhoto, click, deferBridge, draftField, editRow, request } from './composer-fixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Alert } from 'react-native';
 import { expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../../../lib/api';
-import { setComposerQuote, useComposerQuoteStore } from '../../../store/composer-quote';
+import { setComposerQuote } from '../../../store/composer-quote';
 import { useTakenBack } from '../../../store/taken-back';
 import { OpenedConversation } from '../../conversations/OpenedConversation';
 import { Composer } from '../Composer';
@@ -24,7 +24,7 @@ it.each([
 async function writeDraft() {
   render(<EmbeddedComposer chatId="garden" />);
   fireEvent.change(draftField(), { target: { value: 'Half-written note' } });
-  act(() => useComposerQuoteStore.getState().setQuote('The frost came early'));
+  act(() => setComposerQuote('garden', 'The frost came early'));
   await attachPhoto();
 }
 
@@ -58,6 +58,7 @@ it.each([
     name: 'switching to another message and cancelling',
     end: () => {
       editRow(1);
+      answer('Discard');
       expect(draftField()).toHaveValue('Water the ferns');
       fireEvent.click(screen.getByTestId('composer-cancel-edit'));
     },
@@ -68,6 +69,21 @@ it.each([
   fireEvent.change(draftField(), { target: { value: 'Repot the basil and the mint' } });
   end();
   await waitFor(() => expectDraft('Half-written note'));
+});
+
+it.each([
+  { action: 'Edit', button: 'Edit queued message 1' },
+  { action: 'Copy', button: 'Copy queued message 1 to composer' },
+])('$action on another message leaves an unsaved edit open until it is given up', async ({ action, button }) => {
+  await writeDraft();
+  editRow(2);
+  fireEvent.change(draftField(), { target: { value: 'Repot the basil and the mint' } });
+  click('Show queued messages');
+  click(button);
+  expect(draftField()).toHaveValue('Repot the basil and the mint');
+  answer('Discard');
+  if (action === 'Edit') expect(draftField()).toHaveValue('Water the ferns');
+  else await waitFor(() => expectDraft('Half-written note\n\nWater the ferns'));
 });
 
 it('keeps editing after a failed save and still gives the draft back afterwards', async () => {
@@ -135,6 +151,34 @@ it.each([
   await waitFor(() => expectDraft('Half-written note'));
 });
 
+it('asks before dropping the removal of a quote that was saved', async () => {
+  const settle = deferBridge();
+  await writeDraft();
+  editRow(2);
+  act(() => setComposerQuote('garden', 'Mint spreads'));
+  click('Save edit');
+  fireEvent.click(screen.getByTestId('composer-cancel-quote'));
+  await settle(() => true);
+  editRow(1);
+  expect(draftField()).toHaveValue('Repot the basil');
+  answer('Discard');
+  expect(draftField()).toHaveValue('Water the ferns');
+});
+
+it('asks before dropping words that were put back while the save was out', async () => {
+  const settle = deferBridge();
+  await writeDraft();
+  editRow(2);
+  fireEvent.change(draftField(), { target: { value: 'Repot the mint' } });
+  click('Save edit');
+  fireEvent.change(draftField(), { target: { value: 'Repot the basil' } });
+  await settle(() => true);
+  editRow(1);
+  expect(draftField()).toHaveValue('Repot the basil');
+  answer('Discard');
+  expect(draftField()).toHaveValue('Water the ferns');
+});
+
 it('closes the edit when the reply arrives for an untouched save', async () => {
   const settle = deferBridge();
   await writeDraft();
@@ -194,7 +238,7 @@ it.each([
 
 it('brings the keyboard up under a new quote', async () => {
   render(<EmbeddedComposer chatId="garden" />);
-  act(() => setComposerQuote('The frost came early'));
+  act(() => setComposerQuote('garden', 'The frost came early'));
   await waitFor(() => expect(draftField()).toHaveFocus());
 });
 

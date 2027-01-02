@@ -101,6 +101,18 @@ export function prependSessionReferences(body: string, paths: ReadonlyMap<string
   return nl === -1 ? `${body}\n\n${lines}` : `${body.slice(0, nl)}\n\n${lines}${body.slice(nl)}`;
 }
 
+/** Draft text to wire text: the chats of `refs` become `@session[label]`, with a line each for their transcript path. */
+export function expandReferences(text: string, refs: Readonly<Record<string, string>> = {}): string {
+  const used = Object.entries(refs).filter(([label]) => text.includes(`@${label}`));
+  return prependSessionReferences(
+    expandSessionMentions(
+      text,
+      used.map(([label]) => label),
+    ),
+    new Map(used),
+  );
+}
+
 /**
  * Removes every block-initial run of reference lines (a run starting at line 0
  * or after a blank line) plus one adjacent blank line. A matching line after a

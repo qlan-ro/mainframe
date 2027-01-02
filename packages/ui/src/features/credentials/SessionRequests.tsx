@@ -13,7 +13,7 @@ import {
 } from '@/features/chat/gates/shared/GateShell';
 import { cn } from '@/lib/utils';
 import { clock } from './RequestTitle';
-import { declineRequest, useWaitingRequests } from './requests';
+import { declineRequest, useApprovedOn, useWaitingRequests } from './requests';
 import { reviewRequest } from './review-request';
 
 export function SessionRequests({ chatId }: { chatId: string | null }) {
@@ -31,6 +31,7 @@ export function SessionRequests({ chatId }: { chatId: string | null }) {
 function RequestCard({ request }: { request: CredentialRequest }) {
   const { pending, failed, decline } = useDecline(request.id);
   const { credential, grant } = request;
+  const approveOn = useApprovedOn();
   return (
     <GateCardShell accent="warning" role="region" aria-label="Credential permission">
       <GateHead
@@ -45,7 +46,8 @@ function RequestCard({ request }: { request: CredentialRequest }) {
         </p>
         {grant?.send && <p className="line-clamp-2 font-mono text-meta break-all text-ink-secondary">{grant.send}</p>}
         <p className="text-meta text-muted-foreground">
-          You approve it in a separate window. Expires at {clock(request.expiresAt)}.
+          {approveOn ? `Approve this on ${approveOn}.` : 'You approve it in a separate window.'} Expires at{' '}
+          {clock(request.expiresAt)}.
         </p>
         {failed && (
           <p role="alert" className="text-fail">
@@ -54,14 +56,16 @@ function RequestCard({ request }: { request: CredentialRequest }) {
         )}
       </div>
       <GateActions>
-        <Button
-          className={cn(GATE_BUTTON, GATE_PRIMARY)}
-          data-testid={'credential-review-' + request.id}
-          disabled={pending}
-          onClick={() => void reviewRequest(request.id)}
-        >
-          Review
-        </Button>
+        {!approveOn && (
+          <Button
+            className={cn(GATE_BUTTON, GATE_PRIMARY)}
+            data-testid={'credential-review-' + request.id}
+            disabled={pending}
+            onClick={() => void reviewRequest(request.id)}
+          >
+            Review
+          </Button>
+        )}
         <Button
           variant="outline"
           className={cn(GATE_BUTTON, GATE_OUTLINE)}

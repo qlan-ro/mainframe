@@ -22,39 +22,8 @@ pub async fn resolve_and_validate_path(base: &str, requested: &str) -> Option<St
     is_within_base(&real_base, &target).then(|| target.to_string_lossy().into_owned())
 }
 
-/// Saves a user's file, creating the folders it is missing. A failed save leaves
-/// the old contents. `path` must have its symlinks resolved. A device, a pipe or
-/// a file that cannot be swapped for another is written in place.
-pub async fn save_file(path: &Path, contents: &[u8]) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent).await?;
-    }
-    let replaceable = match tokio::fs::metadata(path).await {
-        Ok(existing) if existing.is_file() => {
-            // A rename would also replace a read-only file.
-            let mut writable = tokio::fs::OpenOptions::new();
-            writable.write(true).open(path).await?;
-            true
-        }
-        Ok(_) => false,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => true,
-        Err(error) => return Err(error),
-    };
-    if replaceable {
-        match write_atomic(path, contents, false).await {
-            // A closed folder, a name with no room for a suffix, or a mounted file.
-            Err(error)
-                if matches!(
-                    error.source.kind(),
-                    io::ErrorKind::PermissionDenied
-                        | io::ErrorKind::InvalidFilename
-                        | io::ErrorKind::ResourceBusy
-                ) => {}
-            written => return written.map_err(|error| error.source),
-        }
-    }
-    tokio::fs::write(path, contents).await
-}
+mod save;
+pub use save::{save_file, save_if_unchanged};
 
 /// Creates `path` and any missing parents with mode 0700. Existing directories
 /// keep their mode; see [`restrict_to_owner`].
@@ -155,7 +124,7 @@ pub async fn write_atomic_streaming(
     fill: impl FnOnce(&mut dyn Write) -> io::Result<()> + Send + 'static,
 ) -> Result<(), AtomicWriteError> {
     let ordering = ordering::for_path(path).await?;
-    write_ordered_with(path, owner_only, ordering, || {}, fill).await
+    write_ordered_with(path, owner_only, ordering, || Ok(()), fill).await
 }
 
 async fn write_ordered(
@@ -166,9 +135,16 @@ async fn write_ordered(
     before_rename: impl FnOnce() + Send + 'static,
 ) -> Result<(), AtomicWriteError> {
     let contents = contents.into();
-    write_ordered_with(path, owner_only, ordering, before_rename, move |file| {
-        file.write_all(&contents)
-    })
+    write_ordered_with(
+        path,
+        owner_only,
+        ordering,
+        || {
+            before_rename();
+            Ok(())
+        },
+        move |file| file.write_all(&contents),
+    )
     .await
 }
 
@@ -176,7 +152,7 @@ async fn write_ordered_with(
     path: &Path,
     owner_only: bool,
     ordering: Arc<Mutex<()>>,
-    before_rename: impl FnOnce() + Send + 'static,
+    before_rename: impl FnOnce() -> io::Result<()> + Send + 'static,
     fill: impl FnOnce(&mut dyn Write) -> io::Result<()> + Send + 'static,
 ) -> Result<(), AtomicWriteError> {
     let guard = ordering.lock_owned().await;
@@ -196,15 +172,21 @@ pub(crate) fn write_atomic_blocking(
     owner_only: bool,
     before_rename: impl FnOnce(),
 ) -> Result<(), AtomicWriteError> {
-    write_atomic_with(path, owner_only, before_rename, |file| {
-        file.write_all(contents)
-    })
+    write_atomic_with(
+        path,
+        owner_only,
+        || {
+            before_rename();
+            Ok(())
+        },
+        |file| file.write_all(contents),
+    )
 }
 
 fn write_atomic_with(
     path: &Path,
     owner_only: bool,
-    before_rename: impl FnOnce(),
+    before_rename: impl FnOnce() -> io::Result<()>,
     fill: impl FnOnce(&mut dyn Write) -> io::Result<()>,
 ) -> Result<(), AtomicWriteError> {
     let (temporary, mut file) = create_sibling(path, owner_only)?;
@@ -228,7 +210,7 @@ fn write_atomic_with(
     file.sync_all()
         .map_err(|error| AtomicWriteError::write(&temporary.0, error))?;
     drop(file);
-    before_rename();
+    before_rename().map_err(|error| AtomicWriteError::write(path, error))?;
     std::fs::rename(&temporary.0, path).map_err(|source| AtomicWriteError {
         path: path.to_path_buf(),
         stage: AtomicWriteStage::Rename,

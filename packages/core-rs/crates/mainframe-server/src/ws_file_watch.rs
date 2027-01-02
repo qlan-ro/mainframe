@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use crate::ctx::AppCtx;
 use mainframe_services::files::FileWatcherService;
 
-use mainframe_runtime::fs::resolve_and_validate_path;
+use crate::path_utils::resolve_writable_path;
 
 #[derive(Hash, PartialEq, Eq)]
 struct WatchKey {
@@ -36,10 +36,7 @@ pub struct WsFileWatch {
 }
 
 impl WsFileWatch {
-    /// Realpath + is-file check, then register the watch (once per resolved path)
-    /// and record the composite mapping. Returns `(requestedPath, resolvedPath)`
-    /// for the `subscribe:file:ack`, or `None` if the file is missing / not a
-    /// regular file (logged as a warning; no ack is sent).
+    /// Keep the requested spelling so a replacement link stays observable.
     pub async fn subscribe(
         &mut self,
         requested_path: &str,
@@ -48,39 +45,16 @@ impl WsFileWatch {
         project_id: Option<&str>,
         chat_id: Option<&str>,
     ) -> Option<(String, String)> {
-        let resolved = match tokio::fs::canonicalize(absolute_path).await {
-            Ok(p) => p,
-            Err(err) => {
-                tracing::warn!(
-                    chat_id,
-                    error = %err,
-                    path = absolute_path,
-                    "could not resolve file subscription path"
-                );
-                return None;
-            }
-        };
-        match tokio::fs::metadata(&resolved).await {
-            Ok(meta) if meta.is_file() => {}
-            Ok(_) => {
-                tracing::warn!(
-                    chat_id,
-                    path = %resolved.display(),
-                    "file subscription requires a regular file"
-                );
-                return None;
-            }
-            Err(err) => {
-                tracing::warn!(
-                    chat_id,
-                    error = %err,
-                    path = %resolved.display(),
-                    "could not read file subscription metadata"
-                );
-                return None;
-            }
+        match tokio::fs::metadata(absolute_path).await {
+            Ok(meta) if meta.is_file() || meta.is_dir() => {}
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) => {}
+            _ => return None,
         }
-        let resolved = resolved.to_string_lossy().into_owned();
+        let resolved = absolute_path.to_owned();
 
         if !self.file_subscriptions.contains(&resolved) {
             if !file_watcher.subscribe(&resolved, absolute_path) {
@@ -130,24 +104,33 @@ impl WsFileWatch {
     }
 }
 
-/// Rejects unknown chats and missing worktrees before relative-path containment checks.
-pub(crate) async fn resolve_subscribe_base(
+pub(crate) async fn subscription_path(
     ctx: &AppCtx,
-    project_id: &str,
+    path: &str,
+    project_id: Option<&str>,
     chat_id: Option<&str>,
 ) -> Option<String> {
-    match ctx.resolve_scope(project_id, chat_id).await {
-        Ok(scope) => Some(scope.path),
-        Err(err) => {
-            tracing::debug!(chat_id, error = %err, "file subscription scope unavailable");
-            None
-        }
+    if path.starts_with('/') {
+        return Some(path.to_owned());
     }
+    let scope = ctx.resolve_scope(project_id?, chat_id).await.ok()?;
+    validate_relative(&scope.path, path).await
 }
 
 /// Resolve a relative path within the subscription base.
 pub(crate) async fn validate_relative(base: &str, requested_path: &str) -> Option<String> {
-    resolve_and_validate_path(base, requested_path).await
+    let path = std::path::Path::new(base).join(requested_path);
+    let mut existing = path.as_path();
+    // A folder may be a file until checkout finishes. Validate that file before watching.
+    while tokio::fs::symlink_metadata(existing)
+        .await
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotADirectory)
+    {
+        existing.file_name()?;
+        existing = existing.parent()?;
+    }
+    resolve_writable_path(base, existing.to_str()?).await?;
+    Some(path.to_str()?.to_owned())
 }
 
 #[cfg(test)]
@@ -157,19 +140,21 @@ mod tests {
     #[tokio::test]
     async fn file_subscription_rejects_unknown_chat_but_accepts_project_scope() {
         let ctx = AppCtx::test_ctx();
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().to_str().unwrap().to_owned();
         let project = ctx
             .core
             .db
-            .call(|db| db.projects.create("/workspace", None))
+            .call(move |db| db.projects.create(&base, None))
             .await
             .unwrap();
         assert_eq!(
-            resolve_subscribe_base(&ctx, &project.id, Some("unknown")).await,
+            subscription_path(&ctx, "note", Some(&project.id), Some("unknown")).await,
             None
         );
         assert_eq!(
-            resolve_subscribe_base(&ctx, &project.id, None).await,
-            Some(project.path)
+            subscription_path(&ctx, "note", Some(&project.id), None).await,
+            Some(format!("{}/note", project.path))
         );
     }
 }

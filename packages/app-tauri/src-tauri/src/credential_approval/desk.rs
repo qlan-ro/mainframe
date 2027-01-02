@@ -101,9 +101,10 @@ impl Desk {
     }
 
     /// Fetches the request and puts it on screen. One that is already there
-    /// stays: a request that took its place could be approved by mistake.
-    pub fn open(&self, worker: Worker, request_id: &str) -> Result<Shown, Failure> {
-        if let Some(shown) = blocked(self.slot().as_ref(), &worker, request_id)? {
+    /// stays until it expires: a request that took its place could be approved
+    /// by mistake. `now_ms` is the time as requests give it.
+    pub fn open(&self, worker: Worker, request_id: &str, now_ms: i64) -> Result<Shown, Failure> {
+        if let Some(shown) = blocked(self.slot().as_ref(), &worker, request_id, now_ms)? {
             return Ok(shown);
         }
         let status = self.connect(&worker)?;
@@ -116,7 +117,7 @@ impl Desk {
         }
         let view = View::of(&worker, request)?;
         let mut slot = self.slot();
-        if let Some(shown) = blocked(slot.as_ref(), &worker, request_id)? {
+        if let Some(shown) = blocked(slot.as_ref(), &worker, request_id, now_ms)? {
             return Ok(shown);
         }
         *slot = Some(Open {
@@ -271,11 +272,17 @@ impl Open {
     }
 }
 
-fn blocked(open: Option<&Open>, worker: &Worker, id: &str) -> Result<Option<Shown>, Failure> {
+fn blocked(
+    open: Option<&Open>,
+    worker: &Worker,
+    id: &str,
+    now_ms: i64,
+) -> Result<Option<Shown>, Failure> {
     let Some(open) = open else { return Ok(None) };
     let same = open.worker.id == worker.id && open.view.request.id == id;
     match open.phase {
         Phase::Ended => Ok(None),
+        Phase::Waiting { .. } if now_ms >= open.view.request.expires_at => Ok(None),
         Phase::Waiting { .. } if same => Ok(Some(Shown::Already)),
         Phase::Waiting { .. } | Phase::Closing => Err(Failure::AlreadyOpen),
     }

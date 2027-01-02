@@ -1,25 +1,14 @@
 import { create } from 'zustand';
+import { composerDraftKey } from './composer-drafts';
+import { updateContent } from './open-edits';
+import { useServersStore } from './servers';
 
-interface ComposerQuoteState {
-  /** Text pending as a quote on the next send, or null when nothing is quoted. */
-  quote: string | null;
-  /** Counts the quotes the person asked for, not one put back after an edit. */
-  asked: number;
-  setQuote: (text: string) => void;
-  clearQuote: () => void;
-}
+/** Counts the quotes the person asked for: each one takes them to the message box. */
+export const useQuotesAsked = create(() => ({ asked: 0 }));
 
-/**
- * Quoting starts in the select-text modal and lands in the composer, which are
- * siblings on the chat screen — so the pending quote lives outside both.
- */
-export const useComposerQuoteStore = create<ComposerQuoteState>((set) => ({
-  quote: null,
-  asked: 0,
-  setQuote: (text) => set({ quote: text }),
-  clearQuote: () => set({ quote: null }),
-}));
-
-export function setComposerQuote(text: string): void {
-  useComposerQuoteStore.setState(({ asked }) => ({ quote: text, asked: asked + 1 }));
+/** Puts a quote into the message that is being written in its chat. */
+export function setComposerQuote(chatId: string, quote: string): void {
+  const key = composerDraftKey(useServersStore.getState().activeId, chatId);
+  updateContent(key, (content) => ({ ...content, quote }));
+  useQuotesAsked.setState(({ asked }) => ({ asked: asked + 1 }));
 }

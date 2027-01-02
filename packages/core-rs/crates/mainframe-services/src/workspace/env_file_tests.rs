@@ -19,7 +19,8 @@ fn git(dir: &TempDir, args: &[&str]) -> bool {
 }
 
 async fn fill(dir: &TempDir, value: &str) -> Result<(), EnvFileError> {
-    fill_in(dir.path().to_str().unwrap(), "POSTBOX_KEY", value).await
+    let ready = prepare(dir.path().to_str().unwrap(), "POSTBOX_KEY", value).await?;
+    ready.write().await
 }
 
 fn content(dir: &TempDir) -> String {

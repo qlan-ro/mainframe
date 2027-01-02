@@ -88,7 +88,7 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
     case 'credential':
       return {
         title: <RequestTitle request={item.request} />,
-        ask: 'Waiting for your approval',
+        ask: item.approveOn ? `Approve this on ${item.approveOn}` : 'Waiting for your approval',
         project: item.request.grant?.projectName,
       };
     case 'review': {

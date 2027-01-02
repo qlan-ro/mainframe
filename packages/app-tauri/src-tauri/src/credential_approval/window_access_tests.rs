@@ -31,7 +31,7 @@ fn call(command: &str, body: serde_json::Value) -> InvokeRequest {
 fn only_the_approval_window_can_see_or_decide_a_request() {
     let daemon = FakeDaemon::new(grant_request());
     let desk = Desk::new(Box::new(FakeKeys::documented()), no_known_workers());
-    desk.open(daemon.as_worker(), "req-1").unwrap();
+    desk.open(daemon.as_worker(), "req-1", 0).unwrap();
     let app = mock_builder()
         .plugin(super::init())
         .manage(desk)

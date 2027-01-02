@@ -3,11 +3,13 @@
 use std::sync::Arc;
 
 use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
+use mainframe_chat::credential_waits::CredentialWaits as _;
 use mainframe_orchestration::ports::CredentialUse as _;
 use serde_json::{Value, json};
 
 use crate::chat_test_support::StubAdapter;
-use crate::credentials::test_support::{World, files_containing};
+use crate::credential_http::test_support::call;
+use crate::credentials::test_support::{HOST, World, files_containing};
 use crate::ctx::AppCtx;
 use crate::orchestration_deps::DaemonCredentialUse;
 use crate::routes::route_test_support::RouteClient;
@@ -224,4 +226,19 @@ async fn an_answered_key_still_counts_until_the_agent_was_told() {
     service.env_key_told(&request);
     assert_eq!(desk.status().await, "idle");
     assert!(!chats.awaits_env_key(chat));
+}
+
+#[tokio::test]
+async fn a_crashed_agent_s_chat_waits_for_its_key_and_for_no_approval() {
+    let desk = Desk::new().await;
+    desk.world.credential("Example").await;
+    desk.asked().await;
+    let (service, chat) = (&desk.world.service, &desk.world.chat);
+    let tools = DaemonCredentialUse::new(service.clone());
+    let get = call("GET", &format!("https://{HOST}/v1/items"));
+    tools.ask_once(chat, &get).await.unwrap();
+    service.withdraw_approvals(chat);
+    assert!(service.requests().is_empty());
+    assert_eq!(desk.waiting().await.as_array().unwrap().len(), 1);
+    assert_eq!(desk.status().await, "waiting");
 }

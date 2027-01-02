@@ -241,3 +241,11 @@ mod access_tests;
 #[cfg(test)]
 #[path = "credentials_waiting_tests.rs"]
 mod waiting_tests;
+
+#[cfg(test)]
+#[path = "credentials_removed_bot_tests.rs"]
+mod removed_bot_tests;
+
+#[cfg(test)]
+#[path = "credentials_call_tests.rs"]
+mod call_tests;

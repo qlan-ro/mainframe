@@ -151,7 +151,7 @@ function watchTree(strip) {
 }
 
 /** A preview has no address of its own, so history entries and links stay on the page. */
-function keepPage() {
+function keepPage(downloads) {
   const { apply } = Reflect;
   for (const name of ['pushState', 'replaceState']) {
     wrap(History.prototype, name, (native, self, [state, , url]) => {
@@ -159,14 +159,34 @@ function keepPage() {
       return apply(native, self, [state, '', address[0] === '#' ? address : '']);
     });
   }
+  keepLinks(false, downloads);
+}
+
+function keepLinks(network, downloads) {
   const stay = (event) => {
-    if (event.composedPath().some(({ protocol }) => /^http/.test(protocol))) event.preventDefault();
+    for (const node of event.composedPath()) {
+      if (!network && /^http/.test(node.protocol)) {
+        event.preventDefault();
+        return;
+      }
+      if (node.localName !== 'a' && node.localName !== 'area') continue;
+      const href = node.getAttributeNS(null, 'href') ?? node.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+      if (href === null || href.startsWith('#')) continue;
+      if (network && href.trim()) continue;
+      if (downloads && node.hasAttribute('download') && /^(blob|data):/i.test(href)) continue;
+      // Let a router handle an app path first. Remote addresses stay blocked in capture.
+      const path = href.trim().replace(/[\t\n\r]/g, '');
+      if (event.eventPhase === 1 && path && !/^(?:[a-z][\w+.-]*:|[\/\\]{2})/i.test(path)) continue;
+      event.preventDefault();
+    }
   };
   addEventListener('click', stay, true);
   addEventListener('auxclick', stay, true);
+  addEventListener('click', stay);
+  addEventListener('auxclick', stay);
 }
 
-function closeNetwork() {
+function closeNetwork(downloads) {
   for (const name of Object.getOwnPropertyNames(window)) {
     if (/^(webkit)?RTC|^XSLTProcessor$/.test(name)) delete window[name];
   }
@@ -177,11 +197,11 @@ function closeNetwork() {
   closeElements();
   closeDocuments(closedMarkup(false), strip);
   watchTree(strip);
-  keepPage();
+  keepPage(downloads);
 }
 
 /** The page a preview without network runs. `html` is the whole document. */
-function closedPage(html) {
+function closedPage(html, downloads = false) {
   const parts = [
     closedMarkup,
     wrap,
@@ -191,10 +211,11 @@ function closedPage(html) {
     stripper,
     closeDocuments,
     watchTree,
+    keepLinks,
     keepPage,
   ];
   const constants = `const CLOSED_TAGS = '${CLOSED_TAGS}'; const NONCE = '${NONCE}';`;
-  const guard = `(() => { ${constants} ${parts.join('\n')} (${closeNetwork})(); })();`;
+  const guard = `(() => { ${constants} ${parts.join('\n')} (${closeNetwork})(${!!downloads}); })();`;
   const ownNonce = /(<script\b[^>]*?)\snonce=(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
   const meta = (name, content) => `<meta http-equiv="${name}" content="${content}">`;
   const head = meta('x-dns-prefetch-control', 'off') + meta('Content-Security-Policy', SCRIPT_POLICY);

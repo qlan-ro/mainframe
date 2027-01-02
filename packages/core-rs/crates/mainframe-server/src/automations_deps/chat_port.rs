@@ -127,6 +127,8 @@ impl AgentChatPort for ChatManagerPort {
                         branch_name: None,
                         task_key: None,
                         request_id: None,
+                        created_by_chat_id: None,
+                        parent_chat_id: None,
                     },
                     None,
                     branch_name,

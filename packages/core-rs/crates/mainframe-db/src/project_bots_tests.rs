@@ -237,6 +237,7 @@ fn removing_the_project_removes_its_bots_and_settings() {
         "project_bots",
         "project_bot_settings",
         "project_bot_consults",
+        "project_bot_past_chats",
     ] {
         let count: i64 = db
             .connection()

@@ -191,6 +191,13 @@ export const resumeQueuedMessages = (chatId: string) =>
 export const sendHeldQueueNow = (chatId: string, messageId: string) =>
   withDaemon((http) => createChatQueueApi(http).sendHeldQueueNow(0, chatId, messageId));
 
+/** A refused message goes out again when it is saved, changed or not. */
+export const retryQueuedMessage = (chatId: string, messageId: string, content: string) =>
+  withDaemon((http) => createChatQueueApi(http).editQueuedMessage(0, chatId, messageId, content));
+
+export const confirmQueuedMessage = (chatId: string, messageId: string) =>
+  withDaemon((http) => createChatQueueApi(http).confirmQueuedMessage(0, chatId, messageId));
+
 export const getToolImage = (uri: string) =>
   withDaemon((http) => createToolImagesApi(http, () => () => {}).getToolImage(uri));
 

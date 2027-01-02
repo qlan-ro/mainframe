@@ -15,7 +15,7 @@ AI development environment for orchestrating coding agents. Use pnpm for TypeScr
 - Reuse the assigned branch/worktree. Never commit to `main`; check the current branch before committing or running reset, rebase, or force-push.
 - Preserve other sessions' changes. Stage only your own files by name; never restore, discard, or stash changes you did not create.
 - No check runs on a PR. Before you open or update one, run the [tests for your change](docs/guides/agent-rules.md#before-a-pr). `main` is checked every three hours.
-- Run every Cargo, Vitest, `tsc` and build command as `pnpm heavy <command>`, so one heavy job runs at a time on the machine.
+- Run every Cargo, Vitest, `tsc` and build command as `pnpm heavy <command>`, so at most one Rust and one UI job run at a time on the machine.
 - Every PR needs an appropriate changeset, including an empty one for changes without a changelog entry.
 - Fill [the PR template](.github/pull_request_template.md) for every PR, including CLI-created ones; keep its headings, order, and checklist, and put pipeline context in comments.
 - Agents follow the [agent rules](docs/guides/agent-rules.md) on every task. Two of them cost the most when missed: never touch the installed app or its daemon (port `31415`, `~/.mainframe`), and never run the Playwright e2e suite locally.

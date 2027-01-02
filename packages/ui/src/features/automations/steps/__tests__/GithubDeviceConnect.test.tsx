@@ -25,6 +25,7 @@ const advance = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(secon
 async function startFlow(
   poll: GithubDevicePollResult,
   startGithubDeviceFlow: AutomationsGateway['startGithubDeviceFlow'] = async () => START,
+  reactStrictMode = false,
 ) {
   const pollGithubDeviceFlow = vi.fn(async (): Promise<GithubDevicePollResult> => ({ status: 'pending' }));
   pollGithubDeviceFlow.mockResolvedValueOnce(poll);
@@ -33,10 +34,10 @@ async function startFlow(
     gateway: createFakeGateway({ startGithubDeviceFlow, pollGithubDeviceFlow }),
   });
   const onChange = vi.fn();
-  render(<GithubDeviceConnect onChange={onChange} testId="gh" />);
+  const { rerender } = render(<GithubDeviceConnect onChange={onChange} testId="gh" />, { reactStrictMode });
   fireEvent.click(screen.getByTestId('gh-connect'));
   await advance(0);
-  return { onChange, pollGithubDeviceFlow };
+  return { onChange, pollGithubDeviceFlow, rerender };
 }
 
 beforeEach(() => {
@@ -104,4 +105,40 @@ it('points at the token field below when the daemon has no GitHub App client ID'
   expect(screen.getByTestId('gh-unavailable').textContent).toBe(
     "Signing in with GitHub isn't available yetUse the personal access token below instead.",
   );
+});
+
+it('shows the approval code after Strict Mode replays mount effects', async () => {
+  await startFlow({ status: 'pending' }, undefined, true);
+  expect(screen.getByTestId('gh-code')).toHaveTextContent(START.userCode);
+});
+
+it('applies approval to the latest automation draft', async () => {
+  const { rerender, onChange } = await startFlow({ status: 'connected' });
+  const edited = vi.fn();
+  rerender(<GithubDeviceConnect onChange={edited} testId="gh" />);
+  await advance(5);
+  expect(edited).toHaveBeenCalledExactlyOnceWith('github');
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it.each([
+  new TypeError('offline'),
+  ...[502, 503, 504, 530].map((status) => new ApiRequestError('gateway', [], status)),
+])('keeps the code and slower interval across a network drop (%s)', async (error) => {
+  const { pollGithubDeviceFlow, onChange } = await startFlow({ status: 'slow_down', interval: 10 });
+  pollGithubDeviceFlow.mockRejectedValueOnce(error).mockResolvedValueOnce({ status: 'connected' });
+  await advance(24.9);
+  expect(screen.getByTestId('gh-code')).toHaveTextContent(START.userCode);
+  expect(onChange).not.toHaveBeenCalled();
+  await advance(0.1);
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('github');
+});
+
+it('expires locally while offline without polling past the deadline', async () => {
+  const { pollGithubDeviceFlow } = await startFlow({ status: 'pending' }, async () => ({ ...START, expiresIn: 12 }));
+  pollGithubDeviceFlow.mockRejectedValue(new TypeError('offline'));
+  await advance(12);
+  expect(screen.getByTestId('gh-status')).toHaveTextContent('The code expired');
+  await advance(10);
+  expect(pollGithubDeviceFlow).toHaveBeenCalledTimes(2);
 });

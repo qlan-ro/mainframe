@@ -6,9 +6,11 @@ import { create } from 'zustand';
 import type { CredentialChange, CredentialRequest, CredentialRequestEnded } from '@qlan-ro/mainframe-types';
 import { getChat } from '@/lib/api/chats';
 import { credentialsApi } from '@/lib/api/credentials';
-import { useActiveWorkerId } from '@/features/projects/placement/worker-client';
+import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { getHost } from '@/lib/host';
+import { workerInSentence } from '@/lib/daemon/local-target';
+import { approvesItself, explainRefusal } from './approver';
 import { NativeProblem, problemCode } from './problems';
 
 /** `answered`: approved or declined somewhere this app doesn't see. */
@@ -25,12 +27,18 @@ export interface TrackedRequest {
 interface Requests {
   workerId: string | null;
   items: TrackedRequest[];
+  /** A second Mac that approves its own requests. */
+  approvedThere: boolean;
 }
 
 /** Long enough to read what happened; the worker forgets an ended request after the same time. */
 const KEEP_ENDED_MS = 10 * 60_000;
 
-export const useCredentialRequests = create<Requests>(() => ({ workerId: null, items: [] }));
+export const useCredentialRequests = create<Requests>(() => ({
+  workerId: null,
+  items: [],
+  approvedThere: false,
+}));
 
 /** What waits for an approval on the worker on screen. Empty in an app that cannot approve. */
 export function useWaitingRequests(): CredentialRequest[] {
@@ -40,13 +48,26 @@ export function useWaitingRequests(): CredentialRequest[] {
   return items.filter((item) => item.state === 'waiting').map((item) => item.request);
 }
 
+/** The computer that approves the requests of the worker on screen, or null when this one does. */
+export function useApprovedOn(): string | null {
+  const active = useActiveWorkerId();
+  const there = useCredentialRequests(({ workerId, approvedThere }) => workerId === active && approvedThere);
+  return there ? workerInSentence(workerLabel(active)) : null;
+}
+
 /** Runs `change` only while `workerId` is still the worker on screen. */
 function update(workerId: string, change: (items: TrackedRequest[]) => TrackedRequest[]) {
   if (getActiveDaemon().id !== workerId) return;
   useCredentialRequests.setState((state) => ({
     workerId,
     items: change(state.workerId === workerId ? state.items : []),
+    approvedThere: state.workerId === workerId && state.approvedThere,
   }));
+}
+
+function noteApprover(workerId: string, approvedThere: boolean) {
+  update(workerId, (items) => items);
+  if (getActiveDaemon().id === workerId) useCredentialRequests.setState({ approvedThere });
 }
 
 const patch = (id: string, fields: Partial<TrackedRequest>) => (items: TrackedRequest[]) =>
@@ -85,6 +106,9 @@ export async function syncRequests(): Promise<void> {
       if (request.grant) request.grant.sessionName = chat?.title || 'Untitled session';
     }),
   );
+  // A worker that doesn't say keeps Review, which then tells why it failed.
+  if (waiting.some(({ id }) => !seenIds.has(id)))
+    noteApprover(workerId, await approvesItself(workerId).catch(() => false));
   const ids = new Set(waiting.map((request) => request.id));
   let left: string[] = [];
   update(workerId, (items) => {
@@ -126,7 +150,9 @@ export async function openRequest(id: string): Promise<void> {
   try {
     await approval.open(workerId, id);
   } catch (error) {
-    return refused(workerId, id, error);
+    const problem = await explainRefusal(workerId, error).catch(() => error);
+    if (problemCode(problem) === 'approved_on_that_mac') noteApprover(workerId, true);
+    return refused(workerId, id, problem);
   }
 }
 

@@ -17,7 +17,7 @@ interface SourceTarget {
 
 type LoadState =
   | { status: 'loading' }
-  | ({ status: 'ready'; value: string; external: boolean; keptAt?: string } & SourceTarget)
+  | ({ status: 'ready'; value: string; external: boolean; invalidUtf8?: boolean; keptAt?: string } & SourceTarget)
   | { status: 'error'; message: string };
 
 interface FileRequest {
@@ -31,7 +31,13 @@ interface FileRequest {
 async function readSource(
   { path, projectId, chatId, draftFolder, port }: FileRequest,
   signal: AbortSignal,
-): Promise<{ content: string | null; external: boolean; keptAt?: string; location?: HtmlLocation }> {
+): Promise<{
+  content: string | null;
+  external: boolean;
+  invalidUtf8?: boolean;
+  keptAt?: string;
+  location?: HtmlLocation;
+}> {
   if (isHtmlFile(path)) {
     const target = projectId ? { path, projectId, chatId, folder: draftFolder } : { path };
     const { content, ...location } = await getWorkspaceHtmlSource(target, signal);
@@ -73,7 +79,7 @@ export function useEditorSource(
   const resolveTab = useLayoutStore((s) => s.resolveHtmlTab);
   const [state, setState] = useState<LoadState>(() => {
     const cached = !isHtmlFile(path) && useEditorStore.getState().getBuffer(key);
-    return cached
+    return cached && cached.dirty
       ? { status: 'ready', bufferKey: key, writePath: path, value: cached.value, external: false }
       : { status: 'loading' };
   });
@@ -91,17 +97,17 @@ export function useEditorSource(
   );
 
   useEffect(() => {
-    if (!isHtmlFile(path) && useEditorStore.getState().getBuffer(key)) return;
+    if (!isHtmlFile(path) && useEditorStore.getState().getBuffer(key)?.dirty) return;
     const controller = new AbortController();
     const daemonId = getActiveDaemon().id;
     const current = () => !controller.signal.aborted && getActiveDaemon().id === daemonId;
     void readSource({ path, projectId, chatId, draftFolder, port }, controller.signal)
-      .then(({ content, external, keptAt, location }) => {
+      .then(({ content, external, invalidUtf8, keptAt, location }) => {
         if (!current()) return;
         if (location && !resolveTab(tabId, path, location)) return;
         const target = location ? htmlTarget(location, projectId, base) : { bufferKey: key, writePath: path };
         const next = acceptSource(target, key, path, content, external);
-        setState(next.status === 'ready' ? { ...next, keptAt } : next);
+        setState(next.status === 'ready' ? { ...next, keptAt, invalidUtf8 } : next);
       })
       .catch((error: unknown) => {
         if (!current()) return;

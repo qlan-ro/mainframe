@@ -1,10 +1,20 @@
-import { attachPhoto, click, deferBridge, draftField, editRow, request, savedStorage, voice } from './composer-fixture';
+import {
+  attachPhoto,
+  click,
+  deferBridge,
+  draftField,
+  editRow,
+  request,
+  restartApp,
+  savedDrafts,
+  voice,
+} from './composer-fixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Alert } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { expect, it } from 'vitest';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
-import { useComposerQuoteStore } from '../../../store/composer-quote';
+import { setComposerQuote } from '../../../store/composer-quote';
 import { useChatsStore } from '../../../store/chats';
 import { composerDraftKey, useComposerDrafts } from '../../../store/composer-drafts';
 import { useServersStore } from '../../../store/servers';
@@ -40,14 +50,44 @@ it('keeps unsent text and photos per worker and chat, and clears them after a se
   expect(screen.queryByTestId('composer-thumbs')).toBeNull();
 });
 
-it('keeps the draft, not the queued edit, when the chat is left mid-edit', () => {
+const nothing = async () => {};
+const AWAY = [
+  { name: 'left', away: nothing },
+  { name: 'left as the app closes', away: restartApp },
+];
+
+it.each(AWAY)('has an unsaved edit, and the draft under it, after the chat is $name', async ({ away }) => {
   const first = openChat();
   fireEvent.change(draftField(), { target: { value: 'Half-written note' } });
   editRow(2);
   fireEvent.change(draftField(), { target: { value: 'Repot the basil and the mint' } });
   first.unmount();
+  await away();
   openChat();
-  expect(draftField()).toHaveValue('Half-written note');
+  expect(draftField()).toHaveValue('Repot the basil and the mint');
+  click('Save edit');
+  await waitFor(() => expect(draftField()).toHaveValue('Half-written note'));
+  expect(request).toHaveBeenCalledWith('garden', {
+    type: 'edit-queued',
+    chatId: 'garden',
+    messageId: 'queued-2',
+    text: 'Repot the basil and the mint',
+  });
+});
+
+it.each(AWAY)('has the quote of an unsent reply after the chat is $name, and only there', async ({ away }) => {
+  const first = openChat();
+  act(() => setComposerQuote('garden', 'The frost came early'));
+  first.unmount();
+  await away();
+  const fork = openChat('orchard');
+  expect(screen.queryByTestId('composer-quote-pill')).toBeNull();
+  fork.unmount();
+  openChat();
+  expect(screen.getByTestId('composer-quote-pill')).toHaveTextContent('The frost came early');
+  click('Send');
+  await waitFor(() => expect(screen.queryByTestId('composer-quote-pill')).toBeNull());
+  expect(request).toHaveBeenCalledWith('garden', expect.objectContaining({ text: '> The frost came early' }));
 });
 
 it.each([
@@ -67,20 +107,23 @@ it.each([
   expect(draftField()).toHaveValue(left);
 });
 
-it('restores text after a restart, and forgets it when its worker is removed', async () => {
+it('has text and photos back after a restart, and forgets them when their worker is removed', async () => {
   const first = openChat();
   fireEvent.change(draftField(), { target: { value: 'Save the seeds' } });
   await attachPhoto();
   first.unmount();
-  const saved = savedStorage.get('composer-drafts')!;
-  expect(saved).not.toContain('ZmVybg==');
-  useComposerDrafts.setState({ drafts: {} });
-  savedStorage.set('composer-drafts', saved);
-  await act(async () => useComposerDrafts.persist.rehydrate());
+  expect(savedDrafts()).not.toContain('ZmVybg==');
+  await restartApp();
   const restarted = openChat();
   expect(draftField()).toHaveValue('Save the seeds');
-  restarted.unmount();
+  expect(screen.getAllByTestId(/^composer-thumbs-item-/)).toHaveLength(1);
+  click('Send');
+  await waitFor(() => expect(draftField()).toHaveValue(''));
+  const images = [{ name: 'fern.jpg', mediaType: 'image/jpeg', base64: 'ZmVybg==' }];
+  expect(request).toHaveBeenCalledWith('garden', expect.objectContaining({ images }));
 
+  fireEvent.change(draftField(), { target: { value: 'And water them' } });
+  restarted.unmount();
   act(() => useServersStore.getState().removeServer('north'));
   openChat();
   expect(draftField()).toHaveValue('');
@@ -165,7 +208,7 @@ it('puts a failed message back ahead of what was written meanwhile', async () =>
 it('puts a failed message back with its quote when its composer closed meanwhile', async () => {
   const settle = deferBridge();
   const first = openChat();
-  act(() => useComposerQuoteStore.getState().setQuote('The frost came early'));
+  act(() => setComposerQuote('garden', 'The frost came early'));
   click('Send');
   first.unmount();
   openChat();
@@ -182,7 +225,7 @@ it.each([
 ])('has a failed quote back as text, and sends it under its key only $name', async ({ again: another, sameKey }) => {
   request.mockRejectedValueOnce(new UnconfirmedSend());
   openChat();
-  const quote = (text: string) => act(() => useComposerQuoteStore.getState().setQuote(text));
+  const quote = (text: string) => act(() => setComposerQuote('garden', text));
   quote('The frost came early');
   click('Send');
   await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
@@ -194,6 +237,34 @@ it.each([
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   const [first, again] = sentKeys();
   expect(again === first).toBe(sameKey);
+});
+
+async function mentionBeds() {
+  const beds = { id: 'beds', title: 'Beds', status: 'active', updatedAt: '', claudeSessionId: 's' } as Chat;
+  useChatsStore.setState({ chats: [beds] });
+  fireEvent.change(draftField(), { target: { value: 'See @be' } });
+  fireEvent.click(await screen.findByTestId('context-picker-row-chat-Beds'));
+}
+const BEDS = 'Referenced session @session[Beds]: /t/beds.jsonl\n\nSee @session[Beds]';
+
+it.each(AWAY)('still knows which chat a draft mentions after its chat is $name', async ({ away }) => {
+  const first = openChat();
+  await mentionBeds();
+  first.unmount();
+  await away();
+  openChat();
+  click('Send');
+  await waitFor(() => expect(request).toHaveBeenCalledWith('garden', expect.objectContaining({ text: BEDS })));
+});
+
+it('still knows which chat the draft mentions after an edit over it was emptied', async () => {
+  openChat();
+  await mentionBeds();
+  editRow(2);
+  fireEvent.change(draftField(), { target: { value: '' } });
+  fireEvent.click(screen.getByTestId('composer-cancel-edit'));
+  click('Send');
+  await waitFor(() => expect(request).toHaveBeenCalledWith('garden', expect.objectContaining({ text: BEDS })));
 });
 
 it('has a failed message back with the session it names, which a later file mention does not become', async () => {

@@ -256,5 +256,6 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     Migration::new(122, v122_finished_sessions::up),
     Migration::new(123, special::v123),
     Migration::new(124, v124_import_time::up),
+    Migration::new(125, v125_past_bot_chats::up),
     Migration::new(126, v126_finished_work::up),
 ];

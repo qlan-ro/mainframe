@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use mainframe_orchestration::ports::{LaunchRequest, LaunchWorkspace, OrchestrationPort};
-use mainframe_types::chat::Chat;
+use mainframe_types::chat::{Chat, NewChat};
 use mainframe_types::settings::ExecutionMode;
 
 use crate::automations_deps::{AgentChatPort, ChatManagerPort};
@@ -69,6 +69,13 @@ async fn orchestration_launch_persists_the_creation_base() {
         return;
     }
     let (ctx, project_id, repo) = project().await;
+    let caller = NewChat {
+        project_id: project_id.clone(),
+        adapter_id: "claude".into(),
+        ..Default::default()
+    };
+    let caller = ctx.core.db.call(move |db| db.chats.create(&caller)).await;
+    let caller = caller.unwrap().id;
     let unusual = "fix/#123+@types-căutare";
     let created = std::process::Command::new("git")
         .args(["branch", unusual])
@@ -96,7 +103,7 @@ async fn orchestration_launch_persists_the_creation_base() {
                 branch_name: branch.into(),
                 folders: None,
             },
-            created_by_chat_id: "caller".into(),
+            created_by_chat_id: caller.clone(),
             parent_chat_id: None,
         })
     };

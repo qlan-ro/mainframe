@@ -1,5 +1,6 @@
+import { useLeavePage } from '../artifact-library/tab-context';
 /** One published version: its actions bar over the page, its history or its comments. */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { Code, Eye, Link, MessageSquare, Pencil } from 'lucide-react';
 import type { CloudArtifact, CloudArtifactSnapshot } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { CloudIssue } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -59,6 +60,7 @@ function useFile({ bundle, version }: CloudArtifactSnapshot, previews: Props['pr
   const [path, setPath] = useState(bundle.entrypoint);
   const file = bundle.files.find((f) => f.path === path) ?? bundle.files[0] ?? null;
   const decoded = useMemo(() => (file ? decodeDraftFile(file.path, file.contentBase64) : null), [file]);
+  const leave = useLeavePage();
   const [source, setSource] = useState(false);
   const running = useInteractive({
     version: `${version.artifactId}@${version.version}`,
@@ -79,7 +81,7 @@ function useFile({ bundle, version }: CloudArtifactSnapshot, previews: Props['pr
     decoded,
     setPath,
     source,
-    setSource,
+    setSource: (next: boolean) => leave(() => setSource(next)),
     running,
     run: running.interactive ? run : undefined,
     isHtml: decoded?.previewKind === 'html',
@@ -192,6 +194,7 @@ function OpenArtifact(props: Open) {
   const { artifact, version } = snapshot;
   const file = useFile(snapshot, props.previews);
   const action = useAction();
+  const leave = useLeavePage();
   function show(next: View) {
     setView(next);
     if (next === 'comments') props.onReload();
@@ -205,7 +208,7 @@ function OpenArtifact(props: Open) {
     <>
       <PageBar
         {...props}
-        setView={show}
+        setView={(next) => leave(() => show(next))}
         file={file}
         edit={{ busy: action.busy, run: () => edit(artifact.latestVersion) }}
       />
@@ -239,6 +242,19 @@ function OpenArtifact(props: Open) {
   );
 }
 
+function ReloadableArtifact(props: Open) {
+  const { snapshot } = props;
+  const [shown, setShown] = useState(snapshot);
+  const leave = useLeavePage();
+  const changed = shown.version.version !== snapshot.version.version;
+  if (!changed && shown !== snapshot) setShown(snapshot);
+  const replace = useEffectEvent(() => leave(() => setShown(snapshot)));
+  useEffect(() => {
+    if (changed) replace();
+  }, [changed, snapshot]);
+  return <OpenArtifact key={shown.version.version} {...props} snapshot={shown} />;
+}
+
 export function ArtifactPage(props: Props) {
   const { api, artifactId, version, onChanged, onBack, onClose } = props;
   const comment = useCommentDraft(props.onDirtyChange, JSON.stringify([props.membershipId, artifactId, version]));
@@ -259,8 +275,7 @@ export function ArtifactPage(props: Props) {
       </>
     );
   return (
-    <OpenArtifact
-      key={result.value.version.version}
+    <ReloadableArtifact
       {...props}
       snapshot={result.value}
       comment={comment}

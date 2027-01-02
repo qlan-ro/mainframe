@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { Keyboard } from 'react-native';
 import type { TextInputHandle } from '../../ui/text';
-import { useComposerQuoteStore } from '../../../store/composer-quote';
+import { useQuotesAsked } from '../../../store/composer-quote';
 
 /** Lets a closing sheet or picker give up the screen before the keyboard asks for it. */
 const HANDOVER_MS = 100;
@@ -37,9 +37,7 @@ export function useKeyboardReturn(input: RefObject<TextInputHandle | null>, take
 
   useEffect(() => {
     if (!takesQuotes) return;
-    return useComposerQuoteStore.subscribe(({ asked }, before) => {
-      if (asked !== before.asked) focus();
-    });
+    return useQuotesAsked.subscribe(() => void focus());
   }, [takesQuotes, focus]);
 
   return { leave, back, during };

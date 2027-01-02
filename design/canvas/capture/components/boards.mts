@@ -55,6 +55,18 @@ export function addNotices(area: CaptureArea) {
     },
   ]);
 }
+export function addSecondMac(area: CaptureArea) {
+  for (const [id, width, ready, caption] of [
+    ['second-mac-settings', 760, 'credentials-request-req-1', '**Another Mac.** It approves its own requests.'],
+    ['second-mac-session', 760, 'credential-toast-open', '**Its request** in the session and as a notification.'],
+  ] as const)
+    area.groups.push({
+      board: 'Settings-Credentials',
+      viewport: { width, height: 560 },
+      seed: (ctx) => mount(ctx, id),
+      states: [{ id, caption, setup: ({ page }) => page.getByTestId(ready).waitFor(), wait: 1000 }],
+    });
+}
 export function addMessages(area: CaptureArea) {
   for (const [name, title, id, ready] of [
     ['Checkpoints', 'Transcript dividers', 'markers', 'idle-compaction-idle'],

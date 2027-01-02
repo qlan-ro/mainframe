@@ -7,10 +7,11 @@ use std::collections::HashSet;
 use std::sync::Mutex;
 
 use mainframe_chat::chat_cwd::chat_cwd;
-use mainframe_services::workspace::env_file::{EnvFileError, fill_in};
+use mainframe_services::workspace::env_file::{EnvFileError, prepare};
 use mainframe_types::sync::LockExt as _;
 use serde::Serialize;
 
+use super::change::BOT_REMOVED;
 use super::{CredentialFailure, CredentialService};
 
 const MAX_PER_CHAT: usize = 5;
@@ -92,12 +93,24 @@ impl CredentialService {
         .await
     }
 
+    async fn folder_to_fill(&self, chat_id: &str) -> Result<Option<String>, CredentialFailure> {
+        match self.identity(chat_id).await? {
+            Some(chat) if !chat.bot_removed => self.folder_of(chat_id).await,
+            _ => Ok(None),
+        }
+    }
+
     /// Asks once per name while it waits.
     pub(crate) async fn ask_env_key(
         &self,
         chat_id: &str,
         name: &str,
     ) -> Result<(), CredentialFailure> {
+        let _turn = self.changes.lock().await;
+        let chat = self.identity(chat_id).await?;
+        if chat.is_some_and(|chat| chat.bot_removed) {
+            return Err(CredentialFailure::InvalidGrant(BOT_REMOVED));
+        }
         let folder = self.folder_of(chat_id).await?;
         let folder = folder.ok_or(CredentialFailure::InvalidGrant("no such chat"))?;
         let git = mainframe_services::workspace::in_repository(&folder);
@@ -132,6 +145,7 @@ impl CredentialService {
 
     /// Writes the key, or goes on without it for `None`. A key that could not
     /// be written is asked for still. The chat waits until [`Self::env_key_told`].
+    /// A removed bot gets none.
     pub(crate) async fn answer_env_key(
         &self,
         id: &str,
@@ -141,21 +155,26 @@ impl CredentialService {
             .env_keys
             .set_answered(id, true)
             .ok_or(EnvKeyFailure::NotFound)?;
-        if let Some(value) = value {
-            let folder = self.folder_of(&request.chat_id).await;
-            let written = match folder {
-                Ok(Some(folder)) => fill_in(&folder, &request.name, value)
-                    .await
-                    .map_err(Into::into),
-                Ok(None) => Err(EnvKeyFailure::NotFound),
-                Err(error) => Err(error.into()),
-            };
-            if let Err(error) = written {
-                self.env_keys.set_answered(id, false);
-                return Err(error);
-            }
+        if let Some(value) = value
+            && let Err(error) = self.fill(&request, value).await
+        {
+            self.env_keys.set_answered(id, false);
+            return Err(error);
         }
         Ok(request)
+    }
+
+    async fn fill(&self, request: &EnvKeyRequest, value: &str) -> Result<(), EnvKeyFailure> {
+        let folder = self.folder_to_fill(&request.chat_id).await?;
+        let folder = folder.ok_or(EnvKeyFailure::NotFound)?;
+        let ready = prepare(&folder, &request.name, value).await?;
+        // Git can take long, so others wait for the write only.
+        let _turn = self.changes.lock().await;
+        match self.folder_to_fill(&request.chat_id).await? {
+            Some(now) if now == folder => Ok(ready.write().await?),
+            Some(_) => Err(EnvFileError::Unwritable.into()),
+            None => Err(EnvKeyFailure::NotFound),
+        }
     }
 
     /// The agent heard of the answer, or can't.

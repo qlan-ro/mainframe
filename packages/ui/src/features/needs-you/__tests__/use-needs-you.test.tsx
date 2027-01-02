@@ -12,7 +12,10 @@ const thread = (id: string, custom: Record<string, unknown>) => ({
   custom: { projectId: 'p', ...custom },
 });
 const credentials = vi.hoisted(() => ({ waiting: [] as unknown[] }));
-vi.mock('../../credentials/requests', () => ({ useWaitingRequests: () => credentials.waiting }));
+vi.mock('../../credentials/requests', () => ({
+  useWaitingRequests: () => credentials.waiting,
+  useApprovedOn: () => null,
+}));
 const threads = vi.hoisted(() => ({ items: [] as unknown[] }));
 vi.mock('../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => threads.items }));
 

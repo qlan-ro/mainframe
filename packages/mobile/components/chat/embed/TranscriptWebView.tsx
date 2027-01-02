@@ -3,7 +3,6 @@ import { Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { WebViewProps } from 'react-native-webview';
 import { copyText } from '../../../lib/copy';
-import { setComposerQuote } from '../../../store/composer-quote';
 import { embedNavigationAllowed } from '../../../lib/transcript-bridge';
 
 // iOS adds these beside its own items (patches/react-native-webview); Android shows only these.
@@ -14,11 +13,11 @@ const CLEAR_SELECTION = 'window.getSelection()?.removeAllRanges(); true;';
 type Props = WebViewProps & {
   document: string;
   /** Null where there is nothing to quote into. */
-  onQuote?: ((text: string) => void) | null;
+  onQuote: ((text: string) => void) | null;
 };
 
 export const TranscriptWebView = forwardRef<WebView<unknown>, Props>(function TranscriptWebView(
-  { document, onQuote = setComposerQuote, ...props },
+  { document, onQuote, ...props },
   ref,
 ) {
   const web = useRef<WebView<unknown>>(null);

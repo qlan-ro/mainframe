@@ -11,13 +11,7 @@ import { MV_ADAPTERS } from '../theme/tokens';
 import { withoutTaskChats } from '@qlan-ro/mainframe-client-core/sessions/view-model/task-chats';
 import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { formatFileMention, matchAtTrigger, replaceAtTrigger } from '../lib/mention-token';
-import {
-  expandSessionMentions,
-  nextFreeLabel,
-  prependSessionReferences,
-  sanitizeReferenceLabel,
-  UNTITLED_SESSION_LABEL,
-} from '../lib/session-reference';
+import { nextFreeLabel, sanitizeReferenceLabel, UNTITLED_SESSION_LABEL } from '../lib/session-reference';
 
 export type PickerItem =
   | {
@@ -42,6 +36,9 @@ interface UseContextPickerOptions {
   projectId: string | undefined;
   projectPath: string | undefined;
   adapterId: string | undefined;
+  /** Transcript path by label, for the chats already mentioned in the text. */
+  refs: Readonly<Record<string, string>> | undefined;
+  onMention: (label: string, path: string) => void;
 }
 
 interface UseContextPickerResult {
@@ -51,10 +48,6 @@ interface UseContextPickerResult {
   triggerQuery: string;
   selectItem: (item: PickerItem) => string;
   close: () => void;
-  /** Draft text → wire text: chat mentions become `@session[label]` plus their transcript reference lines. */
-  expandSessionReferences: (text: string) => string;
-  /** Marks the chats mentioned so far; the result drops them, and keeps those picked since. */
-  markReferences: () => () => void;
 }
 
 /** Chat results offered per query; each one costs a transcript lookup on the daemon. */
@@ -66,6 +59,8 @@ export function useContextPicker({
   projectId,
   projectPath,
   adapterId,
+  refs,
+  onMention,
 }: UseContextPickerOptions): UseContextPickerResult {
   const [fileResults, setFileResults] = useState<{ name: string; path: string }[]>([]);
   const [dismissed, setDismissed] = useState(false);
@@ -78,8 +73,6 @@ export function useContextPicker({
   const askedRef = useRef(new Set<string>());
   /** Daemons without the resolve route answer once; after that chat results are simply absent. */
   const resolveUnsupportedRef = useRef(false);
-  /** label → transcript path for the chat mentions in the current draft. */
-  const refsRef = useRef(new Map<string, string>());
   const listed = useSessionCommandsStore((s) => (s.chatId === chatId ? s.commands : null));
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -161,11 +154,6 @@ export function useContextPicker({
       });
   }, [unaskedKey]);
 
-  // A draft that was sent or cleared no longer carries chat references.
-  useEffect(() => {
-    if (text === '') refsRef.current.clear();
-  }, [text]);
-
   // Filter items
   const items = useMemo<PickerItem[]>(() => {
     const q = triggerQuery.toLowerCase();
@@ -243,11 +231,10 @@ export function useContextPicker({
       }
       if (filterMode === 'agents-files') {
         if (item.type === 'chat') {
-          const refs = refsRef.current;
           // The same chat picked twice keeps one label; a clashing title gets `(2)`.
-          const existing = [...refs].find(([, path]) => path === item.path)?.[0];
-          const label = existing ?? nextFreeLabel(item.name, new Set(refs.keys()));
-          refs.set(label, item.path);
+          const existing = Object.entries(refs ?? {}).find(([, path]) => path === item.path)?.[0];
+          const label = existing ?? nextFreeLabel(item.name, new Set(Object.keys(refs ?? {})));
+          onMention(label, item.path);
           return replaceAtTrigger(text, `@${label}`);
         }
         const token = item.type === 'file' ? formatFileMention(item.path) : `@${item.name}`;
@@ -255,24 +242,10 @@ export function useContextPicker({
       }
       return text;
     },
-    [filterMode, text],
+    [filterMode, text, refs, onMention],
   );
 
   const close = useCallback(() => setDismissed(true), []);
 
-  const expandSessionReferences = useCallback((draft: string): string => {
-    const refs = refsRef.current;
-    if (refs.size === 0) return draft;
-    const used = [...refs.keys()].filter((label) => draft.includes(`@${label}`));
-    const body = expandSessionMentions(draft, used);
-    const paths = new Map(used.map((label) => [label, refs.get(label)!]));
-    return prependSessionReferences(body, paths);
-  }, []);
-
-  const markReferences = useCallback(() => {
-    const labels = [...refsRef.current.keys()];
-    return () => labels.forEach((label) => refsRef.current.delete(label));
-  }, []);
-
-  return { isOpen, items, filterMode, triggerQuery, selectItem, close, expandSessionReferences, markReferences };
+  return { isOpen, items, filterMode, triggerQuery, selectItem, close };
 }

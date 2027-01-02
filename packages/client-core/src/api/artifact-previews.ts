@@ -20,7 +20,7 @@ export function createArtifactPreviewsApi(http: Http, projectId: string) {
       target: ArtifactPreviewTarget,
       { network, savedData, actions }: ArtifactPreviewPermissions,
     ) => http.request<ArtifactPreviewPermissions>('PUT', `${url(target)}/permissions`, { network, savedData, actions }),
-    savePreviewData: (target: ArtifactPreviewTarget, data: Record<string, string>) =>
+    savePreviewData: (target: ArtifactPreviewTarget, data: Record<string, string | null>) =>
       http.requestEmpty('PUT', `${url(target)}/data`, { data }),
     /** The iframe `src` for one load, and the `sandbox` it needs. */
     async openPreview(target: ArtifactPreviewTarget, input: OpenArtifactPreviewInput = {}) {
