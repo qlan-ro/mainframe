@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::{BOTS, Setup, create, setup};
-use crate::support::{Client, Harness, NORTHWIND, Team, team};
+use crate::support::{Client, Harness, NORTHWIND, Team, person, team};
 use crate::workers::{WORKERS, grant};
 
 const CHECK: &str = "/v1/bot-access/check";
@@ -54,9 +54,15 @@ impl Shared {
         active
     }
 
-    async fn narrow_to_the_owner(&self) {
+    /// Shares the bot with a third member only.
+    async fn leave_olivia_out(&self) {
+        let client = self.h.client(&person("Sam"));
+        let joined = client.accept(&self.t.james.invite().await).await;
+        let sam = joined.str("membershipId");
+        let given = grant(&self.t.james, &self.s.worker, &sam, 2, true).await;
+        given.data();
         let edit = json!({"revision":1, "name":"Designer", "instructions":"", "model":null,
-            "audience":"selected", "membershipIds":[]});
+            "audience":"selected", "membershipIds":[sam]});
         let path = format!("{BOTS}/{}", self.bot);
         self.t.james.put(&path, edit).await.data();
     }
@@ -106,7 +112,7 @@ async fn every_way_to_lose_the_bot_ends_only_that_members_standing() {
                 let path = format!("{NORTHWIND}/members/{olivia}");
                 x.t.james.delete(&path).await.data();
             }
-            _ => x.narrow_to_the_owner().await,
+            _ => x.leave_olivia_out().await,
         }
         assert!(!x.stands(&gone).await, "{case}");
         assert!(x.stands(&kept).await, "{case}");

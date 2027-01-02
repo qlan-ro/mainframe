@@ -204,8 +204,12 @@ async fn upgrading_a_populated_version_27_store_preserves_shared_bots() {
     let path = h.db_path();
     drop((t, h.store));
     let db = rusqlite::Connection::open(&path).unwrap();
-    db.execute_batch("DROP TRIGGER purpose_recorded; DROP TRIGGER purpose_updated;
-        DROP TRIGGER note_updated; ALTER TABLE shared_bots DROP COLUMN purpose; PRAGMA user_version=27;").unwrap();
+    db.execute_batch(
+        "DROP TRIGGER purpose_recorded; DROP TRIGGER purpose_updated;
+        DROP TRIGGER note_updated; ALTER TABLE shared_bots DROP COLUMN purpose;
+        DROP TABLE shared_bot_receipts; PRAGMA user_version=27;",
+    )
+    .unwrap();
     drop(db);
     let store = mainframe_cloud::CloudStore::open(&path).unwrap();
     let upgraded = Harness { dir: h.dir, store };
