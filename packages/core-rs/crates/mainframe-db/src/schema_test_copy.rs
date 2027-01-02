@@ -1,6 +1,7 @@
 //! A test program opens hundreds of databases, and all migrations together take about 0.3 seconds.
 use std::sync::{Mutex, PoisonError};
 
+use mainframe_types::time::now_iso8601;
 use rusqlite::Connection;
 use rusqlite::backup::{Backup, StepResult};
 
@@ -43,6 +44,8 @@ fn is_new(db: &Connection) -> Result<bool, DbError> {
 /// Replaces what the migrations draw at random or take from the clock.
 fn renew(db: &Connection) -> Result<(), DbError> {
     db.execute_batch("UPDATE project_consult_origin SET id = lower(hex(randomblob(16)))")?;
+    let sql = "UPDATE projects SET created_at = ?1, last_opened_at = ?1";
+    db.execute(sql, [now_iso8601()])?;
     date_imports(db)
 }
 
@@ -53,6 +56,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     const RENEWED: &str = "UPDATE project_consult_origin SET id = 'renewed';
+        UPDATE projects SET created_at = '', last_opened_at = '';
         UPDATE consolidated_stores SET automations_imported_at = 0, tasks_imported_at = 0;";
 
     fn opened(prepare: impl Fn(&mut Connection) -> Result<(), DbError>) -> Connection {
@@ -97,19 +101,21 @@ mod tests {
     }
 
     #[test]
-    fn every_copy_gets_its_own_id_and_import_time() {
-        let sql = "SELECT id, automations_imported_at, tasks_imported_at
-            FROM project_consult_origin, consolidated_stores";
-        let read = |db: Connection| -> (String, i64, i64) {
-            db.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-                .unwrap()
+    fn every_copy_gets_its_own_id_and_times() {
+        let sql = "SELECT o.id, automations_imported_at, tasks_imported_at, p.created_at
+            FROM project_consult_origin o, consolidated_stores, projects p";
+        let read = |db: Connection| -> (String, i64, i64, String) {
+            db.query_row(sql, [], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
+            .unwrap()
         };
         let first = read(opened(prepare));
         let read_at = now_ms();
         while now_ms() == read_at {}
         let second = read(opened(prepare));
         assert_ne!(first.0, second.0);
-        assert!(second.1 > first.1 && second.2 > first.2);
+        assert!(second.1 > first.1 && second.2 > first.2 && second.3 > first.3);
     }
 
     #[test]

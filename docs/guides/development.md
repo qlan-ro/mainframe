@@ -39,7 +39,7 @@ Run `pnpm test` to test one package at a time with up to four Vitest workers. Th
 
 Typecheck affected TypeScript packages after code changes. Prefer focused test files while iterating; large combined UI runs have encountered cross-file `React.act` failures. The types package has no `typecheck` script. A pnpm test run does not cover the Rust workspaces.
 
-In Rust tests, open a new database through `mainframe_db::schema::prepare`, as `DatabaseManager::open` does. With the `test-support` feature of `mainframe-db` it copies a database that the test program migrated once, instead of running every migration again. A migration that stores a random value must also draw it again in `schema_test_copy.rs`, and a test there fails when it doesn't.
+In Rust tests, open a new database through `mainframe_db::schema::prepare`, as `DatabaseManager::open` does. With the `test-support` feature of `mainframe-db` it copies a database that the test program migrated once, instead of running every migration again. A random value or a time that a migration stores must be renewed in `schema_test_copy.rs`, and a test there fails when it isn't.
 
 New routes, database operations, and core behavior need behavior-focused tests. Preserve coverage thresholds. Report which checks ran and any failures; successful compilation does not establish runtime behavior.
 
