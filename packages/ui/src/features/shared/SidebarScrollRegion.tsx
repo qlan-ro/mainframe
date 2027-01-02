@@ -59,6 +59,7 @@ export function SidebarScrollRegion({
     <SidebarContent
       ref={setViewport}
       data-testid="sidebar-scroll"
+      data-row-viewport
       data-tut={tut}
       className={cn(
         // gap-0: a section's parked header and its content are siblings here —

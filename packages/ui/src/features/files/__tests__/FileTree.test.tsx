@@ -261,3 +261,30 @@ it('opens and closes a chain of single folders in one row', async () => {
   fireEvent.click(await row('pkg'));
   expect(rows()).toEqual(['pkg']);
 });
+
+it('draws only nearby entries in an expanded folder and can reveal a distant file', async () => {
+  const entries = Array.from({ length: 400 }, (_, i) => file('src/item-' + i));
+  show({ '.': [dir('src')], src: entries });
+  fireEvent.click(await row('src'));
+  await row('src/item-0');
+  expect(rows().length).toBeLessThan(150);
+  act(() => useFilesStore.setState({ revealTarget: 'src/item-399' }));
+  await row('src/item-399');
+});
+
+it('reports why Finder could not reveal an item', async () => {
+  const { Toaster } = await import('@/components/ui/sonner');
+  render(<Toaster />);
+  reveal.mockRejectedValueOnce('Folder unavailable');
+  show();
+  fireEvent.contextMenu(await row('src'));
+  fireEvent.click(item('reveal')!);
+  expect(await screen.findByText('Folder unavailable')).toBeInTheDocument();
+});
+
+it('skips children that resolve back outside the folder path', async () => {
+  show({ '.': [dir('src')], src: [dir('lib'), file('src/a.ts')] });
+  fireEvent.click(await row('src'));
+  await row('src/a.ts');
+  expect(rows()).toEqual(['src', 'a.ts']);
+});

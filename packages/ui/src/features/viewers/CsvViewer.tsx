@@ -1,5 +1,5 @@
 import { CenteredState } from '@/features/shared/CenteredState';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { parseCsv, isNumericColumn, type CsvRow } from './csv-parser';
 import { CsvTable, type SortState } from './CsvTable';
 import { CsvSource } from './CsvSource';
@@ -25,40 +25,19 @@ function nextSortDir(current: SortState['dir']): SortState['dir'] {
 
 export function CsvViewer({ content, path }: CsvViewerProps) {
   const [mode, setMode] = useState<CsvMode>('preview');
-  const [filter, setFilter] = useState('');
   const [sort, setSort] = useState<SortState>({ colIndex: -1, dir: null });
 
   const { model } = useFileTabNotes({ filePath: path, source: content ?? '' });
 
   const parsed = useMemo(() => (content !== null ? parseCsv(content) : null), [content]);
 
+  const { query, setQuery, filter } = useRowFilter(parsed?.rows.length ?? 0);
   const numericCols = useMemo(() => {
     if (!parsed) return new Set<number>();
     return new Set(parsed.headers.map((_, i) => i).filter((i) => isNumericColumn(parsed.rows, i)));
   }, [parsed]);
 
-  const displayRows = useMemo((): CsvRow[] => {
-    if (!parsed) return [];
-    let rows = parsed.rows;
-
-    if (filter.trim()) {
-      const term = filter.toLowerCase();
-      rows = rows.filter((row) => row.cells.some((cell) => cell.toLowerCase().includes(term)));
-    }
-
-    if (sort.colIndex >= 0 && sort.dir !== null) {
-      const { colIndex, dir } = sort;
-      const isNum = numericCols.has(colIndex);
-      rows = [...rows].sort((a, b) => {
-        const av = a.cells[colIndex] ?? '';
-        const bv = b.cells[colIndex] ?? '';
-        const cmp = isNum ? Number(av) - Number(bv) : av.localeCompare(bv);
-        return dir === 'asc' ? cmp : -cmp;
-      });
-    }
-
-    return rows;
-  }, [parsed, filter, sort, numericCols]);
+  const displayRows = useDisplayRows(parsed, filter, sort, numericCols);
 
   function handleHeaderClick(colIndex: number) {
     setSort((prev) => {
@@ -79,7 +58,7 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
       {source ? (
         <EditorFind />
       ) : (
-        <FindField testId="viewer-csv" placeholder="Find rows" value={filter} onChange={setFilter} />
+        <FindField testId="viewer-csv" placeholder="Find rows" value={query} onChange={setQuery} />
       )}
     </>
   );
@@ -113,4 +92,48 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
       </div>
     </ViewerShell>
   );
+}
+
+function useRowFilter(count: number) {
+  const [query, edit] = useState('');
+  const [settled, setSettled] = useState('');
+  const setQuery = (value: string) => {
+    edit(value);
+    if (!value) setSettled('');
+  };
+  useEffect(() => {
+    if (count < 500 || !query) return;
+    const timer = setTimeout(() => setSettled(query), 150);
+    return () => clearTimeout(timer);
+  }, [count, query]);
+  return { query, setQuery, filter: count < 500 ? query : settled };
+}
+function useDisplayRows(
+  parsed: ReturnType<typeof parseCsv> | null,
+  filter: string,
+  sort: SortState,
+  numericCols: Set<number>,
+) {
+  return useMemo((): CsvRow[] => {
+    if (!parsed) return [];
+    let rows = parsed.rows;
+
+    if (filter.trim()) {
+      const term = filter.toLowerCase();
+      rows = rows.filter((row) => row.cells.some((cell) => cell.toLowerCase().includes(term)));
+    }
+
+    if (sort.colIndex >= 0 && sort.dir !== null) {
+      const { colIndex, dir } = sort;
+      const isNum = numericCols.has(colIndex);
+      rows = [...rows].sort((a, b) => {
+        const av = a.cells[colIndex] ?? '';
+        const bv = b.cells[colIndex] ?? '';
+        const cmp = isNum ? Number(av) - Number(bv) : av.localeCompare(bv);
+        return dir === 'asc' ? cmp : -cmp;
+      });
+    }
+
+    return rows;
+  }, [parsed, filter, sort, numericCols]);
 }

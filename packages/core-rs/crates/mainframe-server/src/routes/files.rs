@@ -54,8 +54,6 @@ fn sort_entries(entries: &mut [FsEntry]) {
     });
 }
 
-// ── GET /api/projects/:id/files-list ─────────────────────────────────────────
-
 async fn files_list(
     State(ctx): State<Arc<AppCtx>>,
     AxPath(id): AxPath<String>,
@@ -154,6 +152,9 @@ async fn write_file(
             fail(StatusCode::CONFLICT, "File changed on disk")
         }
         Ok(()) => ok(serde_json::json!({ "path": file_path })),
+        Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {
+            fail(StatusCode::FORBIDDEN, "This file is read only")
+        }
         Err(err) => crate::respond::fail_internal(
             format!("Failed to write file path={}", file_path),
             &err,
@@ -161,8 +162,6 @@ async fn write_file(
         ),
     }
 }
-
-// ── GET /api/projects/:id/paths/resolve ──────────────────────────────────────
 
 async fn resolve_path(
     State(ctx): State<Arc<AppCtx>>,

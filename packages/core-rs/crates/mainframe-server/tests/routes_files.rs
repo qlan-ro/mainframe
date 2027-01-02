@@ -229,3 +229,6 @@ async fn html_reads_reject_denied_targets_and_directories() {
         assert_eq!(body["error"], "Path is not a file", "{route}");
     }
 }
+
+#[path = "routes_files_links.rs"]
+mod links;

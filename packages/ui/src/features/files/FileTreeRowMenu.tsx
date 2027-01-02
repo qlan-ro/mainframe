@@ -16,6 +16,8 @@ import {
 } from '@/components/ui/context-menu';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { fileElsewhere } from '@/features/viewers/viewer-file-path';
+import { mfToast } from '@/lib/toast';
+import { errorMessage } from '@/lib/error-message';
 import { useHost } from '@/lib/host';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
@@ -96,7 +98,13 @@ export function FileTreeRowMenu(props: FileTreeRowMenuProps) {
         <ContextMenuItem
           data-testid="file-tree-reveal"
           disabledReason={isLocalDaemon ? undefined : fileElsewhere()}
-          onSelect={() => void host.fs.showItemInFolder(fullPath)}
+          onSelect={async () => {
+            try {
+              await host.fs.showItemInFolder(fullPath);
+            } catch (error) {
+              mfToast.error('Couldn’t reveal “' + entry.name + '” in Finder', { description: errorMessage(error) });
+            }
+          }}
         >
           Reveal in Finder
         </ContextMenuItem>
