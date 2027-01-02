@@ -18,6 +18,11 @@
   --fail: #b04466;
 }
 
+/* An open dialog switches the page's pointer events off; a notice and its button stay in reach. */
+[data-sonner-toaster] [data-sonner-toast][data-visible='true'] {
+  pointer-events: auto;
+}
+
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
   display: flex;
   flex-wrap: wrap;

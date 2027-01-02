@@ -4,6 +4,7 @@ import { markArtifactDirty, type ArtifactLocation } from '@/store/artifact-tab';
 import { type Ref, useContext, useLayoutEffect, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
+import { closeFindBar } from '../editor/editor-tools';
 import { ArtifactPage } from '../published-artifacts/ArtifactPage';
 import { useShelf } from '../published-artifacts/use-shelf';
 import { ArtifactBar } from './ArtifactBar';
@@ -18,6 +19,12 @@ import { startDraft, useLibraryAccess, usePublishBlock, useWaitingForCloud } fro
 import { draftOf } from './own-draft';
 import { type DraftEntry, useDrafts } from './use-drafts';
 
+/** What the dialog around the library asks of it. */
+export interface LibraryHandle {
+  dismiss: () => void;
+  closeFindBar: typeof closeFindBar;
+}
+
 export interface ArtifactLibraryProps {
   projectId: string;
   visible?: boolean;
@@ -26,7 +33,7 @@ export interface ArtifactLibraryProps {
   /** The worker holding that draft; the connected one when absent. */
   initialWorker?: string;
   initialVersion?: { artifactId: string; version?: number };
-  dismiss?: Ref<() => void>;
+  handle?: Ref<LibraryHandle>;
   onClose: () => void;
   onChanged: () => void;
 }
@@ -35,6 +42,12 @@ type Page =
   | { kind: 'draft'; source: DraftSource; draftId: string; title?: string; view?: DraftViewName }
   | { kind: 'shared'; artifactId: string; version?: number; view?: 'comments' | 'history' }
   | { kind: 'new' };
+
+const LOSSES: Record<Page['kind'], string> = {
+  shared: 'Your comment isn’t posted yet. Discard it and continue?',
+  draft: 'You have unsaved edits. Discard them and continue?',
+  new: 'This draft isn’t created yet. Discard it and continue?',
+};
 
 const places = new WeakMap<ArtifactLocation, Page>();
 
@@ -116,9 +129,9 @@ function useLibrary(props: ArtifactLibraryProps) {
     shelf.reload();
     onChanged();
   };
-  const openNew = (draft: ArtifactDraft, view?: DraftViewName) => {
+  const openNew = (draft: ArtifactDraft, view?: DraftViewName, show = pages.request) => {
     changed();
-    pages.request({ kind: 'draft', source: drafts.sources[0]!, draftId: draft.id, title: draft.title, view });
+    show({ kind: 'draft', source: drafts.sources[0]!, draftId: draft.id, title: draft.title, view });
   };
   const openDraft = ({ source, draft }: DraftEntry, view?: DraftViewName) =>
     pages.request({ kind: 'draft', source, draftId: draft.id, title: draft.title, view });
@@ -191,7 +204,8 @@ function OpenPage({ library, page, ...props }: ArtifactLibraryProps & { library:
       <CaptureDraftView
         projectId={props.projectId}
         chatId={props.chatId}
-        onCaptured={(draft) => library.openNew(draft)}
+        onCaptured={(draft) => library.openNew(draft, undefined, pages.go)}
+        onDirtyChange={pages.setDirty}
         onCancel={() => pages.go(null)}
       />
     );
@@ -226,18 +240,16 @@ export function ArtifactLibrary(props: ArtifactLibraryProps) {
   const library = useLibrary(props);
   const { pages, access, shelf, drafts } = library;
   const { page } = pages;
-  useImperativeHandle(props.dismiss, () => () => pages.request('close'));
+  useImperativeHandle(props.handle, () => ({ dismiss: () => pages.request('close'), closeFindBar }));
   return (
     <section
       aria-label="Artifacts"
       data-testid="artifact-library"
       className="@container/artifact flex h-full min-h-0 min-w-0 flex-col bg-background text-foreground"
     >
-      {pages.asking && (
+      {pages.asking && page && (
         <DirtyGuardBanner onConfirm={pages.leave} onCancel={pages.stay}>
-          {page?.kind === 'shared'
-            ? 'Your comment isn’t posted yet. Discard it and continue?'
-            : 'You have unsaved edits. Discard them and continue?'}
+          {LOSSES[page.kind]}
         </DirtyGuardBanner>
       )}
       {/* Kept mounted so going back finds the same search and scroll position. */}

@@ -1,6 +1,7 @@
 /** The commit message in Review: written from the session when Review opens, and the person's to change. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { gitWriteCommitMessage } from '@/lib/api/git';
+import { keepMessage, typedMessage, useReviewWork } from './review-work';
 
 interface CommitMessageOptions {
   session: string;
@@ -22,7 +23,8 @@ export interface CommitMessage {
 
 export function useCommitMessage(options: CommitMessageOptions): CommitMessage {
   const { session, open, wanted, port, projectId, chatId } = options;
-  const [message, setMessage] = useState('');
+  const typed = useReviewWork((all) => all[session]?.message);
+  const [written, setWritten] = useState('');
   const [source, setSource] = useState<CommitMessage['source']>(null);
   /** The latest request; typing gives up on it. */
   const asked = useRef<object | null>(null);
@@ -31,9 +33,9 @@ export function useCommitMessage(options: CommitMessageOptions): CommitMessage {
 
   useEffect(() => {
     if (!open) return;
-    setMessage('');
+    setWritten('');
     setSource(null);
-    begun.current = false;
+    begun.current = typedMessage(session) !== undefined;
     return () => {
       asked.current = null;
     };
@@ -44,15 +46,18 @@ export function useCommitMessage(options: CommitMessageOptions): CommitMessage {
     const request = {};
     asked.current = request;
     setSource('writing');
-    const written = await gitWriteCommitMessage(port, projectId, chatId).catch((error: unknown) => {
+    const answer = await gitWriteCommitMessage(port, projectId, chatId).catch((error: unknown) => {
       console.warn('[review] no commit message was written', error);
       return null;
     });
     if (asked.current !== request) return;
     asked.current = null;
-    if (written) setMessage(written);
-    setSource((before) => (written ? 'session' : before === 'writing' ? null : before));
-  }, [port, projectId, chatId]);
+    if (answer) {
+      setWritten(answer);
+      keepMessage(session, undefined);
+    }
+    setSource((before) => (answer ? 'session' : before === 'writing' ? null : before));
+  }, [port, projectId, chatId, session]);
 
   const first = open && wanted;
   useEffect(() => {
@@ -61,14 +66,18 @@ export function useCommitMessage(options: CommitMessageOptions): CommitMessage {
     void write();
   }, [first, session, write]);
 
-  const type = useCallback((value: string) => {
-    begun.current = true;
-    if (asked.current) {
-      asked.current = null;
-      setSource(null);
-    }
-    setMessage(value);
-  }, []);
+  const type = useCallback(
+    (value: string) => {
+      begun.current = true;
+      if (asked.current) {
+        asked.current = null;
+        setSource(null);
+      }
+      setWritten('');
+      keepMessage(session, value);
+    },
+    [session],
+  );
 
-  return { message, setMessage: type, source, rewrite: () => void write() };
+  return { message: typed ?? written, setMessage: type, source, rewrite: () => void write() };
 }

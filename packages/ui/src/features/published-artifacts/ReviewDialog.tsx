@@ -27,6 +27,8 @@ export function ReviewDialog({ api, artifact, version, reviewers, onChanged, onC
       submit="Request review"
       testId="artifact-review"
       ready={!!reviewerId}
+      changed={!!note.trim()}
+      notice="The review request wasn’t sent"
       action={action}
       onClose={onClose}
       onSubmit={async () => {

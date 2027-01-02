@@ -13,6 +13,7 @@ import {
 import { BundleFiles, BundlePreview } from './BundlePreview';
 import { BundleCompare } from './BundleCompare';
 import { ActionError, Choice, folderOptions, ReadState } from './Fields';
+import { useUnsavedForm } from '../shared/use-unsaved-form';
 import { usePublication, type PublishInput } from './use-publication';
 
 type Props = PublishInput & { onClose: () => void };
@@ -95,10 +96,8 @@ function ReviewBody({ publication, base }: { publication: PublicationReview; bas
   );
 }
 
-function PublishReview(props: Props) {
-  const publication = usePublication(props);
+function PublishActions({ publication, leave }: { publication: PublicationReview; leave: () => void }) {
   const { action, archived, conflict, destination, landed, pending, publish, published } = publication;
-  const { base, onClose } = props;
   const button = published
     ? 'Published'
     : landed
@@ -109,37 +108,47 @@ function PublishReview(props: Props) {
           ? `Overwrite v${conflict.version.version}`
           : 'Publish';
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !action.busy) onClose();
-      }}
-    >
+    <DialogFooter>
+      <Button size="sm" variant="outline" data-testid="published-cancel" disabled={action.busy} onClick={leave}>
+        {pending ? 'Close' : conflict ? `Keep v${conflict.version.version}` : 'Cancel'}
+      </Button>
+      <Button
+        size="sm"
+        variant={conflict || pending?.overwrite ? 'destructive' : 'default'}
+        data-testid="published-submit"
+        busy={action.busy}
+        disabled={published || (!pending && archived)}
+        disabledReason={pending || destination.value ? undefined : 'Choose where to publish first'}
+        onClick={publish}
+      >
+        {button}
+      </Button>
+    </DialogFooter>
+  );
+}
+
+function PublishReview(props: Props) {
+  const publication = usePublication(props);
+  const { leave, keepOpen, shown } = useUnsavedForm({
+    // A publish that was never answered is stored with its note.
+    changed: !publication.pending && !!publication.note.trim(),
+    saving: publication.action.busy,
+    notice: `${props.draft.title} wasn’t published`,
+    onClose: props.onClose,
+  });
+  return (
+    <Dialog open={shown} onOpenChange={(open) => !open && leave()}>
       <DialogContent
         showCloseButton={false}
+        onInteractOutside={keepOpen}
         className="max-h-[90vh] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 sm:max-w-xl"
       >
         <DialogHeader>
           <DialogTitle>Publish</DialogTitle>
           <DialogDescription>Everyone in this project can open it, with its earlier versions.</DialogDescription>
         </DialogHeader>
-        <ReviewBody publication={publication} base={base} />
-        <DialogFooter>
-          <Button size="sm" variant="outline" data-testid="published-cancel" disabled={action.busy} onClick={onClose}>
-            {pending ? 'Close' : conflict ? `Keep v${conflict.version.version}` : 'Cancel'}
-          </Button>
-          <Button
-            size="sm"
-            variant={conflict || pending?.overwrite ? 'destructive' : 'default'}
-            data-testid="published-submit"
-            busy={action.busy}
-            disabled={published || (!pending && archived)}
-            disabledReason={pending || destination.value ? undefined : 'Choose where to publish first'}
-            onClick={publish}
-          >
-            {button}
-          </Button>
-        </DialogFooter>
+        <ReviewBody publication={publication} base={props.base} />
+        <PublishActions publication={publication} leave={() => leave()} />
       </DialogContent>
     </Dialog>
   );

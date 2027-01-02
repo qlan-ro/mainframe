@@ -19,6 +19,8 @@ export function FolderDialog({ api, onChanged, onClose }: Props) {
       submit="Create folder"
       testId="published-folder"
       ready={!!name.trim()}
+      changed={!!name.trim()}
+      notice="The folder wasn’t created"
       action={useAction()}
       onClose={onClose}
       onSubmit={async () => {

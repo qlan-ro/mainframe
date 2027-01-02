@@ -1,4 +1,4 @@
-import { useMemo, useState, type ComponentProps } from 'react';
+import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import { jamesMember, oliviaMember, sampleIssue } from '../../cloud-team/__tests
 import { ArtifactPage } from '../ArtifactPage';
 import { previewWorker } from '../../artifact-library/__tests__/preview-fixtures';
 import { encodeTextToBase64 } from '../../artifact-library/draft-files';
+import { Toaster } from '@/components/ui/sonner';
 import { getHost } from '@/lib/host';
 import { snapshot } from './fixtures';
 
@@ -51,29 +52,36 @@ function cloud(stored: CloudArtifactSnapshot) {
   return { api, writes };
 }
 
-function open(stored: CloudArtifactSnapshot, props: Partial<ComponentProps<typeof ArtifactPage>> = {}) {
+function open(
+  stored: CloudArtifactSnapshot,
+  props: Partial<ComponentProps<typeof ArtifactPage>> = {},
+  beside?: ReactNode,
+) {
   const { api, writes } = cloud(stored);
   const onEdit = vi.fn(async () => {});
   const onVersion = vi.fn();
   render(
-    <ArtifactPage
-      api={api}
-      previews={previewWorker().api}
-      artifactId="shared"
-      version={stored.version.version}
-      issues={[sampleIssue]}
-      folders={[]}
-      members={[jamesMember, oliviaMember]}
-      membershipId={ME}
-      findingDraft={false}
-      onVersion={onVersion}
-      onDirtyChange={vi.fn()}
-      onEdit={onEdit}
-      onChanged={vi.fn()}
-      onBack={vi.fn()}
-      onClose={vi.fn()}
-      {...props}
-    />,
+    <>
+      <ArtifactPage
+        api={api}
+        previews={previewWorker().api}
+        artifactId="shared"
+        version={stored.version.version}
+        issues={[sampleIssue]}
+        folders={[]}
+        members={[jamesMember, oliviaMember]}
+        membershipId={ME}
+        findingDraft={false}
+        onVersion={onVersion}
+        onDirtyChange={vi.fn()}
+        onEdit={onEdit}
+        onChanged={vi.fn()}
+        onBack={vi.fn()}
+        onClose={vi.fn()}
+        {...props}
+      />
+      {beside}
+    </>,
   );
   return { user: userEvent.setup(), writes, onEdit, onVersion };
 }
@@ -165,6 +173,27 @@ it('attaches a review request, a comment and an issue to the version on screen',
   expect(writes).toHaveLength(5);
   for (const { path } of writes) expect(path).toContain('/artifacts/shared/versions/1/');
   expect(writes[0]!.body).toMatchObject({ reviewerId: OTHER, note: 'Check the title' });
+});
+
+it('keeps a review note through a click beside the form, and offers it again after Escape', async () => {
+  const { user } = open(snapshot(1, 2), {}, <Toaster />);
+  const beside = userEvent.setup({ pointerEventsCheck: 0 });
+  const request = async () => {
+    await user.click(await screen.findByTestId('artifact-menu-shared'));
+    await user.click(await screen.findByTestId('artifact-menu-shared-review'));
+    return screen.findByLabelText('Note');
+  };
+  await request();
+  await beside.click(document.body);
+  expect(screen.queryByLabelText('Note')).not.toBeInTheDocument();
+
+  await user.type(await request(), 'Check the title');
+  await beside.click(document.body);
+  expect(screen.getByLabelText('Note')).toHaveValue('Check the title');
+  await user.keyboard('{Escape}');
+  expect(screen.queryByLabelText('Note')).not.toBeInTheDocument();
+  await beside.click(await screen.findByRole('button', { name: 'Reopen' }));
+  expect(screen.getByLabelText('Note')).toHaveValue('Check the title');
 });
 
 it('keeps an HTML version still until the reader runs it, and shows its source on request', async () => {

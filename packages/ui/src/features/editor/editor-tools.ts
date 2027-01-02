@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react';
-import { openSearchPanel } from '@codemirror/search';
+import { closeSearchPanel, openSearchPanel } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
 import { commentOpener } from './inline-comments/comment-gutter';
 
@@ -12,6 +12,13 @@ function editorIn(content: HTMLElement): EditorView | null {
 export function findInEditor(content: HTMLElement | null): void {
   const view = content && editorIn(content);
   if (view) openSearchPanel(view);
+}
+
+/** Closes the find bar of the editor `target` is in. False when none was open. */
+export function closeFindBar(target: Element): boolean {
+  const root = target.closest<HTMLElement>('.cm-editor');
+  const view = root && EditorView.findFromDOM(root);
+  return !!view && closeSearchPanel(view);
 }
 
 /** Opens the note under the pressed line. */

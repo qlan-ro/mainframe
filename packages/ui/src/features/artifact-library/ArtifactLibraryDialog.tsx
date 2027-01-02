@@ -2,6 +2,7 @@
 import { StateRow } from '@/features/shared/StateRow';
 import { lazy, Suspense, useRef } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import type { LibraryHandle } from './ArtifactLibrary';
 import { LibraryHeader, useLibraryTitle } from './LibraryHeader';
 
 const Library = lazy(async () => ({ default: (await import('./ArtifactLibrary')).ArtifactLibrary }));
@@ -25,19 +26,22 @@ export function ArtifactLibraryDialog({
   close,
   onChanged,
 }: ArtifactLibraryDialogProps) {
-  const dismiss = useRef<null | (() => void)>(null);
+  const library = useRef<LibraryHandle>(null);
   const title = useLibraryTitle(projectId);
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) (dismiss.current ?? close)();
+        if (!open) (library.current?.dismiss ?? close)();
       }}
     >
       <DialogContent
         aria-describedby={undefined}
         showCloseButton={false}
         resizeKey="project-artifacts"
+        onEscapeKeyDown={(e) => {
+          if (e.target instanceof Element && library.current?.closeFindBar(e.target)) e.preventDefault();
+        }}
         className="flex h-[80vh] min-h-0 w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
@@ -58,7 +62,7 @@ export function ArtifactLibraryDialog({
             initialWorker={worker}
             onClose={close}
             onChanged={onChanged ?? (() => undefined)}
-            dismiss={dismiss}
+            handle={library}
           />
         </Suspense>
       </DialogContent>

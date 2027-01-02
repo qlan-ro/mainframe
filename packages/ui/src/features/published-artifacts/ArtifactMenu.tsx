@@ -18,6 +18,7 @@ import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { errorMessage } from '../artifact-library/draft-files';
 import { SaveArtifactFile, type ArtifactFile } from '../artifact-library/SaveArtifactFile';
+import { KeptForm } from '../shared/KeptForm';
 import { copyArtifactLink } from './artifact-link';
 import { RenameDialog } from './RenameDialog';
 import { ReviewDialog } from './ReviewDialog';
@@ -104,10 +105,14 @@ export function ArtifactMenu(props: Props) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {dialog === 'rename' && <RenameDialog {...props} onClose={close} />}
-      {dialog === 'review' && (
-        <ReviewDialog {...props} version={version ?? artifact.latestVersion} reviewers={reviewers} onClose={close} />
-      )}
+      <KeptForm open={dialog === 'rename'} onOpen={() => setDialog('rename')} onClose={close}>
+        {(done) => <RenameDialog {...props} onClose={done} />}
+      </KeptForm>
+      <KeptForm open={dialog === 'review'} onOpen={() => setDialog('review')} onClose={close}>
+        {(done) => (
+          <ReviewDialog {...props} version={version ?? artifact.latestVersion} reviewers={reviewers} onClose={done} />
+        )}
+      </KeptForm>
     </>
   );
 }

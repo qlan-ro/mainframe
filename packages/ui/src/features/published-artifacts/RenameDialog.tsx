@@ -24,6 +24,8 @@ export function RenameDialog({ api, artifact, folders, onChanged, onClose }: Pro
       submit="Save"
       testId="artifact-rename"
       ready={!!name && changed}
+      changed={changed}
+      notice={`${artifact.title} wasn’t changed`}
       action={action}
       onClose={onClose}
       onSubmit={async () => {

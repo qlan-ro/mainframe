@@ -55,6 +55,7 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 ## Artifacts
 
 - Chat opens an artifact in a workspace tab. Home and a project's Overview open it in a window. Closing the tab or pane asks before discarding text.
+- A click beside a form with text in it does nothing. Closing one leaves a notice with “Reopen”. A filled “New draft from files” asks before it goes.
 - The menu beside the name switches between a private draft and published versions. Comments and Compare on a draft open the version it started from.
 - One row per artifact, on Overview and in the library. A published one says its version, who published it and when, and adds "Draft changed" when the person's own draft has edits nobody else has.
 - A draft that was never published says it is private. Publishing first shows the files that go out. If someone published a newer version meanwhile, it shows the differences and offers Overwrite.

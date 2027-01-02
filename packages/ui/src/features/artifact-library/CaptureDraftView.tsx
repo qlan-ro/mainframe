@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { AlertCircleIcon } from 'lucide-react';
 import { type ArtifactDraft, createArtifactDraft } from '@/lib/api/artifacts';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -14,15 +14,21 @@ interface CaptureDraftViewProps {
   chatId?: string;
   onCaptured: (draft: ArtifactDraft) => void;
   onCancel: () => void;
+  onDirtyChange: (dirty: boolean) => void;
 }
 
-function useNewDraft({ projectId, chatId, onCaptured }: CaptureDraftViewProps) {
+function useNewDraft({ projectId, chatId, onCaptured, onDirtyChange }: CaptureDraftViewProps) {
   const [title, setTitle] = useState('');
   const [paths, setPaths] = useState<string[]>([]);
   const [picked, setPicked] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const first = paths.includes(picked) ? picked : (paths[0] ?? '');
+  const filled = !!title.trim() || paths.length > 0;
+  useEffect(() => {
+    onDirtyChange(filled);
+    return () => onDirtyChange(false);
+  }, [filled, onDirtyChange]);
   const ready = !submitting && !!title.trim() && paths.length > 0;
 
   async function submit(event: FormEvent) {
