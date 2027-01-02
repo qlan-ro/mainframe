@@ -122,13 +122,6 @@ describe('daemon service routes', () => {
       data: { hasToken: true, url: null },
     },
     {
-      name: 'generatePairingCode',
-      call: () => remote.generatePairingCode(PORT),
-      url: '/api/auth/pair',
-      init: send('POST', {}),
-      data: { pairingCode: 'ABC123' },
-    },
-    {
       name: 'getDevices',
       call: () => remote.getDevices(PORT),
       url: '/api/auth/devices',

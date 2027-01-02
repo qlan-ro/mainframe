@@ -30,6 +30,7 @@ pub struct AppCtxBuilder {
     port: Option<u16>,
     auth_secret: Option<Option<String>>,
     strict_auth: bool,
+    page_origins: PageOrigins,
     gateway_key: Option<GatewayKey>,
     personal_worker: Option<bool>,
     resolved_path: Option<ResolvedPath>,
@@ -68,6 +69,7 @@ impl AppCtxBuilder {
             port: None,
             auth_secret: None,
             strict_auth: false,
+            page_origins: PageOrigins::default(),
             gateway_key: None,
             personal_worker: None,
             resolved_path: None,
@@ -173,6 +175,10 @@ impl AppCtxBuilder {
     }
     pub fn strict_auth(mut self, value: bool) -> Self {
         self.strict_auth = value;
+        self
+    }
+    pub fn page_origins(mut self, value: PageOrigins) -> Self {
+        self.page_origins = value;
         self
     }
     pub fn gateway_key(mut self, value: Option<GatewayKey>) -> Self {

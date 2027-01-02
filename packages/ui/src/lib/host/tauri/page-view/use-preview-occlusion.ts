@@ -8,10 +8,9 @@ import type { RefObject } from 'react';
  * occluded so the overlay shows (z-index can't reach across the native layer).
  *
  * Covers Radix poppers (popover / dropdown / select / tooltip / context menu /
- * hover card), dialogs/command palettes, and an opt-in `data-preview-overlay`
- * marker for any custom floating element.
+ * hover card), dialogs/command palettes, and by name the other parts of the app that lie over a page.
  */
-const OVERLAY_SELECTOR = [
+export const OVERLAY_SELECTOR = [
   '[data-radix-popper-content-wrapper]',
   '[role="dialog"]',
   '[role="alertdialog"]',
@@ -19,7 +18,10 @@ const OVERLAY_SELECTOR = [
   '[data-slot="alert-dialog-overlay"]',
   '[role="menu"]',
   '[role="listbox"]',
-  '[data-preview-overlay]',
+  '[data-page-cover]',
+  '[data-testid="content-card-boot-cover"]',
+  '[data-testid="right-column"][data-mode="overlay"]',
+  '[data-testid="chat-scroll-to-bottom"]',
   '[data-sonner-toast]',
 ].join(',');
 

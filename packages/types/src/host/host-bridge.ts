@@ -9,36 +9,16 @@ export type Unsubscribe = () => void;
 
 import type { Arrivals } from './arrivals.js';
 import type { Platform, DaemonStatus, LogLevel, UpdateStatus, PresenceState } from './host-contract.js';
-import type { AppInfoSchema, RegionSchema } from './host-contract.js';
+import type { AppInfoSchema } from './host-contract.js';
 import type { z } from 'zod';
 import type { DaemonMeta, DaemonTarget } from './daemon-target.js';
 import type { ComputerPermission } from '../computer.js';
+import type { PreviewHandle, PreviewOpts } from './web-page.js';
 export type { Platform, DaemonStatus, LogLevel, UpdateStatus, PresenceState } from './host-contract.js';
 export type { DaemonMeta } from './daemon-target.js';
+export type * from './web-page.js';
 
 export type AppInfo = z.infer<typeof AppInfoSchema>;
-
-export interface Bounds {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-export type Region = z.infer<typeof RegionSchema>;
-
-export interface InspectResult {
-  tabId: string;
-  selector: string | null;
-  rect: Bounds | null;
-  viewport: Bounds | null;
-}
-
-export interface RegionSelectResult {
-  tabId: string;
-  /** Selected region in webview-viewport CSS px, or null when cancelled (Escape / zero-size). */
-  region: Region | null;
-}
 
 export interface TerminalOpts {
   id: string;
@@ -56,67 +36,6 @@ export interface TerminalHandle {
   write(data: string): Promise<void>;
   resize(cols: number, rows: number): Promise<void>;
   kill(): Promise<void>;
-}
-
-export interface PreviewOpts {
-  /** Selects the persistent session partition: persist:sandbox-{projectId} (Electron). */
-  projectId?: string;
-  /** Initial frame; the renderer toggles it via handle.setDevice. */
-  device?: 'desktop' | 'mobile';
-}
-
-/**
- * A mounted preview surface. The renderer reserves a DOM container and hands it to
- * mount(); the handle owns one backing webview.
- *
- * Coordinate space: capture() region is CSS pixels in the WEBVIEW VIEWPORT space
- * (top-left = page content origin). The backend (Tauri WKWebView snapshot / Electron
- * capturePage) applies device-pixel-ratio scaling — the renderer never multiplies by DPR.
- *
- * Visibility/occlusion: Tauri composites the webview ABOVE the DOM, so setVisible(false)
- * blanks the OS layer when a DOM overlay covers the region. Electron stacks the <webview>
- * IN the DOM, so setVisible(false) on occlusion is a near-no-op — both hosts must TOLERATE
- * the renderer emitting it (the renderer keeps the existing occlusion logic unchanged).
- */
-export interface PreviewHandle {
-  setVisible(visible: boolean): void;
-  /**
-   * True when the backing webview composites ABOVE the DOM (Tauri native child
-   * WKWebView) — a DOM overlay over the preview region must hide it. False when
-   * the webview is an in-DOM element that respects z-index (Electron <webview>
-   * tag) — DOM overlays stack over it and it must NOT be hidden for them.
-   */
-  readonly compositesAboveDom: boolean;
-  navigate(url: string): Promise<void>;
-  retryIfBlank?(url: string): Promise<void>;
-  /** Step through native webview history. A missing entry is a no-op. */
-  goHistory?(direction: -1 | 1): Promise<void>;
-  capture(region?: Region): Promise<Uint8Array>;
-  /** Clear the webview's runtime caches (Cache API + storage) and reload. Optional (Tauri/Electron implement it). */
-  clearCache?(): Promise<void>;
-  startInspect(): Promise<void>;
-  /** Tear down an in-progress inspect picker for a toggle-off. Optional (Tauri implements it). */
-  cancelInspect?(): Promise<void>;
-  onInspect(cb: (result: InspectResult) => void): Unsubscribe;
-  onRegionSelect(cb: (result: RegionSelectResult) => void): Unsubscribe;
-  /**
-   * Subscribe to navigations that occur inside the preview webview — link
-   * clicks, redirects, and SPA route changes. Mirrors the address-bar in a real
-   * browser. Returns an Unsubscribe.
-   */
-  onNavigate(cb: (url: string) => void): Unsubscribe;
-  /** Tauri: re-read container.getBoundingClientRect() into the native layer. Electron: no-op. */
-  refit(): void;
-  /**
-   * Point the handle at a new anchor element for bounds reads. The device
-   * toggle (and any layout swap) can remount the anchor node; without
-   * re-anchoring, refit() keeps reading the mount-time element — detached
-   * nodes report a 0×0 rect and fling the native webview to garbage bounds.
-   * Optional (Tauri implements it; Electron's <webview> tracks the DOM).
-   */
-  reanchor?(el: HTMLElement): void;
-  setDevice(device: 'desktop' | 'mobile'): void;
-  destroy(): void;
 }
 
 export type WorkerProvider = 'claude' | 'codex';
@@ -284,6 +203,7 @@ export interface HostBridge {
   terminal: {
     create(opts: TerminalOpts, handlers: TerminalHandlers): Promise<TerminalHandle>;
   };
+  /** Native views for the Tauri page view. Everyone else shows a page with `PageView`. */
   preview: {
     mount(container: HTMLElement, url: string, opts?: PreviewOpts): PreviewHandle;
     clearSession(projectId: string): Promise<void>;

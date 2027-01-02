@@ -51,7 +51,7 @@ python3 ui/stats.py f1 message2f main,after
 python3 ui/ci.py f1 main,after
 ```
 
-Build `packages/types` first (`pnpm --filter @qlan-ro/mainframe-types build`). Each arm name has a fixed port, listed in `ui/pair.py`, because the bundle has the port built in: `main` 45236, `build` 45237, `after` 45239, `keep` 45240.
+Build `packages/types` first (`pnpm --filter @qlan-ro/mainframe-types build`). Each arm name has a fixed port, listed in `ui/pair.py`, because the bundle has the port built in: `main` 45236, `build` 45237, `after` 45239, `keep` 45240. The page is served 1000 ports higher, the only address the daemon takes requests from.
 
 A build that keeps other chats in the page marks the open one with `data-kept-chat="open"`, and every arm but `main` counts only that one. An arm without the mark needs its own scope in `browse` (`ui/pair.py`). `reload`, `mem` and `loop` are the other groups. `mem` ends with the small chat open after two long ones, and needs `bench-long2` or another chat named in `BENCH_CHAT2`. `BENCH_PRESS=1` takes focus off the message box before each click, as a mouse press does. `BENCH_SAMPLE=<file>` with `reload` or `loop` records a macOS `sample` of the web process.
 
@@ -59,7 +59,7 @@ To wait for a quiet Mac, set `BENCH_LOAD` (default 5) and `BENCH_GATE_END`, the 
 
 ### Profiling
 
-To name the cause of a slowdown, build an unminified bundle with React's profiler from `<worktree>/packages/ui` with `node .../ui/build_profile.mjs <outDir>`, keep daemons up with `pair.py hold`, and run `ui/profile.cjs <arm> <outDir>` (`PROFILE_LEG=away` for leaving the long chat) with `PW` set to the path of `@playwright/test`. It runs in Chromium, so use it to find causes, never for headline numbers.
+To name the cause of a slowdown, build an unminified bundle with React's profiler from `<worktree>/packages/ui` with `VITE_DAEMON_PORT=<the arm's port> node .../ui/build_profile.mjs <outDir>`, keep daemons up with `pair.py hold`, and run `ui/profile.cjs <arm> <outDir>` (`PROFILE_LEG=away` for leaving the long chat) with `PW` set to the path of `@playwright/test` and `BENCH_PORT` to the arm's port. It runs in Chromium, so use it to find causes, never for headline numbers.
 
 ## Daemon: CPU instructions, wakeups, memory
 

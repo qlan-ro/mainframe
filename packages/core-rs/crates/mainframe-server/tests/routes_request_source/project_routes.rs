@@ -51,6 +51,8 @@ async fn answered(
     let body = response.text().await.unwrap();
     let checks = [
         "Origin not allowed",
+        "origin_not_allowed",
+        "This origin is not allowed",
         "Host not allowed",
         "Expected Content-Type",
         "\"Unauthorized\"",

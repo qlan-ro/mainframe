@@ -1,5 +1,6 @@
 import { openView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
 import { parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
+import { settled } from '../../settled.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 
 type Page = CaptureContext['page'];
@@ -10,6 +11,7 @@ const add = 'recipe-root-add';
 async function seed({ page }: CaptureContext) {
   await seedWorkbench(page);
   await openView(page, 'automations');
+  await settled(page);
   await click(page, 'sidebar-new');
   await suffix(page, 'prompt').fill('Review the new releases and list what changed');
   await parkPointer(page);

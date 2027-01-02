@@ -71,6 +71,11 @@ async fn run_daemon(args: &[String]) {
         DAEMON_VERSION.into(),
     )
     .strict_auth(mainframe_runtime::config::strict_auth_requested())
+    .page_origins(
+        mainframe_server::cors_origin::PageOrigins::with_development(
+            &mainframe_runtime::config::development_origins(),
+        ),
+    )
     .gateway(gateway);
     let bound = boot
         .bind()

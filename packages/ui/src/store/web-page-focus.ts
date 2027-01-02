@@ -1,4 +1,4 @@
-/** Which pane's web page has the keyboard. The page is a native view above the DOM, so the document only sees the window blur. */
+/** Which pane's web page has the keyboard. The page is a document of its own, so this one only sees the window blur. */
 import { getHost } from '@/lib/host';
 import { useActiveBasesStore } from './active-bases-store';
 import { useLayoutStore } from './layout';

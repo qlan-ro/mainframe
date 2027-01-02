@@ -29,6 +29,10 @@ const CORE_RS_DIR = path.join(REPO_DIR, 'packages/core-rs');
 const PORT = harnessPort('MF_E2E_DAEMON_PORT', '31416');
 export const DAEMON_PORT = String(PORT);
 export const DAEMON_BASE = `http://127.0.0.1:${DAEMON_PORT}`;
+/** Where the built UI is served. The daemon takes a page's requests only from an address it was started with. */
+export const PREVIEW_PORT = harnessPort('MF_E2E_PREVIEW_PORT', '4317');
+if (PREVIEW_PORT === PORT) throw new Error('The preview and the daemon need a port each.');
+export const PREVIEW_BASE = `http://127.0.0.1:${PREVIEW_PORT}`;
 
 const REMEDY = 'Use another: MF_E2E_DAEMON_PORT=<port> (rebuild the UI bundle to match)';
 
@@ -195,7 +199,13 @@ export async function startDaemon(opts?: {
   const daemonLogFd = openSync(path.join(testDataDir, 'daemon.log'), 'w');
   const daemon = spawn(resolveRustDaemon(), [], {
     cwd: E2E_DIR,
-    env: { ...daemonBaseEnv(opts?.home), MAINFRAME_DATA_DIR: testDataDir, DAEMON_PORT, ...e2eEnv },
+    env: {
+      ...daemonBaseEnv(opts?.home),
+      MAINFRAME_DATA_DIR: testDataDir,
+      DAEMON_PORT,
+      MAINFRAME_DEV_ORIGINS: PREVIEW_BASE,
+      ...e2eEnv,
+    },
     stdio: ['ignore', daemonLogFd, daemonLogFd],
   });
   closeSync(daemonLogFd); // parent no longer needs the fd; child keeps it open

@@ -71,7 +71,7 @@ export function applyStoredScale(): void {
 }
 
 /** How much the shell zooms the page at this UI scale: 1 where it can't zoom. */
-export function pageZoom(scale: UiScale = useTheme.getState().uiScale): number {
+export function pageZoom(scale: UiScale): number {
   return getHost().zoomsPage ? UI_SCALE_FACTORS[scale] : 1;
 }
 

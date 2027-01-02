@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PreviewHandle } from '@qlan-ro/mainframe-types';
+import type { WebPage } from '@qlan-ro/mainframe-types';
 import { normalizePreviewUrl } from './normalize-url';
 
 /**
@@ -13,7 +13,7 @@ import { normalizePreviewUrl } from './normalize-url';
  *   sets `currentUrl`. Returns false for invalid input (caller shows an error).
  */
 export function usePreviewAddress(
-  handle: PreviewHandle | null,
+  handle: Pick<WebPage, 'navigate' | 'onNavigate'> | null,
   seedUrl: string | null,
 ): { currentUrl: string; navigateTo: (input: string) => boolean } {
   const [currentUrl, setCurrentUrl] = useState('');

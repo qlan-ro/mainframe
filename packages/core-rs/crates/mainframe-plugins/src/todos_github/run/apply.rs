@@ -160,6 +160,8 @@ pub(super) async fn persist_pair(
                 return Ok(Outcome::Unlinked);
             }
             let current = repo::fetch_in(&tx, &todo_id)?;
+            let at = &run.finished_at;
+            let previous = progress.baseline.superseded.clone();
             let changed = current.as_ref() != Some(&local);
             if changed {
                 if plan.remote_writes == RemoteWrites::default() {
@@ -169,11 +171,11 @@ pub(super) async fn persist_pair(
                 rows.retain(|row| row.winner == "local");
             } else {
                 run.pairs_reconciled += 1;
-                apply_local_writes(&tx, &todo_id, &plan.local_writes, &run.finished_at)?;
+                apply_local_writes(&tx, &todo_id, &plan.local_writes, at)?;
                 progress.baseline = plan.next_baseline;
             }
             progress.overwritten |= !rows.is_empty();
-            store::write_baseline_in(&tx, &todo_id, &progress.baseline, &run.finished_at)?;
+            store::write_baseline_in(&tx, &todo_id, &progress.baseline, &previous, at)?;
             store::set_pair_state_in(&tx, &todo_id, progress.state(), None)?;
             store::save_report_rows_in(&tx, &run, &rows)?;
             tx.commit()?;

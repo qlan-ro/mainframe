@@ -48,7 +48,7 @@ async fn handle(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     req: Request,
 ) -> Response {
-    if !auth::local_request(peer, req.headers(), false) {
+    if !auth::local_request(peer, req.headers(), None) {
         return StatusCode::FORBIDDEN.into_response();
     }
     if req.method() != Method::POST {

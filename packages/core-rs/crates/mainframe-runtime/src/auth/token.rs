@@ -1,6 +1,6 @@
 //! WIRE-CRITICAL: a device token minted by an earlier daemon release must keep
 //! validating. A token is `"<payload>.<signature>"`: `payload` is the unpadded
-//! base64url of the JSON `{"deviceId","iat","epoch"?}` in that order, and
+//! base64url of the JSON `{"deviceId","iat","epoch"?,"unproven"?}` in that order, and
 //! `signature` is the unpadded base64url of HMAC-SHA256(secret, `payload` as
 //! text).
 
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::hmac::{sign_sha256, verify_sha256};
 
-/// The signed token payload. Field order (deviceId, iat, epoch) is fixed so
+/// The signed token payload. Field order (deviceId, iat, epoch, unproven) is fixed so
 /// `serde_json` reproduces the exact bytes that get signed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,9 +19,23 @@ pub struct TokenPayload {
     pub iat: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub epoch: Option<i64>,
+    /// Any program on this computer could have asked for the pairing code. Absent when the
+    /// owner's app, `mainframe pair` or a trusted device did, and in every older token.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unproven: bool,
 }
 
 impl TokenPayload {
+    #[must_use]
+    pub fn new(device_id: &str, epoch: Option<i64>) -> Self {
+        Self {
+            device_id: device_id.to_string(),
+            iat: mainframe_types::time::now_ms(),
+            epoch,
+            unproven: false,
+        }
+    }
+
     /// The device's `auth_epoch` this token was minted for. One without an epoch only matches `-1`.
     #[must_use]
     pub fn pairing_epoch(&self) -> i64 {
@@ -31,13 +45,12 @@ impl TokenPayload {
 
 /// Mints a device token for `device_id`, stamped with the current time in ms.
 pub fn generate_token(secret: &str, device_id: &str, epoch: Option<i64>) -> String {
-    let payload = TokenPayload {
-        device_id: device_id.to_string(),
-        iat: mainframe_types::time::now_ms(),
-        epoch,
-    };
+    sign_payload(secret, &TokenPayload::new(device_id, epoch))
+}
+
+pub fn sign_payload(secret: &str, payload: &TokenPayload) -> String {
     // Serialization of a plain struct cannot fail.
-    let payload_json = serde_json::to_string(&payload).unwrap_or_default();
+    let payload_json = serde_json::to_string(payload).unwrap_or_default();
     let payload_b64 = URL_SAFE_NO_PAD.encode(payload_json);
     let sig = sign(secret, payload_b64.as_bytes());
     format!("{payload_b64}.{sig}")

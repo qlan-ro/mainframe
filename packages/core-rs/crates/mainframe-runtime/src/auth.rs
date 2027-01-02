@@ -9,5 +9,5 @@ pub mod local_voice;
 pub mod token;
 pub mod validate_authed_token;
 
-pub use token::{TokenPayload, generate_pairing_code, generate_token};
+pub use token::{TokenPayload, generate_pairing_code, generate_token, sign_payload};
 pub use validate_authed_token::{DeviceLookup, validate_authed_token};

@@ -65,6 +65,7 @@ export function daemonEnv(key, port) {
     LOG_LEVEL: 'debug',
     DAEMON_PORT: String(port),
     MAINFRAME_DATA_DIR: dataOf(key),
+    MAINFRAME_DEV_ORIGINS: PEOPLE.map(({ ui }) => `http://localhost:${ui}`).join(','),
     MAINFRAME_BRANCH_CLOUD_URL: CLOUD_URL,
     E2E_MODE: 'mock',
     E2E_RECORDINGS_DIR: RECORDINGS,

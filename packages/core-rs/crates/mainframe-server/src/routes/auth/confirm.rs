@@ -151,6 +151,7 @@ async fn finish(
     device_id: String,
     name: String,
 ) -> Response {
+    let proven = pairing.proven;
     let did = device_id.clone();
     let dname = name.clone();
     let result = ctx
@@ -185,6 +186,10 @@ async fn finish(
             consumed_at: now_ms(),
         },
     );
-    let token = generate_token(&secret, &device_id, Some(epoch));
+    let payload = TokenPayload {
+        unproven: !proven,
+        ..TokenPayload::new(&device_id, Some(epoch))
+    };
+    let token = sign_payload(&secret, &payload);
     ok(json!({ "token": token, "deviceId": device_id }))
 }

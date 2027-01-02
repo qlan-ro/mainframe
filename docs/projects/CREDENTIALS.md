@@ -346,7 +346,7 @@ These are the exact shapes for the Mac app and the credentials page. The TypeScr
 
 An answer is `{"success": true, "data": …}`, without `data` where the table says none. A refusal is `{"success": false, "code": "…", "error": "…"}`. Branch on `code`; the text may change.
 
-Besides [the checks every route has](../API-REFERENCE.md#authentication), which answer without a `code`, `/api/credentials` has one of its own. An `Origin` header, if there is one, has to be the app's: `tauri://localhost`, `http(s)://tauri.localhost`, or `http(s)://localhost` and `http(s)://127.0.0.1` with any port. A native client sends none. Registering a key and approving refuse any `Origin`. Otherwise: `origin_not_allowed`.
+Besides [the checks every route has](../API-REFERENCE.md#authentication), which answer without a `code`, `/api/credentials` has one of its own. An `Origin` header, if there is one, has to be [one of our own pages](../API-REFERENCE.md#authentication), such as `tauri://localhost`. Here the address the request was sent to doesn't count. A native client sends none. Registering a key and approving refuse any `Origin`. Otherwise: `origin_not_allowed`.
 
 | Route | Body | `data` |
 |---|---|---|

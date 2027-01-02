@@ -1,9 +1,5 @@
 import { setConsoleDrawerOpen } from '../run/console-drawer';
 import { useEffect, useRef, useState } from 'react';
-import { usePreviewLifecycle } from './use-preview-lifecycle';
-import { usePreviewGeometry } from './use-preview-geometry';
-import { usePreviewVisibility } from './use-preview-visibility';
-import { usePreviewOcclusion } from './use-preview-occlusion';
 import { usePreviewCapture } from './use-preview-capture';
 import { useTunnelFallback } from './use-tunnel-fallback';
 import { readScoped, resolvePreviewUrl } from './resolve-preview-url';
@@ -16,8 +12,9 @@ import type { LaunchRef } from '@/features/run/LaunchOutput';
 import { useLaunchProcess } from '@/features/run/use-launch-process';
 import { useSandboxStore } from '@/store/sandbox';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
+import { PageView } from '@/lib/host/PageView';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
-import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
+import type { LaunchProcessStatus, WebPage } from '@qlan-ro/mainframe-types';
 
 interface PreviewInstanceProps {
   tabId: string;
@@ -29,7 +26,6 @@ interface PreviewInstanceProps {
 }
 
 export function PreviewInstance({ tabId, config, visible, scopeKey, port: portProp, projectId }: PreviewInstanceProps) {
-  const anchorRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [device, setDevice] = useState<Device>('desktop');
   const identity = useActiveIdentity();
@@ -50,23 +46,9 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
   const { resolvedUrl, tunnelError } = resolvePreviewUrl(isLocal, port, config, scopeKey, tunnelUrls, tunnelErrors);
   const { tunnelFailed } = useTunnelFallback({ isLocal, status, resolvedUrl, tunnelError, config, scopeKey });
 
-  const { handle, pendingTunnel } = usePreviewLifecycle({
-    status,
-    port,
-    resolvedUrl,
-    anchorRef,
-    containerRef,
-    projectId: effectiveProjectId,
-    device,
-  });
-  usePreviewGeometry({ handle, anchorRef, containerRef, active: visible, mounted: handle !== null });
-  // Hide the native webview only while a DOM overlay actually overlaps it (it
-  // composites above the DOM, so popovers/dialogs/CMD-F would be clipped behind
-  // it otherwise). Electron's <webview> stacks in the DOM so no hiding is needed
-  // there; skip the MutationObserver entirely when compositesAboveDom is false.
-  const occluded = usePreviewOcclusion(anchorRef, status === 'running' && (handle?.compositesAboveDom ?? false));
-  usePreviewVisibility(handle, visible, occluded);
-  const { pointing, note } = usePreviewCapture(handle, visible, anchorRef);
+  const live = status === 'running' && port !== null;
+  const [page, setPage] = useState<WebPage | null>(null);
+  const { pointing, note } = usePreviewCapture(page, visible);
   const { start, restart } = useLaunchProcess(config, effectiveProjectId);
   const phoneWidth = usePhoneWidth(containerRef, device);
 
@@ -88,7 +70,7 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
         // machine's localhost (#438). Null while a remote tunnel is pending:
         // the actions wait for it.
         address={{ seedUrl: resolvedUrl, enabled: status === 'running' }}
-        handle={handle}
+        handle={page}
         device={device}
         onDeviceChange={setDevice}
         pointing={pointing}
@@ -96,17 +78,25 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
         facts={[]}
         foot={config && <ConsoleDrawer scopeKey={scopeKey ?? ''} processName={config} end={phoneWidth} />}
       >
-        {note}
         <div ref={containerRef} className="relative min-h-0 flex-1">
           <PreviewBodyState
             status={status}
             configName={config}
             port={port}
-            device={device}
-            anchorRef={anchorRef}
+            page={
+              <PageView
+                url={live ? resolvedUrl : null}
+                projectId={effectiveProjectId}
+                device={device}
+                visible={visible}
+                onPage={setPage}
+              >
+                {note}
+              </PageView>
+            }
             onStart={() => void start()}
             onRestart={restart}
-            tunnelPending={pendingTunnel}
+            tunnelPending={live && resolvedUrl === null}
             tunnelFailed={tunnelFailed}
             tunnelError={tunnelError}
           />

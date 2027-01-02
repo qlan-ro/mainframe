@@ -68,6 +68,23 @@ fn codex_accept_edits_and_auto_rank_equal_and_above_default_and_below_yolo() {
 }
 
 #[test]
+fn a_sandboxed_codex_chat_reaches_only_codex_chats() {
+    for caller in MODES {
+        for plan in [false, true] {
+            for (target, reaches) in [
+                ("codex", true),
+                ("claude", caller == ExecutionMode::Yolo),
+                ("grok", caller == ExecutionMode::Yolo),
+            ] {
+                let target = priv_for(target, ExecutionMode::Default, plan);
+                let result = check_ceiling(&priv_for("codex", caller, false), &target);
+                assert_eq!(result.is_ok(), reaches, "{caller:?} to {target:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_cautious_claude_default_parent_may_delegate_to_a_cautious_codex_default_child() {
     // Codex `default` (approval `on-request`, sandbox `read-only`) asks
     // before anything that writes or needs the network; reads run free

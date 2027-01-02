@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { classifyLocalhostUrl, type PreviewHandle } from '@qlan-ro/mainframe-types';
+import { classifyLocalhostUrl, type WebPage } from '@qlan-ro/mainframe-types';
 
 const RETRY_MS = 2000;
 
@@ -21,16 +21,16 @@ async function sayNothingListens(url: string, signal: AbortSignal, onNothing: ()
   if (!signal.aborted && !(await answers(url, signal)) && !signal.aborted) onNothing();
 }
 
-export function usePageResponse(handle: PreviewHandle | null, url: string | null, visible: boolean) {
+export function usePageResponse(page: WebPage | null, url: string | null, visible: boolean) {
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     setFailed(null);
-    if (!handle?.compositesAboveDom || !url) return;
+    if (!page || !url) return;
     const waiting = new AbortController();
     const timer = setTimeout(() => setFailed(url), 12000);
     void sayNothingListens(url, waiting.signal, () => setFailed(url));
-    const off = handle.onNavigate((address) => {
+    const off = page.onNavigate((address) => {
       if (!/^https?:/.test(address)) return;
       waiting.abort();
       clearTimeout(timer);
@@ -41,13 +41,13 @@ export function usePageResponse(handle: PreviewHandle | null, url: string | null
       clearTimeout(timer);
       off();
     };
-  }, [url, handle, attempt]);
+  }, [url, page, attempt]);
   const retry = () => {
-    if (!url || !handle) return;
+    if (!url || !page) return;
     setAttempt((n) => n + 1);
-    void handle.navigate(url).catch(() => setFailed(url));
+    void page.navigate(url).catch(() => setFailed(url));
   };
-  const reopens = !!url && !!handle?.retryIfBlank && !!classifyLocalhostUrl(url);
+  const reopens = !!url && !!page?.retryIfBlank && !!classifyLocalhostUrl(url);
   useEffect(() => {
     if (!failed || failed !== url || !visible || !reopens) return;
     const waiting = new AbortController();
@@ -55,12 +55,12 @@ export function usePageResponse(handle: PreviewHandle | null, url: string | null
       await pause(RETRY_MS);
       while (!waiting.signal.aborted) {
         if (!canAsk(failed) || (await answers(failed, waiting.signal)))
-          if (!waiting.signal.aborted) await handle?.retryIfBlank?.(failed).catch(() => undefined);
+          if (!waiting.signal.aborted) await page?.retryIfBlank?.(failed).catch(() => undefined);
         await pause(RETRY_MS);
       }
     };
     void retryUntilOpen();
     return () => waiting.abort();
-  }, [failed, url, visible, handle, reopens]);
+  }, [failed, url, visible, page, reopens]);
   return { failed: !!url && url === failed, retry, reopens };
 }

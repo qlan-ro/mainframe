@@ -6,9 +6,15 @@ use mainframe_types::external_mcp::ExternalMcpClient;
 use rand::Rng;
 use sha2::{Digest, Sha256};
 
+use crate::cors_origin::PageOrigins;
 use crate::ctx::AppCtx;
 
-pub fn local_request(peer: SocketAddr, headers: &HeaderMap, browser: bool) -> bool {
+/// A program on this computer that came here directly, or one of `pages`.
+pub(crate) fn local_request(
+    peer: SocketAddr,
+    headers: &HeaderMap,
+    pages: Option<&PageOrigins>,
+) -> bool {
     if !peer.ip().is_loopback()
         || ["forwarded", "x-forwarded-for", "cf-connecting-ip"]
             .iter()
@@ -18,7 +24,9 @@ pub fn local_request(peer: SocketAddr, headers: &HeaderMap, browser: bool) -> bo
     }
     let origin_ok = match headers.get("origin") {
         None => true,
-        Some(origin) => browser && crate::cors_origin::is_allowed_origin(origin.to_str().ok()),
+        Some(origin) => pages
+            .zip(origin.to_str().ok())
+            .is_some_and(|(pages, origin)| pages.is_app(origin)),
     };
     crate::net::has_local_host(headers) && origin_ok
 }

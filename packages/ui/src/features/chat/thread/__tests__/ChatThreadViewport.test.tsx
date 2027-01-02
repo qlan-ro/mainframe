@@ -2,6 +2,7 @@
  * Who scrolls the transcript, for each list of Settings › Chat: the real viewport, scroll owner or bottom pin, and
  * scroll-to-bottom button over a real external-store runtime. assistant-ui's own scroll controllers are off.
  */
+import { OVERLAY_SELECTOR } from '@/lib/host/tauri/page-view/use-preview-occlusion';
 import type { RefCallback } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import {
@@ -103,6 +104,8 @@ it.each(['plain', 'shadcn', 'virtualized'] as const)(
   (scroller) => {
     open(scroller);
     const button = screen.getByTestId('chat-scroll-to-bottom');
+    // A web page drawn above the DOM steps aside for it.
+    expect(button.matches(OVERLAY_SELECTOR)).toBe(true);
     expect(button).toBeDisabled();
     expect(viewport()).not.toContainElement(button);
     expect(button.style.bottom).toBe('calc(120px + 0.5rem)');

@@ -143,15 +143,17 @@ async fn no_page_registers_a_key_or_approves_not_even_the_apps_own() {
     let world = World::unregistered(KeychainState::Available).await;
     let daemon = Daemon::over(&world).await;
     let (key, app) = (public_key(&world.app), Some(&*daemon.app));
+    // `middleware/source.rs` turns the other pages away before the route can name a code.
     let pages = [
-        "http://localhost:5173",
-        "http://127.0.0.1",
-        "tauri://localhost",
+        ("http://localhost:5173", "no code"),
+        ("http://127.0.0.1", "no code"),
+        ("tauri://localhost", "origin_not_allowed"),
     ];
-    for page in pages {
+    for (page, code) in pages {
         let refused = daemon.code(KEY, app, &[("origin", page)], &key).await;
-        assert_eq!(refused, "origin_not_allowed", "{page}");
+        assert_eq!(refused, code, "{page}");
     }
+    assert_eq!(world.service.status().await.unwrap().signing_key, None);
     assert_eq!(daemon.code(KEY, app, &[], &key).await, "ok");
 
     let asked = daemon.client.data(ASK, json!({ "change": new_key() }));
@@ -160,9 +162,9 @@ async fn no_page_registers_a_key_or_approves_not_even_the_apps_own() {
     let signed = world.app.sign(&request, Some(SECRET));
     let body = json!({ "keyId": signed.key_id, "signature": signed.signature, "value": SECRET });
     let approve = format!("POST /api/credentials/requests/{id}/approve");
-    for page in pages {
+    for (page, code) in pages {
         let refused = daemon.code(&approve, app, &[("origin", page)], &body).await;
-        assert_eq!(refused, "origin_not_allowed", "{page}");
+        assert_eq!(refused, code, "{page}");
     }
     assert_eq!(daemon.code(&approve, None, &[], &body).await, "ok");
 }

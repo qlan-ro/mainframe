@@ -3,6 +3,7 @@
 
 use crate::errors::{PortError, ToolError};
 use mainframe_types::BoxFuture;
+use mainframe_types::orchestration::OpenedBy;
 use mainframe_types::session_move::NewMoveRequest;
 
 /// Whose conversation a bot's chat is.
@@ -21,6 +22,9 @@ pub trait MoveRequests: Send + Sync {
     /// The kind of bot whose conversation `chat_id` is, if it is one.
     fn bot_kind(&self, chat_id: &str) -> BoxFuture<'_, Result<Option<BotKind>, PortError>>;
 
+    /// Who opened `chat_id`, also through other chats.
+    fn opened_by(&self, chat_id: &str) -> BoxFuture<'_, Result<OpenedBy, PortError>>;
+
     /// Records the request for `chat_id` and returns its id, or the id of the
     /// one already waiting there.
     fn propose(
@@ -36,6 +40,10 @@ pub(crate) struct NoMoveRequests;
 impl MoveRequests for NoMoveRequests {
     fn bot_kind(&self, _chat_id: &str) -> BoxFuture<'_, Result<Option<BotKind>, PortError>> {
         Box::pin(async { Ok(None) })
+    }
+
+    fn opened_by(&self, _chat_id: &str) -> BoxFuture<'_, Result<OpenedBy, PortError>> {
+        Box::pin(async { Ok(OpenedBy::default()) })
     }
 
     fn propose(&self, _: &str, _: NewMoveRequest) -> BoxFuture<'_, Result<String, PortError>> {

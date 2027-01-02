@@ -174,7 +174,7 @@ async fn reconcile_pair(
             &scope.repo,
             &scope.credential_label,
             pair,
-            &progress.baseline,
+            &mut progress.baseline,
         )
         .await?
         else {

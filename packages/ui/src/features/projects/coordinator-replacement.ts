@@ -1,18 +1,34 @@
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
-import type { CoordinatorReplacement } from '@qlan-ro/mainframe-types';
+import { archiveStopsWork } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
+import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
+import type { Chat, CoordinatorReplacement } from '@qlan-ro/mainframe-types';
 import { workerProject } from './placement/open-placed';
 import { coordinatorSlot, originKey, preferredWorker, usePlacement, type Origin } from './placement/placement-store';
 import { workerApi, type WorkerApi } from './placement/worker-client';
 
-export async function coordinatorBusy(api: WorkerApi, chatId: string | null) {
-  if (!chatId) return false;
+async function chatIfPresent(api: WorkerApi, chatId: string) {
   try {
-    const chat = await api.chat(chatId);
-    return chat.isRunning || chat.displayStatus === 'waiting';
+    return await api.chat(chatId);
   } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 404) return false;
+    if (error instanceof ApiRequestError && error.status === 404) return null;
     throw error;
   }
+}
+
+function blocksReplacement(chat: Chat): boolean {
+  // A server can leave the row idle, but the worker refuses to archive any live task.
+  return (chat.backgroundActivity?.total ?? 0) > 0 || archiveStopsWork(chatToSessionItem(chat));
+}
+
+export async function coordinatorBusy(api: WorkerApi, chatId: string | null) {
+  if (!chatId) return false;
+  const chat = await chatIfPresent(api, chatId);
+  if (!chat) return false;
+  if (blocksReplacement(chat)) return true;
+  if (!chat.sideChatId) return false;
+  // The parent omits the side chat’s decisions and queued results.
+  const side = await chatIfPresent(api, chat.sideChatId);
+  return !side || blocksReplacement(side);
 }
 
 async function replacementPlaces(origin: Origin, projectName: string) {

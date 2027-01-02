@@ -79,6 +79,12 @@ pub fn strict_auth_requested() -> bool {
     std::env::var("MAINFRAME_STRICT_AUTH").as_deref() == Ok("1")
 }
 
+/// `MAINFRAME_DEV_ORIGINS`: the addresses of the pages a development or test run serves
+/// the interface from. Empty in the installed app.
+pub fn development_origins() -> String {
+    std::env::var("MAINFRAME_DEV_ORIGINS").unwrap_or_default()
+}
+
 /// 32 random bytes as 64 lowercase hex chars.
 fn generate_auth_secret() -> String {
     let bytes: [u8; 32] = rand::random();

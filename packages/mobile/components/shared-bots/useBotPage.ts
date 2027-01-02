@@ -55,7 +55,7 @@ export function useBotPage({ botId, name, session, onQuote, request: ask, onAnsw
 
   const { document, failed } = useTranscriptDocument(attempt);
   const generation = String(attempt);
-  const { web, request, acknowledge } = useBridgeRequests(document, generation);
+  const { web, secret, request, acknowledge } = useBridgeRequests(document, generation);
   const command = useBotCommand(session, name, ask);
   useStartupTimeout(Boolean(document && !ready && !failure), generation, fail);
   useEffect(() => {
@@ -74,7 +74,7 @@ export function useBotPage({ botId, name, session, onQuote, request: ask, onAnsw
   const replies = { readAs: botId, quote: onQuote };
   const showActions = useNativeMessageActions(document, generation, opened, web, EMBED_BOT_CHAT, replies);
   const receive = (data: string) => {
-    const event = decodeEmbedEvent(data);
+    const event = decodeEmbedEvent(data, secret);
     if (event?.type === 'ready') update({ ready: true });
     if (event?.type === 'result') acknowledge(event.requestId, event.ok ? 'accepted' : 'rejected');
     if (event?.type === 'message-actions' || event?.type === 'link-actions') showActions(event);

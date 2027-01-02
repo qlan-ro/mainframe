@@ -127,6 +127,7 @@ up() {
   # of spawning a real CLI: no API spend, no non-determinism, identical every take.
   DAEMON_PORT="$DAEMON_PORT" \
   MAINFRAME_DATA_DIR="$DATA_DIR" \
+  MAINFRAME_DEV_ORIGINS="http://localhost:$VITE_PORT" \
   E2E_MODE=mock \
   E2E_RECORDINGS_DIR="$RECORDINGS_DIR" \
   E2E_RECORDING_KEY="$RECORDING_KEY" \

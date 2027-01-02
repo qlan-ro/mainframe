@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { beginBootRestore, decideBootRestore, resetBootRestore } from '@/features/sessions/runtime/boot-restore';
+import { OVERLAY_SELECTOR } from '@/lib/host/tauri/page-view/use-preview-occlusion';
 import { ContentCard } from '../ContentCard';
 
 beforeEach(() => {
@@ -33,8 +34,8 @@ it('covers the card while the last chat is restored, then hands the keyboard to 
   expect(card).toHaveAttribute('data-boot-restoring');
   expect(card).toHaveAttribute('aria-busy', 'true');
   expect(cover).toHaveClass('absolute', 'inset-0', 'bg-background');
-  // Marked as an overlay so a native preview webview steps aside for it.
-  expect(cover).toHaveAttribute('data-preview-overlay');
+  // A web page drawn above the DOM steps aside for it.
+  expect(cover.matches(OVERLAY_SELECTOR)).toBe(true);
   // The content is not hidden from the browser: visibility:hidden drops autofocus in WebKit.
   expect(card).not.toHaveClass('invisible');
   expect(screen.getByTestId('header-action').closest('[inert]')).not.toBeNull();

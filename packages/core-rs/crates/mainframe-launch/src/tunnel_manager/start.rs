@@ -89,25 +89,23 @@ impl TunnelManager {
         label: &str,
         options: &TunnelStartOptions,
     ) -> Result<Child, TunnelStartError> {
-        let args: Vec<String> = match &options.token {
-            Some(token) => vec![
-                "tunnel".to_string(),
-                "run".to_string(),
-                "--token".to_string(),
-                token.clone(),
-            ],
+        let args = match &options.token {
+            Some(_) => vec!["tunnel".to_string(), "run".to_string()],
             None => quick_tunnel_args(port, options.origin),
         };
 
-        build_cloudflared_command(
+        let mut command = build_cloudflared_command(
             &self.config.cloudflared_bin,
             &args,
             self.resolved_path
                 .as_ref()
                 .map(mainframe_runtime::ResolvedPath::as_str),
-        )
-        .spawn()
-        .map_err(|err| {
+        );
+        if let Some(token) = &options.token {
+            // Every user of this computer can read a program's arguments.
+            command.env("TUNNEL_TOKEN", token);
+        }
+        command.spawn().map_err(|err| {
             let error = TunnelStartError::spawn(err);
             self.broadcast(DaemonEvent::TunnelStatus {
                 state: TunnelState::Error,

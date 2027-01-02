@@ -25,8 +25,9 @@ function anchor(left: number, top: number, width: number, height: number): HTMLE
 }
 
 function mountPreview() {
-  const handle = mountTauriPreview(anchor(10, 20, 300, 400), URL);
-  return { handle, tabId: vi.mocked(native.previewCreate).mock.calls[0]![0] };
+  const element = anchor(10, 20, 300, 400);
+  const handle = mountTauriPreview(element, URL);
+  return { handle, element, tabId: vi.mocked(native.previewCreate).mock.calls[0]![0] };
 }
 
 it('creates its tab at the container’s rect, then navigates, steps history and starts a pick there', async () => {
@@ -65,12 +66,12 @@ it('holds every op until the tab exists, and runs the later ones even when one f
   warn.mockRestore();
 });
 
-it('keeps the native bounds on the current anchor, and leaves them alone once it is detached', async () => {
-  const { handle, tabId } = mountPreview();
-  handle.setDevice('mobile');
+it('keeps the native bounds on the anchor, and leaves them alone once it is detached', async () => {
+  const { handle, tabId, element } = mountPreview();
+  handle.refit();
   await flush();
-  const next = anchor(50, 60, 230, 420);
-  handle.reanchor!(next);
+  element.getBoundingClientRect = () => new DOMRect(50, 60, 230, 420);
+  handle.setDevice('mobile');
   await flush();
   const followed = [
     [tabId, { x: 10, y: 20, w: 300, h: 400 }],
@@ -78,7 +79,7 @@ it('keeps the native bounds on the current anchor, and leaves them alone once it
   ];
   expect(vi.mocked(native.previewSetBounds).mock.calls).toEqual(followed);
 
-  next.remove();
+  element.remove();
   handle.refit();
   await flush();
   expect(vi.mocked(native.previewSetBounds).mock.calls).toEqual(followed);
