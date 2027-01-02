@@ -238,7 +238,25 @@ Rust modules under `src-tauri/src/`:
 The webview loads `packages/ui`'s built assets and talks to the daemon
 directly over HTTP/WS; the Tauri `invoke`/`emit` bridge is used only for the
 desktop-native features above, via `packages/ui/src/lib/host/` — the single
-module in the UI package allowed to know Tauri exists.
+module in the UI package allowed to know which shell it runs in.
+
+## The Electron shell (`packages/app-electron`)
+
+The successor of the Tauri shell, in progress and not released. It shows the same built `packages/ui` at the same
+address, `tauri://localhost`, because Cloud, worker gateways and older daemons accept only that. So far it has the
+window, menus, links and the quit question. It connects to a daemon you started yourself and refuses port `31415`.
+
+| Module (`src/main/`) | Responsibility |
+|---|---|
+| `start.ts`, `launch-guard.ts`, `profile.ts` | Everything before Electron is ready. A local build switches to the mock keychain first and needs a profile folder of its own. A packed app ends for any launch option and for `ELECTRON_*` variables. |
+| `serve.ts`, `bundle.ts`, `address.ts` | The app's address: files of the bundle only, with the Tauri window's content policy and cache headers. |
+| `guards.ts`, `external.ts` | No other page in the window, no new windows, no permission but copying, and the kinds of address the browser gets. |
+| `ipc.ts`, `calls.ts`, `src/preload/` | The calls behind `ElectronShell` (`packages/types`). Each checks the window, the top frame, its address and the arguments. |
+| `window.ts`, `placement.ts`, `menu.ts` | The window, where it was, and the menu. |
+| `quit.ts`, `quit-work.ts`, `handover.ts`, `invitation.ts` | The quit question, and what waits until the page takes it. |
+
+`scripts/pack.mjs` packs it for this Mac with an ad-hoc signature and sets the fuses in `scripts/fuses.mjs`.
+`test:app` starts the real app, hidden, and tries to break each rule. It needs a Mac, so GitHub runs only the unit tests.
 
 ## The UI package (`packages/ui`)
 

@@ -50,6 +50,7 @@ export * from './api.js';
 export * from './host/host-contract.js';
 export * from './host/arrivals.js';
 export * from './host/host-bridge.js';
+export type * from './host/electron-shell.js';
 export * from './host/approval-window.js';
 export * from './host/external-schemes.js';
 export * from './host/daemon-target.js';

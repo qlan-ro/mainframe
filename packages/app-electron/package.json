@@ -1,0 +1,32 @@
+{
+  "name": "@qlan-ro/mainframe-app-electron",
+  "version": "0.0.0",
+  "description": "The Electron desktop shell around packages/ui. Not released yet.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "out/main.cjs",
+  "scripts": {
+    "build:shell": "node scripts/build.mjs",
+    "electron:dev": "node scripts/electron-dev.mjs",
+    "pack:local": "node scripts/pack.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src scripts tests",
+    "test": "vitest run",
+    "test:app": "node scripts/build.mjs && vitest run --config vitest.app.config.ts"
+  },
+  "dependencies": {
+    "@qlan-ro/mainframe-types": "workspace:*",
+    "@qlan-ro/mainframe-ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@electron/asar": "4.3.4",
+    "@electron/fuses": "2.1.3",
+    "@types/node": "^26.6.12",
+    "electron": "45.8.3",
+    "playwright-core": "^1.66.1",
+    "rolldown": "^1.6.0",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  }
+}

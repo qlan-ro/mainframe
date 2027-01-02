@@ -48,7 +48,7 @@ const platformImports = {
 };
 
 const shellImports = {
-  regex: '^@tauri-apps/|(^|/)host/(tauri|detect)|(^|/)lib/tauri(/|$)',
+  regex: '^@tauri-apps/|(^|/)host/(tauri|electron|detect)|(^|/)lib/tauri(/|$)',
   message: 'Ask the shell through `@/lib/host`. Add the ability to HostBridge when it is missing.',
 };
 const approvalImports = {
@@ -60,7 +60,7 @@ const mainWindowImports = {
   message: 'The approval window never sees the main bridge. Use `@/lib/host/approval-window`.',
 };
 const shellGlobals = {
-  selector: ':matches(Identifier[name=/^__TAURI/], Literal[value=/__TAURI/])',
+  selector: ':matches(Identifier[name=/^(__TAURI|mainframeShell$)/], Literal[value=/__TAURI|^mainframeShell$/])',
   message: shellImports.message,
 };
 /** `no-restricted-imports` leaves out `import()`. */
