@@ -8,6 +8,7 @@ use mainframe_db::orchestration::chats_awaiting_decision;
 use mainframe_db::{DbError, session_move_requests};
 use mainframe_orchestration::errors::{PortError, ToolError};
 use mainframe_orchestration::ports::{BotKind, BoxFuture, MoveRequests};
+use mainframe_types::orchestration_chat::OpenedBy;
 use mainframe_types::session_move::NewMoveRequest;
 
 use crate::db::Db;
@@ -40,6 +41,14 @@ impl MoveRequests for DbMoveRequests {
                 .call(move |db| eligible::bot_kind(db, &chat_id))
                 .await
                 .map_err(internal)
+        })
+    }
+
+    fn opened_by(&self, chat_id: &str) -> BoxFuture<'_, Result<OpenedBy, PortError>> {
+        let chat_id = chat_id.to_owned();
+        Box::pin(async move {
+            let read = self.db.call(move |db| db.chats.opened_by(&chat_id)).await;
+            read.map_err(|error| PortError::Internal(format!("who opened the chat: {error}")))
         })
     }
 

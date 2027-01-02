@@ -74,11 +74,12 @@ async fn the_panel_names_a_bots_chat_with_its_project() {
 #[tokio::test]
 async fn side_and_temporary_chats_have_the_tools_and_automation_runs_do_not() {
     let c = Computer::start().await;
-    for id in ["side", "temporary", "run"] {
+    for id in ["side", "temporary", "run", "by-run"] {
         let mut chat = c.port.add_chat(id);
         chat.working = true;
-        chat.temporary = id != "run";
-        chat.automation = id == "run";
+        chat.temporary = ["side", "temporary"].contains(&id);
+        chat.in_automation_run = id == "run";
+        chat.created_by_chat_id = (id == "by-run").then(|| "run".into());
         chat.parent_chat_id = (id == "side").then(|| "chat".into());
         c.port.put(chat);
     }
@@ -89,11 +90,13 @@ async fn side_and_temporary_chats_have_the_tools_and_automation_runs_do_not() {
         assert_eq!(reply["structuredContent"]["state"], "active", "{id}");
         c.call(id, "computer_release", json!({})).await;
     }
-    assert_eq!(c.computer_tools("run").await, 0);
-    let state = c.call("run", "computer_status", json!({})).await;
-    assert!(refusal(&state).contains("automation run"));
-    let state = c.svc.computer_state("run").await.unwrap();
-    assert_eq!(state, ComputerState::Off);
+    for id in ["run", "by-run"] {
+        assert_eq!(c.computer_tools(id).await, 0, "{id}");
+        let state = c.call(id, "computer_status", json!({})).await;
+        assert!(refusal(&state).contains("automation run"), "{id}");
+        let state = c.svc.computer_state(id).await.unwrap();
+        assert_eq!(state, ComputerState::Off, "{id}");
+    }
 }
 
 /// The CLI gave up on the call, so what the person says is for the next one.
@@ -127,11 +130,14 @@ async fn an_answer_nobody_is_left_to_read_waits_for_the_next_call() {
 async fn another_chat_a_child_and_a_bot_cannot_use_the_grant() {
     let c = Computer::start().await;
     c.approve("seeAndControl").await;
-    for id in ["other", "child", "started", "bot"] {
+    for id in ["other", "child", "started", "by-task", "bot"] {
         let mut chat = c.port.add_chat(id);
         chat.working = true;
         if id == "child" {
             chat.task_id = Some("task".into());
+        }
+        if id == "by-task" {
+            chat.created_by_chat_id = Some("started".into());
         }
         if id == "started" {
             // Between its creation and its task row.
@@ -153,6 +159,7 @@ async fn another_chat_a_child_and_a_bot_cannot_use_the_grant() {
     for (id, reason) in [
         ("child", "delegated chat"),
         ("started", "delegated chat"),
+        ("by-task", "delegated chat"),
         ("bot", "shared bot"),
     ] {
         assert_eq!(c.computer_tools(id).await, 0, "{id}");

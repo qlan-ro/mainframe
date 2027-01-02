@@ -1,6 +1,7 @@
 //! `MoveRequests` and `SessionArchive` over [`FakePort`], which knows the bots' conversations.
 
 use mainframe_types::chat::ChatStatus;
+use mainframe_types::orchestration_chat::OpenedBy;
 use mainframe_types::session_move::NewMoveRequest;
 
 use crate::errors::{PortError, ToolError};
@@ -16,6 +17,19 @@ impl MoveRequests for FakePort {
             Ok(state.bots.get(chat_id).copied())
         };
         Box::pin(async { kind })
+    }
+
+    fn opened_by(&self, chat_id: &str) -> BoxFuture<'_, Result<OpenedBy, PortError>> {
+        let state = self.lock();
+        let mut opened = OpenedBy::default();
+        let mut next = Some(chat_id.to_owned());
+        while let Some(chat) = next.and_then(|id| state.chats.get(&id)) {
+            opened.automation |= chat.in_automation_run;
+            opened.task |=
+                chat.parent_chat_id.is_some() && chat.parent_chat_id == chat.created_by_chat_id;
+            next = chat.created_by_chat_id.clone();
+        }
+        Box::pin(async move { Ok(opened) })
     }
 
     fn propose(&self, _: &str, _: NewMoveRequest) -> BoxFuture<'_, Result<String, PortError>> {
