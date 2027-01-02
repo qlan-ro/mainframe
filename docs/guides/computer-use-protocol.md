@@ -208,7 +208,7 @@ Both requests are answered with `alwaysAllowed` and the list as it is then. Revo
 ### observe
 
 ```json
-{ "type": "observe", "id": 3, "chatId": "chat_1", "grantId": "g_81f0", "image": true }
+{ "type": "observe", "id": 3, "chatId": "chat_1", "grantId": "g_81f0", "image": true, "offset": 300 }
 { "type": "observed", "id": 3, "observation": {
   "observationId": "o_5", "truncated": false,
   "image": { "mimeType": "image/png", "width": 1280, "height": 800, "data": "<base64>" },
@@ -230,7 +230,7 @@ Both requests are answered with `alwaysAllowed` and the list as it is then. Revo
 
 - The list of elements comes first, because it is quick to take and to read. An image comes when the request says `"image": true`, and by itself when the list can't carry the window: nothing to operate in it, or a large part that doesn't say what it shows, such as a canvas.
 - The image is PNG or JPEG, one pixel per point, at most 1280 pixels on its longer edge and 2 MiB as base64.
-- At most 300 elements, `truncated: true` when there are more. Label and value are cut to 200 characters. IDs and roles match the pattern of `grantId` and IDs are unique within one observation.
+- At most 300 elements. The helper sets `truncated` when more elements remain or the scan stopped early. The optional `offset` skips that many elements in a fresh reading of the window. It defaults to zero. Use the offset that `computer_observe` suggests because long labels can fill the tool result before the last element. Only IDs in the latest observation can be used. Label and value are cut to 200 characters. IDs and roles match the pattern of `grantId` and IDs are unique within one observation.
 - **An element keeps its ID** from look to look for as long as it is there, and no other element gets it during the grant.
 - `focused` and `selected` are there only when true. Texts that repeat the name of the control beside or around them are left out.
 - Never send the value of a secure text field.
@@ -263,7 +263,7 @@ An observation that breaks a limit is thrown away.
 
 **The view afterwards**
 
-- `acted` carries the window as it is after the last action, also when one was refused or ended as `unknown`. So the agent needs no `observe` between two calls. `image` in the request asks for a picture with it.
+- `acted` carries the window as it is after the last action, also when one was refused or ended as `unknown`. The helper reads from the same `offset` so it compares the same page across actions. `image` in the request asks for a picture with it.
 - The helper takes it once the app has come to rest: nothing heard from it for a moment, and something new to see after a press or a key. It waits at most 3 seconds.
 - **With `since`** the list holds only what is new or different since that observation, always the one the actions referred to, and `removed` what is gone. `after` says which element a new one comes right after, with an empty string for the first of all. It is missing right after another new one. A frame that moved counts as different only next to an image. Without `since` the list is whole, which it is when that is shorter.
 - `noView` with a `reason` stands in its place when the window couldn't be read. After a stop, a takeover or the end of the grant nobody looks, and both are missing. Then the next `act` needs an `observe` first.
@@ -274,9 +274,9 @@ An observation that breaks a limit is thrown away.
 - `press` on a page in Chrome moves the focus there and sends Space or Return, because Chrome doesn't offer to press. Safari comes to the front when one of its fields gets the focus, and the helper brings back the app that was there.
 - `scroll` moves by about that many pixels of the image, at most 2000 per axis: by the scroll bars, or else by bringing the item into view that is nearest to that distance. A positive `dy` shows what is further down, a positive `dx` what is further right, whatever the person's own scroll direction is.
 - `key` is one printable ASCII character or `return`, `tab`, `space`, `escape`, `delete`, `forwardDelete`, `up`, `down`, `left`, `right`, `home`, `end`, `pageUp`, `pageDown` or `help`. `modifiers` are `command`, `shift`, `option` and `control`.
-- A character means itself, not a place on the keyboard. The helper finds its key in the current layout and adds the Shift or Option the layout needs: `A` is Shift and the A key, and so is `a` with `shift`. A character the layout doesn't have is refused with `notAllowed`.
+- In a shortcut with Command, Control or Option, the daemon lowercases a single letter unless the agent asks for Shift. A character on its own means itself, not a place on the keyboard. The helper finds its key in the current layout and adds the Shift or Option the layout needs: `A` is Shift and the A key, and so is `a` with `shift`. A character the layout doesn't have is refused with `notAllowed`.
 - Post keys to the app's process, never to the system. Before a key the focus has to have rested for 0.2 seconds, which it mostly has already when the agent took its time. A field that gets a text has to keep the focus for 0.2 seconds in WebKit and shortly after a press, and for 0.04 elsewhere. Before every typed character the focus has to be where it was.
-- **A shortcut that belongs to a menu item** is tried as a key first. If that has no visible effect and the item was switched off, or it is Select All, Undo or Redo, the item is pressed with the app in front for a moment. Any other command may have worked unseen, so it is not repeated. A risky one is tried once.
+- **A shortcut that belongs to a menu item** is tried as a key first. If that has no visible effect and the item was switched off, or it is Select All, Undo or Redo, the helper tries the menu item only if the app is already in front. Bringing it forward would redirect the person's typing. Any other command may have worked unseen, so it is not repeated. A risky one is tried once.
 - **Risky actions need their own yes.** When the label of what an action presses says that it may send, delete, publish, install, approve or buy something, the helper refuses it with `needsApproval`, answers the request, and shows a panel that names the button and the app. Only whole words count: "Confirm" asks and "Confirmed orders" doesn't. The person's yes allows one press of that one element, within a minute and in one request; a second press, or another button with the same words, asks again. Until they answer, every `act` is refused with `needsApproval`. After a no that button stays `notAllowed` for as long as the grant lasts, and the 30 seconds without a panel apply. The agent has to look and act again; nothing is pressed by itself. It works by the label, so a button without one isn't caught.
 - **What is pressed is read again right before the press.** When its label, kind or state isn't the approved one any more, the action is refused with `elementGone`.
 - **A key counts as what it does.** Return is judged by the focused button and by the default button of the window or its sheet, and Space by the focused control, whatever modifiers they have. Return also asks where it may send something: in a field on a web page, in a single-line field of a window without a default button, and in a low text field such as one for messages. It doesn't ask in a search field, in a browser's address field with a web address or words, or in a native text view that takes at least a third of its window's height, where it adds a line. Delete asks when no text has the focus. Command with Return or Delete always asks. Control-M, -J, -O, -H and -D count as the keys they stand for. In an open menu the selected item is judged, and a key asks when that can't be told.

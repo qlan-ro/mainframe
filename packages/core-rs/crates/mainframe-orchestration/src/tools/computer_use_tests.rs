@@ -140,6 +140,7 @@ async fn an_action_that_changed_nothing_doesnt_end_the_task() {
     let acted = c.call("chat", "computer_act", args).await;
     let text = first_text(&acted);
     assert!(text.contains("it may still have worked or take effect late"));
+    assert!(text.contains("already in front"));
     assert!(text.contains("unless the view shows it didn't work"));
     assert!(text.contains("If the view already shows what it was for"));
     assert!(!text.contains("may or may not have happened"), "{text}");
@@ -150,10 +151,10 @@ async fn a_long_list_stays_within_the_result_budget_and_says_so() {
     let c = Computer::start().await;
     c.approve("seeOnly").await;
     c.helper.script(|message| match message {
-        ToHelper::Observe { id, .. } => {
+        ToHelper::Observe { id, offset, .. } => {
             let mut observation = window("o1");
             let one = observation.elements[0].clone();
-            observation.elements = (0..300)
+            observation.elements = (*offset..300)
                 .map(|n| Element {
                     id: format!("e{n}"),
                     label: Private("x".repeat(200)),
@@ -171,6 +172,69 @@ async fn a_long_list_stays_within_the_result_budget_and_says_so() {
     let text = first_text(&seen);
     assert!(text.len() < RESULT_BUDGET_BYTES, "{}", text.len());
     assert!(text.contains("more elements than this list"));
+    let next = fenced(text).len();
+    assert!(text.contains(&format!("offset {next} ")));
+    let more = c
+        .call("chat", "computer_observe", json!({"offset": next}))
+        .await;
+    assert!(fenced(first_text(&more))[0].starts_with(&format!("e{next} ")));
+}
+
+fn short_page(id: &str, start: usize) -> Observation {
+    let mut view = window(id);
+    let row = view.elements[0].clone();
+    view.elements = (start..start + 300)
+        .map(|n| Element {
+            id: format!("e{n}"),
+            ..row.clone()
+        })
+        .collect();
+    view.truncated = true;
+    view
+}
+
+#[tokio::test]
+async fn acting_keeps_the_page_for_the_next_list() {
+    let c = Computer::start().await;
+    c.approve("seeAndControl").await;
+    c.helper.script(|message| {
+        let mut reply = agreeable(message)?;
+        match (&mut reply, message) {
+            (FromHelper::Observed { observation, .. }, ToHelper::Observe { offset, .. }) => {
+                *observation = short_page("o1", *offset);
+            }
+            (FromHelper::Acted { observation, .. }, ToHelper::Act { observation_id, .. }) => {
+                let next = if observation_id == "o1" { "o2" } else { "o3" };
+                *observation = Some(short_page(next, 100));
+            }
+            _ => {}
+        }
+        Some(reply)
+    });
+    let args = json!({"offset": 100});
+    let seen = c.call("chat", "computer_observe", args).await;
+    assert!(first_text(&seen).contains("offset 400 to continue"));
+    for id in ["o1", "o2"] {
+        let press = json!({"kind": "press", "element": "e399"});
+        let args = json!({"observationId": id, "actions": [press]});
+        let acted = c.call("chat", "computer_act", args).await;
+        assert!(first_text(&acted).contains("offset 400 to continue"));
+    }
+}
+
+#[test]
+fn the_list_distinguishes_a_full_page_a_short_scan_and_the_end() {
+    let mut view = short_page("o1", 0);
+    assert!(describe(&view, 0).contains("offset 300 to continue"));
+    view.elements.truncate(2);
+    let short = describe(&view, 0);
+    assert!(short.contains("scan stopped early") && !short.contains("to continue"));
+    view.elements.clear();
+    view.truncated = false;
+    assert!(describe(&view, 500).contains("No elements at offset 500"));
+    view.since = Some("previous".into());
+    view.truncated = true;
+    assert!(describe(&view, 100).contains("offset 100 to read this page"));
 }
 
 #[tokio::test]

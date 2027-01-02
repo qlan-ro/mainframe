@@ -23,8 +23,8 @@ struct MessageTests {
             ),
             (#"{ "type": "observe", "id": 3, "chatId": "chat_1", "grantId": "g_81f0" }"#, .observe(id: 3, grant: grant, image: false)),
             (
-                #"{ "type": "observe", "id": 3, "chatId": "chat_1", "grantId": "g_81f0", "image": true }"#,
-                .observe(id: 3, grant: grant, image: true)
+                #"{ "type": "observe", "id": 3, "chatId": "chat_1", "grantId": "g_81f0", "image": true, "offset": 300 }"#,
+                .observe(id: 3, grant: grant, image: true, offset: 300)
             ),
             (#"{ "type": "cancel", "chatId": "chat_1", "requestId": 4 }"#, .cancel(chatId: "chat_1", requestId: 4)),
             (#"{ "type": "listAlwaysAllowed", "id": 5 }"#, .listAlwaysAllowed(id: 5)),

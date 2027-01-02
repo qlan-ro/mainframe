@@ -28,7 +28,7 @@ final class ManualClock: Clock {
 
 /// A session with fakes around it, and everything it sent.
 @MainActor final class Rig {
-    let engine = FakeEngine()
+    let engine: FakeEngine
     let apps = FakeApps()
     let panels = FakePanels()
     let sign = FakeSign()
@@ -39,7 +39,8 @@ final class ManualClock: Clock {
     private var lastId: UInt64 = 0
 
     /// Computer Use is on and was confirmed long ago, unless `isConfirmed` is false.
-    init(vault: any Vault = FakeVault(), isConfirmed: Bool = true) {
+    init(vault: any Vault = FakeVault(), isConfirmed: Bool = true, engine: FakeEngine = FakeEngine()) {
+        self.engine = engine
         session = Session(
             Session.Parts(
                 engine: engine, apps: apps, panels: panels, sign: sign, permissions: permissions, clock: clock,

@@ -23,7 +23,9 @@ public final class FakeEngine: Engine, @unchecked Sendable {
     private var stopped: [Date] = []
     private var requests: [LookRequest] = []
 
-    public init() {}
+    private let extraRows: Int
+
+    public init(extraRows: Int = 0) { self.extraRows = extraRows }
 
     /// What the next actions and looks do. After them, everything works.
     public func plan(_ steps: Step...) { lock.withLock { self.steps += steps } }
@@ -47,7 +49,7 @@ public final class FakeEngine: Engine, @unchecked Sendable {
                 id: entry.key, role: ["e1", "e4"].contains(entry.key) ? "button" : "textField", label: entry.value,
                 value: texts[entry.key], frame: [20, 20 + index * 40, 120, 28], enabled: true)
         }
-        elements += (0..<presses).map {
+        elements += (0..<(extraRows + presses)).map {
             Seen.Element(
                 id: "e\(5 + $0)", role: "staticText", label: "", value: "Pressed", frame: [20, 200, 120, 20], enabled: true)
         }
@@ -55,9 +57,11 @@ public final class FakeEngine: Engine, @unchecked Sendable {
         let data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg=="
         let image = Seen.Image(mimeType: "image/png", width: 800, height: 600, data: data)
         let id = request.observationId
+        let remaining = elements.dropFirst(Int(clamping: request.offset))
         let seen = Seen(
-            observationId: id, truncated: false, image: request.wantsImage ? image : nil, elements: elements)
-        return Look(observation: seen, place: id)
+            observationId: id, truncated: remaining.count > Limits.elements, image: request.wantsImage ? image : nil,
+            elements: Array(remaining.prefix(Limits.elements)))
+        return Look(observation: seen, offset: request.offset, place: id)
     }
 
     public func perform(_ action: Action, in _: Look, work: Work) throws -> Bool {

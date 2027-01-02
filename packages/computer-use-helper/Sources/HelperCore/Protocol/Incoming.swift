@@ -7,7 +7,7 @@ public enum Incoming: Equatable, Sendable {
     case status(id: UInt64)
     case requestApp(AppRequest)
     /// With an image when `image` says so, or when the elements alone don't show enough.
-    case observe(id: UInt64, grant: GrantName, image: Bool)
+    case observe(id: UInt64, grant: GrantName, image: Bool, offset: UInt = 0)
     case act(ActRequest)
     case cancel(chatId: String, requestId: UInt64)
     case release(GrantName)
@@ -89,7 +89,7 @@ public enum Mode: String, Codable, Sendable {
 extension Incoming: Decodable {
     private enum Key: String, CodingKey {
         case type, id, chatId, chatTitle, provider, reportsTo, app, mode, grantId, observationId, actions, requestId, entryId
-        case image, switchId
+        case image, offset, switchId
         case `protocol`
     }
 
@@ -128,7 +128,8 @@ extension Incoming: Decodable {
                 )
             )
         case "observe":
-            self = .observe(id: try id(), grant: try grant(), image: try image())
+            let offset = try message.decodeIfPresent(UInt.self, forKey: .offset) ?? 0
+            self = .observe(id: try id(), grant: try grant(), image: try image(), offset: offset)
         case "act":
             self = .act(
                 ActRequest(

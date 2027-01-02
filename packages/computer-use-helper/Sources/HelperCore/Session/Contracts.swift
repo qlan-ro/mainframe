@@ -16,12 +16,14 @@ public struct LookRequest: Equatable, Sendable {
     public let observationId: String
     /// Without it the engine sends an image only when the elements don't show enough.
     public let wantsImage: Bool
+    public let offset: UInt
     /// The app is still busy with an action, so the engine waits until it is done.
     public let isAfterAct: Bool
 
-    public init(observationId: String, wantsImage: Bool, isAfterAct: Bool = false) {
+    public init(observationId: String, wantsImage: Bool, offset: UInt = 0, isAfterAct: Bool = false) {
         self.observationId = observationId
         self.wantsImage = wantsImage
+        self.offset = offset
         self.isAfterAct = isAfterAct
     }
 }
@@ -29,12 +31,14 @@ public struct LookRequest: Equatable, Sendable {
 public struct Look: Sendable {
     /// With every element, and without the image once it was sent.
     public internal(set) var observation: Seen
+    let offset: UInt
     var hadImage = false
     /// Whatever the engine needs to find the same window and elements again.
     public let place: any Sendable
 
-    public init(observation: Seen, place: any Sendable) {
+    public init(observation: Seen, offset: UInt, place: any Sendable) {
         self.observation = observation
+        self.offset = offset
         self.place = place
     }
 

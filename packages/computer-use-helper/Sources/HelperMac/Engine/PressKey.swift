@@ -27,23 +27,23 @@ struct PressKey {
         }
         try checkUnchanged()
         // Asked before the key, which may switch the item off itself.
-        let needsFront = command.map { !$0.isEnabled || MenuCommand.isEditing(key, modifiers) } ?? false
+        let canTryMenu = command.map { !$0.isEnabled || MenuCommand.isEditing(key, stroke.modifiers) } ?? false
         try AppInput(place).press(stroke, work)
-        guard let command, needsFront, !approved.isRisky else { return try evidence.isThere(work, isSave: isSave) }
+        guard let command, canTryMenu, !approved.isRisky else { return try evidence.isThere(work, isSave: isSave) }
         if try evidence.isThere(work, within: 0.4, isSave: isSave) { return true }
         return try chooseInFront(command, isSave: isSave, check: checkUnchanged)
     }
 
-    /// A background app keeps its standard commands switched off, or leaves them on and does nothing.
-    /// Only for those: any other command may have worked unseen, and must not run twice.
+    // Bringing the app forward would redirect the person's typing.
     private func chooseInFront(_ command: MenuCommand, isSave: Bool, check: () throws -> Void) throws -> Bool {
-        try FrontSwitch.run(place, work) {
+        try FrontSwitch.menu(front: { FrontSwitch.frontPID }, target: place.pid) { () -> Evidence? in
             for _ in 0..<40 where !command.isEnabled { try work.pause(0.01) }
-            guard command.isEnabled else { return false }
-            // Anew: coming to the front changes how a window looks.
+            guard command.isEnabled else { return nil }
             let evidence = try Evidence(place, work: work)
             try check()
             try place.memory.willPost(work, isPress: true)
+            return evidence
+        } press: { evidence in
             command.element.press()
             return try evidence.isThere(work, within: 0.6, isSave: isSave)
         }
@@ -67,7 +67,11 @@ struct MenuCommand {
     var isEnabled: Bool { element.bool(kAXEnabledAttribute) == true }
 
     static func isEditing(_ key: String, _ modifiers: Set<Modifier>) -> Bool {
-        key == "a" && modifiers == [.command] || key == "z" && modifiers.subtracting([.shift]) == [.command]
+        switch key.lowercased() {
+        case "a": modifiers == [.command]
+        case "z": modifiers.subtracting([.shift]) == [.command]
+        default: false
+        }
     }
 
     /// The item with this shortcut in the app's menu bar.

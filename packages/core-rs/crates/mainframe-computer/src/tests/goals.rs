@@ -33,7 +33,7 @@ fn lend(rig: &Rig, chat: &str, child: &str, mode: ComputerMode) -> Result<(), Co
 
 async fn look(rig: &Rig, actor: Actor<'_>) -> Result<String, ComputerError> {
     let never = CancellationToken::new();
-    let seen = rig.computer.observe(actor, false, &never);
+    let seen = rig.computer.observe(actor, false, 0, &never);
     Ok(soon(seen).await?.observation.observation_id)
 }
 

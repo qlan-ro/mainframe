@@ -101,7 +101,7 @@ import Foundation
             reported = missing
             reply(.status(id: id, missing: missing))
         case .requestApp(let request): ask(request)
-        case .observe(let id, let grant, let image): observe(id, grant, wantsImage: image)
+        case .observe(let id, let grant, let image, let offset): observe(id, grant, wantsImage: image, offset: offset)
         case .act(let request): act(request)
         case .cancel(let chatId, let requestId): cancel(chatId, requestId)
         case .listAlwaysAllowed(let id): reply(.alwaysAllowed(id: id, alwaysAllowed.apps))

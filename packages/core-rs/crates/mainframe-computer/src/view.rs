@@ -27,6 +27,7 @@ pub struct Seen {
 pub struct Acted {
     pub row: String,
     pub outcomes: Vec<Outcome>,
+    pub offset: usize,
     /// The window after the actions, or why nobody saw it.
     pub view: Result<Observation, Reason>,
 }
@@ -36,17 +37,19 @@ pub struct Acted {
 #[derive(Debug)]
 pub(crate) struct Look {
     pub id: String,
+    pub offset: usize,
     elements: HashMap<String, (String, Private)>,
 }
 
 impl Look {
-    pub(crate) fn of(observation: &Observation) -> Self {
+    pub(crate) fn of(observation: &Observation, offset: usize) -> Self {
         let named = |element: &Element| {
             let name = (element.role.clone(), element.label.clone());
             (element.id.clone(), name)
         };
         Self {
             id: observation.observation_id.clone(),
+            offset,
             elements: observation.elements.iter().map(named).collect(),
         }
     }
@@ -54,7 +57,7 @@ impl Look {
     /// The look after `observation`, which may list only what changed since
     /// this one. `None` when it builds on another.
     pub(crate) fn followed_by(mut self, observation: &Observation) -> Option<Self> {
-        let next = Self::of(observation);
+        let next = Self::of(observation, self.offset);
         match &observation.since {
             None => Some(next),
             Some(since) if *since == self.id => {
