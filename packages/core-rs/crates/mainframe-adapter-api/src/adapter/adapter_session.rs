@@ -37,8 +37,8 @@ pub trait AdapterSession: Send + Sync {
     fn work_quiescence(&self) -> InputQuiescence {
         self.input_quiescence()
     }
-    /// Whether a command the session started, unseen by the task tracker, still runs.
-    fn runs_terminal(&self) -> bool {
+    /// Whether work the task tracker misses goes on beside the session's own turn.
+    fn works_beside_turn(&self) -> bool {
         false
     }
     fn native_compact(

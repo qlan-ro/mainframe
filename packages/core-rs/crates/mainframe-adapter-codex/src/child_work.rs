@@ -58,6 +58,10 @@ impl CodexSessionState {
             InputQuiescence::Busy
         }
     }
+
+    pub(crate) fn works_beside_turn(&self) -> bool {
+        !self.live_terminals.is_empty() || !self.busy_children.is_empty()
+    }
 }
 
 /// Tracks unified-exec terminals: a `commandExecution` item that starts with

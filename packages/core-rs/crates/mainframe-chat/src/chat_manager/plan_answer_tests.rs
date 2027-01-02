@@ -79,11 +79,11 @@ async fn a_plan_of_a_removed_bot_can_be_rejected_but_not_approved() {
     }
 }
 
-/// Codex reports a command it still runs only through its session. A message of a helper can
+/// Codex reports what it runs beside its turn only through its session. A message of a helper can
 /// have the chat working again, and a turn that waits on its plan keeps the session busy.
 #[tokio::test]
-async fn a_command_only_the_session_knows_about_refuses_clearing() {
-    for (state, terminal) in [
+async fn work_only_the_session_knows_about_refuses_clearing() {
+    for (state, beside) in [
         (ProcessState::Idle, true),
         (ProcessState::Working, true),
         (ProcessState::Working, false),
@@ -94,13 +94,13 @@ async fn a_command_only_the_session_knows_about_refuses_clearing() {
         let cell = manager.get_active("c").unwrap();
         cell.lock_recover().chat.process_state = Some(Some(state));
         set(&session, InputQuiescence::Busy);
-        session.terminal.store(terminal, Ordering::SeqCst);
+        session.beside_turn.store(beside, Ordering::SeqCst);
         session.lock_probe.watch(&cell);
 
         let approval = answer(&plan_card(), "allow", true);
         let answered = manager.respond_to_permission("c", approval).await;
         let refused = matches!(answered, Err(PermissionError::BackgroundWork(_)));
-        assert_eq!(refused, terminal, "{state:?}: {answered:?}");
+        assert_eq!(refused, beside, "{state:?}: {answered:?}");
         assert!(session.lock_probe.take_asked_under_lock().is_empty());
     }
 }

@@ -40,7 +40,7 @@ impl IdleTestSession {
             send_started: tokio::sync::Notify::new(),
             quiescence: Mutex::new(mainframe_adapter_api::adapter::InputQuiescence::Quiet),
             turn_quiescence: Mutex::new(mainframe_adapter_api::adapter::InputQuiescence::Quiet),
-            terminal: AtomicBool::new(false),
+            beside_turn: AtomicBool::new(false),
             during_interrupt: Mutex::new(None),
             during_steer: Mutex::new(None),
             interrupt_failure: Mutex::new(None),

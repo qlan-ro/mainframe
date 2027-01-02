@@ -155,3 +155,41 @@ async fn a_planning_turn_reports_the_permissions_it_was_started_with() {
         assert_eq!(session.effective_permission_mode(), reported);
     }
 }
+
+#[tokio::test]
+async fn a_finished_plan_still_counts_the_helper_and_the_command_that_go_on() {
+    let helper = json!({"type": "subAgentActivity", "id": "call", "kind": "started", "agentThreadId": "child"});
+    let command = json!({"type": "commandExecution", "id": "dev", "processId": "7", "status": "inProgress", "command": "pnpm dev"});
+    let child = |method: &str| {
+        let turn = json!({"threadId": "child", "turn": {"id": "c1", "status": "completed"}});
+        (method.to_string(), turn)
+    };
+    let item = |method: &str, item: &serde_json::Value| {
+        let params = json!({"threadId": "thread", "turnId": "turn", "item": item});
+        (method.to_string(), params)
+    };
+    for (works, ends) in [
+        (
+            vec![item("item/completed", &helper), child("turn/started")],
+            child("turn/completed"),
+        ),
+        (
+            vec![item("item/started", &command)],
+            item("item/completed", &command),
+        ),
+    ] {
+        let (session, _client, _lines) = connected();
+        let notify = handlers(&session).on_notification;
+        let turn = json!({"threadId": "thread", "turn": {"id": "turn", "status": "completed"}});
+        notify("turn/started".into(), turn.clone());
+        assert!(!session.works_beside_turn(), "the turn itself");
+        for (method, params) in works {
+            notify(method, params);
+        }
+        notify("turn/completed".into(), turn);
+
+        assert!(session.works_beside_turn(), "{ends:?}");
+        notify(ends.0, ends.1);
+        assert!(!session.works_beside_turn());
+    }
+}

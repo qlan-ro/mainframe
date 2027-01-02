@@ -44,7 +44,7 @@ impl ChatPermissionHandler {
         Ok(())
     }
 
-    /// Codex reports only its helper agents, so its session is asked for the commands. It may
+    /// The tracker misses Codex's commands, and its helpers once the turn is over. The session may
     /// report to the chat meanwhile, so the chat is not locked while it is asked.
     fn ends_background_work(&self, chat_id: &str, active: &Mutex<ActiveChat>) -> bool {
         let live = self.shared.deps.tracker_list_live(chat_id);
@@ -52,7 +52,7 @@ impl ChatPermissionHandler {
             return true;
         }
         let session = active.lock_recover().session.clone();
-        session.is_some_and(|session| session.is_spawned() && session.runs_terminal())
+        session.is_some_and(|session| session.is_spawned() && session.works_beside_turn())
     }
 
     /// Asked before the CLI hears the approval, so the gate stays open to another answer.

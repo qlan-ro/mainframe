@@ -21,8 +21,8 @@ impl AdapterSession for CodexSession {
     fn work_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         self.state.lock_recover().work_quiescence()
     }
-    fn runs_terminal(&self) -> bool {
-        !self.state.lock_recover().live_terminals.is_empty()
+    fn works_beside_turn(&self) -> bool {
+        self.state.lock_recover().works_beside_turn()
     }
     fn native_compact(
         &self,
