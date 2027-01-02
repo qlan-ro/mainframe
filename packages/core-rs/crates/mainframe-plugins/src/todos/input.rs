@@ -79,6 +79,8 @@ fn is_reason(resolution: &Resolution) -> bool {
 /// A partial update: every field is optional and `null` means "leave as is".
 #[derive(Clone, Default, Deserialize)]
 pub(crate) struct PatchTodo {
+    #[serde(default)]
+    pub expected: serde_json::Map<String, Value>,
     pub title: Option<String>,
     pub body: Option<String>,
     pub status: Option<TodoStatus>,

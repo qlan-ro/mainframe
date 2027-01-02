@@ -199,3 +199,20 @@ async fn a_completed_issue_makes_an_old_duplicate_done_and_the_next_sync_sends_n
         assert!(calls.iter().all(|call| call[0] != "update"), "{calls:?}");
     }
 }
+
+#[tokio::test]
+async fn a_stale_form_cannot_replace_a_field_edited_elsewhere() {
+    let h = Harness::new().await;
+    let task = h.create_todo(json!({"title":"T", "body":"Original"})).await;
+    let save = |input| send(&h, "PATCH", &task, input);
+    let (_, changed) = save(json!({"body":"Newer", "labels":["new"]})).await;
+    let stale = json!({"body":"Draft", "priority":"high", "expected":{"body":"Original","priority":"medium"}});
+    assert_eq!(save(stale).await.0, StatusCode::CONFLICT);
+    assert_eq!(h.get("/todos").await["todos"][0], changed);
+
+    let confirmed = json!({"body":"Draft", "expected":{"body":"Newer"}});
+    let (status, saved) = save(confirmed).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(saved["body"], "Draft");
+    assert_eq!(saved["labels"], json!(["new"]));
+}

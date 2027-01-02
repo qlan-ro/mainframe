@@ -106,6 +106,42 @@ export function addTasks(area: CaptureArea) {
     shot('cards-window-hover', 'Card actions', (p) => p.getByTestId('tasks-card-1').hover()),
     shot('read-task', 'Read a task', (p) => click(p, 'card-1')),
   ]);
+  group('Errors', populated, [
+    shot('task-conflict', 'Another edit changed the description. Choose which version to save.', async (p) => {
+      await click(p, 'card-1');
+      await click(p, 'read-edit');
+      await p.getByTestId('tasks-edit-body').fill('Check the callback on desktop and mobile.');
+      await p.route(
+        /\/plugins\/todos\/todos\/[^/?]+$/,
+        (route) => route.fulfill({ status: 409, json: { error: 'The task changed.' } }),
+        { times: 1 },
+      );
+      await p.route(
+        /\/plugins\/todos\/todos\?/,
+        async (route) => {
+          const response = await route.fetch();
+          const { todos } = await response.json();
+          for (const task of todos) if (task.number === 1) task.body = 'Use a private window.';
+          await route.fulfill({ response, json: { todos } });
+        },
+        { times: 1 },
+      );
+      await click(p, 'edit-save');
+      await p.getByTestId('confirm-dialog-cancel').waitFor();
+      await parkPointer(p);
+    }),
+    shot('task-deleted', 'Keep the draft when the task was deleted elsewhere.', async (p) => {
+      await p.getByTestId('confirm-dialog-cancel').click();
+      await p.route(
+        /\/plugins\/todos\/todos\/[^/?]+$/,
+        (route) => route.fulfill({ status: 404, json: { error: 'Not found' } }),
+        { times: 1 },
+      );
+      await click(p, 'edit-save');
+      await p.getByRole('button', { name: 'Save as new task' }).waitFor();
+      await parkPointer(p);
+    }),
+  ]);
   group('Details', open, [{ id: 'empty-columns', caption: 'Before the first task' }]);
   group('Details', populated, [
     { id: 'empty-column', caption: 'Empty column', crop: 'tasks-column-done', pad: 8 },

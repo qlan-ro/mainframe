@@ -141,6 +141,20 @@ describe('TasksSection — adding a task', () => {
     });
   });
 
+  it.each(['', 'Draft'])('Escape discards the pictures with the title "%s"', async (title) => {
+    mount();
+    fireEvent.change(input(), { target: { value: title } });
+    paste('old.png');
+    await waitFor(() => expect(chip()).toHaveTextContent('1 attachment'));
+    fireEvent.keyDown(input(), { key: 'Escape' });
+    expect(input()).toHaveValue('');
+    expect(chip()).toBeNull();
+    fake.api.createTodo.mockResolvedValue(todo(22, 'Next'));
+    enter('Next');
+    await waitFor(() => expect(input()).toHaveValue(''));
+    expect(fake.api.uploadAttachment).not.toHaveBeenCalled();
+  });
+
   it('keeps the title and the images of each project while the panel is away', async () => {
     const view = mount();
     fireEvent.change(input(), { target: { value: 'Check the limits' } });

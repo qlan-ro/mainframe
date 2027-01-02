@@ -123,13 +123,13 @@ pub(super) async fn insert(
         .await
 }
 
-/// Applies `patch` to `existing` and stamps the fields it changed.
+/// Returns false when a field the editor saw has changed since.
 pub(super) async fn update(
     ctx: &PluginContext,
     existing: &Todo,
     patch: &PatchTodo,
     now: &str,
-) -> Result<(), PluginError> {
+) -> Result<bool, PluginError> {
     let (sets, mut values) = assignments(patch, now)?;
     values.push(SqlValue::Text(existing.id.clone()));
     let sql = format!("UPDATE todos SET {} WHERE id = ?", sets.join(", "));
@@ -137,10 +137,20 @@ pub(super) async fn update(
     ctx.db()?
         .call_mut(move |db| {
             let transaction = db.transaction()?;
+            if !patch.expected.is_empty() {
+                let current = serde_json::to_value(fetch_in(&transaction, &existing.id)?)?;
+                if patch
+                    .expected
+                    .iter()
+                    .any(|(key, value)| current.get(key) != Some(value))
+                {
+                    return Ok(false);
+                }
+            }
             transaction.execute(&sql, rusqlite::params_from_iter(values))?;
             touch::stamp_patch(&transaction, &existing, &patch, &now)?;
             transaction.commit()?;
-            Ok(())
+            Ok(true)
         })
         .await
 }

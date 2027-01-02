@@ -126,7 +126,7 @@ impl TodoSource {
 
 /// One `todos` row. Field order matches the table so a fresh database and
 /// the wire object list columns identically.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Todo {
     pub id: String,
     pub number: i64,

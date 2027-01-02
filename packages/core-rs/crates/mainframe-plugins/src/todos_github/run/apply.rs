@@ -9,6 +9,7 @@ use rusqlite::types::Value as SqlValue;
 use crate::PluginError;
 use crate::context::PluginContext;
 use crate::github_port::{IssuePatch, IssueState};
+use crate::todos::repo;
 use crate::todos::types::{DROP_OLD_REASON, Todo};
 use crate::todos_github::reconcile::{LocalWrites, Reconciliation, RemoteWrites, ReportRowDraft};
 use crate::todos_github::store::{self, PairState};
@@ -79,33 +80,36 @@ pub(super) fn build_issue_patch(writes: &RemoteWrites) -> Option<IssuePatch> {
     })
 }
 
-/// The write half of a pair's sync, run after any outbound GitHub PATCH has
-/// already succeeded: the local writes, the new baseline, the pair's resting
-/// state and the report of what was replaced, in one transaction. The state
-/// reflects only the *last* run (a clean run clears any earlier
-/// `errored`/`remotely-unlinked` mark). When the link was deleted while the
-/// run was in flight nothing is written and this returns `false`.
+pub(super) enum Outcome {
+    Saved,
+    Changed,
+    Unlinked,
+}
+
 pub(super) async fn persist_pair(
     ctx: &PluginContext,
     instance_id: &str,
     run: store::Run,
     pair: &store::Pair,
-    local: &Todo,
+    local: Todo,
     plan: Reconciliation,
-) -> Result<bool, PluginError> {
+) -> Result<Outcome, PluginError> {
     let pair_state = if plan.report_rows.is_empty() {
         PairState::Clean
     } else {
         PairState::Overwritten
     };
-    let report_rows = report_rows(&run.id, pair, local, plan.report_rows);
+    let report_rows = report_rows(&run.id, pair, &local, plan.report_rows);
     let (local_writes, baseline) = (plan.local_writes, plan.next_baseline);
     let (instance_id, todo_id) = (instance_id.to_string(), pair.todo_id.clone());
     ctx.db()?
         .call_mut(move |db| {
             let transaction = db.transaction()?;
             if !store::is_linked_in(&transaction, &run.project_id, &instance_id)? {
-                return Ok(false);
+                return Ok(Outcome::Unlinked);
+            }
+            if repo::fetch_in(&transaction, &todo_id)?.as_ref() != Some(&local) {
+                return Ok(Outcome::Changed);
             }
             let now = &run.finished_at;
             apply_local_writes(&transaction, &todo_id, &local_writes, now)?;
@@ -113,7 +117,7 @@ pub(super) async fn persist_pair(
             store::set_pair_state_in(&transaction, &todo_id, pair_state, None)?;
             store::save_report_rows_in(&transaction, &run, &report_rows)?;
             transaction.commit()?;
-            Ok(true)
+            Ok(Outcome::Saved)
         })
         .await
 }

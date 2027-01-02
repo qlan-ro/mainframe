@@ -4,19 +4,22 @@
  * Images pasted into the description queue in `pending` and upload on save, as
  * does every image of a new todo, which has nowhere to upload to before then.
  */
-import { useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { mfToast } from '@/lib/toast';
-import { uploadAttachment, type Todo, type TodoPriority, type TodoType } from '@/lib/api/todos';
+import type { Todo, TodoPriority, TodoType } from '@/lib/api/todos';
 import { statusInput, type TaskState } from '../task-names';
 import { deleteTask } from '../delete-task';
 import { useTodosStore } from '@/features/tasks/use-todos-store';
 import { withTypedLabels } from './label-options';
-import { readBase64, rejectFile, type PendingAttachment } from './use-task-attachments';
+import { ApiRequestError } from '@/lib/api/http';
+import { saveTaskEdit } from './save-task-edit';
+import { useTaskAttachments } from './use-task-attachments';
 
 interface Options {
   port: number;
   projectId: string;
   todo?: Todo | null;
+  deleted?: boolean;
   allLabels: readonly string[];
   onClose: () => void;
 }
@@ -52,7 +55,6 @@ const toInput = ({ labelList, labelDraft: _, ...fields }: TaskFields, labels = l
   ...fields,
   ...statusInput(fields.status),
   title: fields.title.trim(),
-  body: fields.body.trim(),
   labels,
   assignees: fields.assignees
     .split(',')
@@ -61,43 +63,60 @@ const toInput = ({ labelList, labelDraft: _, ...fields }: TaskFields, labels = l
   milestone: fields.milestone.trim(),
 });
 
-/** Images waiting for the task they belong to, and why the last one was refused. */
-function usePendingAttachments() {
-  const [pending, setPending] = useState<PendingAttachment[]>([]);
-  const [attachErr, setAttachErr] = useState<string | null>(null);
-
-  async function attachPasted(e: ClipboardEvent) {
-    const item = Array.from(e.clipboardData.items).find((i) => i.type.startsWith('image/'));
-    if (!item) return;
-    e.preventDefault();
-    const file = item.getAsFile();
-    if (!file) return;
-    const reason = rejectFile(file);
-    if (reason) {
-      setAttachErr(reason);
-      return;
-    }
-    const data = await readBase64(file);
-    setPending((prev) => [
-      ...prev,
-      { id: crypto.randomUUID(), filename: file.name, mimeType: file.type, data, sizeBytes: file.size },
-    ]);
-  }
-
-  return { pending, setPending, attachErr, setAttachErr, attachPasted };
+function editedFields(todo: Todo, input: ReturnType<typeof toInput>) {
+  const before = toInput(fieldsOf(todo));
+  const keys = Object.keys(input) as (keyof typeof input)[];
+  const changed = keys.filter((key) => JSON.stringify(input[key]) !== JSON.stringify(before[key]));
+  if (changed.includes('status') || changed.includes('resolution')) changed.push('status', 'resolution');
+  return Object.fromEntries(changed.map((key) => [key, input[key]]));
 }
 
-export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Options) {
-  const { create, update } = useTodosStore();
+function useTaskSave({ port, projectId, todo, deleted }: Options) {
+  const [requestId] = useState(() => crypto.randomUUID());
+  const [base, setBase] = useState(todo);
+  const [created, setCreated] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const removed = !created && (!!deleted || missing);
+  const attachments = useTaskAttachments(port, base?.id, removed);
+
+  async function save(input: ReturnType<typeof toInput>) {
+    if (base && !removed) {
+      try {
+        const updated = await saveTaskEdit(port, base, editedFields(base, input));
+        if (updated === null) setMissing(true);
+        if (!updated) return false;
+        setBase(updated);
+      } catch (error) {
+        if (!(error instanceof ApiRequestError) || error.status !== 404) throw error;
+        setMissing(true);
+        return false;
+      }
+      await attachments.save(base.id);
+    } else {
+      const { resolution, ...fields } = input;
+      const milestone = input.milestone || undefined;
+      const made = await useTodosStore.getState().create(port, { ...fields, milestone, requestId }, projectId);
+      if (resolution) {
+        const closed = await saveTaskEdit(port, made, { status: 'done', resolution });
+        if (!closed) return false;
+        setBase(closed);
+      } else setBase(made);
+      setCreated(true);
+      await attachments.save(made.id);
+    }
+    return true;
+  }
+  return { save, created, removed, attachments };
+}
+
+export function useTaskForm(options: Options) {
+  const { todo, allLabels, onClose } = options;
   const [initial] = useState(() => fieldsOf(todo));
   const [fields, setFields] = useState(initial);
-  const [requestId] = useState(() => crypto.randomUUID());
-  const [created, setCreated] = useState('');
   const [saving, setSaving] = useState(false);
   const [unknownLabel, setUnknownLabel] = useState('');
   const labelInput = useRef<HTMLInputElement>(null);
-  const attachments = usePendingAttachments();
-  const { pending } = attachments;
+  const { save, created, removed, attachments } = useTaskSave(options);
 
   function set<K extends keyof TaskFields>(field: K) {
     return (value: TaskFields[K]) => setFields((current) => ({ ...current, [field]: value }));
@@ -105,7 +124,7 @@ export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Optio
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!fields.title.trim() || saving) return;
+    if (!fields.title.trim() || saving || attachments.uploading) return;
     const labels = withTypedLabels(fields.labelDraft, allLabels, fields.labelList);
     if (!labels) {
       setUnknownLabel(fields.labelDraft);
@@ -114,34 +133,21 @@ export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Optio
     }
     setSaving(true);
     try {
-      const input = toInput(fields, labels);
-      let id = todo?.id ?? created;
-      if (id) await update(port, id, input, projectId);
-      else {
-        const { resolution: _, ...fieldsToCreate } = input;
-        const milestone = input.milestone || undefined;
-        id = (await create(port, { ...fieldsToCreate, milestone, requestId }, projectId)).id;
-        setCreated(id);
-      }
-      for (const { id: fileId, ...file } of pending) {
-        await uploadAttachment(port, id, file);
-        attachments.setPending((files) => files.filter((f) => f.id !== fileId));
-      }
-      onClose();
+      if (await save(toInput(fields, labels))) return onClose();
     } catch (err) {
       console.warn('[tasks] save task failed', err);
       mfToast.error('Couldn’t save the task. Try again.');
-      setSaving(false);
     }
+    setSaving(false);
   }
 
   function destroy() {
-    if (!todo) return;
+    if (!todo || saving || removed) return;
     deleteTask(todo);
     onClose();
   }
 
-  const changed = pending.length > 0 || JSON.stringify(fields) !== JSON.stringify(initial);
+  const changed = attachments.changed || JSON.stringify(fields) !== JSON.stringify(initial);
   const askLabel = unknownLabel !== '' && unknownLabel === fields.labelDraft;
-  return { ...attachments, created, fields, set, askLabel, labelInput, changed, saving, submit, destroy };
+  return { attachments, created, removed, fields, set, askLabel, labelInput, changed, saving, submit, destroy };
 }
