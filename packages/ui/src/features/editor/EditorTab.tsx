@@ -5,9 +5,8 @@ import { ViewerShell } from '@/features/viewers/ViewerShell';
 import { openSearchPanel } from '@codemirror/search';
 import type { EditorView } from '@codemirror/view';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { saveProjectFile } from '@/lib/api/files';
-import { announceTreeChange } from '@/features/review/use-tree-signals';
+import { queueSave } from './queue-save';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { isHtmlFile } from '@/lib/files/file-ref';
@@ -69,34 +68,6 @@ type EditorFileProps = EditorTabProps & {
   bufferKey: string;
   identity: ReturnType<typeof useActiveIdentity>;
 };
-
-const saves = new Map<string, Promise<string>>();
-
-function queueSave(key: string, value: string, deleted: boolean, put: (expected?: string) => Promise<void>) {
-  const store = useEditorStore.getState();
-  const base = store.getBuffer(key)?.base;
-  const daemon = getActiveDaemon().id;
-  async function write(previous?: string) {
-    if (getActiveDaemon().id !== daemon) throw new Error('The worker changed.');
-    const before = store.getBuffer(key)?.base;
-    const followsSave = previous !== undefined && before === previous;
-    if (before !== base && !followsSave) throw new Error('File changed on disk');
-    await put(deleted && !followsSave ? undefined : before);
-    const buffer = store.getBuffer(key);
-    if (buffer && buffer.base === before) {
-      if (buffer.value === value) store.setBuffer(key, value, false);
-      else if (buffer.dirty) store.rebaseBuffer(key, value);
-    }
-    announceTreeChange();
-    return value;
-  }
-  const prior = saves.get(key);
-  const current = prior ? prior.then(write, () => write()) : write();
-  saves.set(key, current);
-  return current.finally(() => {
-    if (saves.get(key) === current) saves.delete(key);
-  });
-}
 
 function useFileEdits(
   { path, tabId, bufferKey, identity }: EditorFileProps,
@@ -253,7 +224,7 @@ function SourceEditor({ path, value, outsideProject, editor, view, start, onStar
     return (
       <>
         {readOnlyBanner}
-        <MarkdownEditorTab value={buffer?.value ?? value} path={path} dirty={dirty} {...edits} />
+        <MarkdownEditorTab base={buffer?.base} value={buffer?.value ?? value} path={path} dirty={dirty} {...edits} />
       </>
     );
   }
@@ -279,6 +250,7 @@ function SourceEditor({ path, value, outsideProject, editor, view, start, onStar
       >
         <CmEditorWithComments
           value={value}
+          base={buffer?.base}
           liveText={buffer?.value ?? value}
           historyRef={editor.historyRef}
           documentKey={editor.documentKey}

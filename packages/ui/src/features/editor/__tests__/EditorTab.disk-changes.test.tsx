@@ -1,7 +1,7 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { disk, editor, listeners } from './editor-disk-mocks';
+import { disk, editor, listeners } from './editor-disk-stubs';
 import { getProjectFile, getFileForView, saveProjectFile } from '@/lib/api/files';
 import { useTreeSignals } from '@/features/review/use-tree-signals';
 import { useEditorStore } from '@/store/editor';

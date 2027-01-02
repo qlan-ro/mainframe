@@ -58,10 +58,11 @@ function diffSpan(oldValue: string, newValue: string): ChangeSpan {
  */
 export function applyValueUpdate(view: EditorView, nextValue: string): void {
   const currentValue = view.state.doc.toString();
-  if (currentValue === nextValue) return;
+  const normalized = nextValue.replace(/\r\n?/g, '\n');
+  if (currentValue === normalized) return;
 
   view.dispatch({
-    changes: diffSpan(currentValue, nextValue),
+    changes: diffSpan(currentValue, normalized),
     annotations: externalValueUpdate.of(true),
   });
 }

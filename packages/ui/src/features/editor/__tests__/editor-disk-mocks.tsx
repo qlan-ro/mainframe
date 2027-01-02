@@ -9,7 +9,7 @@ vi.mock('@/lib/api/files', () => ({
     disk.content = value;
   }),
 }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 43191 }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj-1', chatId: 'chat-1', projectPath: '/project' }),
 }));
@@ -20,33 +20,14 @@ vi.mock('@/store/layout', () => {
 vi.mock('@/features/viewers/viewer-router', () => ({
   ViewerRouter: ({ renderCode }: { renderCode: () => ReactNode }) => <>{renderCode()}</>,
 }));
-vi.mock('@/features/viewers/ViewerShell', () => ({
-  ViewerShell: ({ children }: { children: ReactNode }) => <>{children}</>,
+vi.mock('@/features/viewers/ViewerShell', async () => ({
+  ViewerShell: (await import('@/features/workspace-tab/TabFrame')).TabFrame,
 }));
 vi.mock('../context-menu/EditorContextMenu', () => ({
   EditorContextMenu: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 vi.mock('../use-lsp-document', () => ({ useLspDocument: () => ({ lspReady: false, extraExtensions: [] }) }));
 
-interface EditorProps {
-  readOnly?: boolean;
-  value: string;
-  onChange?: (value: string) => void;
-  onSave?: (value: string) => Promise<void>;
-}
-export let editor: EditorProps;
-vi.mock('../inline-comments/CmEditorWithComments', () => ({
-  CmEditorWithComments: (props: EditorProps) => {
-    editor = props;
-    return <div data-testid="editor-value">{props.value}</div>;
-  },
-}));
-vi.mock('../MarkdownEditorTab', () => ({
-  MarkdownEditorTab: (props: EditorProps) => {
-    editor = props;
-    return <div data-testid="editor-value">{props.value}</div>;
-  },
-}));
 export const listeners = new Set<() => void>();
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {

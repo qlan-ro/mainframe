@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { undo } from '@codemirror/commands';
 import type { ComponentProps } from 'react';
 import { render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -26,7 +27,7 @@ function renderEditor(props: Partial<Props> = {}) {
   };
   const utils = render(<CmEditor {...all} />);
   const rerender = (next: Partial<Props>) => utils.rerender(<CmEditor {...all} {...next} />);
-  return { view: () => view!, rerender, root: screen.getByTestId('editor-code') };
+  return { unmount: utils.unmount, view: () => view!, rerender, root: screen.getByTestId('editor-code') };
 }
 
 describe('CmEditor', () => {
@@ -50,6 +51,59 @@ describe('CmEditor', () => {
     onChange.mockClear();
     rerender({ value: 'changed on disk' });
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['LF without a final newline', 'one\ntwo', 'ONE\ntwo'],
+    ['LF with a final newline', 'one\ntwo\n', 'ONE\ntwo\n'],
+    ['CRLF without a final newline', 'one\r\ntwo', 'ONE\r\ntwo'],
+    ['CRLF with a final newline', 'one\r\ntwo\r\n', 'ONE\r\ntwo\r\n'],
+    ['a stray CR before LF', 'one\rtwo\nthree', 'ONE\ntwo\nthree'],
+    ['a stray CR before CRLF', 'one\rtwo\r\nthree', 'ONE\r\ntwo\r\nthree'],
+    ['a disk reload to CRLF', 'one\ntwo', 'ONE\r\ntwo', 'one\r\ntwo'],
+    ['a disk reload to LF', 'one\r\ntwo', 'ONE\ntwo\n', 'one\ntwo\n'],
+  ])('keeps line endings in the buffer and on save for %s', (_, value, expected, reload?: string) => {
+    const onChange = vi.fn();
+    const onSave = vi.fn();
+    const { view, rerender } = renderEditor({ value, onChange, onSave });
+    if (reload) rerender({ value: reload });
+    expect(onChange).not.toHaveBeenCalled();
+    act(() => view().dispatch({ changes: { from: 0, to: 3, insert: 'ONE' } }));
+    runScopeHandlers(view(), new KeyboardEvent('keydown', { key: 's', ctrlKey: true }), 'editor');
+    expect.soft(onChange).toHaveBeenLastCalledWith(expected);
+    expect(onSave).toHaveBeenCalledWith(expected);
+  });
+
+  it('keeps CRLF after deleting all controlled Markdown text and undoing', () => {
+    const value = 'one\r\ntwo';
+    const onSave = vi.fn();
+    const { view, rerender } = renderEditor({
+      value,
+      language: 'markdown',
+      onSave,
+      onChange: (next) => rerender({ value: next }),
+    });
+    act(() => view().dispatch({ changes: { from: 0, to: view().state.doc.length } }));
+    act(() => {
+      undo(view());
+    });
+    runScopeHandlers(view(), new KeyboardEvent('keydown', { key: 's', ctrlKey: true }), 'editor');
+    expect(onSave).toHaveBeenCalledWith(value);
+  });
+
+  it.each([
+    ['one line', 'draft', 'draft\r\nmore'],
+    ['old LF text', 'draft\ntext', 'draft\r\ntext\r\nmore'],
+  ])('uses the CRLF base when reopening a draft with %s', (_, value, expected) => {
+    const onSave = vi.fn();
+    const base = 'one\r\ntwo';
+    const first = renderEditor({ value: base });
+    first.rerender({ value });
+    first.unmount();
+    const { view } = renderEditor({ value, base, onSave });
+    act(() => view().dispatch({ changes: { from: view().state.doc.length, insert: '\nmore' } }));
+    runScopeHandlers(view(), new KeyboardEvent('keydown', { key: 's', ctrlKey: true }), 'editor');
+    expect(onSave).toHaveBeenCalledWith(expected);
   });
 
   it('restores selection from store on remount with same path', () => {
