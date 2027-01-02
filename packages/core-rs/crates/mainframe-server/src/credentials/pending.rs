@@ -15,7 +15,7 @@ use super::{Change, CheckedFields, CredentialFailure};
 
 mod standing;
 
-pub(crate) use standing::Standing;
+pub(crate) use standing::{Asked, Standing};
 
 const LIFETIME_MS: i64 = 10 * 60 * 1000;
 /// How long a finished request still answers with why it ended.
@@ -45,14 +45,19 @@ struct Entry {
     decided: Option<Decision>,
     /// Its time is up, also when the clock was set back since.
     expired: bool,
-    /// The agent that asked knows how it ended.
-    told: bool,
+    /// Calls that went back to their agent without an end. Each may be
+    /// repeated once and then hears it.
+    left: usize,
+    /// A call already used the grant this request led to.
+    spent: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Decision {
     Approved,
     Declined,
+    /// It ended without a person: what it asks for, or who asks, is gone.
+    Withdrawn,
 }
 
 /// A request taken out for its decision, which happens once.
@@ -62,13 +67,16 @@ pub(super) struct Taken {
 }
 
 #[derive(Default)]
-pub(super) struct PendingRequests(Mutex<HashMap<String, Entry>>);
+pub(super) struct PendingRequests {
+    entries: Mutex<HashMap<String, Entry>>,
+    stops: Mutex<HashMap<String, u64>>,
+}
 
 impl PendingRequests {
     /// The requests at `now_ms`: expired ones without their value, and old
     /// ones gone.
     fn current(&self, now_ms: i64) -> MutexGuard<'_, HashMap<String, Entry>> {
-        let mut entries = self.0.lock_recover();
+        let mut entries = self.entries.lock_recover();
         entries.retain(|_, entry| now_ms < entry.request.expires_at + REMEMBERED_MS);
         for entry in entries.values_mut() {
             if entry.request.expires_at <= now_ms {
@@ -113,14 +121,21 @@ impl PendingRequests {
         entry.decided.is_none()
     }
 
+    /// `stops` is set for an agent's call: one that outlived its agent adds
+    /// nothing. [`Self::withdraw_chat`] counts first and then looks here.
     pub(super) fn add(
         &self,
         fields: CheckedFields,
         change: Change,
         held: Option<SecretValue>,
+        stops: Option<u64>,
         now_ms: i64,
     ) -> Result<PendingRequest, CredentialFailure> {
         let mut entries = self.current(now_ms);
+        let now_stopped = change.chat_id().map(|chat| self.stops(chat));
+        if stops.is_some() && stops != now_stopped {
+            return Err(CredentialFailure::InvalidGrant("the agent was stopped"));
+        }
         if entries.values().filter(|e| e.waits(now_ms)).count() >= MAX_WAITING {
             return Err(CredentialFailure::TooManyRequests);
         }
@@ -139,7 +154,8 @@ impl PendingRequests {
             held,
             decided: None,
             expired: false,
-            told: false,
+            left: 0,
+            spent: false,
         };
         entries.insert(request.id.clone(), entry);
         Ok(request)
@@ -239,7 +255,7 @@ mod tests {
             public_key: "key".into(),
         };
         let held = Some(SecretValue::new("s3cret".into()));
-        requests.add(fields, change, held, now_ms)
+        requests.add(fields, change, held, None, now_ms)
     }
 
     #[test]
@@ -286,7 +302,7 @@ mod tests {
     }
 
     fn held(requests: &PendingRequests) -> usize {
-        let entries = requests.0.lock().unwrap();
+        let entries = requests.entries.lock().unwrap();
         entries.values().filter(|e| e.held.is_some()).count()
     }
 

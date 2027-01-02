@@ -10,6 +10,8 @@ use base64::engine::general_purpose::STANDARD;
 use mainframe_automations::credentials::fake_keychain::FakeKeychain;
 use mainframe_automations::credentials::{KeychainState, SecretValue, build_for_os};
 use mainframe_db::{BotCreate, DatabaseManager};
+use mainframe_orchestration::errors::PortError;
+use mainframe_orchestration::ports::{self, CredentialCall, CredentialUse as _};
 use mainframe_types::chat::NewChat;
 use mainframe_types::credential::{CredentialAccess, CredentialPurpose, Grantee, GranteeKind};
 use mainframe_types::project_bots::NewProjectBot;
@@ -20,6 +22,7 @@ use super::{
     approval_bytes, canonical,
 };
 use crate::db::Db;
+use crate::orchestration_deps::DaemonCredentialUse;
 
 pub(crate) const SECRET: &str = "sk-s3cret-value-0123456789";
 pub(crate) const HOST: &str = "api.example.com";
@@ -158,6 +161,11 @@ impl World {
         });
     }
 
+    /// As long as this is held, a change is being decided.
+    pub(crate) async fn deciding(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.service.changes.lock().await
+    }
+
     /// An approved agent credential for [`HOST`], holding [`SECRET`].
     pub(crate) async fn credential(&self, name: &str) -> String {
         let change = create(name, CredentialPurpose::Agent);
@@ -246,4 +254,19 @@ pub(crate) fn files_containing(dir: &Path, needle: &str) -> Vec<String> {
 /// The code a refused request answers with.
 pub(crate) fn code<T>(result: Result<T, CredentialFailure>) -> &'static str {
     result.map(|_| ()).unwrap_err().code()
+}
+
+impl DaemonCredentialUse {
+    /// A call that goes back to its agent at once.
+    pub(crate) async fn ask_once(
+        &self,
+        chat: &str,
+        call: &CredentialCall,
+    ) -> Result<ports::Approval, PortError> {
+        let asked = self.ask(chat, call, self.stops(chat), None).await?;
+        if asked.approval == ports::Approval::Waiting {
+            self.stopped_waiting(&asked.id);
+        }
+        Ok(asked.approval)
+    }
 }

@@ -11,6 +11,8 @@ import { permissionToasts, useRequestToastSync, worktreeToasts } from '@/feature
 import { AgentMessageCard } from '@/features/chat/messages/AgentMessageCard';
 import { SystemMessage } from '@/features/chat/messages/SystemMessage';
 
+import { SECOND_MAC, SecondMac } from './second-mac.tsx';
+
 const variant = location.hash.slice(1);
 const time = new Date('2026-11-11T10:44:00Z');
 
@@ -126,4 +128,8 @@ function Notifications() {
 }
 
 const root = createRoot(document.getElementById('root')!);
-root.render(variant === 'group' || variant === 'toasts' ? <Notifications /> : <Transcript />);
+function Example() {
+  if (SECOND_MAC.includes(variant)) return <SecondMac variant={variant} />;
+  return variant === 'group' || variant === 'toasts' ? <Notifications /> : <Transcript />;
+}
+root.render(<Example />);

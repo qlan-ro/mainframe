@@ -17,7 +17,9 @@ use crate::input::{
     timeout_schema,
 };
 use crate::policy::{DEFAULT_WAIT_MS, MAX_APPROVAL_WAIT_MS, TEXT_MAX, slice_of};
-use crate::ports::{Approval, CredentialAnswer, CredentialAuth, CredentialCall, Sent};
+use crate::ports::{
+    Approval, CredentialAnswer, CredentialAuth, CredentialCall, CredentialUse, Sent,
+};
 use crate::service::OrchestrationService;
 
 const METHODS: [&str; 6] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
@@ -149,6 +151,9 @@ pub(super) async fn run(
     args: Value,
 ) -> Result<Value, ToolError> {
     let input: Input = parse_args(args)?;
+    let store = &svc.stored_credentials;
+    // Before the turn is checked, so that a stop from here on is noticed.
+    let stops = store.stops(&ctx.caller.chat_id);
     let caller = svc.active_caller(ctx).await?;
     let requested_ms = input.timeout_ms.unwrap_or(DEFAULT_WAIT_MS);
     let call = CredentialCall::from(input);
@@ -158,16 +163,17 @@ pub(super) async fn run(
             "In plan mode a credential may only be used with GET and HEAD.",
         ));
     }
-    if let Sent::Answer(answer) = svc
-        .stored_credentials
-        .send(&caller.id, call.clone())
-        .await?
+    if store.declined(&caller.id, &call).await?
+        && let Some(declined) = unsent(Approval::Declined)
     {
+        return Err(declined);
+    }
+    if let Sent::Answer(answer) = store.send(&caller.id, call.clone()).await? {
         return answered(&answer);
     }
     let _slot = ctx.caller.begin_wait()?;
     let (slice, remaining_ms) = slice_of(requested_ms, MAX_APPROVAL_WAIT_MS);
-    match wait(svc, ctx, &caller.id, &call, slice).await? {
+    match wait(store.as_ref(), ctx, stops, &call, slice).await? {
         Some(answer) => answered(&answer),
         None => Ok(waiting(remaining_ms)),
     }
@@ -175,31 +181,49 @@ pub(super) async fn run(
 
 /// Sends the call once the user approved it. `None` while they have not.
 async fn wait(
-    svc: &OrchestrationService,
+    store: &dyn CredentialUse,
     ctx: &CallCtx,
-    chat_id: &str,
+    stops: u64,
     call: &CredentialCall,
     slice: Duration,
 ) -> Result<Option<CredentialAnswer>, ToolError> {
+    let chat_id = ctx.caller.chat_id.as_str();
     let deadline = Instant::now() + slice;
+    let mut asked: Option<String> = None;
+    let mut approved_before = false;
     loop {
-        let approval = svc.stored_credentials.ask(chat_id, call).await?;
+        let request = store.ask(chat_id, call, stops, asked.as_deref()).await?;
         if ctx.abandoned.is_cancelled() {
+            store.stopped_waiting(&request.id);
             return Err(CallCtx::wait_cancelled());
         }
-        if let Sent::Answer(answer) = svc.stored_credentials.send(chat_id, call.clone()).await? {
+        let approved = request.approval == Approval::Approved;
+        if !approved && let Some(end) = unsent(request.approval) {
+            return Err(end);
+        }
+        if let Sent::Answer(answer) = store.send(chat_id, call.clone()).await? {
             return Ok(Some(answer));
         }
-        if let Some(end) = unsent(approval) {
+        // Another call can have used the approval up; then this one asks anew.
+        if approved && !std::mem::replace(&mut approved_before, approved) {
+            asked = Some(request.id);
+            continue;
+        }
+        if let Some(end) = unsent(request.approval) {
             return Err(end);
         }
         if Instant::now() >= deadline {
+            store.stopped_waiting(&request.id);
             return Ok(None);
         }
         tokio::select! {
-            () = ctx.abandoned.cancelled() => return Err(CallCtx::wait_cancelled()),
+            () = ctx.abandoned.cancelled() => {
+                store.stopped_waiting(&request.id);
+                return Err(CallCtx::wait_cancelled());
+            }
             () = tokio::time::sleep_until(deadline.min(Instant::now() + LOOK_EVERY)) => {}
         }
+        asked = Some(request.id);
     }
 }
 
@@ -215,6 +239,10 @@ fn unsent(approval: Approval) -> Option<ToolError> {
         Approval::Declined => (
             ErrorCode::CredentialRefused,
             "The user declined this. Nothing was sent. Ask them before you try again.",
+        ),
+        Approval::Withdrawn => (
+            ErrorCode::CredentialRefused,
+            "This request ended before the user answered it. Nothing was sent.",
         ),
         Approval::Expired => (
             ErrorCode::ApprovalExpired,

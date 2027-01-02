@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Credential, CredentialGrant, CredentialStatus } from '@qlan-ro/mainframe-types';
+import { explainRefusal } from '@/features/credentials/approver';
 import { NativeProblem, problemCode } from '@/features/credentials/problems';
 import { syncRequests, useCredentialRequests } from '@/features/credentials/requests';
 import { listAutomations } from '@/lib/api/automations';
@@ -32,7 +33,7 @@ async function signerProblem(workerId: string): Promise<unknown> {
     await approval.check(workerId);
     return null;
   } catch (error) {
-    return error;
+    return explainRefusal(workerId, error);
   }
 }
 

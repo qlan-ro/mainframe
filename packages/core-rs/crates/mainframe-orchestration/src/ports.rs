@@ -32,8 +32,8 @@ pub use automations::{
 pub use catalog::{AdapterView, LaunchDefaults};
 pub(crate) use credentials::NoCredentials;
 pub use credentials::{
-    Approval, CredentialAnswer, CredentialAuth, CredentialCall, CredentialUse, Sent,
-    UsableCredential,
+    Approval, ApprovalRequest, CredentialAnswer, CredentialAuth, CredentialCall, CredentialUse,
+    Sent, UsableCredential,
 };
 pub use drafts::{
     CapturedDraft, DraftCapture, DraftCaptureRequest, DraftFileView, DraftRevisionRequest,

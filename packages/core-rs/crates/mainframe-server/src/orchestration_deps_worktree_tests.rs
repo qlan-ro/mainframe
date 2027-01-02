@@ -170,3 +170,29 @@ async fn a_task_works_in_its_callers_folder_when_the_project_has_several() {
         assert_eq!(chat.input_folders.as_deref(), added, "{case}");
     }
 }
+
+#[tokio::test]
+async fn a_launch_that_failed_leaves_no_chat_to_find_or_restore() {
+    let (ctx, port, project_id, caller) = setup().await;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let root = root.to_string_lossy().into_owned();
+    repository(&root, "main");
+    git(&root, &["branch", "taken"]);
+    let (id, path) = (project_id.clone(), root.clone());
+    let place = move |db: &mainframe_db::DatabaseManager| {
+        let set = "UPDATE projects SET path = ?1 WHERE id = ?2";
+        Ok::<_, mainframe_db::DbError>(db.connection().execute(set, [path, id])?)
+    };
+    assert_eq!(ctx.core.db.call(place).await.unwrap(), 1);
+    let taken = LaunchWorkspace::NewWorktree {
+        base_branch: "main".into(),
+        branch_name: "taken".into(),
+        folders: None,
+    };
+    let failed = port.launch_chat(request(&project_id, &caller, taken)).await;
+    assert!(failed.is_err());
+    let left = ctx.core.db.call(move |db| db.chats.list(&project_id));
+    let left: Vec<_> = left.await.unwrap().into_iter().map(|c| c.id).collect();
+    assert_eq!(left, [caller]);
+}

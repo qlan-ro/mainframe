@@ -177,6 +177,7 @@ impl ProjectsRepository {
             ));
         }
         let tx = self.db.unchecked_transaction()?;
+        crate::credential_grants::keep_cut_off(&tx, "project_id", id)?;
         tx.execute(
             "UPDATE projects SET parent_project_id = NULL WHERE parent_project_id = ?",
             [id],
