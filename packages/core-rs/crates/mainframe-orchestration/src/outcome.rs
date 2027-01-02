@@ -1,6 +1,7 @@
 //! How a delegated task ended.
 
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
+use mainframe_types::chat_text::truncate_with_ellipsis;
 use mainframe_types::orchestration::{DelegatedTask, TaskRole, TaskStatus};
 
 use crate::errors::{PortError, cap_chars};
@@ -63,6 +64,16 @@ pub(crate) fn idle_outcome(messages: &[ChatMessage]) -> Outcome {
     }
 }
 
+/// The whole answer a chat shows as `shown`, which is cut to the length of a notification.
+pub(crate) fn whole_answer(messages: &[ChatMessage], shown: &str) -> Option<String> {
+    let length = shown.chars().count();
+    let texts = messages.iter().rev().map(std::slice::from_ref);
+    texts
+        .map(last_assistant_text)
+        .find(|text| truncate_with_ellipsis(text, length) == shown)
+        .map(|text| cap_chars(&text, SUMMARY_CAP))
+}
+
 /// What a child answered since its work was sent, with its `newest` answer. Over the cap, the
 /// oldest text goes.
 pub(crate) fn with_answer(earlier: Option<String>, newest: Option<String>) -> Option<String> {
@@ -70,7 +81,7 @@ pub(crate) fn with_answer(earlier: Option<String>, newest: Option<String>) -> Op
         return earlier.or(newest);
     };
     // A helper can end without another turn: the newest answer is then the one already kept.
-    if earlier.ends_with(newest.as_str()) {
+    if earlier == newest || earlier.ends_with(&format!("\n\n{newest}")) {
         return Some(earlier.clone());
     }
     let all = format!("{earlier}\n\n{newest}");
@@ -119,5 +130,11 @@ mod tests {
         let newest = "n".repeat(SUMMARY_CAP - 3);
         let kept = with_answer(Some("earlier".into()), Some(newest.clone()));
         assert_eq!(kept, Some(format!("r\n\n{newest}")));
+    }
+
+    #[test]
+    fn an_answer_that_repeats_the_end_of_a_sentence_is_kept() {
+        let kept = with_answer(Some("Not approved.".into()), Some("approved.".into()));
+        assert_eq!(kept.as_deref(), Some("Not approved.\n\napproved."));
     }
 }

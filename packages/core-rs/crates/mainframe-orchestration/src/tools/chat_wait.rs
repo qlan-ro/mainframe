@@ -135,7 +135,8 @@ async fn result(
     remaining_ms: u64,
     report: Option<DelegatedTask>,
 ) -> Value {
-    let read = report.as_ref().and_then(|report| report.summary.clone());
+    let ended = report.as_ref().filter(|report| report.status.is_terminal());
+    let read = ended.and_then(|report| report.summary.clone());
     let text = match read {
         Some(text) => text,
         None => {

@@ -7,7 +7,8 @@ use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
 use mainframe_types::orchestration::{AgentOutboxEntry, OutboxDelivery, TaskDelivery};
 use tokio::sync::broadcast::error::RecvError;
 
-use crate::errors::ErrorCode;
+use crate::errors::{ErrorCode, ToolError};
+use crate::outcome::{whole_answer, with_answer};
 use crate::service::OrchestrationService;
 use crate::waiter::event_chat_id;
 
@@ -73,6 +74,13 @@ impl OrchestrationService {
             return;
         };
         if let Some(task_id) = self.tracked_task(chat_id) {
+            if let DaemonEvent::ChatUpdated { chat, reason } = event
+                && *reason == Some(ChatUpdatedReason::Completed)
+                && let Some(shown) = &chat.last_answer
+                && let Err(err) = self.keep_answer(&task_id, shown).await
+            {
+                tracing::warn!(task_id, error = %err, "failed to keep a session's answer");
+            }
             let reason = match event {
                 DaemonEvent::ChatUpdated { reason, .. } => *reason,
                 _ => None,
@@ -82,6 +90,19 @@ impl OrchestrationService {
         // After advancing, which reads the stopping flag.
         self.settle_turn(chat_id).await;
         self.try_flush(chat_id).await;
+    }
+
+    /// A turn can end with the real answer while helpers still run, and a later one only add a note.
+    async fn keep_answer(&self, task_id: &str, shown: &str) -> Result<(), ToolError> {
+        let _guard = self.task_lock.lock().await;
+        let mut task = self.find_task(task_id).await?;
+        if task.status.is_terminal() {
+            return Ok(());
+        }
+        let messages = self.port.messages(&task.child_chat_id).await;
+        task.summary = with_answer(task.summary, whole_answer(&messages, shown));
+        self.tasks.update(task).await?;
+        Ok(())
     }
 
     async fn on_lagged(&self) {
