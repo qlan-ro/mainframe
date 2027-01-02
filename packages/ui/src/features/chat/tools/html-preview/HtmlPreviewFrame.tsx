@@ -15,10 +15,24 @@ interface FrameProps {
 }
 
 export function HtmlPreviewFrame(props: FrameProps) {
+  const { onRetry, testId } = props;
+  const [unavailable, setUnavailable] = useState(false);
+  if (unavailable)
+    return onRetry ? (
+      <StateRow
+        state="failed"
+        message="Couldn’t show the preview"
+        reason="The page didn’t answer"
+        onRetry={onRetry}
+        testId={`${testId}-retry`}
+      />
+    ) : (
+      <BodyNote>Couldn’t show the preview.</BodyNote>
+    );
   const identity = 'chat:' + props.url.split('?')[0]!.split('/').pop();
   return (
     <PageStart key={identity} identity={identity} testId={props.testId} refresh={props.onRetry}>
-      {(answered) => <ChatSandbox {...props} answered={answered} />}
+      {(answered) => <ChatSandbox {...props} answered={answered} setUnavailable={setUnavailable} />}
     </PageStart>
   );
 }
@@ -29,11 +43,10 @@ function ChatSandbox({
   testId,
   height,
   onHeight,
-  onRetry,
+  setUnavailable,
   answered,
-}: FrameProps & { answered: () => void }) {
+}: FrameProps & { answered: () => void; setUnavailable: (failed: boolean) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
     const readyTimeout = setTimeout(() => setUnavailable(true), PREVIEW_READY_TIMEOUT_MS);
     let pending: ReturnType<typeof setTimeout> | undefined;
@@ -57,19 +70,7 @@ function ChatSandbox({
       clearTimeout(readyTimeout);
       clearTimeout(pending);
     };
-  }, [onHeight, answered]);
-  if (unavailable)
-    return onRetry ? (
-      <StateRow
-        state="failed"
-        message="Couldn’t show the preview"
-        reason="The page didn’t answer"
-        onRetry={onRetry}
-        testId={`${testId}-retry`}
-      />
-    ) : (
-      <BodyNote>Couldn’t show the preview.</BodyNote>
-    );
+  }, [onHeight, answered, setUnavailable]);
   return (
     <iframe
       ref={frame}

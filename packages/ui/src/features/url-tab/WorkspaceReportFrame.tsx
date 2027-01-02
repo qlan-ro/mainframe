@@ -1,3 +1,4 @@
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { PageStart } from '@/features/page-file/PageStart';
 import { useLayoutEffect, useRef } from 'react';
 import type { WorkspaceReport } from '@qlan-ro/mainframe-types';
@@ -18,7 +19,8 @@ export function WorkspaceReportFrame(props: Props) {
   return (
     <PageStart
       key={JSON.stringify([props.path, hostUrl])}
-      identity={'report:' + props.path}
+      identity={JSON.stringify(['report', getActiveDaemon().id, props.path])}
+      onPaused={props.onReady}
       testId="html-preview-frame"
     >
       {(answered) => (

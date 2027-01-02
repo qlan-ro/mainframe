@@ -1,10 +1,11 @@
 import { Square } from 'lucide-react';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 
 interface Props {
   identity: string;
   testId: string;
+  onPaused?: () => void;
   refresh?: () => void;
   children: (answered: () => void) => ReactNode;
 }
@@ -43,20 +44,38 @@ function mayStart(key: string, owner: string) {
   }
 }
 
-export function PageStart({ identity, testId, refresh, children }: Props) {
+function useStartup(key: string, owner: string) {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancel = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+  }, []);
+  const clear = useCallback(() => {
+    cancel();
+    remember(key, null, owner);
+  }, [key, owner, cancel]);
+  const answered = useCallback(() => {
+    // The first height can arrive before a load handler blocks the event loop.
+    timer.current ??= setTimeout(() => remember(key, null, owner), 1000);
+  }, [key, owner]);
+  return { answered, clear, cancel };
+}
+
+export function PageStart({ identity, testId, refresh, onPaused, children }: Props) {
   const key = marker(identity);
   const [owner] = useState(() => crypto.randomUUID());
   const [running, setRunning] = useState<boolean>();
-  const answered = useCallback(() => remember(key, null, owner), [key, owner]);
+  const { answered, clear, cancel } = useStartup(key, owner);
   const attach = useCallback(
     (node: HTMLDivElement | null) => {
       if (!node) return;
       setRunning(mayStart(key, owner));
-      return answered;
+      return clear;
     },
-    [key, owner, answered],
+    [key, owner, clear],
   );
   function stop() {
+    cancel();
     remember(key, 'paused');
     setRunning(false);
   }
@@ -72,7 +91,7 @@ export function PageStart({ identity, testId, refresh, children }: Props) {
   return (
     <div ref={attach} className="contents">
       {running !== undefined && (
-        <Playback running={running} run={run} stop={stop} testId={testId}>
+        <Playback onPaused={onPaused} running={running} run={run} stop={stop} testId={testId}>
           {running && children(answered)}
         </Playback>
       )}
@@ -81,6 +100,7 @@ export function PageStart({ identity, testId, refresh, children }: Props) {
 }
 
 interface PlaybackProps {
+  onPaused?: () => void;
   running: boolean;
   testId: string;
   run: () => void;
@@ -88,7 +108,10 @@ interface PlaybackProps {
   children: ReactNode;
 }
 
-function Playback({ running, run, stop, testId, children }: PlaybackProps) {
+function Playback({ running, run, stop, testId, children, onPaused }: PlaybackProps) {
+  useEffect(() => {
+    if (!running) onPaused?.();
+  }, [running, onPaused]);
   if (!running)
     return (
       <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background p-3 text-center text-sm text-muted-foreground">

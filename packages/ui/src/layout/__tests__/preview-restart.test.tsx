@@ -16,7 +16,10 @@ const chat = (ticket: string) => (
 );
 const workspace = () => <WorkspaceDocument document={document} title="Chart" onReady={vi.fn()} onFailure={vi.fn()} />;
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  vi.useRealTimers();
+});
 
 function restart(unmount: () => void) {
   const snapshot = new Map<string, string>();
@@ -35,19 +38,25 @@ it.each([
   const first = render(page('first'));
   expect(screen.getByTitle('Chart')).toBeInTheDocument();
   restart(first.unmount);
-  render(page('fresh'));
+  const second = render(page('fresh'));
   expect(screen.queryByTitle('Chart')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Run' }));
   expect(screen.getByTitle('Chart')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Stop page' }));
   expect(screen.queryByTitle('Chart')).toBeNull();
+  second.unmount();
+  render(page('again'));
+  expect(screen.queryByTitle('Chart')).toBeNull();
 });
 
-it('allows automatic startup after the chat page answers', () => {
+it.each([0, 1100])('checks startup %i ms after the first height message', (elapsed) => {
+  vi.useFakeTimers();
   const first = render(chat('first'));
   const source = screen.getByTitle<HTMLIFrameElement>('Chart').contentWindow;
   fireEvent(window, new MessageEvent('message', { source, data: { type: 'mainframe-preview-height', height: 360 } }));
+  vi.advanceTimersByTime(elapsed);
   restart(first.unmount);
   render(chat('fresh'));
+  if (!elapsed) return expect(screen.queryByTitle('Chart')).toBeNull();
   expect(screen.getByTitle('Chart')).toBeInTheDocument();
 });
