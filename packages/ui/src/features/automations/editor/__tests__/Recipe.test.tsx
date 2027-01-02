@@ -61,7 +61,12 @@ it('adds each kind of step at the end, ready to fill in', async () => {
   const id = expect.any(String);
   expect(steps()).toEqual([
     { id, kind: 'ask_agent', prompt: [] },
-    { id, kind: 'ask_me', title: 'Ask me', fields: [{ key: 'answer', label: 'Answer', type: 'text' }] },
+    {
+      id,
+      kind: 'ask_me',
+      title: 'Ask me',
+      fields: [{ key: 'answer', label: 'Answer', type: 'text', required: false }],
+    },
     { id, kind: 'set_variable', name: '', value: [''] },
     { id, kind: 'notify', message: [] },
     { id, kind: 'if', match: 'all', conditions: [], then: [], otherwise: [] },

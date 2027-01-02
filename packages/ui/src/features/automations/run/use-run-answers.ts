@@ -7,9 +7,21 @@ import { useAutomationsStore } from '../data/use-automations-store';
 
 type Answers = KeptAnswers['answers'];
 
-/** A field that belongs to a choice is asked only after that choice. */
-const askedFields = (fields: AutomationFormField[], answers: Answers) =>
-  fields.filter((f) => !f.showWhen || answers[f.showWhen.key] === f.showWhen.equals);
+function givenAnswers(fields: AutomationFormField[], answers: Answers) {
+  const given = fields.filter((field) => answers[field.key]?.length);
+  return Object.fromEntries(
+    given.map(({ key, type }) => [key, type === 'number' ? Number(answers[key]) : answers[key]]),
+  );
+}
+
+function askedFields(fields: AutomationFormField[], answers: Answers) {
+  const given = givenAnswers(fields, answers);
+  return fields.filter(({ showWhen }) => {
+    if (!showWhen) return true;
+    const value = given[showWhen.key];
+    return typeof value === 'number' ? String(value) === showWhen.equals : value === showWhen.equals;
+  });
+}
 
 /** The answers, the skips and the question on screen, as they were when this question was last shown. */
 function useEntered({ id, runId }: AutomationInteractionSummary) {
@@ -49,8 +61,7 @@ export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmi
     setBusy(true);
     setError(null);
     try {
-      const given = fields.filter((f) => answers[f.key]?.length).map((f) => [f.key, answers[f.key]]);
-      await gateway.respondInteraction(interaction.id, Object.fromEntries(given));
+      await gateway.respondInteraction(interaction.id, givenAnswers(fields, answers));
       resolve(interaction.id);
       onSubmitted();
     } catch (err) {
@@ -76,7 +87,8 @@ export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmi
       setSkipped((all) => all.filter((k) => k !== key));
     },
     skip: (key: string) => {
-      const { [key]: _, ...rest } = answers;
+      const rest = { ...answers };
+      delete rest[key];
       change(rest);
       setSkipped((all) => [...all.filter((k) => k !== key), key]);
     },

@@ -24,7 +24,7 @@ export function AskMeConfig({ step, onChange, testId }: AskMeConfigProps) {
     const taken = new Set(step.fields.map((field) => field.key));
     let n = step.fields.length + 1;
     while (taken.has(`field_${n}`)) n += 1;
-    const field: AutomationFormField = { key: `field_${n}`, label: '', type: 'text' };
+    const field: AutomationFormField = { key: `field_${n}`, label: '', type: 'text', required: false };
     onChange({ ...step, fields: [...step.fields, field] });
   }
 
