@@ -38,6 +38,13 @@ jobs:
           pnpm --filter @qlan-ro/mainframe-client-core lint
           pnpm --filter @qlan-ro/mainframe-client-core exec vitest run --maxWorkers=4
 
+      # Its `test:app` starts Electron and needs a Mac.
+      - name: Check Electron shell
+        run: |
+          pnpm --filter @qlan-ro/mainframe-app-electron typecheck
+          pnpm --filter @qlan-ro/mainframe-app-electron lint
+          pnpm --filter @qlan-ro/mainframe-app-electron exec vitest run --maxWorkers=4
+
       - name: Check mobile
         run: pnpm --filter @qlan-ro/mainframe-mobile typecheck
 

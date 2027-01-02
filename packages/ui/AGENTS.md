@@ -1,6 +1,6 @@
 # `@qlan-ro/mainframe-ui`
 
-The React renderer for the desktop app, consumed by `packages/app-tauri`. Read the root `AGENTS.md` first. This file holds the rules for this package. How each part is built, and why, is in the [implementation notes](docs/implementation-notes.md) and the [chat area notes](docs/chat-area-notes.md).
+The React renderer for the desktop app, consumed by `packages/app-tauri` and `packages/app-electron`. Read the root `AGENTS.md` first. This file holds the rules for this package. How each part is built, and why, is in the [implementation notes](docs/implementation-notes.md) and the [chat area notes](docs/chat-area-notes.md).
 
 ## assistant-ui boundary
 
@@ -32,7 +32,7 @@ Do not look for an assistant-ui answer to transcript code.
 - **Feature-first** under `features/`. `layout/` only composes features into the two surfaces. No feature imports `layout/`.
 - **Surface intent, not reach-through.** A feature that needs to open a file, diff or surface emits an intent. Never `someStore.getState().openX()`.
 - **`lib/host/` is the only door to the desktop shell.** Ask `useHost()` or `getHost()` for an ability, never for the shell's name. The approval window has its own door, `lib/host/approval-window.ts`. The linter enforces both. The boot scripts in `public/` run before any module and only read the port the shell leaves in `window.__MAINFRAME_BOOT_PORT__`.
-- **A web page is shown with `PageView`** (`lib/host/PageView.tsx`). On Tauri the page is a native view above the DOM. Hiding it under overlays, measuring it and its stand-in picture stay in `lib/host/tauri/page-view/`. A new element that lies over a page is added to the list in `use-preview-occlusion.ts` there.
+- **A web page is shown with `PageView`** (`lib/host/PageView.tsx`). The Electron app can't show one yet. On Tauri the page is a native view above the DOM. Hiding it under overlays, measuring it and its stand-in picture stay in `lib/host/tauri/page-view/`. A new element that lies over a page is added to the list in `use-preview-occlusion.ts` there.
 - **Pure logic** (item conversion, diff math, file types) stays in bundleable TypeScript, not in the daemon.
 
 ## Surfaces

@@ -25,6 +25,8 @@ Run daemon Cargo commands inside `packages/core-rs` so rustup selects its pinned
 | Filter daemon tests by name | `(cd packages/core-rs && cargo test -p <crate> <test-filter>)` |
 | Check the daemon gate (forbidden patterns, file-length ratchet) | `bash packages/core-rs/tools/verify-gate.sh` |
 | Start desktop app | `pnpm tauri:dev` in `packages/app-tauri` |
+| Start the unreleased Electron window on a daemon you started | `DAEMON_PORT=<port> pnpm electron:dev` in `packages/app-electron` |
+| Check the Electron window on a Mac, hidden (build the UI first) | `pnpm --filter @qlan-ro/mainframe-app-electron test:app` |
 | Mock-adapter Playwright suite (agents run it on GitHub only: [agent rules](agent-rules.md#end-to-end-tests-run-on-github)) | `pnpm test:e2e` |
 
 The server, Codex adapter, and database crates register their shared integration tests in

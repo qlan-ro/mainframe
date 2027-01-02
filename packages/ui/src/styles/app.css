@@ -182,7 +182,19 @@ code {
 [data-drag-region] select,
 [data-drag-region] textarea,
 [data-drag-region] a,
-[data-drag-region] label {
+[data-drag-region] label,
+[data-drag-region] [data-no-drag] {
+  -webkit-app-region: no-drag;
+}
+/* Electron takes a press on a drag region before the page does, also where something lies over it. */
+[data-radix-popper-content-wrapper],
+[data-sonner-toast],
+[data-slot='dialog-overlay'],
+[data-slot='alert-dialog-overlay'],
+[role='dialog'],
+[role='alertdialog'],
+[role='menu'],
+[role='listbox'] {
   -webkit-app-region: no-drag;
 }
 
