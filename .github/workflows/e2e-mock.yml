@@ -6,47 +6,25 @@
 # Rust daemon (browser-mode harness, fixtures/app-tauri.ts) — no Electron or xvfb.
 name: e2e-mock
 
-# TEMPORARILY DISABLED from automatic PR/push runs (2026-07-06): the suite is too slow to gate
-# PRs right now. The app is stateful on one daemon port, so a runner tests serially (workers:1);
-# four runners each take a quarter of the spec files.
-#
-# It IS wired into the Release pipeline: release.yml calls this workflow (workflow_call) on every
-# tag push and auto-publishes the draft release when this suite finishes green. Still runnable on
-# demand via workflow_dispatch.
+# The app is stateful on one daemon port, so a runner tests serially (workers:1);
+# four runners each take a quarter of the spec files. suites.yml calls this for main and for a release.
 on:
-  # pull_request:
-  #   branches: [main]
-  # push:
-  #   branches: [main]
-  workflow_dispatch: # ad-hoc run on any ref (reports as "e2e-mock", not the gate name)
-  # nightly.yml uses nightly: true to isolate concurrency and disable cache writes.
+  workflow_dispatch:
   workflow_call:
-    inputs:
-      nightly:
-        description: Isolate nightly concurrency and disable cache writes
-        type: boolean
-        default: false
-      mode:
-        description: run | skip | block
-        type: string
-        default: run
-        required: false
 
-# One run per ref; cancel superseded runs so PR pushes don't pile up jobs.
+# A called workflow shares github.workflow with its caller, so a manual run never cancels the check of main.
 concurrency:
-  group: e2e-mock-${{ github.ref }}${{ inputs.nightly && '-nightly' || '' }}
+  group: e2e-mock-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    if: ${{ inputs.mode != 'skip' && inputs.mode != 'block' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-workspace
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          cache: ${{ !inputs.nightly }}
 
       # This job builds the daemon (build:app:tauri), which links libdbus via
       # keyring's secret-service backend — without the dev package cargo dies
@@ -60,7 +38,7 @@ jobs:
         with:
           workspaces: packages/core-rs
           shared-key: specs
-          save-if: ${{ !inputs.nightly && github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - run: pnpm --filter @qlan-ro/mainframe-e2e build:app:tauri
         env:
@@ -89,7 +67,6 @@ jobs:
       - uses: ./.github/actions/setup-workspace
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          cache: ${{ !inputs.nightly }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -115,18 +92,3 @@ jobs:
           name: playwright-report-${{ matrix.shard }}
           path: packages/e2e/playwright-report/
           retention-days: 7
-
-  # The ruleset requires "e2e-mock / e2e-mock". always() makes a cancelled part fail it; a skipped job would pass.
-  e2e-mock:
-    needs: specs
-    if: ${{ always() && inputs.mode != 'skip' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require full suites to pass
-        if: inputs.mode == 'block'
-        run: |
-          echo "::error::Full suites failed. Fix the failures and rerun the release gate."
-          exit 1
-
-      - name: Require every part to pass
-        run: test "${{ needs.specs.result }}" = success

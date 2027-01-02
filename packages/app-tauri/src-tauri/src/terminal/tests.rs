@@ -165,7 +165,8 @@ fn validate_cwd_resolves_dotdot_components() {
 
 fn test_env() -> HashMap<String, String> {
     let mut e = HashMap::new();
-    e.insert("SHELL".to_string(), "/bin/zsh".to_string());
+    let shell = if cfg!(target_os = "macos") { "/bin/zsh" } else { "/bin/bash" };
+    e.insert("SHELL".to_string(), shell.to_string());
     if let Ok(p) = std::env::var("PATH") { e.insert("PATH".to_string(), p); }
     e
 }

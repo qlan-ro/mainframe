@@ -84,8 +84,9 @@ Run typecheck after any series of code changes, and prefer a single test file ov
 - Work on a feature or fix branch — never commit directly to `main`
 - Conventional commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
 - One logical change per commit; PR descriptions explain *why*, not just *what*
-- Run `pnpm changeset` before committing and pick the affected packages and bump type. For changes that don't need a changelog entry (CI, docs typos), run `pnpm changeset --empty`. `pnpm pr:check` and CI reject PRs without one.
-- Run `pnpm pr:check` until it says Ready to push, or the pre-push hook refuses the commit. A fork cannot capture stale desktop boards, so when only that step fails, push with `git push --no-verify` and ask for a capture in the PR.
+- Run `pnpm changeset` before committing and pick the affected packages and bump type. For changes that don't need a changelog entry (CI, docs typos), run `pnpm changeset --empty`.
+- No check runs on a PR. Run the tests for what you changed, and typecheck and lint for the packages you touched. A bug fix needs a test that failed before the fix.
+- If you can't capture desktop boards from a fork, ask for a capture in the PR.
 
 ## Environment Variables
 

@@ -1,2 +1,0 @@
-unset GIT_DIR
-exec node scripts/pr-check/push-hook.mjs
