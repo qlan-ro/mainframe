@@ -21,13 +21,14 @@ const server = { id: 'studio', label: 'Studio', host: 'studio.example', pairedAt
 const chat = { id: 'c1', adapterId: 'claude' } as Chat;
 /** The chat as its worker has it now, and who hears of a change. */
 let place: { chat: Chat; cwd: string };
-let gone = false;
+/** Why the worker cannot say where the chat is. */
+let lookup: Error | null = null;
 let changed = () => {};
 const followed = {
   server,
   chatId: 'c1',
   locate: async () => {
-    if (gone) throw new NotSentError('The session is gone.');
+    if (lookup) throw lookup;
     return place;
   },
   watch: (listener: () => void) => ((changed = listener), () => (changed = () => {})),
@@ -37,7 +38,7 @@ let worker: FakeWorker;
 beforeEach(() => {
   vi.useFakeTimers();
   place = { chat, cwd: '/work' };
-  gone = false;
+  lookup = null;
   vi.stubGlobal('WebSocket', FakeSocket);
   worker = new FakeWorker('c1');
   answerCallsWith(worker);
@@ -263,9 +264,22 @@ describe('a chat that moved while voice is on', () => {
     expect(worker.cwds.at(-1)).toBe(place.cwd);
   });
 
+  it('gets no words while nobody can tell where it is, and the next ones once somebody can', async () => {
+    const { target } = await listen();
+    lookup = new Error('network');
+    const first = target.send('Go on', 'k1');
+    await pass();
+    expect(await first).toEqual({ kind: 'returned' });
+    expect(worker.prompts).toEqual([]);
+    lookup = null;
+    const second = target.send('Go on', 'k2');
+    await pass();
+    expect(await second).toEqual({ kind: 'sent' });
+  });
+
   it('gets no more words once it is gone', async () => {
     const { target } = await listen();
-    gone = true;
+    lookup = new NotSentError('The session is gone.');
     const sent = target.send('Go on', 'k1');
     await pass();
     expect(await sent).toEqual({ kind: 'returned' });

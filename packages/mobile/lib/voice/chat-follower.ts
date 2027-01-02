@@ -128,7 +128,10 @@ export class ChatFollower implements VoiceChatSource {
         throw new NotSentError('The worker could not be reached.');
       });
     await reach();
-    await this.follow();
+    // Without its place the words could go to where the chat no longer is.
+    await this.follow().catch(() => {
+      throw new NotSentError('The worker could not say where the session is.');
+    });
     const client = await reach();
     const context = await turnContext(this.followed.server, this.place!.chat);
     const meta = { turnContext: { ...context, spoken: true } };
@@ -144,10 +147,7 @@ export class ChatFollower implements VoiceChatSource {
     await this.attached?.catch(() => undefined);
     const { client, place } = this;
     if (!client || !place || !this.live) return;
-    const now = await this.followed.locate().catch((error: unknown) => {
-      if (error instanceof NotSentError) throw error;
-      return place;
-    });
+    const now = await this.followed.locate();
     const moved = now.cwd !== place.cwd || now.chat.adapterId !== place.chat.adapterId;
     if (moved) this.renew(client);
   }
