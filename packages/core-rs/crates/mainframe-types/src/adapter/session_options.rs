@@ -28,9 +28,10 @@ pub struct SessionOptions {
 
 /// Said to every session in its adapter's own system-prompt channel: a relative link has no folder to start from
 /// once it leaves the chat.
-pub const FILE_LINKS_PROMPT: &str = "Link every file you cite or produce by its absolute path, as in \
-     [http.ts:42](/abs/path/http.ts:42), so the user can open it in Mainframe. \
-     Put a path with spaces in angle brackets: [a.ts](</abs/my path/a.ts>).";
+pub const FILE_LINKS_PROMPT: &str = "Link each file you cite or made for the user by its absolute path, as in \
+     [http.ts:42](/abs/path/http.ts:42), so it opens in Mainframe. \
+     Put a path with spaces in angle brackets: [a.ts](</abs/my path/a.ts>). \
+     Leave out by-products, such as screenshots you took to check your own work.";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
