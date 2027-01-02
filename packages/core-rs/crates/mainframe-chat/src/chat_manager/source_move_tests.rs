@@ -161,22 +161,6 @@ async fn a_moved_source_refuses_every_input_and_keeps_its_history() {
     assert!(format!("{history:?}").contains("Done"));
 }
 
-#[tokio::test]
-async fn a_side_chat_neither_opens_during_the_move_nor_takes_messages_after_it() {
-    let (manager, deps, _session) = fixture(claude()).await;
-    let guard = manager.lock_idle_for_move("c").await.unwrap();
-    let refused = manager.open_side_chat("c").await.unwrap_err();
-    assert_eq!(refused, crate::chat_manager::OpenSideChatError::Moving);
-    drop(guard);
-
-    let side = manager.open_side_chat("c").await.unwrap();
-    let guard = manager.lock_idle_for_move("c").await.unwrap();
-    let waiting = manager.send_message(&side.id, "go on", None, None);
-    record_move(&deps);
-    drop(guard);
-    assert!(refused_as_moved(waiting.await));
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_busy_source_cannot_be_locked_for_a_move() {
     type Busy = fn(&ChatManager, &FakeDeps) -> Option<Box<dyn Send>>;

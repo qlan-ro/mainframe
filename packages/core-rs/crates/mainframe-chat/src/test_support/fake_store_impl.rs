@@ -289,6 +289,9 @@ impl ChatStore for FakeDeps {
         {
             return Ok((existing.clone(), false));
         }
+        if let Some(hook) = self.store.side_chat_hook.lock_recover().take() {
+            hook();
+        }
         let side_chat = side_chat_row(&format!("side-{}", nanoid::nanoid!()), parent);
         self.store.insert(side_chat.clone());
         Ok((side_chat, true))

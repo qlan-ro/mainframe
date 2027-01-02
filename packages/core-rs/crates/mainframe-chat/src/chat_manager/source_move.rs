@@ -17,9 +17,12 @@ impl ChatManager {
     /// send, queued input and task result waits on the returned guard; once
     /// `session_moves::commit` records the move, each refuses for good.
     pub async fn lock_idle_for_move(&self, chat_id: &str) -> Result<MoveGuard, SendError> {
-        let guard = self.lock_moved_source(chat_id).await;
-        let lock = self.handoff_locks.get(&format!("maintenance:{chat_id}"));
+        let key = format!("maintenance:{chat_id}");
+        let chat = self.handoff_locks.acquire(&key).await;
+        let lock = self.handoff_locks.get(&key);
         self.shared.maintenance.begin_move(chat_id, &lock);
+        // No side chat opens from here on, so this finds the one to hold.
+        let guard = self.with_side_chat(chat_id, chat).await;
         if let Some(reason) = self.move_blocker(chat_id)? {
             let message = format!("This session is not idle ({reason}). Move it once it is.");
             return Err(AdapterError::DeliveryRejected(message).into());
@@ -30,13 +33,17 @@ impl ChatManager {
     /// Waits for the input locks of `chat_id` and its side chat whatever they are
     /// doing, for a source that already moved.
     pub async fn lock_moved_source(&self, chat_id: &str) -> MoveGuard {
-        let lock = async |id: &str| {
-            let key = format!("maintenance:{id}");
-            self.handoff_locks.acquire(&key).await
-        };
-        let chat = lock(chat_id).await;
+        let key = format!("maintenance:{chat_id}");
+        let chat = self.handoff_locks.acquire(&key).await;
+        self.with_side_chat(chat_id, chat).await
+    }
+
+    async fn with_side_chat(&self, chat_id: &str, chat: OwnedMutexGuard<()>) -> MoveGuard {
         let side_chat = match self.side_chat_of(chat_id) {
-            Some(id) => Some(lock(&id).await),
+            Some(id) => {
+                let key = format!("maintenance:{id}");
+                Some(self.handoff_locks.acquire(&key).await)
+            }
             None => None,
         };
         MoveGuard {

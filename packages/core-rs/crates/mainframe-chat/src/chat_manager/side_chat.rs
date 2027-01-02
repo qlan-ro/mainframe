@@ -63,14 +63,16 @@ impl ChatManager {
         if parent.directory_missing == Some(true) {
             return Err(OpenSideChatError::DirectoryMissing);
         }
-        if self.shared.maintenance.moving(parent_id) {
-            return Err(OpenSideChatError::Moving);
-        }
-
-        let (side_chat, _created) = self
-            .shared
-            .deps
-            .chats_find_or_create_side_chat(&parent)
+        // A move that begins after this finds the side chat on its parent.
+        let opened = self.shared.maintenance.unless_moving(parent_id, || {
+            let (side_chat, _created) = self.shared.deps.chats_find_or_create_side_chat(&parent)?;
+            if let Some(cell) = self.get_active(parent_id) {
+                cell.lock_recover().chat.side_chat_id = Some(side_chat.id.clone());
+            }
+            Ok(side_chat)
+        });
+        let side_chat = opened
+            .ok_or(OpenSideChatError::Moving)?
             .map_err(OpenSideChatError::InsertFailed)?;
 
         self.sync_parent_side_chat_id(parent_id, Some(side_chat.id.clone()));
