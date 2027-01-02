@@ -64,6 +64,10 @@ export async function seedProject(name: string, files: Record<string, string> = 
   git('init', '-q', '-b', 'main');
   git('add', '-A');
   git('commit', '-q', '-m', 'Initial commit');
+  return registerProject(name, dir, 'path');
+}
+
+function registerProject(name: string, dir: string, kind: 'path' | 'named') {
   const id = createHash('sha256')
     .update('~/Code/' + name)
     .digest('hex')
@@ -72,10 +76,11 @@ export async function seedProject(name: string, files: Record<string, string> = 
   const db = new DatabaseSync(path.join(fixture().dataDir, 'mainframe.db'));
   try {
     db.exec('PRAGMA busy_timeout = 5000');
-    db.prepare('INSERT INTO projects (id, name, path, created_at, last_opened_at) VALUES (?, ?, ?, ?, ?)').run(
+    db.prepare('INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES (?, ?, ?, ?, ?, ?)').run(
       id,
       name,
       dir,
+      kind,
       stamp,
       stamp,
     );
@@ -89,11 +94,9 @@ export async function seedLinkedProject(page: Page) {
   const folders = ['checkout', 'checkout-tests'].map((name) => path.join(PROJECTS_DIR, name));
   for (const dir of folders) mkdirSync(dir, { recursive: true });
   const expectedFolders = folders.slice(0, 1);
-  const { id } = await api<{ id: string }>('POST', '/api/projects/named', {
-    name: 'Checkout',
-    folders: expectedFolders,
-  });
-  fixture().aliases.set(id, 'checkout-project');
+  // The project avatar takes its colour from the ID, before the captured markup gets aliases.
+  const id = registerProject('Checkout', path.join(PROJECTS_DIR, 'checkout-home'), 'named');
+  await api('PUT', `/api/projects/${id}/folders`, { expectedFolders: [], folders: expectedFolders });
   await seedCoordinatorFace(id, 'pip');
   await reload(page);
   return { id, addTests: () => api('PUT', `/api/projects/${id}/folders`, { expectedFolders, folders }) };
