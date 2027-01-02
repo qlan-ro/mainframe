@@ -8,6 +8,7 @@ import { ApiRequestError } from '@/lib/api/http';
 import { getActiveDaemon, sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { ActionCatalogEntry, AutomationCreateInput, AutomationStep, AutomationSummary } from '../contract';
+import { editorOnScreen } from '../data/editor-on-screen';
 import { saveOnce, settleSave, useSaving } from '../data/settle-save';
 import { useAutomationsNav, type AutomationsEditorTarget } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
@@ -113,7 +114,7 @@ function EditorBody({
 function useVersionedUpdate({ existing, resolve }: Editor, editorTarget: AutomationsEditorTarget | null) {
   const gateway = useAutomationsStore((s) => s.gateway);
   const patchDefinition = useAutomationsStore((s) => s.patchDefinition);
-  const [conflict, setConflict] = useState<{ target: AutomationsEditorTarget; latest: AutomationSummary }>();
+  const conflict = useAutomationsNav((s) => s.conflict);
   const currentTarget = () => useAutomationsNav.getState().editorTarget;
 
   async function update(target: Extract<AutomationsEditorTarget, { mode: 'edit' }>, input: AutomationCreateInput) {
@@ -127,7 +128,9 @@ function useVersionedUpdate({ existing, resolve }: Editor, editorTarget: Automat
       if (!current() || currentTarget() !== target) return;
       const latest = await gateway.getAutomation(existing.id);
       if (current() && currentTarget() === target) {
-        setConflict({ target, latest });
+        useAutomationsNav.setState({ conflict: { target, latest } });
+        if (editorOnScreen()?.target !== target)
+          mfToast.error('Couldn’t save the automation', { description: error.message });
         patchDefinition(latest);
       }
     }
@@ -137,7 +140,7 @@ function useVersionedUpdate({ existing, resolve }: Editor, editorTarget: Automat
   function choose(keep: boolean) {
     if (!latest) return;
     resolve(latest, keep);
-    setConflict(undefined);
+    useAutomationsNav.setState({ conflict: undefined });
   }
   return { latest, choose, update };
 }
@@ -246,7 +249,13 @@ export function AutomationEditor() {
       {latest && <AutomationConflict latest={latest} choose={choose} projects={editor.projects} catalog={catalog} />}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <IssueFocusContext value={focus}>
-          <EditorBody isNew={isNew} notes={schedules.notes} editor={editor} issues={quiet ? [] : issues} />
+          <EditorBody
+            key={editor.bodyKey}
+            isNew={isNew}
+            notes={schedules.notes}
+            editor={editor}
+            issues={quiet ? [] : issues}
+          />
         </IssueFocusContext>
       </div>
       {!quiet && !latest && (

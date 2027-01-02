@@ -46,6 +46,7 @@ export const waitingEditor = {
 };
 
 interface AutomationsNavState {
+  conflict?: { target: AutomationsEditorTarget; latest: AutomationSummary };
   editorTarget: AutomationsEditorTarget | null;
   describeOpen: boolean;
   /** Opens the form for the first automation, once per worker. */
@@ -112,10 +113,11 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
       set({ parkedEditor, editorDirty: parkedEditor != null });
     },
     openEditor: (editorTarget) => leaveEditor({ editorTarget, describeOpen: false }),
-    closeEditor: () => set({ editorTarget: null, editorDirty: false, parkedEditor: null }),
+    closeEditor: () => set({ conflict: undefined, editorTarget: null, editorDirty: false, parkedEditor: null }),
     webhooksToConnect: {},
     closeEditorOnPage: (detailsAutomationId, triggerIds) =>
       set((s) => ({
+        conflict: undefined,
         editorTarget: null,
         editorDirty: false,
         parkedEditor: null,
@@ -153,6 +155,7 @@ export function resetAutomationsNav(): void {
   if (left) waiting.keep(left.workerId, EDITOR, left);
   const parkedEditor = waiting.take(getActiveDaemon().id, EDITOR) ?? null;
   useAutomationsNav.setState({
+    conflict: undefined,
     editorTarget: parkedEditor?.target ?? null,
     editorDirty: parkedEditor != null,
     parkedEditor,
@@ -169,12 +172,12 @@ function leave(
   next: Partial<AutomationsNavState>,
 ) {
   if (!state.editorDirty) {
-    set(next);
+    set({ ...next, conflict: undefined });
     return;
   }
   const screen = editorOnScreen();
   const editor = screen && screen.target === state.editorTarget ? screen : state.parkedEditor;
-  set({ ...next, editorDirty: false, parkedEditor: null });
+  set({ ...next, conflict: undefined, editorDirty: false, parkedEditor: null });
   if (!editor) return;
   if (isSaving(editor.target)) leftWhileSaving.keep(editor);
   else noteUnsaved(editor);

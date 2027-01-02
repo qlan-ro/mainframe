@@ -71,6 +71,7 @@ export function useEditorDraft() {
   const [parked] = useState(() => useAutomationsNav.getState().parkedEditor);
   const resumed = parked != null && parked.target === editorTarget ? parked : null;
   const [opened, setOpened] = useState(() => resumed?.opened ?? openingState());
+  const [bodyKey, setBodyKey] = useState(0);
   const [state, setState] = useState(() => resumed?.state ?? opened);
   /** The daemon's verdict on the last save. Any edit retires it: that draft no longer exists. */
   const [saveIssues, setSaveIssues] = useState<ValidationIssue[]>([]);
@@ -105,10 +106,14 @@ export function useEditorDraft() {
     /** The step a new automation begins with, open and ready to write in. */
     startAt: editorTarget?.mode === 'edit' ? undefined : opened.draft.definition.steps[0]?.id,
     existing: opened.source,
+    bodyKey,
     resolve(latest: AutomationSummary, keep: boolean) {
       const next = { draft: draftFrom(latest, catalog), projectId: latest.projectId };
       setOpened({ ...next, source: latest });
-      if (!keep) setState(next);
+      if (!keep) {
+        setState(next);
+        setBodyKey((key) => key + 1);
+      }
       setSaveIssues([]);
     },
     projects,

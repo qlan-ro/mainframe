@@ -71,3 +71,42 @@ it('can load the saved version without writing the draft', async () => {
   expect(useAutomationsNav.getState().editorDirty).toBe(false);
   expect(worker.saved()).toBe('Saved elsewhere');
 });
+
+it('shows a conflict that arrived while away and resets open controls when discarding', async () => {
+  open([{ id: 'timer', kind: 'wait', seconds: 3600 }]);
+  const { gateway, libraries } = useAutomationsStore.getState();
+  const original = libraries.all!.definitions[0]!;
+  let refuse!: () => void;
+  act(() =>
+    useAutomationsStore.setState({
+      gateway: {
+        ...gateway,
+        updateAutomation: () =>
+          new Promise((_, reject) => {
+            refuse = () => reject(new ApiRequestError('Changed', [], 409));
+          }),
+        getAutomation: async () => ({
+          ...original,
+          updatedAt: 12,
+          name: 'Short wait',
+          enabled: false,
+          definition: { triggers: [], steps: [{ id: 'timer', kind: 'wait', seconds: 15 }] },
+        }),
+      },
+    }),
+  );
+  fireEvent.change(name(), { target: { value: 'Long wait' } });
+  await save();
+  cleanup();
+  await act(async () => refuse());
+  render(<AutomationEditor />);
+  expect(screen.getByText('Short wait')).toBeVisible();
+  expect(screen.getByText('Off')).toBeVisible();
+  await click('automations-editor-settings');
+  expect(screen.getByText(/"seconds": 15/)).toBeVisible();
+  await click('automations-step-setup-timer');
+  expect(screen.getByLabelText('Wait for')).toHaveValue(1);
+  fireEvent.click(screen.getByText('Discard mine'));
+  if (!screen.queryByLabelText('Wait for')) await click('automations-step-setup-timer');
+  expect(screen.getByLabelText('Wait for')).toHaveValue(15);
+});
